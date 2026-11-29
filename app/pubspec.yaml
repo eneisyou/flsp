@@ -1,0 +1,17 @@
+# 官方规定：根目录只是个“空壳总管”，不写业务代码，名字直接写一个下划线 _ 即可
+name: _
+
+# 空壳总管绝对不能发到 pub.dev，上锁！
+publish_to: none
+
+environment:
+  # Pub Workspaces 要求 Dart SDK 至少是 3.6.0 及以上
+  sdk: ^3.6.0
+
+# ★ 核心清单：把下面所有平铺的子包目录路径一个个报上来
+# （平铺结构推荐像这样一条条手写，比写通配符 * 更稳，不会误伤 docs/ 或脚本目录）
+workspace:
+  - pkg_core
+  - plg_algo
+  - plg_algo/example   # ★ 关键！插件肚子里自带的 example 也要报上来，不然 pub get 会报错说发现“野包”
+  - app_main
