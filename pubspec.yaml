@@ -6,12 +6,12 @@ publish_to: none
 
 environment:
   # Pub Workspaces 要求 Dart SDK 至少是 3.6.0 及以上
-  sdk: ^3.6.0
+  sdk: ^3.14.0
 
 # ★ 核心清单：把下面所有平铺的子包目录路径一个个报上来
 # （平铺结构推荐像这样一条条手写，比写通配符 * 更稳，不会误伤 docs/ 或脚本目录）
 workspace:
-  - pkg_core
-  - plg_algo
-  - plg_algo/example   # ★ 关键！插件肚子里自带的 example 也要报上来，不然 pub get 会报错说发现“野包”
-  - app_main
+  - fl_pkg_widget
+  - fl_plg_native
+  - fl_plg_native/example # ★ 关键！插件肚子里自带的 example 也要报上来，不然 pub get 会报错说发现“野包”
+  - fl_app_client

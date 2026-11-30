@@ -1,0 +1,6 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: sp_svc_user

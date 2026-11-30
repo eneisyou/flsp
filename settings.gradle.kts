@@ -32,7 +32,7 @@ dependencyResolutionManagement {
 }
 
 include(
-    "lib_common",
-    "svc_user",
-    "svc_order"
+    "sp_lib_common",
+    "sp_svc_user",
+    "sp_svc_order"
 )

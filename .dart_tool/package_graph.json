@@ -1,10 +1,10 @@
 {
   "roots": [
     "_",
-    "app_main",
-    "pkg_core",
-    "plg_algo",
-    "plg_algo_example"
+    "fl_app_client",
+    "fl_pkg_widget",
+    "fl_plg_native",
+    "fl_plg_native_example"
   ],
   "packages": [
     {
@@ -14,7 +14,7 @@
       "devDependencies": []
     },
     {
-      "name": "pkg_core",
+      "name": "fl_pkg_widget",
       "version": "0.0.1",
       "dependencies": [
         "flutter"
@@ -25,28 +25,28 @@
       ]
     },
     {
-      "name": "plg_algo",
+      "name": "fl_plg_native",
       "version": "0.0.1",
       "dependencies": [
         "flutter",
         "meta",
-        "pkg_core",
         "plugin_platform_interface"
       ],
       "devDependencies": [
+        "fl_pkg_widget",
         "flutter_lints",
         "flutter_test",
         "pigeon"
       ]
     },
     {
-      "name": "plg_algo_example",
+      "name": "fl_plg_native_example",
       "version": "0.0.0",
       "dependencies": [
         "cupertino_icons",
+        "fl_plg_native",
         "flutter",
-        "material_ui",
-        "plg_algo"
+        "material_ui"
       ],
       "devDependencies": [
         "flutter_lints",
@@ -55,16 +55,16 @@
       ]
     },
     {
-      "name": "app_main",
+      "name": "fl_app_client",
       "version": "1.0.0+1",
       "dependencies": [
         "cupertino_icons",
         "flutter",
-        "material_ui",
-        "pkg_core",
-        "plg_algo"
+        "material_ui"
       ],
       "devDependencies": [
+        "fl_pkg_widget",
+        "fl_plg_native",
         "flutter_lints",
         "flutter_test"
       ]
@@ -95,24 +95,6 @@
       ]
     },
     {
-      "name": "cupertino_icons",
-      "version": "1.0.9",
-      "dependencies": []
-    },
-    {
-      "name": "material_ui",
-      "version": "1.11.1",
-      "dependencies": [
-        "collection",
-        "cupertino_ui",
-        "flutter",
-        "flutter_localizations",
-        "intl",
-        "material_color_utilities",
-        "vector_math"
-      ]
-    },
-    {
       "name": "flutter",
       "version": "0.0.0",
       "dependencies": [
@@ -137,37 +119,24 @@
       ]
     },
     {
-      "name": "pigeon",
-      "version": "29.2.0",
-      "dependencies": [
-        "analyzer",
-        "args",
-        "code_builder",
-        "collection",
-        "dart_style",
-        "graphs",
-        "meta",
-        "path",
-        "pub_semver",
-        "yaml"
-      ]
-    },
-    {
-      "name": "plugin_platform_interface",
-      "version": "2.1.8",
-      "dependencies": [
-        "meta"
-      ]
-    },
-    {
       "name": "meta",
       "version": "1.19.0",
       "dependencies": []
     },
     {
-      "name": "lints",
-      "version": "6.1.0",
-      "dependencies": []
+      "name": "test_api",
+      "version": "0.7.14",
+      "dependencies": [
+        "async",
+        "boolean_selector",
+        "collection",
+        "meta",
+        "source_span",
+        "stack_trace",
+        "stream_channel",
+        "string_scanner",
+        "term_glyph"
+      ]
     },
     {
       "name": "stream_channel",
@@ -177,44 +146,10 @@
       ]
     },
     {
-      "name": "collection",
-      "version": "1.19.1",
-      "dependencies": []
-    },
-    {
-      "name": "leak_tracker_flutter_testing",
-      "version": "3.0.10",
-      "dependencies": [
-        "flutter",
-        "leak_tracker",
-        "leak_tracker_testing",
-        "matcher",
-        "meta"
-      ]
-    },
-    {
-      "name": "vector_math",
-      "version": "2.4.4",
-      "dependencies": []
-    },
-    {
       "name": "stack_trace",
       "version": "1.12.2",
       "dependencies": [
         "path"
-      ]
-    },
-    {
-      "name": "clock",
-      "version": "1.1.3",
-      "dependencies": []
-    },
-    {
-      "name": "fake_async",
-      "version": "1.3.3",
-      "dependencies": [
-        "clock",
-        "collection"
       ]
     },
     {
@@ -234,19 +169,38 @@
       ]
     },
     {
-      "name": "test_api",
-      "version": "0.7.14",
+      "name": "leak_tracker_flutter_testing",
+      "version": "3.0.10",
       "dependencies": [
-        "async",
-        "boolean_selector",
-        "collection",
-        "meta",
-        "source_span",
-        "stack_trace",
-        "stream_channel",
-        "string_scanner",
-        "term_glyph"
+        "flutter",
+        "leak_tracker",
+        "leak_tracker_testing",
+        "matcher",
+        "meta"
       ]
+    },
+    {
+      "name": "fake_async",
+      "version": "1.3.3",
+      "dependencies": [
+        "clock",
+        "collection"
+      ]
+    },
+    {
+      "name": "collection",
+      "version": "1.19.1",
+      "dependencies": []
+    },
+    {
+      "name": "clock",
+      "version": "1.1.3",
+      "dependencies": []
+    },
+    {
+      "name": "sky_engine",
+      "version": "0.0.0",
+      "dependencies": []
     },
     {
       "name": "material_color_utilities",
@@ -254,39 +208,6 @@
       "dependencies": [
         "collection"
       ]
-    },
-    {
-      "name": "intl",
-      "version": "0.20.3",
-      "dependencies": [
-        "clock",
-        "meta",
-        "path"
-      ]
-    },
-    {
-      "name": "flutter_localizations",
-      "version": "0.0.0",
-      "dependencies": [
-        "flutter",
-        "intl",
-        "path"
-      ]
-    },
-    {
-      "name": "cupertino_ui",
-      "version": "1.1.7",
-      "dependencies": [
-        "collection",
-        "flutter",
-        "flutter_localizations",
-        "intl"
-      ]
-    },
-    {
-      "name": "sky_engine",
-      "version": "0.0.0",
-      "dependencies": []
     },
     {
       "name": "listen",
@@ -298,11 +219,6 @@
     {
       "name": "characters",
       "version": "1.4.1",
-      "dependencies": []
-    },
-    {
-      "name": "vm_service",
-      "version": "15.4.0",
       "dependencies": []
     },
     {
@@ -321,83 +237,28 @@
       ]
     },
     {
-      "name": "yaml",
-      "version": "3.1.4",
+      "name": "fuchsia_remote_debug_protocol",
+      "version": "0.0.0",
       "dependencies": [
-        "collection",
-        "source_span",
-        "string_scanner"
+        "meta",
+        "process",
+        "vm_service"
       ]
     },
     {
-      "name": "pub_semver",
-      "version": "2.2.1",
-      "dependencies": [
-        "collection"
-      ]
-    },
-    {
-      "name": "graphs",
-      "version": "2.3.2",
-      "dependencies": [
-        "collection"
-      ]
-    },
-    {
-      "name": "dart_style",
-      "version": "3.1.14",
-      "dependencies": [
-        "analyzer",
-        "args",
-        "collection",
-        "package_config",
-        "path",
-        "pub_semver",
-        "source_span",
-        "yaml"
-      ]
-    },
-    {
-      "name": "code_builder",
-      "version": "4.13.0",
-      "dependencies": [
-        "built_collection",
-        "built_value",
-        "collection",
-        "matcher",
-        "meta"
-      ]
-    },
-    {
-      "name": "args",
-      "version": "2.7.0",
+      "name": "cupertino_icons",
+      "version": "1.0.9",
       "dependencies": []
     },
     {
-      "name": "analyzer",
-      "version": "14.7.0",
-      "dependencies": [
-        "_fe_analyzer_shared",
-        "collection",
-        "convert",
-        "crypto",
-        "glob",
-        "meta",
-        "package_config",
-        "path",
-        "pub_semver",
-        "source_span",
-        "watcher",
-        "yaml"
-      ]
+      "name": "lints",
+      "version": "6.1.0",
+      "dependencies": []
     },
     {
-      "name": "async",
-      "version": "2.13.1",
-      "dependencies": [
-        "collection",
-        "meta"
-      ]
+      "name": "vector_math",
+      "version": "2.4.4",
+      "dependencies": []
     },
     {
       "name": "leak_tracker_testing",
@@ -425,6 +286,22 @@
       "dependencies": []
     },
     {
+      "name": "boolean_selector",
+      "version": "2.1.2",
+      "dependencies": [
+        "source_span",
+        "string_scanner"
+      ]
+    },
+    {
+      "name": "async",
+      "version": "2.13.1",
+      "dependencies": [
+        "collection",
+        "meta"
+      ]
+    },
+    {
       "name": "string_scanner",
       "version": "1.4.1",
       "dependencies": [
@@ -441,39 +318,136 @@
       ]
     },
     {
-      "name": "boolean_selector",
-      "version": "2.1.2",
+      "name": "plugin_platform_interface",
+      "version": "2.1.8",
       "dependencies": [
+        "meta"
+      ]
+    },
+    {
+      "name": "material_ui",
+      "version": "1.11.1",
+      "dependencies": [
+        "collection",
+        "cupertino_ui",
+        "flutter",
+        "flutter_localizations",
+        "intl",
+        "material_color_utilities",
+        "vector_math"
+      ]
+    },
+    {
+      "name": "flutter_localizations",
+      "version": "0.0.0",
+      "dependencies": [
+        "flutter",
+        "intl",
+        "path"
+      ]
+    },
+    {
+      "name": "intl",
+      "version": "0.20.3",
+      "dependencies": [
+        "clock",
+        "meta",
+        "path"
+      ]
+    },
+    {
+      "name": "cupertino_ui",
+      "version": "1.1.7",
+      "dependencies": [
+        "collection",
+        "flutter",
+        "flutter_localizations",
+        "intl"
+      ]
+    },
+    {
+      "name": "pigeon",
+      "version": "29.2.0",
+      "dependencies": [
+        "analyzer",
+        "args",
+        "code_builder",
+        "collection",
+        "dart_style",
+        "graphs",
+        "meta",
+        "path",
+        "pub_semver",
+        "yaml"
+      ]
+    },
+    {
+      "name": "graphs",
+      "version": "2.3.2",
+      "dependencies": [
+        "collection"
+      ]
+    },
+    {
+      "name": "args",
+      "version": "2.7.0",
+      "dependencies": []
+    },
+    {
+      "name": "yaml",
+      "version": "3.1.4",
+      "dependencies": [
+        "collection",
         "source_span",
         "string_scanner"
       ]
     },
     {
-      "name": "webdriver",
-      "version": "3.2.0",
+      "name": "pub_semver",
+      "version": "2.2.1",
       "dependencies": [
+        "collection"
+      ]
+    },
+    {
+      "name": "code_builder",
+      "version": "4.13.0",
+      "dependencies": [
+        "built_collection",
+        "built_value",
+        "collection",
         "matcher",
+        "meta"
+      ]
+    },
+    {
+      "name": "built_collection",
+      "version": "6.0.0",
+      "dependencies": []
+    },
+    {
+      "name": "analyzer",
+      "version": "14.7.0",
+      "dependencies": [
+        "_fe_analyzer_shared",
+        "collection",
+        "convert",
+        "crypto",
+        "glob",
+        "meta",
+        "package_config",
         "path",
-        "stack_trace",
-        "sync_http",
-        "web"
+        "pub_semver",
+        "source_span",
+        "watcher",
+        "yaml"
       ]
     },
     {
-      "name": "fuchsia_remote_debug_protocol",
-      "version": "0.0.0",
+      "name": "_fe_analyzer_shared",
+      "version": "111.0.0",
       "dependencies": [
-        "meta",
-        "process",
-        "vm_service"
-      ]
-    },
-    {
-      "name": "file",
-      "version": "7.0.1",
-      "dependencies": [
-        "meta",
-        "path"
+        "meta"
       ]
     },
     {
@@ -484,19 +458,18 @@
       ]
     },
     {
-      "name": "built_value",
-      "version": "8.13.1",
+      "name": "convert",
+      "version": "3.1.2",
       "dependencies": [
-        "built_collection",
-        "collection",
-        "fixnum",
-        "meta"
+        "typed_data"
       ]
     },
     {
-      "name": "built_collection",
-      "version": "6.0.0",
-      "dependencies": []
+      "name": "typed_data",
+      "version": "1.4.0",
+      "dependencies": [
+        "collection"
+      ]
     },
     {
       "name": "watcher",
@@ -518,32 +491,50 @@
       ]
     },
     {
+      "name": "file",
+      "version": "7.0.1",
+      "dependencies": [
+        "meta",
+        "path"
+      ]
+    },
+    {
       "name": "crypto",
       "version": "3.0.8",
       "dependencies": []
     },
     {
-      "name": "convert",
-      "version": "3.1.2",
+      "name": "built_value",
+      "version": "8.13.1",
       "dependencies": [
-        "typed_data"
-      ]
-    },
-    {
-      "name": "_fe_analyzer_shared",
-      "version": "111.0.0",
-      "dependencies": [
+        "built_collection",
+        "collection",
+        "fixnum",
         "meta"
       ]
     },
     {
-      "name": "web",
-      "version": "1.1.2",
+      "name": "fixnum",
+      "version": "1.1.1",
       "dependencies": []
     },
     {
-      "name": "sync_http",
-      "version": "0.3.1",
+      "name": "dart_style",
+      "version": "3.1.14",
+      "dependencies": [
+        "analyzer",
+        "args",
+        "collection",
+        "package_config",
+        "path",
+        "pub_semver",
+        "source_span",
+        "yaml"
+      ]
+    },
+    {
+      "name": "vm_service",
+      "version": "15.4.0",
       "dependencies": []
     },
     {
@@ -556,23 +547,32 @@
       ]
     },
     {
-      "name": "fixnum",
-      "version": "1.1.1",
-      "dependencies": []
-    },
-    {
-      "name": "typed_data",
-      "version": "1.4.0",
-      "dependencies": [
-        "collection"
-      ]
-    },
-    {
       "name": "platform",
       "version": "3.2.0",
       "dependencies": [
         "meta"
       ]
+    },
+    {
+      "name": "webdriver",
+      "version": "3.2.0",
+      "dependencies": [
+        "matcher",
+        "path",
+        "stack_trace",
+        "sync_http",
+        "web"
+      ]
+    },
+    {
+      "name": "sync_http",
+      "version": "0.3.1",
+      "dependencies": []
+    },
+    {
+      "name": "web",
+      "version": "1.1.2",
+      "dependencies": []
     }
   ],
   "configVersion": 1

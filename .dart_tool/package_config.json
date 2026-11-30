@@ -365,29 +365,29 @@
       "name": "_",
       "rootUri": "../",
       "packageUri": "lib/",
-      "languageVersion": "3.6"
+      "languageVersion": "3.14"
     },
     {
-      "name": "pkg_core",
-      "rootUri": "../pkg_core",
+      "name": "fl_pkg_widget",
+      "rootUri": "../fl_pkg_widget",
       "packageUri": "lib/",
       "languageVersion": "3.14"
     },
     {
-      "name": "plg_algo",
-      "rootUri": "../plg_algo",
+      "name": "fl_plg_native",
+      "rootUri": "../fl_plg_native",
       "packageUri": "lib/",
       "languageVersion": "3.14"
     },
     {
-      "name": "plg_algo_example",
-      "rootUri": "../plg_algo/example",
+      "name": "fl_plg_native_example",
+      "rootUri": "../fl_plg_native/example",
       "packageUri": "lib/",
       "languageVersion": "3.14"
     },
     {
-      "name": "app_main",
-      "rootUri": "../app_main",
+      "name": "fl_app_client",
+      "rootUri": "../fl_app_client",
       "packageUri": "lib/",
       "languageVersion": "3.14"
     }
