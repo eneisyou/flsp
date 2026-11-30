@@ -1,0 +1,16 @@
+[versions]
+java = "25"
+springBoot = "4.2.0"
+graalvmNative = "0.11.1"
+
+[libraries]
+# Spring Boot 4.2.0 官方 BOM
+spring-boot-bom = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "springBoot" }
+
+# 核心依赖（版本由 BOM 托管）
+spring-boot-starter-web = { module = "org.springframework.boot:spring-boot-starter-web" }
+spring-boot-starter-test = { module = "org.springframework.boot:spring-boot-starter-test" }
+
+[plugins]
+spring-boot = { id = "org.springframework.boot", version.ref = "springBoot" }
+graalvm-native = { id = "org.graalvm.buildtools.native", version.ref = "graalvmNative" }
