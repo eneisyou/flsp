@@ -1,0 +1,43 @@
+name: widget_preview_scaffold
+description: Scaffolding for Flutter Widget Previews
+publish_to: none
+version: 0.0.1
+environment:
+  sdk: ^3.14.0
+dependencies:
+  _:
+    path: /Users/eneisyou/Documents/repo/flsp
+  app_main:
+    path: /Users/eneisyou/Documents/repo/flsp/app_main
+  dtd: ^4.0.0
+  flutter:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  google_fonts: ^9.0.0
+  json_rpc_2: ^4.1.0
+  material_ui: ^1.11.1
+  path: ^1.9.1
+  pkg_core:
+    path: /Users/eneisyou/Documents/repo/flsp/pkg_core
+  plg_algo:
+    path: /Users/eneisyou/Documents/repo/flsp/plg_algo
+  plg_algo_example:
+    path: /Users/eneisyou/Documents/repo/flsp/plg_algo/example
+  stack_trace: ^1.12.2
+  url_launcher: ^6.3.3
+  web: ^1.1.2
+  webview_flutter: ^4.14.1
+  webview_flutter_web: ^0.2.3+4
+flutter:
+  uses-material-design: true
+dependency_overrides:
+  _:
+    path: /Users/eneisyou/Documents/repo/flsp
+  app_main:
+    path: /Users/eneisyou/Documents/repo/flsp/app_main
+  pkg_core:
+    path: /Users/eneisyou/Documents/repo/flsp/pkg_core
+  plg_algo:
+    path: /Users/eneisyou/Documents/repo/flsp/plg_algo
+  plg_algo_example:
+    path: /Users/eneisyou/Documents/repo/flsp/plg_algo/example
