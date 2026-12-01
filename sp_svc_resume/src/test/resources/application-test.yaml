@@ -1,0 +1,55 @@
+# ==============================================================================
+# 【L1 文件定位】sp_svc_resume 测试环境专属配置（@ActiveProfiles("test") 激活）
+# ------------------------------------------------------------------------------
+# - 职责：将主配置中的 PostgreSQL 替换为内存型 H2（开启 PostgreSQL 兼容模式），
+#   让单元测试与切片测试在无外部 Docker 环境下也能秒级执行完整的 Liquibase + JPA + MyBatis 闭环。
+# - 隔离技巧：[Spring 测试高频避坑]
+#   在 URL 中使用 `${random.uuid}` 为每个独立的 Spring TestContext（如 @DataJpaTest 与 @SpringBootTest）
+#   分配互不干扰的专属 H2 内存库实例，彻底杜绝多上下文共享同一内存库引发 `Table "databasechangelog" already exists`！
+# ==============================================================================
+
+spring:
+  # ----------------------------------------------------------------------------
+  # 【L2 隔离 H2 内存数据源（兼容 PostgreSQL 语法）】
+  # ----------------------------------------------------------------------------
+  datasource:
+    # 【原理】MODE=PostgreSQL 兼容 PG 方言；DATABASE_TO_LOWER=TRUE 对齐 PG 小写标识符；${random.uuid} 隔离多测试上下文
+    url: jdbc:h2:mem:resume_test_${random.uuid};MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  # ----------------------------------------------------------------------------
+  # 【L2 测试库 Liquibase 迁移（固定小写跟踪表名对齐 PG 习惯）】
+  # ----------------------------------------------------------------------------
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+    # 激活 dev 种子数据，使切片与集成测试直接拥有初始档案/履历/技能/项目
+    contexts: dev
+    database-change-log-table: databasechangelog
+    database-change-log-lock-table: databasechangeloglock
+  # ----------------------------------------------------------------------------
+  # 【L2 JPA 与测试级本地内存缓存】
+  # ----------------------------------------------------------------------------
+  jpa:
+    hibernate:
+      # 【原因】测试库由 Liquibase 全权建表，关闭 Hibernate 自动建表防止双方冲突
+      ddl-auto: none
+    open-in-view: false
+  cache:
+    # 测试环境使用进程内 ConcurrentMap 简易缓存，零外部 Redis 依赖即可验证 @Cacheable / @CacheEvict
+    type: simple
+
+# ------------------------------------------------------------------------------
+# 【L2 MyBatis 蛇形转驼峰映射（与主配置保持一致）】
+# ------------------------------------------------------------------------------
+mybatis:
+  configuration:
+    map-underscore-to-camel-case: true
+
+# ------------------------------------------------------------------------------
+# 【L2 关闭 RabbitMQ 广播（确保离线测试无需外部消息队列）】
+# ------------------------------------------------------------------------------
+me:
+  eneisyou:
+    mq:
+      enabled: false

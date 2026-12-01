@@ -1,0 +1,150 @@
+# ==============================================================================
+# 【L1 文件定位】Liquibase 变更集 002：开发环境隔离种子数据（context: dev）
+# ------------------------------------------------------------------------------
+# - 职责：在本地开发与自动化测试中自动灌入一套完整的个人档案、3 段履历、4 项技能与 3 个精选项目，
+#   做到「拉下代码即可运行看完整页面与全量测试」。
+# - 环境隔离原理：[Liquibase 核心特性]
+#   通过 `context: dev` 标签与 application.yaml 中的 `spring.liquibase.contexts` 联动：
+#   * 本地 / 测试默认 `contexts=dev`  -> 执行本种子脚本；
+#   * 线上生产设 `LIQUIBASE_CONTEXTS=prod` -> 自动跳过本脚本，绝不向生产库灌入假数据！
+# ==============================================================================
+databaseChangeLog:
+  - changeSet:
+      id: 002-seed-dev-resume-data
+      author: eneisyou
+      context: dev
+      comment: 仅在 dev 环境写入示例简历数据（上线生产库时通过 contexts=prod 自动跳过）
+      changes:
+        # ----------------------------------------------------------------------
+        # 【L2 种子分组 1：个人档案主记录（t_profile，供 Stage 1 Hero 与全局名片展示）】
+        # ----------------------------------------------------------------------
+        - insert:
+            tableName: t_profile
+            columns:
+              - column: { name: full_name, value: "Eneisyou" }
+              - column: { name: headline, value: "Full-Stack Engineer · Java 25 / Spring Boot 4 / Flutter" }
+              - column: { name: bio, value: "专注云原生微服务架构、跨端 Flutter 3D 交互体验与 Spring AI 工程落地的全栈开发者。" }
+              - column: { name: location, value: "Tokyo / Remote" }
+              - column: { name: email, value: "hello@eneisyou.me" }
+              - column: { name: github_url, value: "https://github.com/eneisyou/flsp" }
+              - column: { name: avatar_model_url, value: "assets/models/avatar.glb" }
+              - column: { name: open_to_work, valueBoolean: true }
+        # ----------------------------------------------------------------------
+        # 【L2 种子分组 2：3 段履历时间线（t_experience，联动 Stage 2 3D 镜头机位切换）】
+        # ----------------------------------------------------------------------
+        - insert:
+            tableName: t_experience
+            columns:
+              - column: { name: period, value: "2018 - 2022" }
+              - column: { name: organization, value: "计算机科学与技术 · 本科" }
+              - column: { name: role, value: "软件工程与分布式系统方向" }
+              - column: { name: icon, value: "school" }
+              - column: { name: highlights_csv, value: "系统学习数据结构、操作系统与计算机网络|主导校园开源社区与跨端工具开发" }
+              - column: { name: camera_preset, value: "closeup_left" }
+              - column: { name: display_order, valueNumeric: 1 }
+        - insert:
+            tableName: t_experience
+            columns:
+              - column: { name: period, value: "2022 - 2024" }
+              - column: { name: organization, value: "云原生后端研发团队" }
+              - column: { name: role, value: "Java 微服务工程师" }
+              - column: { name: icon, value: "cloud" }
+              - column: { name: highlights_csv, value: "负责高并发订单与内容中台演进，引入 Redis 多级缓存与 RabbitMQ 异步解耦|推动 Liquibase 版本化迁移与 Testcontainers 自动化集成测试落地" }
+              - column: { name: camera_preset, value: "closeup_right" }
+              - column: { name: display_order, valueNumeric: 2 }
+        - insert:
+            tableName: t_experience
+            columns:
+              - column: { name: period, value: "2024 - 至今" }
+              - column: { name: organization, value: "全栈与 AI 工程实践" }
+              - column: { name: role, value: "Java 25 + Flutter 架构与产品研发" }
+              - column: { name: icon, value: "auto_awesome" }
+              - column: { name: highlights_csv, value: "构建 flsp 平铺式双栈 Monorepo，打通 GraalVM Native Serverless 与 Flutter Web 3D 叙事交互|探索 Spring AI 2.0 Tool Calling 与个人数字分身工程实践" }
+              - column: { name: camera_preset, value: "closeup_upward" }
+              - column: { name: display_order, valueNumeric: 3 }
+        # ----------------------------------------------------------------------
+        # 【L2 种子分组 3：4 项跨领域技能条目（t_skill，供 MyBatis 查询与 GROUP BY 聚合报表）】
+        # ----------------------------------------------------------------------
+        - insert:
+            tableName: t_skill
+            columns:
+              - column: { name: category, value: "Java / Spring" }
+              - column: { name: name, value: "Java 25 & Spring Boot 4" }
+              - column: { name: proficiency, valueNumeric: 92 }
+              - column: { name: summary, value: "虚拟线程、自定义 @AutoConfiguration Starter、Spring Security 7、@HttpExchange" }
+              - column: { name: display_order, valueNumeric: 1 }
+        - insert:
+            tableName: t_skill
+            columns:
+              - column: { name: category, value: "Java / Spring" }
+              - column: { name: name, value: "JPA & MyBatis / Liquibase / Redis / RabbitMQ" }
+              - column: { name: proficiency, valueNumeric: 88 }
+              - column: { name: summary, value: "双持久层选型、版本化数据库迁移与回滚、缓存失效治理、死信队列异步解耦" }
+              - column: { name: display_order, valueNumeric: 2 }
+        - insert:
+            tableName: t_skill
+            columns:
+              - column: { name: category, value: "Flutter / Dart" }
+              - column: { name: name, value: "Flutter Web & 3D 交互动效" }
+              - column: { name: proficiency, valueNumeric: 90 }
+              - column: { name: summary, value: "Pub Workspaces、Bloc & Cubit、Freezed、go_router 局域路由、flutter_scene & 序列帧舞台" }
+              - column: { name: display_order, valueNumeric: 3 }
+        - insert:
+            tableName: t_skill
+            columns:
+              - column: { name: category, value: "Cloud & AI" }
+              - column: { name: name, value: "GraalVM Native & Serverless / Spring AI" }
+              - column: { name: proficiency, valueNumeric: 85 }
+              - column: { name: summary, value: "Buildpacks 原生镜像、GitHub Actions CI/CD、Cloud Run/FC 无状态架构与 Tool Calling" }
+              - column: { name: display_order, valueNumeric: 4 }
+        # ----------------------------------------------------------------------
+        # 【L2 种子分组 4：3 个精选项目作品（t_project，供 JPA 列表、JPQL 搜索与乐观锁测试）】
+        # ----------------------------------------------------------------------
+        - insert:
+            tableName: t_project
+            columns:
+              - column: { name: slug, value: "flsp-monorepo" }
+              - column: { name: title, value: "flsp 全栈 3D 叙事作品集平台" }
+              - column: { name: subtitle, value: "Java 25 微服务 + Flutter Web 3D 滚轮交互" }
+              - column: { name: category, value: "全栈架构" }
+              - column: { name: summary, value: "平铺式双栈 Monorepo，集成 4 个 Spring Boot 4 微服务、Thymeleaf SSR 后台、AI 数字分身与电影感 3D 滚轮叙事前端。" }
+              - column: { name: content, value: "本项目采用完全对称的公共基座（ja_lib_common / sp_lib_config ↔ da_pkg_common / fl_pkg_widget），后端涵盖 JPA、MyBatis、Liquibase YAML、Redis、RabbitMQ、Spring Security 7 与 GraalVM Native；前端基于 Bloc + Cubit + Freezed + go_router 实现四阶段 3D 滚轮正倒放与面板内局域路由。" }
+              - column: { name: tech_stack_csv, value: "Java 25,Spring Boot 4,Flutter Web,Bloc,Liquibase,RabbitMQ,GraalVM Native" }
+              - column: { name: repo_url, value: "https://github.com/eneisyou/flsp" }
+              - column: { name: demo_url, value: "https://eneisyou.me" }
+              - column: { name: highlight, valueBoolean: true }
+              - column: { name: display_order, valueNumeric: 1 }
+        - insert:
+            tableName: t_project
+            columns:
+              - column: { name: slug, value: "digital-twin-engine" }
+              - column: { name: title, value: "AI 面试数字分身引擎" }
+              - column: { name: subtitle, value: "Spring AI Tool Calling + @HttpExchange 跨服务编排" }
+              - column: { name: category, value: "AI 工程" }
+              - column: { name: summary, value: "面向面试官的智能数字分身，支持实时查询数据库最新简历、技术对比分析以及一键代发面试邀约。" }
+              - column: { name: content, value: "通过 Spring 7 声明式 HTTP 客户端跨服务聚合 sp_svc_resume 与 sp_svc_visitor 数据，并配备 Resilience4j 断路器熔断降级机制确保外部大模型或下游服务不可用时仍能优雅响应。" }
+              - column: { name: tech_stack_csv, value: "Spring AI 2.0,@HttpExchange,Resilience4j,Virtual Threads" }
+              - column: { name: repo_url, value: "https://github.com/eneisyou/flsp" }
+              - column: { name: highlight, valueBoolean: true }
+              - column: { name: display_order, valueNumeric: 2 }
+        - insert:
+            tableName: t_project
+            columns:
+              - column: { name: slug, value: "serverless-native-pipeline" }
+              - column: { name: title, value: "GraalVM Native Serverless 交付流水线" }
+              - column: { name: subtitle, value: "毫秒冷启动容器镜像 + 跨架构 CI/CD" }
+              - column: { name: category, value: "云原生" }
+              - column: { name: summary, value: "基于 Gradle bootBuildImage 与 GitHub Actions 自动构建 linux/amd64 原生镜像并推送至 ghcr.io，适配 GCP Cloud Run 与阿里云 FC。" }
+              - column: { name: content, value: "针对 Serverless 缩容至 0 特性设计了动态 PORT 监听、无状态 Session 托管以及通过 @ConditionalOnProperty 一键降级常驻 MQ 消费者的工程规范。" }
+              - column: { name: tech_stack_csv, value: "GraalVM Native,Gradle 9,GitHub Actions,Colima,PostgreSQL" }
+              - column: { name: repo_url, value: "https://github.com/eneisyou/flsp" }
+              - column: { name: highlight, valueBoolean: false }
+              - column: { name: display_order, valueNumeric: 3 }
+      # ------------------------------------------------------------------------
+      # 【L2 种子数据回滚策略（清空四张表测试数据）】
+      # ------------------------------------------------------------------------
+      rollback:
+        - delete: { tableName: t_project }
+        - delete: { tableName: t_skill }
+        - delete: { tableName: t_experience }
+        - delete: { tableName: t_profile }

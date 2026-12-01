@@ -1,36 +1,28 @@
-# This file configures the analyzer, which statically analyzes Dart code to
-# check for errors, warnings, and lints.
-#
-# The issues identified by the analyzer are surfaced in the UI of Dart-enabled
-# IDEs (https://dart.dev/tools#ides-and-editors). The analyzer can also be
-# invoked from the command line by running `flutter analyze`.
+# ==============================================================================
+# 【L1 文件定位】fl_app_client Flutter 主应用静态分析配置
+# ------------------------------------------------------------------------------
+# - 职责：继承 Monorepo 根目录的统一 Dart/Flutter Lint 规则，并为 `fl_app_client`
+#   精确配置 `analyzer.exclude` 边界，排除构建产物、各端平台样板目录及代码生成文件。
+# - 上下游引用：
+#   * 上游继承：`../analysis_options.yaml`（Monorepo 根部共享静态检查基线）；
+#   * 下游生效范围：`fl_app_client/lib/**` 与 `fl_app_client/test/**` 下全部手写 Dart 文件；
+#   * 对应后端对照：相当于 Java 侧 Maven Checkstyle / SpotBugs / Compiler Lint 配置。
+# ==============================================================================
 
-# The following line activates a set of recommended lints for Flutter apps,
-# packages, and plugins designed to encourage good coding practices.
+# 【规范】通过 include 继承根级共享 Lint，确保 da_pkg_common / fl_pkg_widget / fl_app_client 代码风格统一
 include: ../analysis_options.yaml
 
 analyzer:
+  # 【强制】排除编译产物、平台壳目录及 build_runner 自动生成代码，避免误报告警拖慢 `dart analyze`
   exclude:
     - build/**
     - android/**
     - ios/**
     - web/**
     - macos/**
-
-linter:
-  # The lint rules applied to this project can be customized in the
-  # section below to disable rules from the `package:flutter_lints/flutter.yaml`
-  # included above or to enable additional rules. A list of all available lints
-  # and their documentation is published at https://dart.dev/lints.
-  #
-  # Instead of disabling a lint rule for the entire project in the
-  # section below, it can also be suppressed for a single line of code
-  # or a specific dart file by using the `// ignore: name_of_lint` and
-  # `// ignore_for_file: name_of_lint` syntax on the line or in the file
-  # producing the lint.
-  rules:
-    # avoid_print: false  # Uncomment to disable the `avoid_print` rule
-    # prefer_single_quotes: true  # Uncomment to enable the `prefer_single_quotes` rule
-
-# Additional information about this file can be found at
-# https://dart.dev/guides/language/analysis-options
+    # Freezed 不可变状态/事件生成文件（由 resume_bloc.dart / twin_chat_bloc.dart / visitor_cubit.dart 生成）
+    - "**/*.freezed.dart"
+    # json_serializable 等标准生成器产物
+    - "**/*.g.dart"
+    # injectable_generator 自动生成的 get_it 依赖注册表（lib/di/injection.config.dart）
+    - "**/*.config.dart"

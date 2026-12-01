@@ -1,0 +1,21 @@
+# ==============================================================================
+# 【L1 文件定位】Liquibase 主编排清单（sp_svc_resume 数据库迁移总入口）
+# ------------------------------------------------------------------------------
+# - 职责：按严格时间顺序编排所有增量变更集（ChangeSet），Liquibase 会将每条已执行记录的
+#   MD5 校验和写入数据库 `databasechangelog` 表中，确保同一变更永不重复执行。
+# - 黄金铁律：[Liquibase 生产强制] 已上线环境的旧变更集文件严禁直接篡改！
+#   任何新字段（如本例的 003 乐观锁 version 列）必须通过追加新编号文件演进。
+# - 上下游引用：被 application.yaml 的 `spring.liquibase.change-log` 引用，
+#   并在 GraalVM Native 构建时由 SpLibConfigRuntimeHints 打包进镜像。
+# ==============================================================================
+databaseChangeLog:
+  # 【L2 变更序列】严格按编号顺序执行：建表 -> 开发种子数据 -> 增量演进加列
+  # 1) 初始化 4 张核心表（t_profile / t_experience / t_skill / t_project）与排序索引
+  - include:
+      file: db/changelog/changes/001-init-resume-schema.yaml
+  # 2) 仅在 context=dev 时写入演示简历数据（生产 contexts=prod 自动跳过）
+  - include:
+      file: db/changelog/changes/002-seed-dev-resume-data.yaml
+  # 3) 增量演进：为 t_project 追加 JPA @Version 乐观锁版本号列（不改动历史 001 脚本）
+  - include:
+      file: db/changelog/changes/003-add-project-version-column.yaml

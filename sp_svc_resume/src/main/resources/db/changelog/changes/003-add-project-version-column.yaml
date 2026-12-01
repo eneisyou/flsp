@@ -1,0 +1,44 @@
+# ==============================================================================
+# 【L1 文件定位】Liquibase 增量演进变更集 003：为 t_project 新增乐观锁 version 列
+# ------------------------------------------------------------------------------
+# - 职责：示范真实生产环境中如何「不修改历史 001 建表文件」，而是通过追加新变更集安全加列。
+# - 上下游联动：
+#   * 支撑 ProjectEntity 中的 `@Version private Long version;` 乐观锁并发防覆盖机制；
+#   * Hibernate 启动时 `ddl-auto: validate` 会严格校验本列是否存在，确保代码与表结构同步演进。
+# - 性质：[Liquibase 生产演进最佳实践] 附带 preConditions（列不存在才加）与 rollback（可一键删列回退）。
+# ==============================================================================
+databaseChangeLog:
+  - changeSet:
+      id: 003-add-project-version-column
+      author: eneisyou
+      comment: 为 t_project 增加 JPA @Version 乐观锁版本号列，防止多端同时编辑覆盖数据
+      # ------------------------------------------------------------------------
+      # 【L2 前置幂等检查：仅当 t_project.version 列不存在时执行加列】
+      # ------------------------------------------------------------------------
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            columnExists:
+              tableName: t_project
+              columnName: version
+      # ------------------------------------------------------------------------
+      # 【L2 增量 DDL：追加非空 BIGINT 乐观锁列并回填历史行初始值 0】
+      # ------------------------------------------------------------------------
+      changes:
+        - addColumn:
+            tableName: t_project
+            columns:
+              - column:
+                  name: version
+                  type: BIGINT
+                  # 【关键】对存量历史行填充初始版本号 0，避免加 NOT NULL 列时在已有数据的生产库上失败
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+      # ------------------------------------------------------------------------
+      # 【L2 回滚策略：版本回退时直接删除 version 列】
+      # ------------------------------------------------------------------------
+      rollback:
+        - dropColumn:
+            tableName: t_project
+            columnName: version

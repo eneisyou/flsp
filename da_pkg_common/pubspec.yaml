@@ -1,0 +1,39 @@
+# ==============================================================================
+# 【L1 文件定位】纯 Dart 公共契约包清单（da_pkg_common，与后端 ja_lib_common 严格对称）
+# ------------------------------------------------------------------------------
+# - 职责：集中封装与后端 Java 25 Record 1:1 镜像的不可变 DTO、统一响应信封、异常处理、
+#   Dio HTTP 客户端以及后端离线演示兜底数据。
+# - 架构红线：[本项目架构取舍] 严禁引入 `flutter: sdk: flutter`！
+#   保持 100% 纯 Dart，确保本包既能给 Flutter Web/iOS/Android 使用，也能直接被纯 Dart CLI、
+#   服务端脚本或毫秒级 `dart test` 独立运行！
+# - 上下游联动：
+#   * 向上归属根目录 pubspec.yaml（通过 `resolution: workspace` 接入 Dart Pub Workspaces）；
+#   * 向下被 fl_pkg_widget 与 fl_app_client 依赖；
+#   * 跨端契约 1:1 对齐后端 ja_lib_common/.../ResumeContracts.java 与 ApiResponse.java。
+# ==============================================================================
+
+name: da_pkg_common
+description: Pure Dart shared contracts, DTOs, and REST client for flsp (zero Flutter dependency).
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.14.0
+
+# 【作用】声明加入根目录 Dart 3.14 Pub Workspaces，共享根 pubspec.lock 与统一依赖解析图。
+# 【性质】[Dart Pub Workspaces 强制] 必须与根目录 pubspec.yaml 的 `workspace:` 列表双向呼应。
+resolution: workspace
+
+dependencies:
+  dio: ^5.8.0               # 企业级 HTTP 客户端（拦截器、超时控制、统一异常分类）
+  freezed_annotation: ^3.0.0 # Freezed 3.0 编译期不可变数据类注解（仅运行时注解标记，体积微小）
+  json_annotation: ^4.12.0  # JSON 蛇形/驼峰映射注解（@JsonSerializable / @JsonKey）
+  meta: ^1.16.0             # Dart 官方静态分析契约注解（@immutable / @useResult / @visibleForTesting）
+
+dev_dependencies:
+  # 【原理】以下为编译期代码生成工具与静态检查，绝不打入最终前端发布包
+  build_runner: any         # 统一代码生成调度器（执行 `dart run build_runner build`）
+  freezed: any              # 生成 *.freezed.dart（copyWith / == / hashCode / toString）
+  json_serializable: any    # 生成 *.g.dart（零反射高性能 fromJson / toJson，兼容 Web/Wasm 树摇）
+  lints: ^6.0.0             # Dart 3.14 配套严格代码规范（与 flutter_lints ^6.0.0 兼容对齐）
+  test: any                 # 纯 Dart 单元测试框架（秒级跑 `dart test`，无需起 Flutter 引擎）

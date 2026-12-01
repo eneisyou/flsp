@@ -1,0 +1,61 @@
+<!--/*
+  ==============================================================================
+  【L1 文件定位】管理员独立登录页（templates/login.html，不继承后台导航母版）
+  ------------------------------------------------------------------------------
+  - 上下游联动：
+    * GET /admin/login 由 LoginController#loginPage 渲染本页；
+    * POST /admin/login 由 AdminSecurityConfig 中的 formLogin 过滤器自动拦截校验；
+    * `${param.error}` / `${param.logout}` 读取 Spring Security 重定向附加的 URL 查询参数。
+  ==============================================================================
+*/-->
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>管理员登录 · flsp Admin</title>
+    <!--/* 【作用】th:href="@{/css/admin.css}" 加载统一暗黑青橙主题（/css/** 已在 AdminSecurityConfig 白名单放行） */-->
+    <link rel="stylesheet" th:href="@{/css/admin.css}">
+</head>
+<body>
+<div class="login-shell">
+    <div class="card login-card">
+        <div class="brand" style="margin-bottom: 18px;">
+            <span class="brand-dot"></span>
+            <span>FLSP ADMIN CONSOLE</span>
+        </div>
+        <h1 class="page-title" style="font-size: 20px;">后台管理登录</h1>
+        <p class="page-subtitle" style="margin-bottom: 20px;">
+            Spring Security 7 表单鉴权 · 管理简历、作品集与访客邀约
+        </p>
+
+        <!--/* 【联动】认证失败时 Security 重定向到 /admin/login?error，触发此处提示渲染 */-->
+        <div th:if="${param.error}" class="alert alert-error">
+            用户名或密码错误，请重试。
+        </div>
+        <!--/* 【联动】安全退出后 Security 重定向到 /admin/login?logout */-->
+        <div th:if="${param.logout}" class="alert alert-success">
+            您已安全退出登录。
+        </div>
+
+        <!--/* 【关键】必须使用 th:action 而非原生 action，Thymeleaf 才会自动补齐隐藏的 CSRF 令牌 <input type="hidden" name="_csrf"> */-->
+        <form th:action="@{/admin/login}" method="post">
+            <div class="form-group">
+                <label for="username">管理员账号</label>
+                <!--/* 【性质】[Spring Security 约定] 默认表单参数名固定为 username 与 password */-->
+                <input id="username" name="username" type="text" class="form-control"
+                       placeholder="admin" required autofocus>
+            </div>
+            <div class="form-group">
+                <label for="password">密码</label>
+                <input id="password" name="password" type="password" class="form-control"
+                       placeholder="请输入密码" required>
+            </div>
+            <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 8px;">
+                登录控制台
+            </button>
+        </form>
+    </div>
+</div>
+</body>
+</html>

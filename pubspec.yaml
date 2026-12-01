@@ -1,17 +1,35 @@
-# 官方规定：根目录只是个“空壳总管”，不写业务代码，名字直接写一个下划线 _ 即可
+# ==============================================================================
+# 【L1 文件定位】Dart 3.14 Pub Workspaces 根目录空壳总管
+# ------------------------------------------------------------------------------
+# - 职责：与后端 settings.gradle.kts 严格对称，统一纳管平铺在根目录的 3 个前端包，
+#   让整个前端 Monorepo 共享一份 pubspec.lock 与单一依赖解析图，避免子包版本分裂。
+# - 上下游引用：
+#   * 向下纳管 da_pkg_common、fl_pkg_widget、fl_app_client；
+#   * 各子包的 pubspec.yaml 中必须声明 `resolution: workspace` 与本文件双向绑定；
+#   * 被根目录命令 `flutter pub get` 与 .github/workflows/ci.yaml 读取。
+# - 未来拆仓说明：
+#   若将来将 da_pkg_common / fl_pkg_widget 拆为独立 GitHub 仓库，需移除对应子包中的
+#   `resolution: workspace`，并改为 Git Tag 依赖（详见 fl_pkg_widget/pubspec.yaml 与
+#   fl_app_client/pubspec.yaml 中的注释指南）。
+# ==============================================================================
+
+# 【作用】根空壳占位名，表示根目录本身不是可被其他包 import 的 Dart 库。
+# 【性质】[Dart Pub Workspaces 官方规范] 使用 `_` 避免与子包产生命名空间混淆。
 name: _
 
-# 空壳总管绝对不能发到 pub.dev，上锁！
+# 【作用】禁止被误发布到公共 pub.dev 仓库。
+# 【性质】[生产规范] 私有 Monorepo 必须设置 `publish_to: none`。
 publish_to: none
 
+# 【作用】锁定工作区最低 Dart SDK 版本为 3.14.0（支持 Dart 3.x sealed / pattern matching /
+#         null-aware elements / Pub Workspaces 与 Flutter 解耦版 `material_ui` 生态）。
+# 【性质】[Dart 强制] 所有子包的 sdk 约束必须与根工作区兼容。
 environment:
-  # Pub Workspaces 要求 Dart SDK 至少是 3.6.0 及以上
   sdk: ^3.14.0
 
-# ★ 核心清单：把下面所有平铺的子包目录路径一个个报上来
-# （平铺结构推荐像这样一条条手写，比写通配符 * 更稳，不会误伤 docs/ 或脚本目录）
+# 【作用】声明加入工作区的 3 个平铺子包（前缀规范：da_=纯Dart, fl_=Flutter, pkg_=复用包, app_=可运行应用）。
+# 【联动】在根目录执行一次 `flutter pub get` 即可同时解析并链接全部 3 个子包，无需手写相对 path 覆盖。
 workspace:
-  - fl_pkg_widget
-  - fl_plg_native
-  - fl_plg_native/example # ★ 关键！插件肚子里自带的 example 也要报上来，不然 pub get 会报错说发现“野包”
-  - fl_app_client
+  - da_pkg_common  # 纯 Dart 公共契约（零 Flutter 依赖，镜像后端 ja_lib_common）
+  - fl_pkg_widget  # Flutter 设计系统与 3D 叙事舞台组件库（无业务逻辑，纯 UI + 动画引擎）
+  - fl_app_client  # Flutter 多端主应用（一期 Web，负责 DI / Bloc+Cubit / go_router / 页面组装）

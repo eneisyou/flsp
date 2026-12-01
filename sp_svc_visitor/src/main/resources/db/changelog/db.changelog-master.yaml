@@ -1,0 +1,14 @@
+# ==============================================================================
+# 【L1 文件定位】Liquibase 主编排清单（sp_svc_visitor 专属 visitor Schema 迁移入口）
+# ------------------------------------------------------------------------------
+# - 职责：按数字序号严格递增的顺序编排本微服务全部 DDL 建表与种子数据变更集。
+# - 上下游引用：由 application.yaml 中的 `spring.liquibase.change-log` 自动加载；
+#   执行记录持久化在同 Schema 下的 `databasechangelog` 表中，确保每份变更集仅执行一次。
+# ==============================================================================
+databaseChangeLog:
+  # 001：创建访客留言表 t_visitor_message、项目统计表 t_project_stats 与复合索引
+  - include:
+      file: db/changelog/changes/001-init-visitor-schema.yaml
+  # 002：仅在 context=dev 时写入演示用公开留言、待审核邀约与作品初始点赞数据
+  - include:
+      file: db/changelog/changes/002-seed-dev-visitor-data.yaml

@@ -1,0 +1,24 @@
+# ==============================================================================
+# 【L1 文件定位】da_pkg_common 静态代码分析规则配置（供 `dart analyze` 与 IDE 实时读取）
+# ------------------------------------------------------------------------------
+# - 职责：定义纯 Dart 共享核心包（零 Flutter 依赖）的 Lint 规则基线与代码生成产物排除名单。
+# - 上下游联动：
+#   * 与 `fl_pkg_widget/analysis_options.yaml`（基于 `flutter_lints`）形成分工：本包不含任何
+#     Flutter Widget，故引入纯 Dart 官方 `package:lints/recommended.yaml`；
+#   * 与 `build_runner` 联动：排除 `*.g.dart` 与 `*.freezed.dart`，防止生成代码触发人工风格告警。
+# - 性质：[Dart 官方工程规范] 静态分析零告警（Zero Warnings）是本项目 CI 门禁红线。
+# ==============================================================================
+
+# 【作用】继承 Dart 官方推荐规则集（覆盖空安全、类型推导、不可变字段、无用 import、注释语法等检查）。
+# 【取舍】相比最轻量的 `core.yaml`，`recommended.yaml` 额外开启 `prefer_const_constructors`、
+#         `avoid_redundant_argument_values` 等生产级规范，且不会像极严苛自定义规则那样制造噪音。
+include: package:lints/recommended.yaml
+
+analyzer:
+  # 【作用】将编译期自动生成的源码文件移出静态分析范围。
+  # 【原理】`json_serializable`（`*.g.dart`）与 `freezed`（`*.freezed.dart`）生成的代码侧重机器正确性，
+  #         可能包含冗长类型转换或非人工排版；排除后既加速 `dart analyze`，又避免误报干扰开发。
+  # 【性质】[build_runner 生态强制规范]
+  exclude:
+    - "**/*.g.dart"
+    - "**/*.freezed.dart"

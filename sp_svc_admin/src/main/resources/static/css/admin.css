@@ -1,0 +1,408 @@
+/* ============================================================================
+ * 【L1 文件定位】sp_svc_admin 后台控制台样式表（与前台 Flutter 黑·青·橙流光视觉语言统一）
+ * ----------------------------------------------------------------------------
+ * - 职责：使用原生 CSS Custom Properties（--bg / --cyan / --orange）零构建工具复刻
+ *   与前台 fl_pkg_widget/lib/src/theme/flsp_theme.dart 同源的电影感深色青橙色板。
+ * - 联动：被 templates/layout.html 与 templates/login.html 通过 th:href="@{/css/admin.css}" 引用，
+ *   并在 AdminSecurityConfig 中放行 `/css/**` 允许未登录加载登录页样式。
+ * ============================================================================ */
+
+/* ============================================================================
+ * 1. 设计令牌（CSS Custom Properties）：全局深色黑·青·橙色板，一处修改全站同步
+ * ============================================================================ */
+:root {
+    --bg: #080b12;                        /* 深空底色（与前台 Flutter 深色画布一致） */
+    --surface: #111827;                   /* 卡片主体表面层 */
+    --surface-elevated: #172033;          /* 悬浮/次级高亮表面层 */
+    --border: #24314a;                    /* 细描边分隔线色 */
+    --text: #e5edf8;                      /* 主正文浅冷白文字 */
+    --text-muted: #8fa1bf;                /* 次级说明与表头灰蓝文字 */
+    --cyan: #06b6d4;                      /* 主品牌色：科技青（强调交互与激活态） */
+    --cyan-soft: rgba(6, 182, 212, 0.14); /* 科技青柔和底色（徽章/导航高亮/焦点光环） */
+    --orange: #f97316;                    /* 点缀暖色：流光橙（强调 CTA、待审核与精选） */
+    --orange-soft: rgba(249, 115, 22, 0.16); /* 流光橙柔和底色 */
+    --danger: #ef4444;                    /* 危险/错误语义红（删除按钮与报错横幅） */
+    --success: #10b981;                   /* 成功/在线语义绿（服务在线徽章与成功提示） */
+}
+
+/* ============================================================================
+ * 2. 全局盒模型重置、背景环境光与超链接基础样式
+ * ============================================================================ */
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", sans-serif;
+    /* 左上青光 + 右下橙光双径向渐变，营造电影感暗黑流光氛围 */
+    background: radial-gradient(circle at 12% 10%, rgba(6, 182, 212, 0.12), transparent 35%),
+                radial-gradient(circle at 88% 85%, rgba(249, 115, 22, 0.1), transparent 35%),
+                var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+}
+
+a {
+    color: var(--cyan);
+    text-decoration: none;
+}
+
+a:hover {
+    text-decoration: underline;
+}
+
+/* ============================================================================
+ * 3. 顶部吸顶毛玻璃导航栏（对应 templates/layout.html 的 <header class="topbar">）
+ * ============================================================================ */
+.topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 28px;
+    height: 64px;
+    background: rgba(17, 24, 39, 0.92);
+    border-bottom: 1px solid var(--border);
+    backdrop-filter: blur(10px);
+    position: sticky;
+    top: 0;
+    z-index: 20;
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    color: var(--text);
+}
+
+/* 品牌青橙渐变呼吸感发光圆点 */
+.brand-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--cyan), var(--orange));
+    box-shadow: 0 0 12px var(--cyan);
+}
+
+.nav-links {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.nav-link {
+    padding: 8px 14px;
+    border-radius: 8px;
+    color: var(--text-muted);
+    font-size: 14px;
+    font-weight: 500;
+    transition: all 0.15s ease;
+}
+
+.nav-link:hover {
+    color: var(--text);
+    background: var(--surface-elevated);
+    text-decoration: none;
+}
+
+/* 与 layout.html 中 th:classappend="${activeNav == ...} ? ' active'" 联动高亮当前路由 */
+.nav-link.active {
+    color: var(--cyan);
+    background: var(--cyan-soft);
+    border: 1px solid rgba(6, 182, 212, 0.35);
+}
+
+.user-bar {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-size: 13px;
+    color: var(--text-muted);
+}
+
+/* ============================================================================
+ * 4. 页面主体容器、页眉标题区与自适应响应式网格（grid-4 / grid-2）
+ * ============================================================================ */
+.container {
+    max-width: 1180px;
+    margin: 28px auto;
+    padding: 0 24px 48px;
+}
+
+.page-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 22px;
+    gap: 16px;
+}
+
+.page-title {
+    margin: 0;
+    font-size: 24px;
+    font-weight: 700;
+}
+
+.page-subtitle {
+    margin: 4px 0 0;
+    color: var(--text-muted);
+    font-size: 14px;
+}
+
+/* 4 列自适应指标卡网格（窄屏自动折行） */
+.grid-4 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 16px;
+    margin-bottom: 24px;
+}
+
+/* 2 列自适应表单字段网格 */
+.grid-2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 16px;
+}
+
+/* ============================================================================
+ * 5. 卡片容器、KPI 统计数字、语义状态徽章（Badge）与 Flash 提示横幅（Alert）
+ * ============================================================================ */
+.card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 20px;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
+}
+
+.stat-label {
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--text-muted);
+}
+
+.stat-value {
+    margin-top: 8px;
+    font-size: 30px;
+    font-weight: 700;
+    color: var(--cyan);
+}
+
+.stat-value.accent-orange {
+    color: var(--orange);
+}
+
+.badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.badge-cyan {
+    background: var(--cyan-soft);
+    color: var(--cyan);
+    border: 1px solid rgba(6, 182, 212, 0.35);
+}
+
+.badge-orange {
+    background: var(--orange-soft);
+    color: var(--orange);
+    border: 1px solid rgba(249, 115, 22, 0.35);
+}
+
+.badge-success {
+    background: rgba(16, 185, 129, 0.15);
+    color: var(--success);
+    border: 1px solid rgba(16, 185, 129, 0.35);
+}
+
+.badge-muted {
+    background: rgba(143, 161, 191, 0.14);
+    color: var(--text-muted);
+    border: 1px solid rgba(143, 161, 191, 0.25);
+}
+
+/* 渲染 layout.html 中的 successMessage / errorMessage Flash 横幅 */
+.alert {
+    padding: 12px 16px;
+    border-radius: 10px;
+    margin-bottom: 18px;
+    font-size: 14px;
+}
+
+.alert-success {
+    background: rgba(16, 185, 129, 0.14);
+    border: 1px solid rgba(16, 185, 129, 0.4);
+    color: #6ee7b7;
+}
+
+.alert-error {
+    background: rgba(239, 68, 68, 0.14);
+    border: 1px solid rgba(239, 68, 68, 0.4);
+    color: #fca5a5;
+}
+
+/* ============================================================================
+ * 6. 按钮家族（主操作青色 / CTA 橙色 / 次级幽灵 / 危险删除 / 表格紧凑尺寸）
+ * ============================================================================ */
+.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 9px 16px;
+    border-radius: 9px;
+    border: 1px solid transparent;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.btn-primary {
+    background: linear-gradient(135deg, var(--cyan), #0891b2);
+    color: #04131c;
+}
+
+.btn-primary:hover {
+    filter: brightness(1.08);
+    text-decoration: none;
+}
+
+.btn-orange {
+    background: linear-gradient(135deg, var(--orange), #ea580c);
+    color: #160a02;
+}
+
+.btn-orange:hover {
+    filter: brightness(1.08);
+    text-decoration: none;
+}
+
+.btn-ghost {
+    background: transparent;
+    border-color: var(--border);
+    color: var(--text);
+}
+
+.btn-ghost:hover {
+    background: var(--surface-elevated);
+    text-decoration: none;
+}
+
+.btn-danger {
+    background: rgba(239, 68, 68, 0.16);
+    border-color: rgba(239, 68, 68, 0.4);
+    color: #fca5a5;
+}
+
+.btn-danger:hover {
+    background: rgba(239, 68, 68, 0.28);
+}
+
+.btn-sm {
+    padding: 5px 11px;
+    font-size: 12px;
+}
+
+/* ============================================================================
+ * 7. 数据表格样式（项目列表 projects/list.html & 访客审核表 visitors/list.html）
+ * ============================================================================ */
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+th, td {
+    padding: 13px 12px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    font-size: 14px;
+    vertical-align: top;
+}
+
+th {
+    color: var(--text-muted);
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+}
+
+/* ============================================================================
+ * 8. 表单控件、聚焦光环与后端 Bean Validation 字段错误红字（.field-error）
+ * ============================================================================ */
+.form-group {
+    margin-bottom: 15px;
+}
+
+.form-group label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 13px;
+    color: var(--text-muted);
+    font-weight: 500;
+}
+
+.form-control {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 14px;
+}
+
+.form-control:focus {
+    outline: none;
+    border-color: var(--cyan);
+    box-shadow: 0 0 0 3px var(--cyan-soft);
+}
+
+textarea.form-control {
+    min-height: 96px;
+    resize: vertical;
+}
+
+/* 对应 projects/form.html 中的 th:errors="*{...}" 字段级红字错误回显 */
+.field-error {
+    margin-top: 5px;
+    font-size: 12px;
+    color: #fca5a5;
+}
+
+.checkbox-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+/* ============================================================================
+ * 9. 独立登录页居中外壳（login.html）与行内弹性操作按钮组
+ * ============================================================================ */
+.login-shell {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+}
+
+.login-card {
+    width: 100%;
+    max-width: 410px;
+}
+
+.inline-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}

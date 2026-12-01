@@ -1,0 +1,14 @@
+# ==============================================================================
+# 【L1 文件定位】Spring Boot 3 / 4 自动配置 SPI 注册清单
+# ------------------------------------------------------------------------------
+# - 职责：告诉 Spring Boot 启动时的 `@EnableAutoConfiguration` 机制，在扫描到本 Jar 时
+#   自动加载哪些 `@AutoConfiguration` 类，实现「下游微服务引入依赖即生效，零手动 @Import」。
+# - 原理/历史演进：[Spring Boot 3/4 强制规范]
+#   Spring Boot 2.x 时代使用 `META-INF/spring.factories`；
+#   自 Spring Boot 3.0 起已彻底废弃旧文件，Spring Boot 4 强制要求使用本固定路径：
+#   `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`
+#   每行填写一个全限定类名（允许 `#` 开头注释与空行）。
+# - 联动：被全部 4 个 sp_svc_* 微服务启动时自动读取。
+# ==============================================================================
+me.eneisyou.sp_lib_config.autoconfigure.AuditAopAutoConfiguration
+me.eneisyou.sp_lib_config.autoconfigure.WebCommonAutoConfiguration

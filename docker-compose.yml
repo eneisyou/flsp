@@ -1,0 +1,92 @@
+# ==============================================================================
+# 【L1 文件定位】本地开发基础设施编排文件（PostgreSQL 17 + Redis 7 + RabbitMQ 4）
+# ------------------------------------------------------------------------------
+# - 职责：一键拉起 4 个 Spring Boot 微服务依赖的全部有状态中间件，做到本地环境 100% 一致。
+# - macOS + Colima 适配提示：
+#   * 本地通过 `colima start` 提供 Docker Daemon；
+#   * 若运行 Testcontainers 集成测试，需在 ~/.zshrc 配置：
+#     export DOCKER_HOST="unix://${HOME}/.colima/default/docker.sock"
+#     export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE="/var/run/docker.sock"
+# - 上下游引用：
+#   * 挂载 ./docker/postgres/init-schemas.sql 自动建好 resume / visitor / twin 三个 Schema；
+#   * 端口与凭据默认对应 sp_svc_resume / sp_svc_visitor / sp_svc_twin / sp_svc_admin
+#     各自 application.yaml 中的环境变量默认值。
+# - 命名解耦原则：[本项目架构取舍] 服务名、库名、卷名均不含仓库名 flsp，
+#   方便同一套本地中间件容器同时支撑多个微服务项目。
+# ==============================================================================
+
+services:
+  # ----------------------------------------------------------------------------
+  # 1. PostgreSQL 17 关系型数据库（sp_svc_resume 与 sp_svc_visitor 持久化底座）
+  # ----------------------------------------------------------------------------
+  postgres:
+    image: postgres:17-alpine     # Alpine 精简镜像，体积小、冷启动快
+    restart: unless-stopped       # 容器意外退出自动重启，宿主机重启后可自动恢复
+    environment:
+      POSTGRES_DB: eneisyou_db
+      POSTGRES_USER: eneisyou
+      POSTGRES_PASSWORD: dev_password # 仅限本地开发，生产环境必须通过云端 Secret Manager 注入
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data # 命名卷持久化数据，执行 `docker compose down` 不会丢数据
+      # 【作用】首次初始化空数据卷时，PostgreSQL 官方入口脚本会自动按字典序执行该目录下所有 .sql 文件
+      # 【性质】[PostgreSQL 镜像规范] 末尾 `:ro` 表示只读挂载，防止容器内误修改宿主机脚本
+      - ./docker/postgres/init-schemas.sql:/docker-entrypoint-initdb.d/01-init-schemas.sql:ro
+    healthcheck:
+      # 【作用】周期探测数据库是否真正就绪可接受连接（端口通不代表恢复完成）
+      test: ["CMD-SHELL", "pg_isready -U eneisyou -d eneisyou_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ----------------------------------------------------------------------------
+  # 2. Redis 7 内存存储（双重教学职责）
+  #    - sp_svc_resume：Spring Cache 声明式缓存（@Cacheable resumeBundle）
+  #    - sp_svc_twin：Spring Data Redis 实体映射（@RedisHash 会话上下文）
+  #    - sp_svc_admin：可选分布式 Session 存储（配合 Serverless 无状态扩展）
+  # ----------------------------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # 【作用】开启 AOF（Append Only File）持久化，重启容器后仍可保留缓存/会话数据
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # ----------------------------------------------------------------------------
+  # 3. RabbitMQ 4 消息队列（带 Web 管理后台，供异步事件解耦与死信队列教学）
+  #    - 5672：AMQP 0-9-1 协议端口（Spring Boot spring-boot-starter-rabbitmq 连接）
+  #    - 15672：Web 管理台（浏览器访问 http://localhost:15672，账号 eneisyou / dev_password）
+  #    - 联动：sp_svc_resume 发布简历变更 -> sp_svc_twin 订阅刷新缓存；
+  #            sp_svc_visitor 事务提交后发布留言事件 -> VisitorEventConsumer 消费（异常进 DLQ）。
+  # ----------------------------------------------------------------------------
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: eneisyou
+      RABBITMQ_DEFAULT_PASS: dev_password
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbit_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+# 【作用】声明受 Docker 管理的持久化命名卷（执行 `docker compose down -v` 才会彻底清空）
+volumes:
+  pg_data:
+  redis_data:
+  rabbit_data:

@@ -1,0 +1,102 @@
+<!--/*
+  ==============================================================================
+  【L1 文件定位】新建作品集项目 SSR 表单页（templates/projects/form.html）
+  ------------------------------------------------------------------------------
+  - 教学亮点：完整演示 Jakarta Bean Validation 后端校验 + `BindingResult` 原地回显：
+    `${#fields.hasErrors('slug')}` 检测单个字段是否报错，`th:errors="*{slug}"` 渲染中文校验文案。
+  - 上下游联动：对应 ResumeAdminController#newProjectForm（GET）与 #createProject（POST + PRG）。
+  ==============================================================================
+*/-->
+<!DOCTYPE html>
+<!--/* 【母版继承】复用 templates/layout.html 的全局样式、导航栏与 Flash 横幅 */-->
+<html lang="zh-CN"
+      xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout}">
+<head>
+    <title>新建项目</title>
+</head>
+<body>
+<!--/* 【内容插槽】注入母版 layout.html 的主内容区 */-->
+<div layout:fragment="content">
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">新建作品集项目</h1>
+            <p class="page-subtitle">采用 PRG（Post-Redirect-Get）模式与 Bean Validation 校验</p>
+        </div>
+        <a th:href="@{/admin/projects}" class="btn btn-ghost">返回项目列表</a>
+    </div>
+
+    <div class="card">
+        <!--/*
+          【表单双向绑定 + CSRF 自动注入】
+          - th:action="@{/admin/projects}" 自动注入隐藏 CSRF 令牌 <input type="hidden" name="_csrf" value="...">；
+          - th:object="${projectForm}" 将 ResumeAdminController 放入 Model 的 ProjectForm 设为星号表达式 *{...} 作用域；
+          - 校验失败回到本页时，th:field="*{...}" 自动保留用户已填内容，无需重新输入！
+        */-->
+        <form th:action="@{/admin/projects}" th:object="${projectForm}" method="post">
+            <div class="grid-2">
+                <div class="form-group">
+                    <label for="slug">项目标识 Slug *</label>
+                    <input id="slug" type="text" th:field="*{slug}" class="form-control" placeholder="my-awesome-project">
+                    <!--/* 【联动】与 ProjectForm 上的 @NotBlank / @Pattern 注解报错绑定，校验失败原地展示红字 */-->
+                    <div class="field-error" th:if="${#fields.hasErrors('slug')}" th:errors="*{slug}"></div>
+                </div>
+                <div class="form-group">
+                    <label for="title">项目标题 *</label>
+                    <input id="title" type="text" th:field="*{title}" class="form-control" placeholder="云原生实时引擎">
+                    <div class="field-error" th:if="${#fields.hasErrors('title')}" th:errors="*{title}"></div>
+                </div>
+                <div class="form-group">
+                    <label for="subtitle">副标题</label>
+                    <input id="subtitle" type="text" th:field="*{subtitle}" class="form-control">
+                </div>
+                <div class="form-group">
+                    <label for="category">项目分类 *</label>
+                    <input id="category" type="text" th:field="*{category}" class="form-control" placeholder="全栈架构 / AI 工程 / 云原生">
+                    <div class="field-error" th:if="${#fields.hasErrors('category')}" th:errors="*{category}"></div>
+                </div>
+                <div class="form-group">
+                    <label for="techStackText">技术栈（英文逗号分隔）</label>
+                    <input id="techStackText" type="text" th:field="*{techStackText}" class="form-control"
+                           placeholder="Java 25, Spring Boot 4, Flutter Web">
+                </div>
+                <div class="form-group">
+                    <label for="displayOrder">排序权重</label>
+                    <input id="displayOrder" type="number" th:field="*{displayOrder}" class="form-control">
+                </div>
+                <div class="form-group">
+                    <label for="repoUrl">代码仓库 URL</label>
+                    <input id="repoUrl" type="text" th:field="*{repoUrl}" class="form-control" placeholder="https://github.com/...">
+                </div>
+                <div class="form-group">
+                    <label for="demoUrl">演示链接 URL</label>
+                    <input id="demoUrl" type="text" th:field="*{demoUrl}" class="form-control" placeholder="https://...">
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="summary">一句话简介 *</label>
+                <input id="summary" type="text" th:field="*{summary}" class="form-control">
+                <div class="field-error" th:if="${#fields.hasErrors('summary')}" th:errors="*{summary}"></div>
+            </div>
+
+            <div class="form-group">
+                <label for="content">详细介绍</label>
+                <textarea id="content" th:field="*{content}" class="form-control"></textarea>
+            </div>
+
+            <div class="checkbox-row">
+                <input id="highlight" type="checkbox" th:field="*{highlight}">
+                <label for="highlight" style="margin:0;">标记为首页精选项目</label>
+            </div>
+
+            <div class="inline-actions" style="margin-top: 20px;">
+                <button type="submit" class="btn btn-primary">提交并保存</button>
+                <a th:href="@{/admin/projects}" class="btn btn-ghost">取消</a>
+            </div>
+        </form>
+    </div>
+</div>
+</body>
+</html>

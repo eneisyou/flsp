@@ -1,0 +1,82 @@
+<!--/*
+  ==============================================================================
+  【L1 文件定位】作品集项目管理列表页（templates/projects/list.html）
+  ------------------------------------------------------------------------------
+  - 教学亮点：展示 Thymeleaf 读取 Java 25 Record 访问器方法（`${p.title()}` 带括号调用）、
+    嵌套 `th:each` 遍历技术栈徽章、以及路径参数 URL 表达式 `@{/admin/projects/{id}/delete(id=${p.id()})}`。
+  - 上下游联动：对应 ResumeAdminController#listProjects 与 #deleteProject。
+  ==============================================================================
+*/-->
+<!DOCTYPE html>
+<!--/* 【母版继承】layout:decorate="~{layout}" 复用全局顶栏与 Flash 提示横幅 */-->
+<html lang="zh-CN"
+      xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{layout}">
+<head>
+    <title>作品集管理</title>
+</head>
+<body>
+<!--/* 【内容插槽】填充进母版 layout.html 的 <div layout:fragment="content"> */-->
+<div layout:fragment="content">
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">作品集项目管理</h1>
+            <p class="page-subtitle">通过 Spring 7 @HttpExchange + @Retryable 管理 sp_svc_resume 中的精选项目</p>
+        </div>
+        <!--/* 【路由跳转】th:href 生成上下文安全的项目新建页链接 */-->
+        <a th:href="@{/admin/projects/new}" class="btn btn-orange">+ 新建项目</a>
+    </div>
+
+    <div class="card">
+        <!--/* 【作用】#lists 是 Thymeleaf 内置集合工具对象，优雅处理空状态回显 */-->
+        <div th:if="${#lists.isEmpty(projects)}" style="padding: 24px 0; color: var(--text-muted); text-align: center;">
+            暂无项目数据，可点击右上角「新建项目」添加。
+        </div>
+        <!--/* 【条件渲染】仅在项目列表非空时渲染 HTML 表格 */-->
+        <table th:if="${!#lists.isEmpty(projects)}">
+            <thead>
+            <tr>
+                <th>排序</th>
+                <th>项目标题 / Slug</th>
+                <th>分类</th>
+                <th>技术栈</th>
+                <th>精选</th>
+                <th>操作</th>
+            </tr>
+            </thead>
+            <tbody>
+            <!--/* 【Java 25 Record 关键注意】th:each 遍历 Model 中的 projects 集合；ProjectDto 是 Record 而非传统 JavaBean，
+                    SpEL 中显式调用方法 `${p.title()}` / `${p.slug()}` 最稳定且兼容 GraalVM Native！ */-->
+            <tr th:each="p : ${projects}">
+                <td th:text="${p.displayOrder()}">1</td>
+                <td>
+                    <strong th:text="${p.title()}">Title</strong>
+                    <div style="font-size:12px; color: var(--text-muted);" th:text="${p.slug()}">slug</div>
+                    <div style="font-size:13px; margin-top:4px; color: var(--text-muted);" th:text="${p.summary()}">summary</div>
+                </td>
+                <td><span class="badge badge-cyan" th:text="${p.category()}">全栈</span></td>
+                <td>
+                    <!--/* 【嵌套遍历】内层 th:each 将项目技术栈 List<String> 逐个渲染为深色小徽章 */-->
+                    <div class="inline-actions">
+                        <span class="badge badge-muted" th:each="tech : ${p.techStack()}" th:text="${tech}">Java 25</span>
+                    </div>
+                </td>
+                <td>
+                    <!--/* 【作用】th:if 与 th:unless 构成互斥条件分支 */-->
+                    <span th:if="${p.highlight()}" class="badge badge-orange">精选</span>
+                    <span th:unless="${p.highlight()}" class="badge badge-muted">普通</span>
+                </td>
+                <td>
+                    <!--/* 【安全规范】危险删除操作一律用 POST 表单（自动带 CSRF 令牌），绝不用 GET 超链接（防爬虫/预加载误删！） */-->
+                    <form th:action="@{/admin/projects/{id}/delete(id=${p.id()})}" method="post" style="margin:0;">
+                        <button type="submit" class="btn btn-danger btn-sm">删除</button>
+                    </form>
+                </td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+</body>
+</html>

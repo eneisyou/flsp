@@ -1,5 +1,32 @@
-/// A Calculator.
-class Calculator {
-  /// Returns [value] plus 1.
-  int addOne(int value) => value + 1;
-}
+/// 【L1 文件定位】`fl_pkg_widget` 对外公共桶文件（Barrel File）
+///
+/// - 职责：作为前端 UI 设计系统与 3D 叙事引擎包的唯一对外导出入口，集中暴露黑·青·橙视觉 Token、
+///   响应式布局容器、显式/隐式双范式动效组件、悬浮胶囊顶栏、四阶段滚轮状态机以及双引擎解耦 `AvatarStage`，
+///   屏蔽 `lib/src/` 内部实现与私有辅助类。
+/// - 上下游联动：
+///   * 上游依赖：`da_pkg_common`（消费 `ExperienceDto` 等领域契约）与 `material_ui`；
+///   * 下游消费方：`fl_app_client` 统一通过 `import 'package:fl_pkg_widget/fl_pkg_widget.dart';` 引用；
+///   * 后端对称：本包在前端生态中的角色对称于后端的 `sp_lib_config`（框架增强基座）。
+/// - 架构规范：[Dart/Flutter 包封装规范] 严禁业务应用直接 import `lib/src/` 内部文件。
+library;
+
+// 【导出分组 1 · 显式动画标杆】AnimationController + FadeTransition/SlideTransition 交错浮现入场
+export 'src/animation/fade_slide_entrance.dart';
+
+// 【导出分组 2 · 杂志画廊与磨砂表面】Stage 4 专栏骨架、悬停分割线列表行、磨砂玻璃卡片、Stage 2 无卡片时间线
+export 'src/components/editorial_column.dart';
+export 'src/components/glass_card.dart';
+export 'src/components/resume_timeline_overlay.dart';
+
+// 【导出分组 3 · 容器级响应式布局】基于 LayoutBuilder 的最大阅读宽度容器与防溢出自适应 Wrap 栅格
+export 'src/layout/responsive_container.dart';
+
+// 【导出分组 4 · 全局常驻悬浮顶栏】青->橙流光描边 + BackdropFilter 毛玻璃胶囊导航栏
+export 'src/navbar/floating_capsule_navbar.dart';
+
+// 【导出分组 5 · 3D 叙事核心引擎】双引擎解耦 AvatarStage 舞台 + 单轴阻尼与 Animated Scrub Jump 滚轮状态机
+export 'src/stage/avatar_stage.dart';
+export 'src/stage/narrative_scroll_controller.dart';
+
+// 【导出分组 6 · 黑青橙电影视觉基座】Material 3 ThemeExtension Design Tokens 与 BuildContext 扩展语法糖
+export 'src/theme/flsp_theme.dart';

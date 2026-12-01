@@ -1,58 +1,55 @@
+<!-- ==========================================================================
+  【L1 文件定位】Flutter Web SPA 宿主 HTML 入口（fl_app_client/web/index.html）
+  ----------------------------------------------------------------------------
+  - 职责：承载 Flutter Web（Skwasm / CanvasKit）渲染画布的唯一单页宿主文档，负责
+    SEO 元信息、PWA 清单挂载、首屏防白屏渐变垫底以及引导加载 `flutter_bootstrap.js`。
+  - 上下游引用：
+    * 构建注入：执行 `flutter build web --base-href /subpath/` 时自动替换 `$FLUTTER_BASE_HREF`；
+    * 运行衔接：`flutter_bootstrap.js` 拉起 `lib/main.dart` 的 `main()` 并通过 `usePathUrlStrategy()`
+      接管浏览器地址栏（`/`, `/projects/:slug`），线上部署需配置 SPA fallback 回退到此文件；
+    * 对应后端对照：类似于 `sp_svc_admin` 的 Thymeleaf HTML 外壳，区别在于此处完全由客户端 SPA 接管渲染。
+  - 首屏无缝防白屏技巧（Zero-Flash First Paint）：
+    在 Flutter Web WASM/CanvasKit 引擎初始化的最初几百毫秒内，浏览器会先渲染 <body> 背景；
+    预先铺上与 `FlspThemeTokens.cinematic.stageGradient` 完全同源的黑·青·橙线性渐变，
+    并设置 `overflow: hidden` 禁止浏览器原生滚动条与 Flutter 滚轮争抢，消除冷启动白屏闪烁！
+=========================================================================== -->
 <!DOCTYPE html>
-<html>
+<html lang="zh-CN">
 <head>
-  <!--
-    If you are serving your web app in a path other than the root, change the
-    href value below to reflect the base path you are serving from.
-
-    The path provided below has to start and end with a slash "/" in order for
-    it to work correctly.
-
-    For more details:
-    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
-
-    This is a placeholder for base href that will be replaced by the value of
-    the `--base-href` argument provided to `flutter build`.
-  -->
+  <!-- 【强制】Flutter Web 构建占位符，确保子路径部署时静态资源与 Path URL 路由基准正确 -->
   <base href="$FLUTTER_BASE_HREF">
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="A new Flutter project.">
+  <!-- 【规范】viewport-fit=cover 适配刘海屏全面屏安全区，配合 Flutter SafeArea 使用 -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="description" content="Eneisyou · Full-Stack Engineer 3D Scrollytelling Portfolio powered by Java 25, Spring Boot 4, and Flutter Web.">
 
-  <!--
-    Uncomment the tag below to lay the app out underneath the parts of the
-    screen that the device obstructs, such as a display cutout, the rounded
-    corners of the screen, or a home indicator.
-
-    Without it, the browser keeps the app clear of them, and `SafeArea` and
-    `MediaQuery.paddingOf` report no padding. With it, the app covers the whole
-    screen, and it is up to the app to keep its own content out of the way,
-    which is what `SafeArea` is for.
-  -->
-  <!-- <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"> -->
-
-  <!-- iOS meta tags & icons -->
+  <!-- 【PWA / 移动端主屏】配置 iOS/Android 添加到主屏幕后的沉浸式黑底状态栏与图标 -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="fl_app_client">
+  <meta name="apple-mobile-web-app-title" content="Eneisyou · flsp">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
-
-  <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <title>fl_app_client</title>
+  <title>Eneisyou · Full-Stack 3D Portfolio</title>
+  <!-- PWA Web App Manifest：声明应用名称、主题色与多尺寸图标 -->
   <link rel="manifest" href="manifest.json">
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      /* 【强制】禁用浏览器原生滚动条，把全部滚轮事件交给 Flutter 的 ScrollytellingViewport 接管 */
+      overflow: hidden;
+      /* 【视觉同源】与 fl_pkg_widget 中 FlspThemeTokens.stageGradient 保持完全一致，实现零白屏冷启动过渡 */
+      background: linear-gradient(135deg, #0A1115 0%, #113C46 42%, #1E7A82 68%, #D97736 100%);
+    }
+  </style>
 </head>
 <body>
-  <!--
-    You can customize the "flutter_bootstrap.js" script.
-    This is useful to provide a custom configuration to the Flutter loader
-    or to give the user feedback during the initialization process.
-
-    For more details:
-    * https://docs.flutter.dev/platform-integration/web/initialization
-  -->
+  <!-- 【Flutter 3.22+ 现代引导脚本】替代旧版手动 flutter.js 胶水代码，自动探测并择优加载 Skwasm / CanvasKit -->
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
