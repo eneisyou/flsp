@@ -33,6 +33,8 @@ public enum ErrorCode {
     FORBIDDEN(403, "无权限访问该资源"),
     /** 【作用】按 ID / slug 查询目标资源不存在（映射 HTTP 404） */
     NOT_FOUND(404, "目标资源不存在"),
+    /** 【作用】并发修改导致乐观锁版本号冲突或资源状态冲突（映射 HTTP 409，供 JPA @Version 与 MyBatis CAS SQL 乐观锁使用） */
+    CONFLICT(409, "数据已被其他请求修改，请刷新页面后重试"),
     /** 【作用】触发访客限流或并发保护阈值（映射 HTTP 429，由 sp_svc_visitor 抛出） */
     TOO_MANY_REQUESTS(429, "请求过于频繁，请稍后再试"),
     /** 【作用】下游微服务宕机或熔断器开启（映射 HTTP 503，由 sp_svc_twin / sp_svc_admin 降级场景使用） */

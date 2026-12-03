@@ -1,0 +1,70 @@
+<!--/*
+  ==============================================================================
+  【L1 文件定位】管理员独立登录页面（templates/auth/login.html，不继承后台导航母版）
+  ------------------------------------------------------------------------------
+  - 职责：为未认证访问者展示深色流光登录卡片，收集管理员账号与密码并交由 Spring Security 7 过滤链校验。
+  - 上下游引用：
+    * GET /admin/login 由 LoginController#loginPage 返回 "auth/login" 渲染本页；
+    * POST /admin/login 由 AdminSecurityConfig 中的 formLogin 自动拦截认证；
+    * 通过 `th:replace="~{common/head :: assets}"` 复用统一的本地 Tailwind CSS v4 样式与安全配置。
+  ==============================================================================
+*/-->
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>管理员登录 · flsp Admin (Vendor)</title>
+    <th:block th:replace="~{common/head :: assets}"></th:block>
+</head>
+<body class="admin-ambient-bg min-h-screen font-sans text-ink antialiased">
+<div class="flex min-h-screen items-center justify-center p-6">
+    <div class="w-full max-w-md rounded-2xl border border-line bg-surface p-7 shadow-2xl">
+        <div class="mb-5 flex items-center gap-2.5 font-bold tracking-wide text-ink">
+            <span class="brand-glow-dot inline-block h-2.5 w-2.5 rounded-full"></span>
+            <span>FLSP ADMIN CONSOLE</span>
+            <span class="rounded-full border border-cyan-brand/40 bg-cyan-brand/15 px-2.5 py-0.5 text-[11px] font-semibold text-cyan-brand">
+                Vendor
+            </span>
+        </div>
+
+        <h1 class="text-xl font-bold text-ink">后台管理登录</h1>
+        <p class="mt-1 mb-5 text-sm text-muted">
+            Spring Security 7 表单鉴权 · Tailwind v4 + HTMX + Alpine 现代 SSR 路线
+        </p>
+
+        <!--/* 当账号或密码校验失败时，Spring Security 重定向至 /admin/login?error 触发此处错误横幅 */-->
+        <div th:if="${param.error}"
+             class="mb-4 rounded-xl border border-red-500/40 bg-red-500/15 px-4 py-3 text-sm text-red-200">
+            用户名或密码错误，请重试。
+        </div>
+
+        <!--/* 管理员安全退出后，Spring Security 重定向至 /admin/login?logout 触发此处退出提示 */-->
+        <div th:if="${param.logout}"
+             class="mb-4 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-3 text-sm text-emerald-200">
+            您已安全退出登录。
+        </div>
+
+        <!--/* 必须使用 th:action 而非原生 action，这样 Thymeleaf 才会自动补齐隐藏的 _csrf 令牌字段 */-->
+        <form th:action="@{/admin/login}" method="post" class="space-y-4">
+            <div>
+                <label for="username" class="mb-1.5 block text-xs font-medium text-muted">管理员账号</label>
+                <input id="username" name="username" type="text"
+                       class="w-full rounded-lg border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder-muted/60 focus:border-cyan-brand focus:ring-2 focus:ring-cyan-brand/25 focus:outline-none"
+                       placeholder="admin" required autofocus>
+            </div>
+            <div>
+                <label for="password" class="mb-1.5 block text-xs font-medium text-muted">密码</label>
+                <input id="password" name="password" type="password"
+                       class="w-full rounded-lg border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder-muted/60 focus:border-cyan-brand focus:ring-2 focus:ring-cyan-brand/25 focus:outline-none"
+                       placeholder="请输入密码" required>
+            </div>
+            <button type="submit"
+                    class="mt-2 w-full cursor-pointer rounded-lg bg-gradient-to-br from-cyan-brand to-cyan-600 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:brightness-110">
+                登录控制台
+            </button>
+        </form>
+    </div>
+</div>
+</body>
+</html>

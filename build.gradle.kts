@@ -2,12 +2,12 @@
 // 【L1 文件定位】根工程统一构建约定脚本（Root Build Script）
 // ------------------------------------------------------------------------------
 // - 职责：根目录本身不产出业务代码（空壳总管），负责按模块角色分层注入构建规则：
-//   1) 全 6 个子模块公共层：Java 25 Toolchain、UTF-8、`-parameters` 编译参数、Spring Boot 4.2 BOM、Lombok、JUnit 5；
+//   1) 全 10 个子模块公共层：Java 25 Toolchain、UTF-8、`-parameters` 编译参数、Spring Boot 4.2 BOM、Lombok、JUnit 5；
 //   2) `*_lib_*` 类库层（ja_lib_common / sp_lib_config）：普通库 JAR 打包 + 注释态 GitHub Packages `maven-publish` 发布模板；
-//   3) `sp_svc_*` 微服务层（4 个服务）：Spring Boot 打包、GraalVM Native 插件、Actuator 探针与 OCI 原生镜像构建。
+//   3) `sp_svc_*` 微服务层（8 个对照服务）：Spring Boot 打包、GraalVM Native 插件、Actuator 探针与 OCI 原生镜像构建。
 // - 上下游引用：
 //   * 读取 gradle/libs.versions.toml（通过 `libs` 类型安全访问器）；
-//   * 向下作用于 settings.gradle.kts 中 include 的全部 6 个子模块；
+//   * 向下作用于 settings.gradle.kts 中 include 的全部 10 个子模块；
 //   * 被 .github/workflows/ci.yaml 调用 `./gradlew test --no-daemon`；
 //   * 被 .github/workflows/cd.yaml（注释态发布蓝图）调用 `:sp_svc_xxx:bootBuildImage` 生成云原生镜像。
 // ==============================================================================
@@ -154,13 +154,13 @@ configure(subprojects.filter { it.name.startsWith("sp_svc_") }) {
 
     // --------------------------------------------------------------------------
     // 【对照方案 A】Cloud Native Buildpacks 零 Dockerfile 构建 OCI / GraalVM Native 镜像
-    // 【原理】执行 `./gradlew :sp_svc_resume:bootBuildImage` 时，Spring Boot 自动拉取 Paketo
+    // 【原理】执行 `./gradlew :sp_svc_resume_jpa:bootBuildImage` 时，Spring Boot 自动拉取 Paketo
     //         Builder 容器，在容器内完成 AOT + GraalVM 原生编译并产出最小化 OCI 镜像。
     //         对照方案 B（手控多阶段构建）见 docker/native.Dockerfile。
     // 【联动】被 .github/workflows/cd.yaml 的云原生双推发布流水线调用。
     // --------------------------------------------------------------------------
     tasks.named<BootBuildImage>("bootBuildImage") {
-        // 【作用】把模块名下划线转为中划线（sp_svc_resume -> sp-svc-resume），不含仓库名 flsp。
+        // 【作用】把模块名下划线转为中划线（sp_svc_resume_jpa -> sp-svc-resume-jpa），不含仓库名 flsp。
         //         同时支持通过 `-PimageName=...` 在 CD 流水线中覆盖镜像名与不可变 `:sha-<short_sha>` 标签，
         //         或推送到阿里云 ACR / 谷歌云 Artifact Registry。
         // 【性质】[云原生规范] 对齐 spring.application.name 及 Cloud Run / K8s DNS 仅允许中划线的约束。

@@ -1,0 +1,98 @@
+# ==============================================================================
+# 【L1 文件定位】纯 Spring Data JPA 版简历微服务运行期主配置（sp_svc_resume_jpa）
+# ------------------------------------------------------------------------------
+# - 职责：集中配置默认监听端口（8081）、经典平台线程模型、PostgreSQL 数据源与 Liquibase 迁移、
+#   纯 Hibernate/JPA 行为规范、Spring Cache 缓存后端、RabbitMQ 事件发布开关以及 Actuator 健康探针。
+# - 控制变量说明：本服务彻底移除了 MyBatis 依赖，因此配置文件里不再出现 mybatis 配置块；
+#   与同级的 sp_svc_resume_mybatis（默认端口 8181）共用同一个 PostgreSQL resume Schema，
+#   并通过完全相同的 Liquibase logicalFilePath 保证两个服务同时启动时数据库校验和零冲突。
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# 【L2 Web 容器与云原生优雅停机配置】
+# ------------------------------------------------------------------------------
+server:
+  # 优先读取云平台注入的 PORT 环境变量，本地直接运行时默认监听 8081 端口
+  port: ${PORT:8081}
+  # 收到停机信号时不再接收新请求，等待正在处理的请求平稳完成后再退出进程，防止缩容丢请求
+  shutdown: graceful
+
+spring:
+  application:
+    # 使用中划线命名以对齐云原生容器镜像名与服务发现规范
+    name: sp-svc-resume-jpa
+
+  # ----------------------------------------------------------------------------
+  # 【L2 线程模型对照：保持经典的 Tomcat 平台线程池（关闭 Java 25 虚拟线程）】
+  # 原因：简历微服务以高频缓存命中和短事务数据库查询为主，刻意关闭虚拟线程，
+  #       与开启虚拟线程的访客服务及 AI 分身服务形成清晰的线程模型对照。
+  # ----------------------------------------------------------------------------
+  threads:
+    virtual:
+      enabled: false
+
+  # ----------------------------------------------------------------------------
+  # 【L2 PostgreSQL 数据源与 Liquibase 版本化建表迁移】
+  # ----------------------------------------------------------------------------
+  datasource:
+    # 通过 currentSchema=resume 连接到 PostgreSQL 中的简历独立 Schema，与 MyBatis 版服务共用同一库表
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/eneisyou_db?currentSchema=resume}
+    username: ${SPRING_DATASOURCE_USERNAME:eneisyou}
+    password: ${SPRING_DATASOURCE_PASSWORD:dev_password}
+
+  liquibase:
+    # 指向本模块的 Liquibase 主编排清单，启动时按顺序检查并执行 001、002 与 003 变更集
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+    # 本地开发默认启用 dev 写入演示简历数据；上线生产时传 LIQUIBASE_CONTEXTS=prod 自动跳过种子数据
+    contexts: ${LIQUIBASE_CONTEXTS:dev}
+
+  # ----------------------------------------------------------------------------
+  # 【L2 纯 Spring Data JPA / Hibernate 运行规范】
+  # ----------------------------------------------------------------------------
+  jpa:
+    hibernate:
+      # 生产环境绝不允许 Hibernate 自动修改表结构，固定设为 validate 仅在启动时核对实体与真实表是否一致
+      ddl-auto: validate
+    # 关闭 Open Session In View，确保数据库事务在 Service 返回时立刻归还连接，避免高并发下连接池耗尽
+    open-in-view: false
+
+  # ----------------------------------------------------------------------------
+  # 【L2 声明式缓存与外部中间件连接参数】
+  # ----------------------------------------------------------------------------
+  cache:
+    # 默认使用进程内 simple 内存缓存实现零外部依赖启动；配置 SPRING_CACHE_TYPE=redis 即可切为分布式缓存
+    type: ${SPRING_CACHE_TYPE:simple}
+
+  data:
+    redis:
+      # 当上方缓存类型切换为 redis 时，ResumeCacheManager 会把简历整包缓存写入这里的 Redis 实例
+      host: ${SPRING_DATA_REDIS_HOST:localhost}
+      port: ${SPRING_DATA_REDIS_PORT:6379}
+
+  rabbitmq:
+    # 当下方 me.eneisyou.mq.enabled 开启为 true 时，ResumeEventPublisher 会连接此地址广播变更通知
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:eneisyou}
+    password: ${RABBITMQ_PASSWORD:dev_password}
+
+# ------------------------------------------------------------------------------
+# 【L2 组织级业务事件开关（与仓库名称解耦）】
+# ------------------------------------------------------------------------------
+me:
+  eneisyou:
+    mq:
+      # Serverless 与本地单服务调试默认关闭 MQ 广播，需要联调消息队列时通过 MQ_ENABLED=true 开启
+      enabled: ${MQ_ENABLED:false}
+      # 简历变更广播所使用的 RabbitMQ Topic 交换机名称，需要与下游监听服务保持一致
+      exchange: me.eneisyou.events.exchange
+
+# ------------------------------------------------------------------------------
+# 【L2 Actuator 健康探针与基础运行指标暴露策略】
+# ------------------------------------------------------------------------------
+management:
+  endpoints:
+    web:
+      exposure:
+        # 仅对外开放健康检查、应用元信息与性能指标，严禁随意暴露 env 或 heapdump 等敏感端点
+        include: health,info,metrics

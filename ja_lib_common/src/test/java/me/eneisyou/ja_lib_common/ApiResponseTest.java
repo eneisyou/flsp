@@ -48,9 +48,9 @@ class ApiResponseTest {
         assertNotNull(response.timestamp());
     }
 
-    // 【注解】@Test：标记业务异常转统一错误信封测试用例
+    // 【注解】@Test：告诉 JUnit 5 测试引擎把下面这个方法当成一个独立测试用例运行，用来验证业务异常转换到统一错误响应信封后的状态码和文案是否完全对齐。
     @Test
-    // 【注解】@DisplayName：描述 BusinessException 与 ApiResponse.error 的错误码对齐预期
+    // 【注解】@DisplayName：给 JUnit 测试报告和 IDE 测试树起一个通俗的中文名字，让人一眼看出这条用例是在检查 BusinessException 与 ApiResponse.error 的错误码是否一致。
     @DisplayName("ApiResponse.error 与 BusinessException 应保持错误码一致")
     void shouldCreateErrorResponseFromBusinessException() {
         // Arrange：构造 404 资源不存在业务异常
@@ -65,9 +65,9 @@ class ApiResponseTest {
         assertNull(response.data());
     }
 
-    // 【注解】@Test：标记 PageQuery Builder 默认值回归测试用例
+    // 【注解】@Test：告诉 JUnit 5 测试引擎独立执行下面这个回归测试，用来核对 PageQuery 使用 Builder 构造但未传参时是否仍能拿到正确的默认分页值。
     @Test
-    // 【注解】@DisplayName：说明本用例用于守卫 Lombok @Builder.Default 生效
+    // 【注解】@DisplayName：在测试树里显示通俗中文标题，明确说明这条用例是专门守卫 Lombok 的 @Builder.Default 注解没有失效的。
     @DisplayName("PageQuery 默认值应为第 1 页、每页 20 条（验证 @Builder.Default 生效）")
     void shouldProvideDefaultPageQueryValues() {
         // Arrange & Act：【验证】若 PageQuery 字段漏写 @Builder.Default，此处会得到 0 而非 1 / 20

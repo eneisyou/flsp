@@ -21,10 +21,10 @@ lombok = "1.18.40"           # 编译期代码生成器（需支持 JDK 25 字�
 jacksonAnnotations = "2.20"  # 纯注解包，仅供 ja_lib_common 标注 @JsonProperty / @JsonInclude（零 Spring 依赖）
 jakartaValidation = "3.1.1"  # Jakarta Bean Validation 3.1 规范 API（仅接口与注解，不含实现）
 springdoc = "3.0.0"          # OpenAPI 3 / Swagger UI（3.x 起原生适配 Spring Boot 4 / Spring Framework 7）
-thymeleafLayout = "3.4.0"    # Thymeleaf 模板布局方言（支持 layout:decorate 页面继承，用于 sp_svc_admin）
-mybatisSpringBoot = "4.0.1"  # MyBatis Spring Boot 4 官方适配版（sp_svc_resume 的 Skill 模块独立全套 CRUD）
-resilience4j = "2.4.0"       # Resilience4j Spring Boot 4 原生 Starter（sp_svc_twin 断路器熔断降级）
-springAi = "2.0.3"           # Spring AI 2.0 正式版 BOM（原生适配 Spring Boot 4 + Jackson 3，用于 sp_svc_twin @Tool）
+thymeleafLayout = "3.4.0"    # Thymeleaf 模板布局方言（支持 layout:decorate 页面继承，用于 sp_svc_admin_vendor / sp_svc_admin_vanilla）
+mybatisSpringBoot = "4.0.1"  # MyBatis Spring Boot 4 官方适配版（用于 sp_svc_resume_mybatis 与 sp_svc_visitor_mybatis 纯 MyBatis 路线）
+resilience4j = "2.4.0"       # Resilience4j Spring Boot 4 原生 Starter（sp_svc_twin_r4j 全家桶 + sp_svc_twin_vt 官方推荐熔断补位）
+springAi = "2.0.3"           # Spring AI 2.0 正式版 BOM（原生适配 Spring Boot 4 + Jackson 3，用于 sp_svc_twin_r4j / sp_svc_twin_vt 的 @Tool）
 
 [libraries]
 # ------------------------------------------------------------------------------
@@ -75,9 +75,9 @@ lombok = { module = "org.projectlombok:lombok", version.ref = "lombok" }      # 
 springdoc-openapi-webmvc = { module = "org.springdoc:springdoc-openapi-starter-webmvc-ui", version.ref = "springdoc" }
 thymeleaf-layout-dialect = { module = "nz.net.ultraq.thymeleaf:thymeleaf-layout-dialect", version.ref = "thymeleafLayout" }
 thymeleaf-extras-springsecurity = { module = "org.thymeleaf.extras:thymeleaf-extras-springsecurity6" }
-# 【对照教学】MyBatis 4.0.1：在 sp_svc_resume 中独立负责 Skill 完整 CRUD，与 JPA 负责的 Project/Profile 并排对照
+# 【对照教学】MyBatis 4.0.1：用于 sp_svc_resume_mybatis 与 sp_svc_visitor_mybatis，与 JPA 版模块做 1:1 控制变量对照
 mybatis-spring-boot-starter = { module = "org.mybatis.spring.boot:mybatis-spring-boot-starter", version.ref = "mybatisSpringBoot" }
-# 【对照教学】Resilience4j 2.4.0（Boot 4 原生 Starter）：在 sp_svc_twin 中独立负责 @CircuitBreaker 断路器熔断
+# 【对照教学】Resilience4j 2.4.0（Boot 4 原生 Starter）：sp_svc_twin_r4j 使用全家桶四件套，sp_svc_twin_vt 叠加官方推荐 @CircuitBreaker
 resilience4j-spring-boot4 = { module = "io.github.resilience4j:resilience4j-spring-boot4", version.ref = "resilience4j" }
 # 【AI 能力】Spring AI 2.0 核心模型/工具调用契约（版本号由 spring-ai-bom 托管，含 @Tool / @ToolParam / ChatClient）
 spring-ai-client-chat = { module = "org.springframework.ai:spring-ai-client-chat" }

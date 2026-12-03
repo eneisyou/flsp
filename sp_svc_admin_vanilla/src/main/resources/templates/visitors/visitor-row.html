@@ -1,0 +1,61 @@
+<!--/*
+  ==============================================================================
+  【L1 文件定位】单条访客留言表格行碎片（templates/visitors/visitor-row.html）
+  ------------------------------------------------------------------------------
+  - 职责：封装单条留言展示、审核通过与删除操作碎片 `th:fragment="row(msg)"`。
+  - 渐进增强设计：
+    * 审核表单标注 `data-async-action="approve"`，状态单元格标注 `data-visitor-status`；
+      JS 启用时由 static/js/visitor-actions.js 发出带 CSRF 头的原生 `fetch()` 并直接把该格徽章更新为「已公开」；
+    * 删除表单标注 `data-async-action="delete"` 与 `data-confirm`，确认后由原生 `fetch()` 删除并渐隐移除本行；
+    * JS 禁用时两份表单均保留标准 `th:action` + `method="post"`，无缝回退至服务端 PRG 重定向！
+  - 上下游引用：
+    * 被 templates/visitors/list.html 通过 `th:replace="~{visitors/visitor-row :: row(${m})}"` 调用。
+  ==============================================================================
+*/-->
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<body>
+<table>
+    <tbody>
+    <tr th:fragment="row(msg)" th:id="'visitor-row-' + ${msg.id()}">
+        <td>
+            <strong th:text="${msg.visitorName()}">Visitor</strong>
+            <div class="meta-subtext"
+                 th:text="${(msg.company() != null ? msg.company() : '') + (msg.role() != null ? ' · ' + msg.role() : '')}">
+            </div>
+            <div class="meta-contact" th:text="${msg.contact()}"></div>
+        </td>
+        <td>
+            <span class="badge"
+                  th:classappend="${msg.messageType() == 'INTERVIEW_INVITE'} ? ' badge-orange' : ' badge-cyan'"
+                  th:text="${msg.messageType()}">GUESTBOOK</span>
+        </td>
+        <td th:text="${msg.content()}">Content</td>
+        <!--/* data-visitor-status 供 static/js/visitor-actions.js 在原生 fetch() 审核成功后精准定位并刷新徽章 */-->
+        <td data-visitor-status>
+            <span th:if="${msg.approved()}" class="badge badge-success">已公开</span>
+            <span th:unless="${msg.approved()}" class="badge badge-orange">待审核</span>
+        </td>
+        <td>
+            <div class="inline-actions">
+                <form th:if="${!msg.approved()}"
+                      th:action="@{/admin/visitors/{id}/approve(id=${msg.id()})}"
+                      method="post"
+                      class="inline-form"
+                      data-async-action="approve">
+                    <button type="submit" class="btn btn-primary btn-sm">审核通过</button>
+                </form>
+                <form th:action="@{/admin/visitors/{id}/delete(id=${msg.id()})}"
+                      method="post"
+                      class="inline-form"
+                      data-async-action="delete"
+                      th:attr="data-confirm='确定要永久删除访客「' + ${msg.visitorName()} + '」的留言吗？'">
+                    <button type="submit" class="btn btn-danger btn-sm">删除</button>
+                </form>
+            </div>
+        </td>
+    </tr>
+    </tbody>
+</table>
+</body>
+</html>

@@ -14,7 +14,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/flsp_theme.dart';
 
-/// 【Widget】`EditorialColumn`（自定义 Stage 4 杂志画廊专栏骨架）
+/// 【Widget】`EditorialColumn`（本包自定义 Stage 4 杂志画廊专栏骨架）：统一排布每一栏的序号标题页眉、可独立滚动的正文区以及桌面端右侧细分割线。
 ///
 /// - 职责：统一规范每个专栏的编号（`01`–`04`）、主副标题、右上角操作槽（`trailingHeader`）、
 ///   主体可滚动区域弹性占位以及桌面端右侧 `1px` 竖向分割线。
@@ -59,19 +59,17 @@ class EditorialColumn extends StatelessWidget {
     final tokens = context.flspTokens;
     final isMobile = context.isMobileViewport;
 
-    // 【Widget】Row（官方水平线性弹性布局）：
-    //   【作用/原理】将专栏切分为「左：自适应内容主柱（`Expanded`）」+「右：可选 `1px` 竖向渐变分割线」；
-    //               `CrossAxisAlignment.stretch` 迫使右侧 `1px` 细线自动撑满父级下发的整栏垂直高度！[强制]
+    // 【Widget】Row（Flutter 官方水平线性布局）：把当前专栏横向分成左侧可弹性伸展的内容主柱与右侧可选的 1 像素渐变竖线，
+    // 同时用 `CrossAxisAlignment.stretch` 让右侧细线自动拉满父容器给出的整栏高度。
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      // 【Widget】children（水平两段：弹性主体柱 + 右缘 1px 分割线）：共享同一高度紧约束。
+      // 【Widget】children（横向排列的两部分：弹性内容主柱与右缘竖向分割线）：共同遵循父容器传进来的整栏高度约束。
       children: <Widget>[
-        // 【Widget】Expanded（官方主轴剩余空间占满组件，本质为 `Flexible(fit: FlexFit.tight)`）：
-        //   【作用/原理】吃满扣除右侧 `1px` 分割线后的全部水平宽度，并把有限宽度约束传递给内部 `Column`，
-        //               避免标题长文案在 `Row` 中拿到无界宽度导致溢出报错。[强制]
+        // 【Widget】Expanded（Flutter 官方弹性空间占满组件）：吃满扣除右侧 1 像素细线后剩余的全部水平宽度，
+        // 把明确的有限宽度传给内部的 `Column`，避免长标题在水平行里因为宽度无限而报错溢出。
         Expanded(
-          // 【Widget】child（水平宽度已锁定的专栏主体）：施加响应式四周留白。
-          // 【Widget】Padding（官方留白容器）：桌面端预留 `topPadding(92)` 避让悬浮顶栏，移动端收紧至 `20px` 提升屏效。
+          // 【Widget】child（拿好固定水平宽度的专栏主体容器）：给里面的页眉与正文加上随桌面和手机端自动切换的四周留白。
+          // 【Widget】Padding（Flutter 官方留白容器）：桌面端顶部空出 `topPadding` 避开悬浮导航栏，移动端收紧到 20 像素以留出更多阅读空间。
           child: Padding(
             padding: EdgeInsets.only(
               top: isMobile ? 20 : topPadding,
@@ -79,27 +77,26 @@ class EditorialColumn extends StatelessWidget {
               right: isMobile ? 20 : 40,
               bottom: isMobile ? 20 : 32,
             ),
-            // 【Widget】child（扣除边距后的专栏纵轴框架）：上固定页眉 + 下弹性内容区。
-            // 【Widget】Column（官方垂直线性布局）：
-            //   【作用/原理】沿纵轴自上而下排布「固定高度页眉 Row」+「20px 间距」+「吃满剩余高度的 `Expanded(child)`」；
-            //               `CrossAxisAlignment.start` 令编号、主标题与副标题严格左对齐呈现杂志版式。
+            // 【Widget】child（扣完外圈留白后的专栏纵向主框架）：上方放固定高度的页眉，下方放可以独立滚动的业务内容。
+            // 【Widget】Column（Flutter 官方垂直线性布局）：自上而下排布专栏页眉、20 像素分隔留白与占满剩余高度的正文区域，
+            // 并设置左对齐让编号、主标题和副标题形成利落的杂志版式。
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              // 【Widget】children（上页眉 + 20px 呼吸槽 + 下可滚动主体）：受父级有界高度约束。
+              // 【Widget】children（页眉区、呼吸留白槽与可滚动业务正文）：按父级提供的有界高度纵向依次排列。
               children: <Widget>[
-                // 【Widget】Row：页眉横向行，左列承载标题文字组，右槽按需挂载 `trailingHeader` 操作区。
+                // 【Widget】Row（Flutter 官方水平线性布局）：把专栏页眉排成一行，左边放三段标题文字，右边按需放置外部传入的操作区 `trailingHeader`。
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  // 【Widget】children（弹性标题文字柱 + 可选尾部操作控件）：防止长标题顶飞右侧按钮。
+                  // 【Widget】children（左侧弹性标题文字组与右侧可选操作区）：避免长标题把右侧按钮挤出边界。
                   children: <Widget>[
-                    // 【Widget】Expanded：为左侧标题三行文本分配扣除 `trailingHeader` 后的全部剩余水平宽度，确保自动折行。
+                    // 【Widget】Expanded（Flutter 官方弹性空间分配组件）：把扣除 `trailingHeader` 之后剩余的全部水平宽度交给左侧标题区，确保长标题和副标题自动换行。
                     Expanded(
-                      // 【Widget】child（左对齐三段式专栏页眉文字柱）：序号 -> 主标题 -> 副标题。
-                      // 【Widget】Column：垂直紧凑排布专栏编号、主标题与副标题。
+                      // 【Widget】child（左对齐的三层专栏页眉文字块）：自上而下依次展示专栏编号、主标题和说明副标题。
+                      // 【Widget】Column（Flutter 官方垂直线性布局）：把等宽编号、醒目主标题和青灰副标题紧凑地竖直叠放在一起。
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
-                          // 【Widget】Text（官方文本渲染组件）：使用等宽 `monoStyle` 渲染专栏编号（`01`–`04`），拉大字距 `1.6` 增强索引感。
+                          // 【Widget】Text（Flutter 官方文本渲染组件）：使用等宽 `monoStyle` 渲染专栏编号（`01`–`04`），拉大字距 `1.6` 增强索引感。
                           Text(
                             indexLabel,
                             style: tokens.monoStyle(
@@ -109,9 +106,9 @@ class EditorialColumn extends StatelessWidget {
                               letterSpacing: 1.6,
                             ),
                           ),
-                          // 【Widget】SizedBox（官方轻量占位留白）：`const` 8px 垂直间距，比空 `Container` 零额外对象分配。[规范]
+                          // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：用编译期常量在编号与主标题之间隔出 8 像素垂直间距，避免额外对象分配。
                           const SizedBox(height: 8),
-                          // 【Widget】Text：渲染专栏暖米白主标题，移动端字号降档至 `24px`、桌面端保持 `30px` 醒目层级。
+                          // 【Widget】Text（Flutter 官方文本渲染组件）：展示暖米白粗体专栏主标题，移动端自动降为 24 像素字号、桌面端保持 30 像素层级。
                           Text(
                             title,
                             style: TextStyle(
@@ -121,9 +118,9 @@ class EditorialColumn extends StatelessWidget {
                               letterSpacing: -0.5,
                             ),
                           ),
-                          // 【Widget】SizedBox：`const` 6px 标题与副标题微间距。
+                          // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：在主标题和副标题之间插入 6 像素的细腻垂直间隔，让字组紧密又不贴死。
                           const SizedBox(height: 6),
-                          // 【Widget】Text：渲染青灰辅助副标题，行高 `1.5` 提升多行中文阅读透气感。
+                          // 【Widget】Text（Flutter 官方文本渲染组件）：以青灰辅助色和 `1.5` 行高渲染专栏副标题，让多行中文说明读起来更透气。
                           Text(
                             subtitle,
                             style: TextStyle(
@@ -136,17 +133,17 @@ class EditorialColumn extends StatelessWidget {
                       ),
                     ),
                     if (trailingHeader != null) ...<Widget>[
-                      // 【Widget】SizedBox：`const` 16px 标题与右侧操作区安全隔离间距。
+                      // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：在左侧标题文字与右侧自定义操作槽之间隔出 16 像素安全水平间距。
                       const SizedBox(width: 16),
                       trailingHeader!,
                     ],
                   ],
                 ),
-                // 【Widget】SizedBox：`const` 20px 页眉与正文内容分隔留白。
+                // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：在固定页眉区域与下方业务正文之间留出 20 像素的清晰呼吸距离。
                 const SizedBox(height: 20),
-                // 【Widget】Expanded：将扣除页眉后的全部剩余垂直高度精确下发给业务 `child`（使内部 ListView/聊天区获得有界高度可独立滚动）。[强制]
+                // 【Widget】Expanded（Flutter 官方弹性空间分配组件）：把扣除页眉后剩余的全部垂直高度直接交给外部传入的业务 `child`，让内部的列表或聊天区拿到有界高度并独立滚动。
                 Expanded(
-                  // 【Widget】child（专栏正文业务视图）：在有界视口内自由纵滑，不撑爆外层 Column。
+                  // 【Widget】child（外部传入的专栏正文业务视图）：在分到的有界高度区域里自由纵向滚动，不会撑破外层垂直布局。
                   child: child,
                 ),
               ],
@@ -154,10 +151,8 @@ class EditorialColumn extends StatelessWidget {
           ),
         ),
         if (showRightDivider && !isMobile)
-          // 【Widget】Container（官方组合式盒模型容器）：
-          //   【作用/原理】此处同时需要固定宽度 `width: 1`、上下缩进 `margin: vertical 28` 与渐变画刷 `decoration`，
-          //               用 `Container` 一步合成 `Padding + ConstrainedBox + DecoratedBox`，绘制 `1px` 青->橙极细竖线。
-          //   【对比取舍】若仅做背景装饰无 margin/size 可用 `DecoratedBox`；此处多属性合一用 `Container` 更清晰。[取舍]
+          // 【Widget】Container（Flutter 官方组合式装饰容器）：把 `1` 像素固定宽度、上下 `28` 像素缩进留白和青橙竖向渐变合在一起，
+          // 画出桌面端分隔相邻杂志专栏的极细竖线；这里同时需要尺寸、边距与渐变画刷，用 `Container` 一步写清最简洁。
           Container(
             width: 1,
             margin: const EdgeInsets.symmetric(vertical: 28),
@@ -168,7 +163,7 @@ class EditorialColumn extends StatelessWidget {
   }
 }
 
-/// 【Widget】`EditorialHairlineRow`（自定义杂志式极细分割线交互列表行）
+/// 【Widget】`EditorialHairlineRow`（本包自定义杂志式极细分割线交互列表行）：用于在作品集列表里展示悬停亮青光且箭头轻推的无卡片索引行。
 ///
 /// - 职责：用于 `01` 精选作品集列表，呈现高品味无卡片杂志索引条；点击后触发右侧面板局域路由 `/projects/:slug`。
 /// - 动效组合（隐式动画双联动）：
@@ -221,8 +216,7 @@ class _EditorialHairlineRowState extends State<EditorialHairlineRow> {
     final tokens = context.flspTokens;
     final active = _hovered || widget.isSelected;
 
-    // 【Widget】MouseRegion（官方桌面指针悬停感知器）：
-    //   【作用/原理】管理点击手型光标并在移入/移出时同步更新内部 `_hovered` 与外部 `onHoverChanged` 回调。[强制]
+    // 【Widget】MouseRegion（Flutter 官方桌面指针悬停感知器）：在可点击时把鼠标指针变成手型，并在移入和移出时同步更新内部 `_hovered` 悬停态与外部 `onHoverChanged` 回调。
     return MouseRegion(
       cursor: widget.onTap != null
           ? SystemMouseCursors.click
@@ -235,20 +229,18 @@ class _EditorialHairlineRowState extends State<EditorialHairlineRow> {
         setState(() => _hovered = false);
         widget.onHoverChanged?.call(false);
       },
-      // 【Widget】child（受鼠标热区包裹的整行手势容器）：承载点击事件。
-      // 【Widget】GestureDetector（官方点击手势识别器）：
-      //   【原理】`HitTestBehavior.opaque` 让透明背景区域也能命中点击，避免用户点在空白处无反应。[规范]
+      // 【Widget】child（放进悬停感知区里的整行点击容器）：把整条列表行包成统一的交互区域来响应点击。
+      // 【Widget】GestureDetector（Flutter 官方手势识别组件）：把外部传入的 `onTap` 接到整行上，并用 `HitTestBehavior.opaque` 确保点到文字旁边的透明空白处也能触发跳转。
       child: GestureDetector(
         onTap: widget.onTap,
         behavior: HitTestBehavior.opaque,
-        // 【Widget】child（包含内容行与底部分割线的紧凑纵向组合）：按自身内容自然定高。
-        // 【Widget】Column：设置 `MainAxisSize.min` 仅包裹实际内容高度，使其可安全放入任意列表或弹窗中。
+        // 【Widget】child（包裹内容条与底部分割线的紧凑纵向列）：按自身内容的真实高度贴合展开。
+        // 【Widget】Column（Flutter 官方垂直线性布局）：设置 `MainAxisSize.min` 只占实际内容高度，让整行能安全地放进任意列表里。
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          // 【Widget】children（上：悬停发光内容条；下：1px 青->橙水平极细分割线）：贴合排布。
+          // 【Widget】children（上方可悬停发光的列表内容条与下方 1 像素极细水平分割线）：上下紧贴排成一条杂志目录项。
           children: <Widget>[
-            // 【Widget】AnimatedContainer（官方隐式装饰过渡容器）：
-            //   【作用/原理】200ms 缓出过渡行背景色（透明 <-> 8% 荧光青底光），无需手动管理 `AnimationController`。[规范]
+            // 【Widget】AnimatedContainer（Flutter 官方隐式装饰过渡容器）：在 200 毫秒内平滑切换整行的透明底色与淡荧光青悬停底光，省去手写动画控制器。
             AnimatedContainer(
               duration: const Duration(milliseconds: 200),
               curve: Curves.easeOutCubic,
@@ -259,18 +251,18 @@ class _EditorialHairlineRowState extends State<EditorialHairlineRow> {
                     ? tokens.accentCyan.withValues(alpha: 0.08)
                     : Colors.transparent,
               ),
-              // 【Widget】child（水平排布的标题区、分类胶囊、可选尾部徽标与箭头）：自适应宽度。
-              // 【Widget】Row：横向串联左侧弹性文本列与右侧定宽标签/箭头组。
+              // 【Widget】child（横向串联主副标题、分类胶囊、尾部附加徽标与右向箭头的内容行）：宽度随列表行自适应。
+              // 【Widget】Row（Flutter 官方水平线性布局）：把左侧弹性标题列与右侧固定宽度的分类胶囊、附加组件和箭头排在同一水平线上。
               child: Row(
                 children: <Widget>[
-                  // 【Widget】Expanded：将扣除右侧胶囊与箭头后的剩余水平宽度全部分配给标题区，防止长项目名溢出。
+                  // 【Widget】Expanded（Flutter 官方弹性空间分配组件）：把扣除右侧胶囊、尾部徽标和箭头后剩下的水平宽度全交给标题区，防止长项目名把行撑破。
                   Expanded(
-                    // 【Widget】child（左对齐主副标题纵列）：受精确最大宽度约束以支持截断。
-                    // 【Widget】Column：垂直排布主标题与可选单行副标题。
+                    // 【Widget】child（左对齐的主副标题纵向文本组）：在分配到的有限宽度内排布，超出宽度时可正常截断省略。
+                    // 【Widget】Column（Flutter 官方垂直线性布局）：把项目主标题与可选的单行副标题自上而下整齐堆叠在一起。
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        // 【Widget】Text：渲染项目主标题，激活态提升至 100% 暖米白亮度。
+                        // 【Widget】Text（Flutter 官方文本渲染组件）：渲染项目主标题，当鼠标悬停或条目被选中时自动提亮到满亮度暖米白色。
                         Text(
                           widget.title,
                           style: TextStyle(
@@ -283,9 +275,9 @@ class _EditorialHairlineRowState extends State<EditorialHairlineRow> {
                         ),
                         if (widget.subtitle != null &&
                             widget.subtitle!.isNotEmpty) ...<Widget>[
-                          // 【Widget】SizedBox：`const` 3px 紧凑行距。
+                          // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：在项目主标题和副标题之间隔出 3 像素紧凑行距。
                           const SizedBox(height: 3),
-                          // 【Widget】Text：渲染单行副标题，显式配置 `maxLines: 1` + `TextOverflow.ellipsis` 严防窄屏溢出。[规范]
+                          // 【Widget】Text（Flutter 官方文本渲染组件）：渲染单行项目副标题，通过限制最多一行与末尾省略号防止窄屏下文字换行撑乱行高。
                           Text(
                             widget.subtitle!,
                             maxLines: 1,
@@ -299,9 +291,9 @@ class _EditorialHairlineRowState extends State<EditorialHairlineRow> {
                       ],
                     ),
                   ),
-                  // 【Widget】SizedBox：`const` 12px 标题与分类胶囊水平间距。
+                  // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：在左侧标题区和右侧分类胶囊之间留出 12 像素水平间隔。
                   const SizedBox(width: 12),
-                  // 【Widget】Container：绘制暖日落橙圆角胶囊分类标签（融合 padding、圆角背景与描边）。
+                  // 【Widget】Container（Flutter 官方组合式装饰容器）：把内边距、全圆角底色和细描边组合起来，画出暖日落橙色调的分类标签胶囊。
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 9,
@@ -314,8 +306,8 @@ class _EditorialHairlineRowState extends State<EditorialHairlineRow> {
                         color: tokens.accentOrange.withValues(alpha: 0.42),
                       ),
                     ),
-                    // 【Widget】child（胶囊内等宽分类字样）：紧贴内边距居中。
-                    // 【Widget】Text：以等宽小号字体渲染分类标签文本。
+                    // 【Widget】child（放在分类胶囊里的标签文字）：紧贴胶囊内边距居中展示项目所属领域。
+                    // 【Widget】Text（Flutter 官方文本渲染组件）：用小号等宽字体呈现暖橙色分类标签，方便访客一眼区分项目技术方向。
                     child: Text(
                       widget.categoryTag,
                       style: tokens.monoStyle(
@@ -326,21 +318,19 @@ class _EditorialHairlineRowState extends State<EditorialHairlineRow> {
                     ),
                   ),
                   if (widget.trailing != null) ...<Widget>[
-                    // 【Widget】SizedBox：`const` 12px 胶囊与可选尾部组件间距。
+                    // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：在分类胶囊与外部传入的尾部点赞或统计徽标之间插入 12 像素间隔。
                     const SizedBox(width: 12),
                     widget.trailing!,
                   ],
-                  // 【Widget】SizedBox：`const` 8px 右侧箭头前置留白。
+                  // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：在尾部箭头图标前面空出 8 像素留白，避免图标和左侧元素贴得太紧。
                   const SizedBox(width: 8),
-                  // 【Widget】AnimatedSlide（官方隐式相对位移过渡组件）：
-                  //   【作用/原理】当 `offset` 在 `Offset.zero` 与 `Offset(0.18, 0)` 间切换时，
-                  //               底层仅修改合成平移矩阵，200ms 内让箭头轻快右推 18% 自身宽度，零布局重排！
-                  //   【对比取舍】相比 `SlideTransition`（需手建 Controller），隐式 `AnimatedSlide` 最适合二态悬停反馈。[规范]
+                  // 【Widget】AnimatedSlide（Flutter 官方隐式相对位移过渡组件）：悬停或选中时在 200 毫秒内把箭头向右轻推自身宽度的 18%，
+                  // 底层只改绘制平移矩阵不会触发布局重排，给用户明确“点击可进入详情”的微交互暗示。
                   AnimatedSlide(
                     duration: const Duration(milliseconds: 200),
                     offset: active ? const Offset(0.18, 0) : Offset.zero,
-                    // 【Widget】child（执行微位移的指向箭头图标）：激活态切换为荧光青。
-                    // 【Widget】Icon（官方矢量图标组件）：绘制圆润右向箭头 `Icons.arrow_forward_rounded`。
+                    // 【Widget】child（接受右移微交互动画的箭头图标）：在悬停或选中状态下同步切换成高亮荧光青色。
+                    // 【Widget】Icon（Flutter 官方矢量图标组件）：绘制圆润右向箭头 `Icons.arrow_forward_rounded`，引导访客点击展开项目详情。
                     child: Icon(
                       Icons.arrow_forward_rounded,
                       size: 16,
@@ -350,7 +340,7 @@ class _EditorialHairlineRowState extends State<EditorialHairlineRow> {
                 ],
               ),
             ),
-            // 【Widget】Container：铺设 `height: 1` 全宽水平青->橙极细渐变分割线，勾勒纸媒杂志列表层次。
+            // 【Widget】Container（Flutter 官方装饰盒组件）：在每条项目行底部铺设 1 像素高的青橙水平渐变极细分割线，勾勒杂志目录层次感。
             Container(
               height: 1,
               decoration: BoxDecoration(gradient: tokens.horizontalDivider),
@@ -362,7 +352,7 @@ class _EditorialHairlineRowState extends State<EditorialHairlineRow> {
   }
 }
 
-/// 【Widget】`FlspGlassSurface`（自定义轻量静态深青半透明表面容器）
+/// 【Widget】`FlspGlassSurface`（本包自定义轻量静态深青半透明表面容器）：面向表单底板与聊天气泡提供无动画、无悬停状态的极简玻璃背景。
 ///
 /// - 职责：用于访客表单底板、AI 数字分身聊天气泡与信息摘要面板。
 /// - 对比取舍：与 `GlassCard` 相比，本组件为纯 `StatelessWidget`，省去了 `MouseRegion`、`_hovered` 状态、
@@ -400,7 +390,7 @@ class FlspGlassSurface extends StatelessWidget {
         borderRadius: BorderRadius.circular(borderRadius ?? tokens.cardRadius),
         border: Border.all(color: borderColor ?? tokens.panelCardBorder),
       ),
-      // 【Widget】child（受玻璃表面内边距约束的业务内容）：原样透传。
+      // 【Widget】child（放进静态玻璃底板内部的业务内容）：让外层容器把表单或气泡内容直接包在里面并留出四周内边距。
       child: child,
     );
   }

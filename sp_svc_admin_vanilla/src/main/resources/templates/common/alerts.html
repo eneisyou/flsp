@@ -1,0 +1,27 @@
+<!--/*
+  ==============================================================================
+  【L1 文件定位】全局一次性 Flash 提示与动态反馈横幅碎片（templates/common/alerts.html）
+  ------------------------------------------------------------------------------
+  - 职责：展示服务端 RedirectAttributes / Model 传入的 successMessage 与 errorMessage，
+    同时预留 `#vanilla-alert-region` 容器供 static/js/visitor-actions.js 在原生 fetch() 完成后动态插入反馈条。
+  - 上下游引用：
+    * 被 templates/common/layout.html 通过 `th:replace="~{common/alerts :: alerts}"` 嵌入；
+    * 关闭按钮 `[data-dismiss-alert]` 由 static/js/admin-csrf.js 统一监听点击事件并移除对应提示条。
+  ==============================================================================
+*/-->
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="alerts" id="vanilla-alert-region">
+    <div th:if="${successMessage}" class="alert alert-success">
+        <span th:text="${successMessage}">操作成功</span>
+        <button type="button" class="alert-close" data-dismiss-alert aria-label="关闭提示">关闭</button>
+    </div>
+
+    <div th:if="${errorMessage}" class="alert alert-error">
+        <span th:text="${errorMessage}">发生错误</span>
+        <button type="button" class="alert-close" data-dismiss-alert aria-label="关闭错误提示">关闭</button>
+    </div>
+</div>
+</body>
+</html>

@@ -33,9 +33,9 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 // 【原理】检查当前应用上下文是否为 WebApplicationContext 且类型为 SERVLET；若为 Reactive WebFlux 或非 Web 批处理服务则静默跳过。
 // 【性质】[Spring Boot 条件装配规范] 防止在非 Servlet 环境下装配 WebMvcConfigurer 引发启动异常。
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
-// 【注解】@EnableConfigurationProperties：显式激活 SpLibConfigProperties 的强类型 YAML 绑定并注册为 Spring Bean。
-// 【原理】公共自动配置库不能假设主应用开启了 @ConfigurationPropertiesScan，必须由自身 @AutoConfiguration 显式声明绑定。
-// 【性质】[Spring Boot Starter 强制规范] 绑定后的 Bean 可直接作为下方 `@Bean` 工厂方法的参数注入。
+// 【注解】@EnableConfigurationProperties：显式告诉 Spring Boot 把 YAML 里的配置项读取并组装成 SpLibConfigProperties 强类型对象，同时注册为一个可注入的 Spring Bean。
+// 【原理】公共自动配置库不能假设主应用已经开启了 @ConfigurationPropertiesScan，必须由自身的 @AutoConfiguration 主动开启这个配置对象的读取与注册。
+// 【性质】[Spring Boot Starter 强制规范] 注册完成后的配置 Bean 可以直接作为下方 `@Bean` 工厂方法的入参自动注入进来。
 @EnableConfigurationProperties(SpLibConfigProperties.class)
 // 【注解】@ImportRuntimeHints：Spring 6/7 AOT 注解，将 SpLibConfigRuntimeHints 资源白名单注册器挂载到当前配置生命周期中。
 // 【原理】在 `nativeCompile` / `processAot` 编译阶段触发 `registerHints`，确保 Liquibase YAML 与 Thymeleaf 模板打进原生镜像。

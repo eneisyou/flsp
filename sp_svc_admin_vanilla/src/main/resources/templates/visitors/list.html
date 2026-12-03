@@ -1,0 +1,55 @@
+<!--/*
+  ==============================================================================
+  【L1 文件定位】访客留言与面试邀约审核列表页（templates/visitors/list.html）
+  ------------------------------------------------------------------------------
+  - 职责：展示来自 sp_svc_visitor 的全量访客留言，并将每条记录的展示、审核与删除交互
+    委托给同业务域下的 templates/visitors/visitor-row.html（th:fragment="row(msg)"）。
+  - 上下游引用：
+    * 由 VisitorAdminController#listVisitors 返回视图名 "visitors/list" 渲染；
+    * 搭配 static/js/visitor-actions.js 与 confirm-dialog.js 实现零框架原生 fetch() 局部 DOM 更新。
+  ==============================================================================
+*/-->
+<!DOCTYPE html>
+<html lang="zh-CN"
+      xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{common/layout}">
+<head>
+    <title>访客留言审核</title>
+</head>
+<body>
+<div layout:fragment="content">
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">访客留言与面试邀约审核</h1>
+            <p class="page-subtitle">审核与删除默认由原生 fetch() 携带 CSRF 请求头异步更新 DOM，禁用 JS 时自动回退为标准表单提交</p>
+        </div>
+    </div>
+
+    <div class="card">
+        <div th:if="${#lists.isEmpty(messages)}" class="empty-state">
+            暂无访客留言或邀约记录。
+        </div>
+
+        <div th:if="${!#lists.isEmpty(messages)}" class="table-scroll">
+            <table>
+                <thead>
+                <tr>
+                    <th>访客信息</th>
+                    <th>类型</th>
+                    <th>留言内容</th>
+                    <th>状态</th>
+                    <th>操作</th>
+                </tr>
+                </thead>
+                <tbody>
+                <th:block th:each="m : ${messages}">
+                    <tr th:replace="~{visitors/visitor-row :: row(${m})}"></tr>
+                </th:block>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+</body>
+</html>

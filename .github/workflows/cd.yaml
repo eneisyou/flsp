@@ -2,35 +2,34 @@
 # 【L1 文件定位】持续部署教学蓝图（Continuous Deployment — .github/workflows/cd.yaml）
 # ------------------------------------------------------------------------------
 # - 当前状态：【教学注释态（已安全关闭自动部署）】
-#   * 顶部仅保留一个手动触发（workflow_dispatch）的空操作提示任务，保证文件本身是合法 YAML、
-#     推送代码到 GitHub 时不会因为缺少云厂商密钥而报错红灯，也不会意外推送任何镜像或产生云账单；
-#   * 下方完整注释区块即为可直接投产的「源码 -> GraalVM Native 镜像双推 -> Serverless 自动更新」
-#     标准企业 CD 流水线，每一段配置都附有原理与 Secrets 准备说明。
+#   * 顶部仅保留一个手动触发（workflow_dispatch）的空操作提示任务，确保文件是合法 YAML，
+#     平时推送代码到 GitHub 不会因为缺少云厂商密钥而报红，也不会意外推送镜像或产生云账单；
+#   * 下方完整注释区块即为可直接投产的「源码 -> 8 微服务 GraalVM Native 镜像双推 ->
+#     GCP Cloud Run / 阿里云 FC 自动更新 + Flutter Web CDN 发布」企业标准 CD 流水线。
 #
-# - 核心架构决策（为什么业界强烈推荐这套 GitHub CI/CD 双推直连 Serverless 链路？）：
-#   1) 为什么在 GitHub Actions 里直接从源码构建 Native 镜像，而不是在本地 macOS 构建？
-#      - macOS Apple Silicon 是 arm64 架构，而云端 Serverless（GCP Cloud Run / 阿里云 FC）主流运行环境
-#        是 `linux/amd64`；在 GitHub `ubuntu-latest (x86_64)` 云端构建可彻底消灭跨架构兼容问题，
-#        且构建环境完全干净、可审计、可复现。
-#   2) 为什么「同时推送 GHCR + 目标云镜像仓（GCP Artifact Registry / 阿里云 ACR）」，而不是让云直接拉 GHCR？
-#      - GCP Cloud Run **强制要求**部署镜像必须位于 Google Artifact Registry（或 GCR），不能直接拉 GHCR；
-#      - 阿里云函数计算（FC）在国内机房拉取海外 ghcr.io 极慢且容易因网络波动超时，推送到同地域阿里云 ACR
-#        可走内网高速免流量拉取，大幅压缩冷启动镜像拉取时间；
-#      - 同时推送 GHCR 则保留了一份中立、公开可展示（作品集/简历证明）且可跨云回滚的镜像备份！
-#   3) 为什么镜像标签必须使用不可变 `:sha-<short_sha>` 而非仅用 `:latest`？
-#      - Serverless 平台按镜像摘要/标签做版本修订（Revision），`:latest` 会导致「回滚到上一版本」时
-#        无法区分究竟是哪次代码提交；使用 `:sha-${GITHUB_SHA::7}` 让每个线上版本与 Git Commit 1:1 绑定。
-#   4) 为什么矩阵里只有 4 个 `sp_svc_*` 微服务，没有 `ja_lib_common` 和 `sp_lib_config`？
-#      - 因为类库模块没有 main() 入口，不能也不需要打成容器镜像；它们在构建微服务时已打包进二进制，
-#        未来拆仓时应通过 build.gradle.kts 的 `maven-publish` 单独发 JAR 到 GitHub Packages (Maven)。
-#   5) 为什么前端 `fl_app_client` 不走 Docker 容器？
-#      - Flutter Web 构建产物是纯静态文件（HTML/JS/Wasm/CSS），直接部署到对象存储 + CDN
-#        （Cloudflare Pages / Firebase Hosting / 阿里云 OSS+CDN）速度最快、成本趋近于零。
+# - 核心架构决策说明：
+#   1) 为什么在 GitHub Actions 里直接从源码编镜像？
+#      macOS Apple Silicon 本机是 arm64 架构，而云端 Serverless 主流运行环境是 `linux/amd64`；
+#      放在 GitHub `ubuntu-latest (x86_64)` 编译彻底消灭跨架构不兼容问题，且环境干净可追溯。
+#   2) 为什么「一次编译、同时推送 GHCR + 目标云镜像仓（GCP GAR / 阿里云 ACR）」？
+#      - GCP Cloud Run 强制要求镜像存放在 Google Artifact Registry，不能直接拉取 GHCR；
+#      - 阿里云函数计算（FC）拉同地域 ACR 走内网免公网流量费且拉取极快，避开海外网络超时；
+#      - 同步推送 GHCR 则保留了一份中立、公开可展示（作品集/简历证明）的镜像备份。
+#   3) 为什么使用不可变 `:sha-<short_sha>` 标签而不是只用 `:latest`？
+#      Serverless 平台按镜像标签创建版本修订（Revision），使用 `:sha-<short_sha>` 让线上每个版本
+#      都与具体一次 Git 提交一一对应，故障时可一键精准回滚到上一个修订号。
+#   4) 为什么服务矩阵包含全部 8 个 `sp_svc_*` 微服务（含对照双版本），而绝不包含 `ja_lib_common`/`sp_lib_config`？
+#      - 8 个微服务都按云原生标准监听 `${PORT}`，既可单独部署，也可在 API 网关后把对照服务
+#        （如 sp-svc-twin-r4j 与 sp-svc-twin-vt）配成异构双活或灰度流量分发；
+#      - 两个类库模块没有 main() 入口，不能也无需构建容器镜像，未来拆仓后通过 Maven JAR 发布到 GitHub Packages。
+#   5) 前端 3 个应用默认发布哪一个到 CDN？
+#      默认部署日本市场最主流的 `fl_app_client_riverpod`；如需改发 Bloc 或 Cubit 版本，
+#      只需修改下方 `FRONTEND_APP` 环境变量这一行（改为 `fl_app_client_bloc` 或 `fl_app_client_cubit`）即可！
 # ==============================================================================
 
 name: flsp CD (Serverless Blueprint - Disabled)
 
-# 【作用】当前仅允许手动点击触发，避免日常 push 到 main 时触发未配置云密钥的部署任务
+# 当前仅允许手工点击触发，避免日常 push 到 main 时触发尚未配置云端密钥的发布任务
 on:
   workflow_dispatch:
 
@@ -38,7 +37,7 @@ permissions:
   contents: read
 
 jobs:
-  # 【作用】占位安全提示任务（保持 YAML 合法有效，待配置好云端 Secrets 后替换为下方注释态真实 CD 流水线）
+  # 占位提示任务（保证文件语法合法；准备真实上线时删掉此占位并取消下方完整模板的注释）
   cd-blueprint-notice:
     name: CD Teaching Blueprint Notice (Not Deploying Yet)
     runs-on: ubuntu-latest
@@ -54,12 +53,9 @@ jobs:
 # ==============================================================================
 # ==============================================================================
 #
-# name: flsp CD (Native Dual-Push & Serverless Deploy)
+# name: flsp CD (8-Service Native Dual-Push & Serverless Deploy)
 #
-# # ----------------------------------------------------------------------------
-# # 【触发策略】：仅在推送语义化发布标签（如 `v1.0.0`）或手动触发时执行部署
-# # 【性质】[发布规范] 相比每次 push main 都发版，基于 `v*` Tag 发布更可控，且天然具备版本号
-# # ----------------------------------------------------------------------------
+# # 仅在推送语义化发布标签（如 `v1.0.0`）或手动触发时执行部署，比每次 push main 更安全可控
 # on:
 #   push:
 #     tags:
@@ -76,52 +72,55 @@ jobs:
 #           - aliyun
 #           - all
 #
-# # ----------------------------------------------------------------------------
-# # 【安全权限声明】
-# # - `contents: read`：拉取仓库源码
-# # - `packages: write`：推送容器镜像到 GitHub Container Registry（ghcr.io）
-# # - `id-token: write`：【核心安全特性】向 GitHub 申请 OIDC JWT，用于无密钥认证 GCP Cloud Run
-# #   （Workload Identity Federation），彻底消灭容易泄露的长期 Service Account JSON 密钥文件！
-# # ----------------------------------------------------------------------------
+# # 权限声明：
+# # - `contents: read`：拉取源码
+# # - `packages: write`：推送镜像到 GHCR
+# # - `id-token: write`：向 GitHub 申请 OIDC 临时令牌无密钥登录 GCP（彻底消灭容易泄露的静态 JSON 私钥）
 # permissions:
 #   contents: read
 #   packages: write
 #   id-token: write
 #
 # env:
-#   # 【作用】定义跨 Job 复用的基础常量（敏感密钥走 secrets，非敏感地域/项目名走 vars 或 env）
-#   GCP_REGION: asia-northeast1            # 东京节点（对亚太/中国访问延迟低）
-#   GCP_AR_REPO: eneisyou-services         # GCP Artifact Registry 仓库名
+#   GCP_REGION: asia-northeast1            # 东京节点（对日本及亚太访问延迟极低）
+#   GCP_AR_REPO: eneisyou-services         # GCP Artifact Registry 镜像仓名称
 #   ALIYUN_REGION: cn-hangzhou             # 阿里云杭州节点
 #   ALIYUN_ACR_REGISTRY: registry.cn-hangzhou.aliyuncs.com
 #   ALIYUN_ACR_NAMESPACE: eneisyou
+#   # 【一键切换主展示站前端实现】：默认发布 Riverpod 版；如需改发 Bloc 或 Cubit 版，改这一行即可：
+#   #   可选值：fl_app_client_riverpod | fl_app_client_bloc | fl_app_client_cubit
+#   FRONTEND_APP: fl_app_client_riverpod
 #
 # jobs:
 #   # ==========================================================================
-#   # Job 1：源码编译 linux/amd64 GraalVM Native 镜像，并双推至 GHCR + 目标云镜像仓
+#   # Job 1：并行编译 8 个微服务的 linux/amd64 GraalVM Native 镜像并双推多仓
 #   # ==========================================================================
 #   build-and-push-images:
 #     name: Build Native Image & Dual-Push (${{ matrix.service }})
 #     runs-on: ubuntu-latest
-#     timeout-minutes: 35 # GraalVM Native AOT 编译计算密集，建议给足超时余量
+#     timeout-minutes: 35
 #     strategy:
-#       # 【性质】[生产规范] 某个微服务编译失败时，不强制中止其余 3 个微服务的镜像构建
+#       # 单个服务构建失败时，不强制中止其余 7 个服务的构建与推送
 #       fail-fast: false
 #       matrix:
-#         # 【架构边界】仅包含 4 个可运行微服务；ja_lib_common / sp_lib_config 绝不出现在此矩阵中！
+#         # 覆盖全部 8 个可独立部署的微服务（类库 ja_lib_common / sp_lib_config 绝不出现在容器矩阵中）
 #         include:
-#           - service: sp_svc_resume
-#             image: sp-svc-resume
-#             port: 8081
-#           - service: sp_svc_visitor
-#             image: sp-svc-visitor
-#             port: 8082
-#           - service: sp_svc_twin
-#             image: sp-svc-twin
-#             port: 8083
-#           - service: sp_svc_admin
-#             image: sp-svc-admin
-#             port: 8084
+#           - service: sp_svc_resume_jpa
+#             image: sp-svc-resume-jpa
+#           - service: sp_svc_resume_mybatis
+#             image: sp-svc-resume-mybatis
+#           - service: sp_svc_visitor_jpa
+#             image: sp-svc-visitor-jpa
+#           - service: sp_svc_visitor_mybatis
+#             image: sp-svc-visitor-mybatis
+#           - service: sp_svc_twin_r4j
+#             image: sp-svc-twin-r4j
+#           - service: sp_svc_twin_vt
+#             image: sp-svc-twin-vt
+#           - service: sp_svc_admin_vendor
+#             image: sp-svc-admin-vendor
+#           - service: sp_svc_admin_vanilla
+#             image: sp-svc-admin-vanilla
 #     steps:
 #       - name: Checkout Repository
 #         uses: actions/checkout@v4
@@ -135,15 +134,11 @@ jobs:
 #       - name: Setup Gradle Cache
 #         uses: gradle/actions/setup-gradle@v4
 #
-#       # 【作用】计算不可变短 SHA 标签（例如 `sha-a1b2c3d`），写入 GITHUB_ENV 供后续步骤复用
+#       # 计算不可变 7 位短提交哈希作为镜像标签（例如 `sha-a1b2c3d`）
 #       - name: Compute Immutable Image Tag
-#         run: |
-#           SHORT_SHA=$(git rev-parse --short=7 HEAD)
-#           echo "IMAGE_TAG=sha-${SHORT_SHA}" >> "$GITHUB_ENV"
+#         run: echo "IMAGE_TAG=sha-$(git rev-parse --short=7 HEAD)" >> "$GITHUB_ENV"
 #
-#       # ----------------------------------------------------------------------
-#       # 阶段 1A：登录 GHCR（使用 GitHub 自动下发的临时 GITHUB_TOKEN，无需额外配置密钥）
-#       # ----------------------------------------------------------------------
+#       # 阶段 1A：登录 GHCR（使用 GitHub 自动下发的临时 GITHUB_TOKEN）
 #       - name: Login to GitHub Container Registry (GHCR)
 #         uses: docker/login-action@v3
 #         with:
@@ -151,14 +146,7 @@ jobs:
 #           username: ${{ github.actor }}
 #           password: ${{ secrets.GITHUB_TOKEN }}
 #
-#       # ----------------------------------------------------------------------
-#       # 阶段 1B：通过 Spring Boot Buildpacks 从源码一次编译 GraalVM Native 镜像
-#       # 【原理】先构建到本地 Docker Daemon（`-PpublishImage=false`），
-#       #         随后通过 `docker tag` + `docker push` 一次编译、多仓分发（省去重复编译 20 分钟！）
-#       # 【对照】若偏好手控 Dockerfile，可把下面命令替换为：
-#       #         docker build -f docker/native.Dockerfile --build-arg SERVICE=${{ matrix.service }} \
-#       #           -t ghcr.io/eneisyou/${{ matrix.image }}:${{ env.IMAGE_TAG }} .
-#       # ----------------------------------------------------------------------
+#       # 阶段 1B：通过 Spring Boot Buildpacks 从源码只编译一次 GraalVM Native 镜像，再多仓推送
 #       - name: Build GraalVM Native OCI Image (Once)
 #         run: |
 #           ./gradlew :${{ matrix.service }}:bootBuildImage \
@@ -167,9 +155,7 @@ jobs:
 #             -PpublishImage=false \
 #             --no-daemon
 #
-#       # ----------------------------------------------------------------------
-#       # 阶段 1C：推送第一份到 GHCR（保留不可变 sha 标签 + 同步更新 latest 方便本地试用）
-#       # ----------------------------------------------------------------------
+#       # 阶段 1C：推送第一份到 GHCR（保留不可变 sha 标签，并同步更新 latest 方便本地体验）
 #       - name: Push Image to GHCR
 #         run: |
 #           docker tag ghcr.io/eneisyou/${{ matrix.image }}:${{ env.IMAGE_TAG }} \
@@ -177,11 +163,7 @@ jobs:
 #           docker push ghcr.io/eneisyou/${{ matrix.image }}:${{ env.IMAGE_TAG }}
 #           docker push ghcr.io/eneisyou/${{ matrix.image }}:latest
 #
-#       # ----------------------------------------------------------------------
-#       # 阶段 1D：推送第二份到 Google Artifact Registry（供 GCP Cloud Run 同区域高速拉取）
-#       # 【安全最佳实践】通过 OIDC Workload Identity Federation 换取短期临时令牌，零静态私钥！
-#       # 前置 Secrets 准备：GCP_WORKLOAD_IDENTITY_PROVIDER、GCP_SERVICE_ACCOUNT、GCP_PROJECT_ID
-#       # ----------------------------------------------------------------------
+#       # 阶段 1D：推送第二份到 GCP Artifact Registry（OIDC 无密钥认证）
 #       - name: Authenticate to Google Cloud (OIDC Keyless)
 #         if: inputs.target_cloud == 'gcp' || inputs.target_cloud == 'all' || github.event_name == 'push'
 #         uses: google-github-actions/auth@v2
@@ -197,10 +179,7 @@ jobs:
 #           docker tag ghcr.io/eneisyou/${{ matrix.image }}:${{ env.IMAGE_TAG }} "$GAR_IMG"
 #           docker push "$GAR_IMG"
 #
-#       # ----------------------------------------------------------------------
-#       # 阶段 1E：推送第二份到阿里云容器镜像服务 ACR（供阿里云函数计算 FC 内网免流量拉取）
-#       # 前置 Secrets 准备：ALIYUN_ACR_USERNAME、ALIYUN_ACR_PASSWORD
-#       # ----------------------------------------------------------------------
+#       # 阶段 1E：推送第二份到阿里云容器镜像服务 ACR（供阿里云 FC 内网高速拉取）
 #       - name: Login to Aliyun ACR
 #         if: inputs.target_cloud == 'aliyun' || inputs.target_cloud == 'all'
 #         uses: docker/login-action@v3
@@ -217,29 +196,29 @@ jobs:
 #           docker push "$ACR_IMG"
 #
 #   # ==========================================================================
-#   # Job 2：自动更新 GCP Cloud Run（Serverless 按量缩容到零 + 自动 HTTPS 域名）
+#   # Job 2：自动滚动更新 GCP Cloud Run（全部 8 个微服务按量弹性伸缩）
 #   # ==========================================================================
 #   deploy-gcp-cloudrun:
 #     name: Deploy to GCP Cloud Run (${{ matrix.image }})
-#     needs: [build-and-push-images] # 【作用】确保镜像已安全推送到 GAR 后才切换线上流量
+#     needs: [build-and-push-images]
 #     if: inputs.target_cloud == 'gcp' || inputs.target_cloud == 'all' || github.event_name == 'push'
-#     # 【安全门禁】绑定 GitHub Environment "production"，可在仓库设置里开启「人工点击批准后才发生产」
+#     # 接入 GitHub Environment "production"，可在仓库设置里开启「人工审批后才发布生产」
 #     environment: production
 #     runs-on: ubuntu-latest
 #     strategy:
 #       fail-fast: false
 #       matrix:
-#         include:
-#           - image: sp-svc-resume
-#             allow_unauthenticated: true  # 公开只读简历 API，允许 Flutter Web 直接访问
-#           - image: sp-svc-visitor
-#             allow_unauthenticated: true  # 公开访客留言与点赞接口
-#           - image: sp-svc-twin
-#             allow_unauthenticated: true  # 公开 AI 数字分身对话接口
-#           - image: sp-svc-admin
-#             allow_unauthenticated: true  # 自身受 Spring Security 7 表单登录保护
+#         image:
+#           - sp-svc-resume-jpa
+#           - sp-svc-resume-mybatis
+#           - sp-svc-visitor-jpa
+#           - sp-svc-visitor-mybatis
+#           - sp-svc-twin-r4j
+#           - sp-svc-twin-vt
+#           - sp-svc-admin-vendor
+#           - sp-svc-admin-vanilla
 #     steps:
-#       - name: Checkout Repository (for Short SHA)
+#       - name: Checkout Repository
 #         uses: actions/checkout@v4
 #
 #       - name: Compute Short SHA
@@ -257,8 +236,7 @@ jobs:
 #           service: ${{ matrix.image }}
 #           region: ${{ env.GCP_REGION }}
 #           image: ${{ env.GCP_REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/${{ env.GCP_AR_REPO }}/${{ matrix.image }}:${{ env.IMAGE_TAG }}
-#           # 【原理】Cloud Run 自动注入 PORT=8080，与各微服务 application.yaml 的 `server.port: ${PORT:808x}` 无缝衔接；
-#           #         GraalVM Native 镜像内存占用低，256Mi~512Mi 即可流畅运行，冷启动 <150ms，min-instances=0 零闲置账单！
+#           # Cloud Run 会自动向容器注入环境变量 PORT=8080，与各服务 `server.port: ${PORT:xxxx}` 无缝衔接
 #           flags: >-
 #             --memory=512Mi
 #             --cpu=1
@@ -279,7 +257,15 @@ jobs:
 #     strategy:
 #       fail-fast: false
 #       matrix:
-#         image: [sp-svc-resume, sp-svc-visitor, sp-svc-twin, sp-svc-admin]
+#         image:
+#           - sp-svc-resume-jpa
+#           - sp-svc-resume-mybatis
+#           - sp-svc-visitor-jpa
+#           - sp-svc-visitor-mybatis
+#           - sp-svc-twin-r4j
+#           - sp-svc-twin-vt
+#           - sp-svc-admin-vendor
+#           - sp-svc-admin-vanilla
 #     steps:
 #       - name: Checkout Repository
 #         uses: actions/checkout@v4
@@ -287,15 +273,14 @@ jobs:
 #       - name: Compute Short SHA
 #         run: echo "IMAGE_TAG=sha-$(git rev-parse --short=7 HEAD)" >> "$GITHUB_ENV"
 #
-#       # 【作用】使用阿里云官方 CLI（或 Serverless Devs `s deploy`）滚动更新 FC 3.0 函数的自定义容器镜像版本
-#       # 前置 Secrets 准备：ALIYUN_ACCESS_KEY_ID、ALIYUN_ACCESS_KEY_SECRET（建议绑定仅含 FC 更新权限的 RAM 子账号）
-#       - name: Update Aliyun FC 3.0 Custom Container Image
+#       - name: Setup Aliyun CLI
 #         uses: aliyun/setup-aliyun-cli@v1
 #         with:
 #           access-key-id: ${{ secrets.ALIYUN_ACCESS_KEY_ID }}
 #           access-key-secret: ${{ secrets.ALIYUN_ACCESS_KEY_SECRET }}
 #           region: ${{ env.ALIYUN_REGION }}
-#       - name: Deploy Function Revision
+#
+#       - name: Update Aliyun FC 3.0 Custom Container Image
 #         run: |
 #           ACR_IMG="${{ env.ALIYUN_ACR_REGISTRY }}/${{ env.ALIYUN_ACR_NAMESPACE }}/${{ matrix.image }}:${{ env.IMAGE_TAG }}"
 #           aliyun fc UpdateFunction \
@@ -303,10 +288,10 @@ jobs:
 #             --body "{\"customContainerConfig\":{\"image\":\"${ACR_IMG}\",\"port\":8080}}"
 #
 #   # ==========================================================================
-#   # Job 4：前端 Flutter Web 纯静态产物发布至全球 CDN（不打包 Docker 容器）
+#   # Job 4：前端 Flutter Web 纯静态产物发布至全球 CDN（默认部署 env.FRONTEND_APP）
 #   # ==========================================================================
 #   deploy-flutter-web-cdn:
-#     name: Build & Deploy Flutter Web SPA to CDN
+#     name: Build & Deploy Flutter Web SPA (${{ env.FRONTEND_APP }})
 #     environment: production
 #     runs-on: ubuntu-latest
 #     steps:
@@ -319,24 +304,24 @@ jobs:
 #           channel: stable
 #           cache: true
 #
-#       # 【原理】通过 `--dart-define` 在编译期注入线上 Cloud Run / 阿里云 FC 的真实网关域名，
-#       #         对应 fl_app_client/lib/core/di/injection.dart 中的环境变量读取逻辑
+#       # 通过 `--dart-define` 在编译期注入线上云网关域名，默认编译 env.FRONTEND_APP（fl_app_client_riverpod）
 #       - name: Build Production Flutter Web Bundle
 #         run: |
 #           flutter pub get
-#           (cd fl_app_client && flutter build web --release \
+#           (cd ${{ env.FRONTEND_APP }} && dart run build_runner build && flutter build web --release \
+#             --dart-define=FLSP_ENV=prod \
 #             --dart-define=RESUME_API_BASE_URL=${{ vars.PROD_RESUME_API_URL }} \
 #             --dart-define=VISITOR_API_BASE_URL=${{ vars.PROD_VISITOR_API_URL }} \
 #             --dart-define=TWIN_API_BASE_URL=${{ vars.PROD_TWIN_API_URL }})
 #
-#       # 【选型 A（出海/全球推荐）】推送至 Cloudflare Pages（免费额度极高、全球边缘节点、原生支持 SPA 路由回退）
+#       # 方案 A（日本/海外访问推荐）：部署到 Cloudflare Pages（免费额度高、原生支持 SPA 路径回退）
 #       - name: Deploy to Cloudflare Pages
 #         uses: cloudflare/wrangler-action@v3
 #         with:
 #           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 #           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-#           command: pages deploy fl_app_client/build/web --project-name=eneisyou-portfolio
+#           command: pages deploy ${{ env.FRONTEND_APP }}/build/web --project-name=eneisyou-portfolio
 #
-#       # 【选型 B（国内访问推荐）】推送至阿里云 OSS 静态网站托管 + 阿里云 CDN 刷新缓存：
+#       # 方案 B（国内访问推荐）：同步静态产物到阿里云 OSS + CDN：
 #       # - name: Sync Static Bundle to Aliyun OSS
-#       #   run: ossutil cp -r -f fl_app_client/build/web/ oss://${{ vars.ALIYUN_OSS_BUCKET }}/
+#       #   run: ossutil cp -r -f ${{ env.FRONTEND_APP }}/build/web/ oss://${{ vars.ALIYUN_OSS_BUCKET }}/

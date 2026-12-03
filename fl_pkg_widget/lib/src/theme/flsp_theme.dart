@@ -321,10 +321,8 @@ class FlspThemeTokens extends ThemeExtension<FlspThemeTokens> {
 /// 【Dart 语法教学 · Extension Methods】为 `BuildContext` 扩展极简语法糖 `context.flspTokens` 与视口断点属性。
 extension FlspThemeContextX on BuildContext {
   /// 读取当前子树最近的黑·青·橙电影视觉 Token，未注册时安全回退至 [FlspThemeTokens.cinematic]。
-  // 【Widget】Theme（官方 `InheritedWidget` 主题查找器）：
-  //   【原理】`Theme.of(this)` 沿 Element 树向上查找最近的 `Theme` 节点并建立依赖订阅；
-  //          通过 `.extension<FlspThemeTokens>()` 强类型取出本包注册的自定义扩展，免除手动传递参数。
-  //   【性质】[Flutter 主题消费标准写法]
+  // 【Widget】Theme（Flutter 官方主题查找器）：沿组件树向上找到最近的主题节点并取出自定义 `FlspThemeTokens` 配色令牌，
+  // 这样任意子组件都能直接通过 `context.flspTokens` 读取黑青橙主题色，而不用层层手动传参。
   FlspThemeTokens get flspTokens =>
       Theme.of(this).extension<FlspThemeTokens>() ?? FlspThemeTokens.cinematic;
 
@@ -337,7 +335,7 @@ extension FlspThemeContextX on BuildContext {
 
   /// 平板端断点（`768px <= width < 1120px`）：顶栏启用横向平滑滚动以防止胶囊导航项溢出。
   bool get isTabletViewport {
-    // 【Widget】MediaQuery.sizeOf：精准订阅视口宽度，判定平板区间。
+    // 【Widget】MediaQuery.sizeOf（Flutter 官方细粒度视口尺寸读取）：只监听屏幕宽高的变化来判断当前是否处于平板宽度区间，避免键盘弹出时引起无谓重绘。
     final width = MediaQuery.sizeOf(this).width;
     return width >= 768 && width < 1120;
   }

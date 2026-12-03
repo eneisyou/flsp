@@ -22,7 +22,7 @@ import 'package:material_ui/material_ui.dart';
 import '../stage/narrative_scroll_controller.dart';
 import '../theme/flsp_theme.dart';
 
-/// 【Widget】`FloatingCapsuleNavbar`（自定义全站常驻悬浮磨砂胶囊导航栏）
+/// 【Widget】`FloatingCapsuleNavbar`（本包自定义全站常驻悬浮磨砂胶囊导航栏）：在所有叙事阶段顶部居中悬停，提供章节快进跳转与三端自适应布局。
 ///
 /// - 职责：提供跨越 4 个叙事阶段的统一全局导航锚点，并在桌面/平板/移动三档视口下平滑自适应。
 /// - 选型：自身不维护可变激活态（由父级 `ListenableBuilder` 注入 `activeChapter`），故采用纯 `StatelessWidget`，
@@ -63,37 +63,33 @@ class FloatingCapsuleNavbar extends StatelessWidget {
     final tokens = context.flspTokens;
     final isMobile = context.isMobileViewport;
 
-    // 【Widget】SafeArea（官方设备安全区避让组件）：
-    //   【作用/原理】自动读取 `MediaQuery.padding` 避开 iOS 刘海屏/灵动岛与顶部状态栏；
-    //               设置 `bottom: false` 因为本顶栏贴顶悬浮，绝不能浪费底部空间。[强制]
+    // 【Widget】SafeArea（Flutter 官方设备安全区避让组件）：自动读取系统状态栏与刘海屏高度把导航栏往下让开，
+    // 因为本组件只悬停在屏幕最上方，所以把 `bottom` 设为 `false` 避免白白占用底部安全区空间。
     return SafeArea(
       bottom: false,
-      // 【Widget】child（避开状态栏后的顶栏外边距容器）：距顶 16px，左右随端型自适应。
-      // 【Widget】Padding（官方留白容器）：为悬浮胶囊与浏览器顶边、左右边缘留出呼吸间距。
+      // 【Widget】child（避开系统状态栏后包裹整条顶栏的外边距容器）：顶部留出 16 像素，左右随屏幕宽度自动调整。
+      // 【Widget】Padding（Flutter 官方留白容器）：让悬浮胶囊与浏览器顶边和左右边框之间留出舒适的呼吸距离。
       child: Padding(
         padding: EdgeInsets.only(
           top: 16,
           left: isMobile ? 14 : 24,
           right: isMobile ? 14 : 24,
         ),
-        // 【Widget】child（扣除外部留白后的居中定位锚点）：确保胶囊水平居中悬停。
-        // 【Widget】Align（官方单子定位组件）：`Alignment.topCenter` 同时实现顶部居中并向内部松弛宽度紧约束。[规范]
+        // 【Widget】child（扣完外部留白后的居中定位节点）：确保整条胶囊导航栏稳稳悬停在屏幕顶部水平正中。
+        // 【Widget】Align（Flutter 官方单子对齐定位组件）：用 `Alignment.topCenter` 同时实现顶部居中并放宽外层紧约束，让内部限宽盒能按自然宽度收缩。
         child: Align(
           alignment: Alignment.topCenter,
-          // 【Widget】child（松弛约束下的最大宽度封顶容器）：桌面端最宽 880px、移动端最宽 540px。
-          // 【Widget】ConstrainedBox（官方尺寸上限约束器）：避免超宽带鱼屏把胶囊拉得过长失衡。[规范]
+          // 【Widget】child（放宽约束后的最大宽度封顶容器）：桌面端最宽限制在 880 像素，移动端限制在 540 像素。
+          // 【Widget】ConstrainedBox（Flutter 官方尺寸上限约束器）：给胶囊设置合理的最大宽度上限，避免在超宽带鱼屏上被拉得过长失衡。
           child: ConstrainedBox(
             constraints: BoxConstraints(maxWidth: isMobile ? 540 : 880),
-            // 【Widget】child（独立光栅合成层边界）：隔离内部昂贵的实时毛玻璃模糊重算。
-            // 【Widget】RepaintBoundary（官方独立 GPU 合成层边界）：
-            //   【作用/原理】底层 3D 舞台每帧都在呼吸或随滚轮运动；用 `RepaintBoundary` 将悬浮顶栏独立成层，
-            //               避免顶栏自身按钮局部动画触发外部整屏重绘，同时稳定毛玻璃离屏纹理缓存。[规范]
+            // 【Widget】child（放进独立绘制边界里的导航栏主体）：把毛玻璃模糊重算和按钮悬停重绘与底层 3D 舞台隔离开。
+            // 【Widget】RepaintBoundary（Flutter 官方独立绘制缓存边界）：由于底层 3D 舞台每帧都在持续运动，把悬浮顶栏隔离到独立图层里，
+            // 既能避免按钮悬停动画牵连整屏重绘，也能稳定复用毛玻璃滤镜的离屏缓存。
             child: RepaintBoundary(
-              // 【Widget】child（1px 流光渐变外描边外壳）：
-              // 【Flutter 渐变描边经典技巧】官方 `BoxDecoration.border` 仅支持纯色不支持 `Gradient`；
-              // 外层 `Container` 铺设 `padding: EdgeInsets.all(1)` + `gradient: tokens.topBarBorder`，
-              // 内层紧贴放置圆角毛玻璃主体，露出精准的 `1px` 青->橙流光渐变描边！
-              // 【Widget】Container（官方组合式盒模型容器）：同时承载固定高度 54px、1px 描边内边距、渐变与三向电影投影。
+              // 【Widget】child（利用 1 像素渐变底框拼出流光外描边的胶囊外壳）：因为原生 `BoxDecoration.border` 不支持渐变色，
+              // 这里在外层铺 1 像素内边距配青橙渐变背景，再把圆角毛玻璃主体严密盖在里面，就能露出精准的 1 像素流光描边。
+              // 【Widget】Container（Flutter 官方组合式盒模型容器）：同时承担 54 像素固定高度、1 像素渐变描边留缝、青橙渐变底色以及三向电影投影。
               child: Container(
                 height: 54,
                 padding: const EdgeInsets.all(1),
@@ -121,23 +117,21 @@ class FloatingCapsuleNavbar extends StatelessWidget {
                     ),
                   ],
                 ),
-                // 【Widget】child（圆角裁剪后的实时毛玻璃胶囊本体）：紧扣 1px 描边内沿。
-                // 【Widget】ClipRRect（官方圆角裁剪组件）：
-                //   【高频避坑】[强制] 必须紧包在 `BackdropFilter` 正外层，将高斯模糊严格裁切在 `999` 胶囊轮廓内，
-                //               否则模糊滤镜会穿透边界覆盖整张屏幕！
+                // 【Widget】child（紧贴 1 像素流光描边内侧的圆角毛玻璃胶囊本体）：严格按 999 胶囊圆角裁齐边缘。
+                // 【Widget】ClipRRect（Flutter 官方圆角裁剪组件）：必须紧贴包在 `BackdropFilter` 外面把高斯模糊裁在胶囊轮廓内，
+                // 否则模糊滤镜会直接漏出边界把整张页面一起糊掉。
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(999),
-                  // 【Widget】child（受 999 胶囊轮廓裁切的背景滤镜层）：对背后流动的 3D 舞台做实时模糊。
-                  // 【Widget】BackdropFilter（官方实时背景高斯模糊滤镜）：
-                  //   【作用/原理】全站唯一常驻开启的实时磨砂玻璃（仅 1 个实例，60fps 零压力），
-                  //               让底层黑·青·橙舞台色块在顶栏下方如电影玻璃般流动透光。[取舍]
+                  // 【Widget】child（受胶囊圆角轮廓严格裁切的实时背景模糊层）：只对胶囊背后流动的 3D 舞台画面施加高斯模糊。
+                  // 【Widget】BackdropFilter（Flutter 官方实时背景高斯模糊滤镜）：全站唯一常驻开启的实时磨砂玻璃实例，
+                  // 只保留这一个既能稳锁 60fps，又能让底层黑青橙光影在导航栏背后柔滑透光。
                   child: BackdropFilter(
                     filter: ImageFilter.blur(
                       sigmaX: tokens.glassBlurSigma,
                       sigmaY: tokens.glassBlurSigma,
                     ),
-                    // 【Widget】child（叠加在模糊层之上的半透明三色胶囊底面）：承载品牌、导航项与 CTA。
-                    // 【Widget】Container：铺设半透明 `topBarSurface` 三色渐变压底与左右胶囊内边距。
+                    // 【Widget】child（叠在模糊背景之上的半透明三色胶囊底面）：用来承载品牌、章节导航和右侧主按钮。
+                    // 【Widget】Container（Flutter 官方装饰盒组件）：铺设半透明 `topBarSurface` 三色渐变压底，并按桌面端和移动端设置左右内边距。
                     child: Container(
                       padding: EdgeInsets.symmetric(
                         horizontal: isMobile ? 12 : 16,
@@ -146,37 +140,36 @@ class FloatingCapsuleNavbar extends StatelessWidget {
                         borderRadius: BorderRadius.circular(999),
                         gradient: tokens.topBarSurface,
                       ),
-                      // 【Widget】child（顶栏水平单行主骨架）：采用 `MainAxisSize.min` 让胶囊宽度在桌面端精致贴合内容。
-                      // 【Widget】Row（官方水平线性布局）：依次排布「左品牌 -> 中章节/移动徽标 -> 右分割线/GitHub/AI CTA」。
+                      // 【Widget】child（顶栏单行水平排列的主骨架）：使用 `MainAxisSize.min` 让整条胶囊在桌面端精致贴合自身内容宽度。
+                      // 【Widget】Row（Flutter 官方水平线性布局）：从左到右依次排布品牌标识、中央章节栏或移动徽标、竖分割线、源码图标与右侧主按钮。
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
-                        // 【Widget】children（桌面态 6 组元素 / 移动态 4 组精简元素）：按视口断点动态切换。
+                        // 【Widget】children（桌面端完整导航项与移动端精简项集合）：按当前屏幕断点自动切换展示内容。
                         children: <Widget>[
-                          // 【Widget】_BrandButton（自定义私有品牌按钮）：点击平滑倒放回 Stage 1 开场。
+                          // 【Widget】_BrandButton（本文件私有左侧品牌标识按钮）：点击后通过 `onChapterSelected` 平滑倒放回到开场第一幕。
                           _BrandButton(
                             brandName: brandName,
                             onTap: () =>
                                 onChapterSelected(NarrativeChapter.intro),
                           ),
                           if (!isMobile) ...<Widget>[
-                            // 【Widget】SizedBox：`const` 14px 品牌与中央导航区间距。
+                            // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：在左侧品牌标识和中央章节导航区之间留出 14 像素水平间距。
                             const SizedBox(width: 14),
-                            // 【Widget】Flexible（官方弹性收缩包装器，默认 `FlexFit.loose`）：
-                            //   【作用/原理】相比 `Expanded`（强行撑满），`Flexible` 允许导航条在宽屏下保持自然紧凑，
-                            //               但在平板窄屏（768~900px）空间不足时主动收缩宽度交给内部横滑，彻底消除溢出！[规范]
+                            // 【Widget】Flexible（Flutter 官方弹性收缩包装器）：相比会强行撑满的 `Expanded`，它让导航条在宽屏下保持紧凑贴合，
+                            // 而在平板窄屏空间不够时又能主动收窄宽度，把多余项交给内部的横向滚动条处理，彻底避免溢出。
                             Flexible(
-                              // 【Widget】child（平板窄屏可横向滑动的章节导航条）：无溢出风险。
-                              // 【Widget】SingleChildScrollView（官方单子滚动视口，`Axis.horizontal`）：
-                              //   【对比取舍】仅包含 5 个轻量固定章节项，用 `SingleChildScrollView` 比 `ListView` 更轻且支持主轴紧凑收缩。[取舍]
+                              // 【Widget】child（平板窄屏下支持手指或滚轮左右滑动的章节导航条）：在窄屏宽度受限时绝不产生溢出报错。
+                              // 【Widget】SingleChildScrollView（Flutter 官方单子滚动视口）：由于这里只有五个固定的轻量章节按钮，
+                              // 用横向 `SingleChildScrollView` 比 `ListView` 更轻，还能配合外层 `Flexible` 保持主轴自然紧凑。
                               child: SingleChildScrollView(
                                 scrollDirection: Axis.horizontal,
-                                // 【Widget】child（5 个章节胶囊按钮水平行）：按序排布。
-                                // 【Widget】Row：紧凑串联 `intro` / `resume` / `projects` / `skills` / `contact` 五大章节项。
+                                // 【Widget】child（五个核心章节胶囊按钮组成的水平行）：按叙事先后顺序整齐排开。
+                                // 【Widget】Row（Flutter 官方水平线性布局）：紧凑串联开场、经历、精选项目、技能和邀约五个快捷跳转按钮。
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: <Widget>[
                                     for (final chapter in _centerChapters)
-                                      // 【Widget】_NavChapterItem（自定义私有章节胶囊项）：内置悬停态与激活光点隐式伸缩动画。
+                                      // 【Widget】_NavChapterItem（本文件私有单个章节胶囊项）：点击后把目标章节传给 `onChapterSelected`，并自带悬停底光与激活光点动画。
                                       _NavChapterItem(
                                         chapter: chapter,
                                         isActive: activeChapter == chapter,
@@ -186,9 +179,9 @@ class FloatingCapsuleNavbar extends StatelessWidget {
                                 ),
                               ),
                             ),
-                            // 【Widget】SizedBox：`const` 12px 导航区与竖向微分割线间距。
+                            // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：在中央章节导航区和竖向分割线之间留出 12 像素水平间隔。
                             const SizedBox(width: 12),
-                            // 【Widget】Container：绘制 `1x20` 青->橙极细竖线，视觉区隔章节导航与外部动作区。
+                            // 【Widget】Container（Flutter 官方装饰盒组件）：绘制一条 1 像素宽、20 像素高的青橙极细竖线，把章节跳转区与右侧操作区清楚分开。
                             Container(
                               width: 1,
                               height: 20,
@@ -197,23 +190,22 @@ class FloatingCapsuleNavbar extends StatelessWidget {
                               ),
                             ),
                             if (onGithubTap != null) ...<Widget>[
-                              // 【Widget】SizedBox：`const` 6px 紧贴间隔。
+                              // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：在极细竖分割线与 GitHub 源码图标按钮之间隔出 6 像素紧凑距离。
                               const SizedBox(width: 6),
-                              // 【Widget】Tooltip（官方桌面悬停文案提示组件）：鼠标停驻时弹出 `'GitHub'` 语义说明，兼顾无障碍访问。[规范]
+                              // 【Widget】Tooltip（Flutter 官方悬停提示组件）：鼠标停在代码图标上时自动弹出 `'GitHub'` 说明文字，同时照顾读屏无障碍体验。
                               Tooltip(
                                 message: 'GitHub',
-                                // 【Widget】child（圆形水波纹交互热区）：承载 GitHub 代码图标点击。
-                                // 【Widget】InkWell（官方 Material 水波纹点击组件）：
-                                //   【对比取舍】相比 `GestureDetector`，此处纯图标按钮需要明显的圆形水波纹按压反馈，
-                                //               故选用 `InkWell` 并设 `borderRadius: 999` 保持圆形波纹边界。[取舍]
+                                // 【Widget】child（带圆形水波纹反馈的图标点击热区）：点击后调用外部传入的 `onGithubTap` 打开项目源码仓库。
+                                // 【Widget】InkWell（Flutter 官方 Material 水波纹点击组件）：纯图标按钮需要明确的圆形按压水波纹反馈，
+                                // 因此这里选它并配 `borderRadius: 999` 让波纹保持干净的圆形轮廓。
                                 child: InkWell(
                                   onTap: onGithubTap,
                                   borderRadius: BorderRadius.circular(999),
-                                  // 【Widget】child（扩大至 34x34 可点热区的图标内边距）：符合触控/鼠标易点规范。
-                                  // 【Widget】Padding：为 18px 图标四周扩展 8px 点击热区。
+                                  // 【Widget】child（向外扩展出 34x34 易点热区的图标内边距）：让鼠标和手指更容易准确点中代码图标。
+                                  // 【Widget】Padding（Flutter 官方留白容器）：在 18 像素图标的四周各加 8 像素内边距，扩大实际可点击范围。
                                   child: Padding(
                                     padding: const EdgeInsets.all(8),
-                                    // 【Widget】Icon：渲染代码符号图标 `Icons.code_rounded` 代表 GitHub 源码仓库。
+                                    // 【Widget】Icon（Flutter 官方矢量图标组件）：渲染代码尖括号图标 `Icons.code_rounded`，直观代表 GitHub 源码仓库入口。
                                     child: Icon(
                                       Icons.code_rounded,
                                       size: 18,
@@ -223,13 +215,13 @@ class FloatingCapsuleNavbar extends StatelessWidget {
                                 ),
                               ),
                             ],
-                            // 【Widget】SizedBox：`const` 8px 右侧主 CTA 按钮前置间距。
+                            // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：在右侧主行动按钮前面空出 8 像素间距，让主按钮独立醒目。
                             const SizedBox(width: 8),
                           ] else ...<Widget>[
                             // 移动端 `<768px` 极简折叠布局：保留品牌 + 当前章节等宽徽标 + 右侧 AI 分身按钮
-                            // 【Widget】Spacer（官方弹性空白占位，等价于 `Expanded(child: SizedBox.shrink())`）：将徽标与 CTA 推向胶囊右端。
+                            // 【Widget】Spacer（Flutter 官方弹性空白占位组件）：吃掉中间剩余空间，把当前章节徽标和主按钮稳稳推到胶囊右侧。
                             const Spacer(),
-                            // 【Widget】Text：以荧光青等宽体简洁展示当前所处叙事章节标签。
+                            // 【Widget】Text（Flutter 官方文本渲染组件）：在移动端省去完整章节条，只用荧光青等宽字体简洁显示当前所在章节名称。
                             Text(
                               activeChapter.label,
                               style: tokens.monoStyle(
@@ -237,10 +229,10 @@ class FloatingCapsuleNavbar extends StatelessWidget {
                                 color: tokens.accentCyan,
                               ),
                             ),
-                            // 【Widget】SizedBox：`const` 10px 徽标与 AI 分身按钮间距。
+                            // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：在移动端当前章节小徽标和右侧 AI 分身按钮之间隔出 10 像素间距。
                             const SizedBox(width: 10),
                           ],
-                          // 【Widget】_AiTwinCtaButton（自定义私有主 CTA 按钮）：高饱和青->橙渐变胶囊，一键飞往 `04 AI 分身`。
+                          // 【Widget】_AiTwinCtaButton（本文件私有右侧主行动按钮）：高饱和青橙渐变胶囊，点击后一键快进飞往 `04 AI 分身` 对话专栏。
                           _AiTwinCtaButton(
                             isActive: activeChapter == NarrativeChapter.twin,
                             onTap: () =>
@@ -260,7 +252,7 @@ class FloatingCapsuleNavbar extends StatelessWidget {
   }
 }
 
-/// 【Widget】`_BrandButton`（私有顶栏左侧品牌标识按钮）
+/// 【Widget】`_BrandButton`（本文件私有顶栏左侧品牌标识按钮）：组合星芒徽章与双色域名文字，点击后平滑倒放回开场第一幕。
 ///
 /// - 职责：展示青->橙发光星芒徽章 + `eneisyou` + 暖橙等宽 `.me`，点击后触发 Animated Scrub Jump 倒放回开场。
 class _BrandButton extends StatelessWidget {
@@ -273,20 +265,20 @@ class _BrandButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.flspTokens;
-    // 【Widget】MouseRegion：桌面端悬停在品牌标识上即切换为手型点击光标。
+    // 【Widget】MouseRegion（Flutter 官方鼠标光标控制组件）：在桌面端鼠标滑到品牌标识区域时立刻切换成手型点击光标，提示可点击返回开场。
     return MouseRegion(
       cursor: SystemMouseCursors.click,
-      // 【Widget】child（整块不透传空白隙的品牌点击区）：确保点击图标与文字缝隙同样生效。
-      // 【Widget】GestureDetector：绑定点击回调，`HitTestBehavior.opaque` 保证整个包围盒均响应命中测试。[规范]
+      // 【Widget】child（覆盖整块品牌区域的点击热区）：确保点在徽章、文字或中间空隙上都能顺利触发回调。
+      // 【Widget】GestureDetector（Flutter 官方手势识别组件）：响应品牌区点击并触发外部传入的 `onTap` 回调，`HitTestBehavior.opaque` 让整块透明空白也同样可点。
       child: GestureDetector(
         onTap: onTap,
         behavior: HitTestBehavior.opaque,
-        // 【Widget】child（圆徽章 + 品牌名 + `.me` 后缀水平组合）：紧凑贴合内容宽度。
-        // 【Widget】Row：横向紧凑排布发光星芒圆章与双色域名文字。
+        // 【Widget】child（圆形徽章、品牌名与 `.me` 后缀组成的水平图文行）：按内容自然宽度紧凑收拢。
+        // 【Widget】Row（Flutter 官方水平线性布局）：把左侧发光星芒圆章和右侧双色品牌域名并排摆放在同一行里。
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            // 【Widget】Container：绘制 `26x26` 圆形青->橙流光渐变徽章底盘与荧光青外发光投影。
+            // 【Widget】Container（Flutter 官方装饰盒组件）：画出 26x26 的圆形青橙流光渐变徽章底盘并叠加一层荧光青外发光投影。
             Container(
               width: 26,
               height: 26,
@@ -300,10 +292,10 @@ class _BrandButton extends StatelessWidget {
                   ),
                 ],
               ),
-              // 【Widget】child（绝对居中的暗黑星芒矢量图标）：与亮青橙渐变形成高对比度。
-              // 【Widget】Center：将 14px 图标精准居中于 26x26 圆形徽章内。
+              // 【Widget】child（居中嵌在圆形徽章正中的暗黑星芒图标）：深黑轮廓与亮青橙底色形成利落对比。
+              // 【Widget】Center（Flutter 官方居中容器）：把 14 像素的星芒图标稳稳摆在 26x26 圆形渐变徽章的正中心。
               child: const Center(
-                // 【Widget】Icon：`const` 矢量星芒图标 `Icons.auto_awesome_rounded`，零重复构建分配。
+                // 【Widget】Icon（Flutter 官方矢量图标组件）：用编译期常量渲染星芒图标 `Icons.auto_awesome_rounded`，省去重复构建开销。
                 child: Icon(
                   Icons.auto_awesome_rounded,
                   size: 14,
@@ -311,9 +303,9 @@ class _BrandButton extends StatelessWidget {
                 ),
               ),
             ),
-            // 【Widget】SizedBox：`const` 9px 徽章与品牌名间距。
+            // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：在圆形星芒徽章和品牌主名称之间留出 9 像素水平间距。
             const SizedBox(width: 9),
-            // 【Widget】Text：渲染暖米白粗体品牌主名称。
+            // 【Widget】Text（Flutter 官方文本渲染组件）：用 15 像素粗体暖米白色清晰展示外部传入的品牌主名称。
             Text(
               brandName,
               style: TextStyle(
@@ -323,7 +315,7 @@ class _BrandButton extends StatelessWidget {
                 letterSpacing: -0.2,
               ),
             ),
-            // 【Widget】Text：渲染暖日落橙等宽域名后缀 `.me`，强化个人数字名片辨识度。
+            // 【Widget】Text（Flutter 官方文本渲染组件）：用暖日落橙等宽字体紧贴渲染域名后缀 `.me`，强化个人数字名片的辨识度。
             Text(
               '.me',
               style: tokens.monoStyle(
@@ -339,7 +331,7 @@ class _BrandButton extends StatelessWidget {
   }
 }
 
-/// 【Widget】`_NavChapterItem`（私有单个导航章节胶囊按钮）
+/// 【Widget】`_NavChapterItem`（本文件私有单个导航章节胶囊按钮）：独立管理悬停底光与激活青橙圆点伸缩动画，避免悬停时重绘整条顶栏。
 ///
 /// - 职责：独立封装单个章节项的 `_hovered` 悬停态，并组合两层 `AnimatedContainer` 隐式动画：
 ///   1) 外层胶囊底色在透明 / 6% 暖白（悬停）/ 14% 荧光青（激活）间 200ms 丝滑过渡；
@@ -369,18 +361,18 @@ class _NavChapterItemState extends State<_NavChapterItem> {
     final tokens = context.flspTokens;
     final highlighted = widget.isActive || _hovered;
 
-    // 【Widget】MouseRegion：局部监听单个章节项的鼠标移入/移出，仅触发本项 `setState` 不波及兄弟项。
+    // 【Widget】MouseRegion（Flutter 官方鼠标悬停感知器）：单独监听这一个章节按钮的移入和移出，只刷新本按钮自己而不会连累旁边其他章节按钮。
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
-      // 【Widget】child（章节点击热区）：全胶囊区域均可点击触发跳转。
-      // 【Widget】GestureDetector：响应点击触发对应章节的 Animated Scrub Jump。
+      // 【Widget】child（覆盖整个章节胶囊的点击热区）：确保胶囊内任意位置都能顺利响应点击并跳转章节。
+      // 【Widget】GestureDetector（Flutter 官方手势识别组件）：响应点击并调用外部 `onTap` 回调，触发平滑快进或倒放到对应叙事章节。
       child: GestureDetector(
         onTap: widget.onTap,
         behavior: HitTestBehavior.opaque,
-        // 【Widget】child（隐式底色过渡胶囊体）：200ms 缓出过渡选中与悬停底光。
-        // 【Widget】AnimatedContainer（官方隐式动画容器）：托管胶囊底色三态过渡（激活青光 / 悬停柔白 / 默认透明）。
+        // 【Widget】child（自带底色缓出过渡的章节胶囊外壳）：在 200 毫秒内平滑切换激活青光与悬停柔白底色。
+        // 【Widget】AnimatedContainer（Flutter 官方隐式动画容器）：自动托管胶囊底色在激活淡青光、悬停柔白光和默认透明三种状态之间的丝滑过渡。
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
           curve: Curves.easeOutCubic,
@@ -394,14 +386,13 @@ class _NavChapterItemState extends State<_NavChapterItem> {
                 ? tokens.textPrimary.withValues(alpha: 0.06)
                 : Colors.transparent,
           ),
-          // 【Widget】child（发光指示圆点 + 章节文案水平组合）：紧凑贴合。
-          // 【Widget】Row：横向紧贴排布可伸缩激活光点与章节文字。
+          // 【Widget】child（左侧伸缩指示圆点与右侧章节名称组成的水平行）：宽度紧贴当前内容自然伸展。
+          // 【Widget】Row（Flutter 官方水平线性布局）：把左侧会滑出收拢的激活发光圆点与右侧章节中文标签紧贴排在一行里。
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              // 【Widget】AnimatedContainer（隐式滑块光点动画）：
-              //   【作用/原理】激活时 220ms 内将 `width` 与 `margin.right` 同步由 `0 -> 6`，
-              //               自然推开右侧文字并亮起一颗带暖橙光晕的青橙圆点，失活时丝滑收缩消失！[规范]
+              // 【Widget】AnimatedContainer（Flutter 官方隐式滑块光点动画容器）：当前章节被激活时在 220 毫秒内把宽度和右边距同步从 0 撑开到 6 像素，
+              // 顺势轻轻推开右侧文字并亮起带暖橙光晕的青橙圆点，失活时则平滑缩回消失。
               AnimatedContainer(
                 duration: const Duration(milliseconds: 220),
                 width: widget.isActive ? 6 : 0,
@@ -420,7 +411,7 @@ class _NavChapterItemState extends State<_NavChapterItem> {
                       : null,
                 ),
               ),
-              // 【Widget】Text：渲染章节中文标签，激活/悬停态提亮为暖米白，激活时加粗为 `FontWeight.w600`。
+              // 【Widget】Text（Flutter 官方文本渲染组件）：渲染章节中文标签，激活或悬停时提亮为暖米白色，激活时额外加粗为 `FontWeight.w600`。
               Text(
                 widget.chapter.label,
                 style: TextStyle(
@@ -438,7 +429,7 @@ class _NavChapterItemState extends State<_NavChapterItem> {
   }
 }
 
-/// 【Widget】`_AiTwinCtaButton`（私有顶栏右侧高饱和主 CTA 按钮）
+/// 【Widget】`_AiTwinCtaButton`（本文件私有顶栏右侧高饱和主行动按钮）：用高对比度青橙渐变胶囊引导访客一键跳转并体验 AI 数字分身。
 ///
 /// - 职责：全站最强视觉行动号召（Call-To-Action），采用青->橙高饱和渐变胶囊 + 深黑高对比度文字，
 ///   悬停或位于 `04 AI 分身` 章节时动态增强暖橙外发光（`alpha: 0.24 -> 0.45`, `blurRadius: 10 -> 16`）。
@@ -460,17 +451,17 @@ class _AiTwinCtaButtonState extends State<_AiTwinCtaButton> {
   @override
   Widget build(BuildContext context) {
     final tokens = context.flspTokens;
-    // 【Widget】MouseRegion：驱动 CTA 按钮桌面悬停增亮与手型点击光标。
+    // 【Widget】MouseRegion（Flutter 官方鼠标悬停感知器）：在桌面端滑到按钮上时切换成手型光标并局部刷新 `_hovered`，点亮更强的暖橙外发光。
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
-      // 【Widget】child（主 CTA 点击热区）：点击直达 `NarrativeChapter.twin`。
-      // 【Widget】GestureDetector：派发点击事件启动平滑快进动画。
+      // 【Widget】child（主行动按钮的整块点击热区）：点击后直接通知外层平滑飞往 `NarrativeChapter.twin`。
+      // 【Widget】GestureDetector（Flutter 官方手势识别组件）：响应点击并调用外部传入的 `onTap`，触发一键快进到 AI 分身专栏的平滑动画。
       child: GestureDetector(
         onTap: widget.onTap,
-        // 【Widget】child（高饱和青->橙渐变隐式投影胶囊）：悬停/激活时暖橙光晕柔滑扩张。
-        // 【Widget】AnimatedContainer：200ms 缓出过渡投影强度与扩散半径，给予精致按压引导。
+        // 【Widget】child（高饱和青橙渐变且带外发光过渡的胶囊按钮本体）：悬停或处于对话章节时暖橙光晕柔滑扩散。
+        // 【Widget】AnimatedContainer（Flutter 官方隐式动画容器）：在 200 毫秒内平滑增强或收拢按钮外圈的暖橙投影半径，给予清晰精致的按压引导。
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
           curve: Curves.easeOutCubic,
@@ -488,20 +479,20 @@ class _AiTwinCtaButtonState extends State<_AiTwinCtaButton> {
               ),
             ],
           ),
-          // 【Widget】child（编译期 `const` 静态图文行）：图标与文案永不变化，声明为 `const` 避免悬停重绘时重复分配！[规范]
-          // 【Widget】Row：紧凑并排声波图标与 `'AI 分身'` 深黑高对比度文案。
+          // 【Widget】child（声明为编译期常量的静态图标与文字行）：内部图文永不变化，用 `const` 避免悬停光晕动画重绘时反复分配新对象。
+          // 【Widget】Row（Flutter 官方水平线性布局）：把左侧声波律动图标与右侧深黑高对比度 `'AI 分身'` 文案紧凑排在同一行里。
           child: const Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              // 【Widget】Icon：`const` 声波律动图标 `Icons.graphic_eq_rounded`，象征实时对话数字分身。
+              // 【Widget】Icon（Flutter 官方矢量图标组件）：用编译期常量渲染声波律动图标 `Icons.graphic_eq_rounded`，形象表达实时语音与对话分身。
               Icon(
                 Icons.graphic_eq_rounded,
                 size: 15,
                 color: Color(0xFF091114),
               ),
-              // 【Widget】SizedBox：`const` 6px 图标与按钮文案间隔。
+              // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：在声波图标和 `'AI 分身'` 按钮文案之间隔出 6 像素紧凑水平间距。
               SizedBox(width: 6),
-              // 【Widget】Text：`const` 按钮主文案 `'AI 分身'`，深曜石黑字体配高饱和青橙背景满足 WCAG AAA 对比度。
+              // 【Widget】Text（Flutter 官方文本渲染组件）：用编译期常量渲染深曜石黑主文案 `'AI 分身'`，搭配亮青橙渐变底色保证极高可读对比度。
               Text(
                 'AI 分身',
                 style: TextStyle(

@@ -1,0 +1,95 @@
+# ==============================================================================
+# 【L1 文件定位】Liquibase 变更集 001：初始化简历域四张核心业务表与索引
+# ------------------------------------------------------------------------------
+# - 职责：使用与数据库方言无关的 YAML 声明式语法创建 t_profile、t_experience、t_skill 与 t_project，
+#   同一份脚本既能在生产 PostgreSQL 17 上顺利执行，也能在测试内存数据库 H2 上无缝跑通。
+# - 共享 Schema 幂等保障：文件顶层与 changeSet 内部均显式写明相同的 logicalFilePath，
+#   确保 sp_svc_resume_jpa 与 sp_svc_resume_mybatis 共用同一 PostgreSQL resume Schema 时零冲突。
+# ==============================================================================
+databaseChangeLog:
+  - logicalFilePath: db/changelog/changes/001-init-resume-schema.yaml
+  - changeSet:
+      id: 001-create-resume-tables
+      author: eneisyou
+      logicalFilePath: db/changelog/changes/001-init-resume-schema.yaml
+      comment: 初始化个人档案、经历时间线、技能栈与精选项目表
+      # ------------------------------------------------------------------------
+      # 【L2 前置幂等检查：仅当 t_profile 尚未建表时才执行，已存在则标记为已运行避免重复建表报错】
+      # ------------------------------------------------------------------------
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            tableExists:
+              tableName: t_profile
+      # ------------------------------------------------------------------------
+      # 【L2 四张业务表结构与排序索引定义】
+      # ------------------------------------------------------------------------
+      changes:
+        # 1. 个人档案主表（对应 JPA ProfileEntity 与 MyBatis ProfileEntity）
+        - createTable:
+            tableName: t_profile
+            columns:
+              - column: { name: id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: full_name, type: VARCHAR(64), constraints: { nullable: false } }
+              - column: { name: headline, type: VARCHAR(200), constraints: { nullable: false } }
+              - column: { name: bio, type: TEXT, constraints: { nullable: false } }
+              - column: { name: location, type: VARCHAR(80) }
+              - column: { name: email, type: VARCHAR(120) }
+              - column: { name: github_url, type: VARCHAR(255) }
+              - column: { name: avatar_model_url, type: VARCHAR(255) }
+              - column: { name: open_to_work, type: BOOLEAN, defaultValueBoolean: true, constraints: { nullable: false } }
+              - column: { name: updated_at, type: TIMESTAMP, defaultValueComputed: CURRENT_TIMESTAMP }
+        # 2. 履历时间线表（对应 JPA ExperienceEntity 与 MyBatis ExperienceEntity）
+        - createTable:
+            tableName: t_experience
+            columns:
+              - column: { name: id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: period, type: VARCHAR(40), constraints: { nullable: false } }
+              - column: { name: organization, type: VARCHAR(120), constraints: { nullable: false } }
+              - column: { name: role, type: VARCHAR(120), constraints: { nullable: false } }
+              - column: { name: icon, type: VARCHAR(64) }
+              - column: { name: highlights_csv, type: TEXT }
+              - column: { name: camera_preset, type: VARCHAR(40), defaultValue: "orbit_left" }
+              - column: { name: display_order, type: INT, defaultValueNumeric: 0, constraints: { nullable: false } }
+        # 3. 技能矩阵表（对应 JPA SkillEntity 与 MyBatis SkillEntity）
+        - createTable:
+            tableName: t_skill
+            columns:
+              - column: { name: id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: category, type: VARCHAR(60), constraints: { nullable: false } }
+              - column: { name: name, type: VARCHAR(80), constraints: { nullable: false } }
+              - column: { name: proficiency, type: INT, defaultValueNumeric: 85, constraints: { nullable: false } }
+              - column: { name: summary, type: VARCHAR(255) }
+              - column: { name: display_order, type: INT, defaultValueNumeric: 0, constraints: { nullable: false } }
+        # 4. 精选项目作品表（对应 JPA ProjectEntity 与 MyBatis ProjectEntity，slug 建有唯一约束）
+        - createTable:
+            tableName: t_project
+            columns:
+              - column: { name: id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: slug, type: VARCHAR(80), constraints: { nullable: false, unique: true } }
+              - column: { name: title, type: VARCHAR(120), constraints: { nullable: false } }
+              - column: { name: subtitle, type: VARCHAR(180) }
+              - column: { name: category, type: VARCHAR(60), constraints: { nullable: false } }
+              - column: { name: summary, type: VARCHAR(400), constraints: { nullable: false } }
+              - column: { name: content, type: TEXT }
+              - column: { name: cover_url, type: VARCHAR(255) }
+              - column: { name: tech_stack_csv, type: VARCHAR(400) }
+              - column: { name: repo_url, type: VARCHAR(255) }
+              - column: { name: demo_url, type: VARCHAR(255) }
+              - column: { name: highlight, type: BOOLEAN, defaultValueBoolean: false, constraints: { nullable: false } }
+              - column: { name: display_order, type: INT, defaultValueNumeric: 0, constraints: { nullable: false } }
+              - column: { name: created_at, type: TIMESTAMP, defaultValueComputed: CURRENT_TIMESTAMP }
+        # 5. 为高频排序列 display_order 创建普通索引，提升项目列表有序查询性能
+        - createIndex:
+            indexName: idx_project_display_order
+            tableName: t_project
+            columns:
+              - column: { name: display_order }
+      # ------------------------------------------------------------------------
+      # 【L2 声明式回滚策略：按建表逆序安全删表】
+      # ------------------------------------------------------------------------
+      rollback:
+        - dropTable: { tableName: t_project }
+        - dropTable: { tableName: t_skill }
+        - dropTable: { tableName: t_experience }
+        - dropTable: { tableName: t_profile }

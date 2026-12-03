@@ -1,341 +1,430 @@
-# `flsp` 全局学习导航手册（Code-as-Textbook 索引）
+# `flsp` 全局学习导航与分层架构手册（Code-as-Textbook 索引）
 
-> **阅读方式**：本项目遵循 **「Code as Text（代码即教材）」** 原则——所有注解原理、官方 Widget 选型理由、框架强制 vs 工程规范、跨端引用关系，以及私有仓库 / CI-CD 配置指南，均已采用高密度四层结构化注释直接沉淀在真实可运行的源码与配置文件中。
-> 本文件作为**全局地图、源码阅读路线图与全量 `【注解】` / `【Widget】` 速查索引表**，点击任意路径即可直达对应代码沉浸式学习；视觉与 3D 动效蓝图见 [vision.md](./vision.md)。
-
----
-
-## 一、双栈对称平铺架构全景
-
-根目录本身为空壳总管（[settings.gradle.kts](../settings.gradle.kts) + [pubspec.yaml](../pubspec.yaml)），全部 9 个模块平铺在根目录，业务包名、配置前缀与镜像名均与仓库名 `flsp` 解耦，可独立复用于多项目：
-
-| 层次               | 后端（Java 25 + Spring Boot 4.2 + Gradle 9.9）                                                  | 前端（Dart 3.14 + Flutter `material_ui` + Pub Workspaces）                | 对称职责                                                                       |
-| :----------------- | :---------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------ | :----------------------------------------------------------------------------- |
-| **纯语言公共契约** | [`ja_lib_common/`](../ja_lib_common/build.gradle.kts)（零 Spring）                              | [`da_pkg_common/`](../da_pkg_common/pubspec.yaml)（零 Flutter）           | 不可变 DTO、统一响应信封 `ApiResponse`、业务异常、`@AuditLog` / `package:meta` |
-| **框架公共基座**   | [`sp_lib_config/`](../sp_lib_config/build.gradle.kts)（多 `@AutoConfiguration`）                | [`fl_pkg_widget/`](../fl_pkg_widget/pubspec.yaml)（黑·青·橙 3D 设计系统） | 跨服务横切能力（AOP/全局异常/CORS/AOT） ↔ 跨页面 UI/动效/滚轮引擎/3D 舞台      |
-| **业务应用层**     | `sp_svc_resume` (8081) / `sp_svc_visitor` (8082) / `sp_svc_twin` (8083) / `sp_svc_admin` (8084) | [`fl_app_client/`](../fl_app_client/pubspec.yaml)（一期 Flutter Web SPA） | 领域微服务闭环 + Thymeleaf SSR 后台 ↔ DI + Bloc/Cubit + `go_router` 局域路由   |
+> **阅读方式**：本项目遵循 **「Code as Text（代码即教材）」** 原则——所有分层理由、注解底层机制、官方 Widget 选型、Java 25 vs Lombok 演进对比、以及私有仓库 / CI-CD 部署说明，均已采用**大白话完整句**直接沉淀在真实可运行的源码与配置文件中。
+> 本文件作为**15 模块全局地图、前后端标准分层与调用流指南、源码阅读路线图以及全量 `【注解】` / `【Widget】` 速查表**；视觉与 3D 动效资产蓝图见 [vision.md](./vision.md)。
 
 ---
 
-## 二、同类技术「独立完整流程」教学对照表
+## 一、双栈平铺 15 模块架构全景
 
-为了避免把同类框架混杂在同一段代码里造成混淆，本项目为每组核心对比技术分别分配了**互不重叠的独立业务闭环**，推荐成对打开并排阅读：
+根目录为空壳总管（[settings.gradle.kts](../settings.gradle.kts) + [pubspec.yaml](../pubspec.yaml)），全部 **15 个模块（10 后端 + 5 前端）** 平铺于根目录，包名、配置前缀与镜像名全部与仓库名 `flsp` 解耦，且所有对照模块均采用**真实生产可上线写法**：
 
-| 对比维度             | 方案 A（完整独立流程）                                                                                                                                                                                                                                                                                               | 方案 B（完整独立流程）                                                                                                                                                                                                                                                                                                                                                                  |
-| :------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **持久化全套 CRUD**  | **Spring Data JPA**：[`ProjectEntity.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/entity/ProjectEntity.java) + [`ProjectRepository.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/repository/ProjectRepository.java)（含 `@Version` 乐观锁与 JPQL）                              | **MyBatis 4.0.1**：[`SkillRecord.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/mapper/SkillRecord.java) + [`SkillMapper.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/mapper/SkillMapper.java)（`t_skill` 全套增删改查、主键回填、`<script>` 动态 SQL、`GROUP BY` 聚合）                                                                            |
-| **并发线程模型**     | **经典平台线程池**：[`sp_svc_resume/application.yaml`](../sp_svc_resume/src/main/resources/application.yaml) & [`sp_svc_admin/application.yaml`](../sp_svc_admin/src/main/resources/application.yaml)（`virtual.enabled: false`）                                                                                    | **Java 25 虚拟线程 + `ScopedValue`**：[`sp_svc_visitor/application.yaml`](../sp_svc_visitor/src/main/resources/application.yaml) + [`VisitorTraceContext.java`](../sp_svc_visitor/src/main/java/me/eneisyou/sp_svc_visitor/context/VisitorTraceContext.java) + [`VisitorEventPublisher.java`](../sp_svc_visitor/src/main/java/me/eneisyou/sp_svc_visitor/mq/VisitorEventPublisher.java) |
-| **微服务容错韧性**   | **Spring Framework 7 原生零依赖韧性**：[`VisitorService.java`](../sp_svc_visitor/src/main/java/me/eneisyou/sp_svc_visitor/service/VisitorService.java)（`@ConcurrencyLimit`）+ [`AdminGatewayService.java`](../sp_svc_admin/src/main/java/me/eneisyou/sp_svc_admin/service/AdminGatewayService.java)（`@Retryable`） | **Resilience4j 2.4.0 断路器状态机**：[`TwinKnowledgeService.java`](../sp_svc_twin/src/main/java/me/eneisyou/sp_svc_twin/service/TwinKnowledgeService.java)（`@CircuitBreaker` + `fallbackMethod`）+ [`sp_svc_twin/application.yaml`](../sp_svc_twin/src/main/resources/application.yaml)                                                                                                |
-| **Redis 用法**       | **声明式 Spring Cache**：[`ResumeCacheManager.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/manager/ResumeCacheManager.java)（`@Cacheable` / `@CacheEvict`，独立 Manager 防自调用坑）                                                                                                              | **Spring Data Redis `@RedisHash`**：[`TwinSessionRedisEntity.java`](../sp_svc_twin/src/main/java/me/eneisyou/sp_svc_twin/redis/TwinSessionRedisEntity.java) + [`TwinSessionStore.java`](../sp_svc_twin/src/main/java/me/eneisyou/sp_svc_twin/redis/TwinSessionStore.java)（对象级 Hash + `@TimeToLive`）                                                                                |
-| **前端渲染形态**     | **服务端渲染（Thymeleaf SSR）**：[`sp_svc_admin/templates/`](../sp_svc_admin/src/main/resources/templates/layout.html) + [`ResumeAdminController.java`](../sp_svc_admin/src/main/java/me/eneisyou/sp_svc_admin/controller/ResumeAdminController.java)（PRG + CSRF）                                                  | **客户端 SPA（Flutter Web）**：[`PortfolioShellPage`](../fl_app_client/lib/pages/portfolio_shell_page.dart) + [`app_router.dart`](../fl_app_client/lib/router/app_router.dart)（`ShellRoute` 局域路由）                                                                                                                                                                                 |
-| **Native 容器打包**  | **Gradle `bootBuildImage`（Buildpacks）**：根目录 [`build.gradle.kts`](../build.gradle.kts) + [`.github/workflows/cd.yaml`](../.github/workflows/cd.yaml)                                                                                                                                                            | **自定义多阶段 Dockerfile**：[`docker/native.Dockerfile`](../docker/native.Dockerfile)（GraalVM JDK 25 + Distroless nonroot）                                                                                                                                                                                                                                                           |
-| **Flutter 状态管理** | **事件驱动 `Bloc`**：[`resume_bloc.dart`](../fl_app_client/lib/features/resume/bloc/resume_bloc.dart) & [`twin_chat_bloc.dart`](../fl_app_client/lib/features/twin/bloc/twin_chat_bloc.dart)                                                                                                                         | **方法驱动 `Cubit`**：[`visitor_cubit.dart`](../fl_app_client/lib/features/visitor/cubit/visitor_cubit.dart)（零 Event 样板 + 乐观更新）                                                                                                                                                                                                                                                |
-| **Flutter 动画体系** | **隐式动画**：[`glass_card.dart`](../fl_pkg_widget/lib/src/components/glass_card.dart) & [`floating_capsule_navbar.dart`](../fl_pkg_widget/lib/src/navbar/floating_capsule_navbar.dart)（`AnimatedContainer` / `AnimatedScale`）                                                                                     | **显式动画**：[`fade_slide_entrance.dart`](../fl_pkg_widget/lib/src/animation/fade_slide_entrance.dart)（`AnimationController`）& [`narrative_scroll_controller.dart`](../fl_pkg_widget/lib/src/stage/narrative_scroll_controller.dart)（`Ticker` 帧循环）                                                                                                                              |
+| 层次 | 后端（Java 25 + Spring Boot 4.2 + Gradle 9.9） | 前端（Dart 3.14 + Flutter `material_ui` + Pub Workspaces） | 对称职责 |
+| :--- | :--- | :--- | :--- |
+| **纯语言公共基座** | [`ja_lib_common/`](../ja_lib_common/build.gradle.kts)（零 Spring） | [`da_pkg_common/`](../da_pkg_common/pubspec.yaml)（零 Flutter） | 不可变 DTO、`ApiResponse` 响应信封、异常体系 + 前端 Data 仓储层（`Repository` + Dio `FlspApiClient`） |
+| **框架公共基座** | [`sp_lib_config/`](../sp_lib_config/build.gradle.kts)（多 `@AutoConfiguration`） | [`fl_pkg_widget/`](../fl_pkg_widget/pubspec.yaml)（设计系统 + 3D 舞台 + 共享纯展示 View） | 跨服务横切能力（AOP 审计/全局异常/CORS/AOT） ↔ 跨应用共享 UI 视图与动效（零状态库依赖） |
+| **控制变量业务层** | 简历：`sp_svc_resume_jpa` (`8081`) / `sp_svc_resume_mybatis` (`8181`)<br>访客：`sp_svc_visitor_jpa` (`8082`) / `sp_svc_visitor_mybatis` (`8182`)<br>AI 分身：`sp_svc_twin_r4j` (`8083`) / `sp_svc_twin_vt` (`8183`)<br>管理后台：`sp_svc_admin_vendor` (`8084`) / `sp_svc_admin_vanilla` (`8184`) | 3 套极薄控制变量前端应用（仅留 `web/`）：<br>[`fl_app_client_bloc/`](../fl_app_client_bloc/pubspec.yaml)<br>[`fl_app_client_cubit/`](../fl_app_client_cubit/pubspec.yaml)<br>[`fl_app_client_riverpod/`](../fl_app_client_riverpod/pubspec.yaml) | 后端 4 组 8 服务按持久层/并发韧性/SSR 路线 1:1 对照；前端 3 壳按 Bloc / Cubit / Riverpod 1:1 驱动同一套 3D 界面 |
 
 ---
 
-## 三、前后端概念横向速查表
+## 二、前后端标准分层设计与箭头调用流程图
 
-| 工程关注点     | Java 25 / Spring Boot 4 实现                                                                                                                    | Dart 3.14 / Flutter 实现                                                                                                                                   |
-| :------------- | :---------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 多模块工作区   | [`settings.gradle.kts`](../settings.gradle.kts) + [`gradle/libs.versions.toml`](../gradle/libs.versions.toml)                                   | [`pubspec.yaml`](../pubspec.yaml)（Pub Workspaces）                                                                                                        |
-| 不可变数据模型 | Java 25 `record`（[`ResumeContracts.java`](../ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/dto/ResumeContracts.java)）                 | `@freezed abstract class`（[`resume_models.dart`](../da_pkg_common/lib/src/model/resume_models.dart)）                                                     |
-| JSON 序列化    | Jackson 3 + `@JsonProperty` / `@JsonAlias`                                                                                                      | `json_serializable` + `@JsonKey`（零反射代码生成）                                                                                                         |
-| 依赖注入 IoC   | `@Service` + `@RequiredArgsConstructor` + `@AutoConfiguration`                                                                                  | `get_it` 9 + `injectable` 3（[`injection.dart`](../fl_app_client/lib/di/injection.dart)）                                                                  |
-| 异常统一治理   | `BusinessException` + [`GlobalExceptionHandler.java`](../sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/web/GlobalExceptionHandler.java) | [`api_exception.dart`](../da_pkg_common/lib/src/model/api_exception.dart) + [`flsp_api_client.dart`](../da_pkg_common/lib/src/client/flsp_api_client.dart) |
-| 静态契约保护   | Jakarta Bean Validation (`@NotBlank`/`@Pattern`)                                                                                                | `package:meta` (`@immutable`/`@useResult`/`@visibleForTesting`)                                                                                            |
-| 测试金字塔     | JUnit 5 -> `ApplicationContextRunner` -> `MockMvc` / `@DataJpaTest` -> Testcontainers                                                           | `dart test` -> `flutter test` + `bloc_test`/`mocktail` -> Widget 冒烟测试                                                                                  |
+> 本章完整列出 Spring Boot 与 Flutter 官方推荐标准分层中**每一个层级与对应目录**（包含企业工程中常见、但本项目当前按需未启用或仅在特定模块出现的目录），并用箭头标出完整调用方向。
+
+### 2.1 Spring Boot 后端务实 4 层架构（顶层平铺目录规范）
+
+#### 调用流向图（由外向内，逐层收口）
+
+```text
+外部 HTTP / 浏览器表单 / HTMX 请求
+  │
+  ▼
+[第 1 层 · 控制层]  controller/  ◀── 使用 ──▶  dto/（请求入参、表单对象、字段校验 @Valid）
+  │  （只管接请求、做校验、返回 ApiResponse JSON 或 Thymeleaf 视图名，严禁直接碰数据库！）
+  ▼
+[第 2 层 · 服务层]  service/（核心业务编排、@Transactional 事务边界、发领域事件）
+  │  （若涉及 JDK 25 ScopedValue 追踪，通过 context/ 零参数透传上下文）
+  ▼
+[第 3 层 · 通用能力与集成层（按业务按需存在）]
+  ├──▶ manager/（Redis 缓存与会话管理、独立 REQUIRES_NEW 审计事务，防止 Spring AOP 自调用失效）
+  ├──▶ client/（@HttpExchange + RestClient 调用下游其他微服务）
+  ├──▶ mq/（RabbitMQ 异步事件生产与消费、死信队列 DLQ）
+  └──▶ ai/（Spring AI 2.0 @Tool 大模型工具函数）
+  │
+  ▼
+[第 4 层 · 数据访问 / 持久化层]
+  ├── JPA 路线模块：   repository/（JpaRepository + JPQL） ◀── 操作 ──▶ entity/（带 @Entity 的可变实体）
+  └── MyBatis 路线模块：mapper/（@Mapper + 原生/动态 SQL）  ◀── 操作 ──▶ entity/（无 @Entity 的纯 POJO）
+  │
+  ▼
+基础设施存储与中间件：PostgreSQL 17（由 resources/db/changelog/ Liquibase 管控表结构）/ Redis 7 / RabbitMQ 4
+```
+
+#### 后端标准分层目录全清单（含跨层配置与资源目录）
+
+| 所属层次 | 目录名（位于 `me.eneisyou.<module>/` 或 `src/main/resources/` 下） | 职责说明 | 本项目是否存在及分布 |
+| :--- | :--- | :--- | :--- |
+| **全局配置与入口** | `config/` | 放 `@Configuration` 配置类（缓存开关、Spring Security 规则、`RestClient` 代理、韧性注解开关） | 存在（各微服务按需拥有） |
+| **全局配置与入口** | `context/` | 放请求级上下文载体（如 Java 25 `ScopedValue` 追踪码） | 存在（`sp_svc_visitor_*`、`sp_svc_twin_vt`） |
+| **全局配置与入口** | `aspect/` / `autoconfigure/` / `properties/` / `aot/` | 自定义 Starter 横切切面、自动装配类、强类型配置属性与 GraalVM AOT 资源提示 | 存在（集中于共享库 `sp_lib_config`） |
+| **全局配置与入口** | `scheduler/` 或 `batch/` | 定时任务（`@Scheduled`）或批处理作业入口 | **本项目当前无定时任务需求，故未建此目录**（有定时任务时应与 `controller/` 平级） |
+| **第 1 层 · 控制层** | `controller/` | 接收 HTTP 请求（`@RestController` 返回 JSON，`@Controller` 返回 Thymeleaf HTML 模板或碎片） | 存在（全部 8 个微服务） |
+| **第 1 层 · 控制层** | `dto/` | 存放请求入参（Java 25 `record`）与后台表单对象；位于顶层与 `controller/` 平级，因为 `controller` 和 `service` 都会使用它 | 存在（全部 8 个微服务；公共响应 DTO 集中在 `ja_lib_common/dto/`） |
+| **第 2 层 · 服务层** | `service/` | 承载核心业务规则、事务控制（`@Transactional`）、缓存清理触发与领域事件发布 | 存在（全部 8 个微服务） |
+| **第 3 层 · 通用能力层** | `manager/` | 封装 Redis 读写（`@Cacheable` / `StringRedisTemplate`）及需要跨 Bean 调用的独立子事务（`REQUIRES_NEW`），避免同类自调用导致 Spring 代理失效 | 存在（`sp_svc_resume_*`、`sp_svc_visitor_*`、`sp_svc_twin_*`） |
+| **第 3 层 · 外部集成层** | `client/` | 存放声明式 HTTP 接口客户端（`@HttpExchange`），专职调用其他微服务接口 | 存在（`sp_svc_twin_*`、`sp_svc_admin_*`） |
+| **第 3 层 · 消息集成层** | `mq/` | 存放领域事件对象、RabbitMQ 发布者与 `@RabbitListener` 消费者 | 存在（`sp_svc_resume_*`、`sp_svc_visitor_*`、`sp_svc_twin_*`） |
+| **第 3 层 · AI 工具层** | `ai/` | 存放 Spring AI 2.0 `@Tool` 工具类，供大模型按需回调业务方法 | 存在（`sp_svc_twin_*`） |
+| **第 4 层 · 持久化层** | `repository/` | Spring Data JPA 数据访问接口（继承 `JpaRepository`，写派生查询与 `@Query` JPQL） | 存在（仅 JPA 路线：`sp_svc_resume_jpa`、`sp_svc_visitor_jpa`） |
+| **第 4 层 · 持久化层** | `mapper/` | MyBatis 4.0.1 数据访问接口（`@Mapper` + `@Select`/`@Insert`/`@Update`/`@Delete` 动态 SQL） | 存在（仅 MyBatis 路线：`sp_svc_resume_mybatis`、`sp_svc_visitor_mybatis`） |
+| **第 4 层 · 持久化层** | `entity/` | 与数据库表行一一对应的 Java 类（JPA 路线带 `@Entity` 且禁贴 `@Data`；MyBatis 路线为纯 POJO） | 存在（`sp_svc_resume_*`、`sp_svc_visitor_*`） |
+| **资源 · 数据库迁移** | `resources/db/changelog/` | Liquibase YAML 建表与增量变更脚本（同域 JPA/MyBatis 共享一致 `logicalFilePath`） | 存在（`sp_svc_resume_*`、`sp_svc_visitor_*`） |
+| **资源 · SSR 模板碎片** | `resources/templates/{common,auth,dashboard,projects,visitors}/` | 按业务域拆分的 Thymeleaf 页面与可复用碎片（不设笼统 `fragments/` 目录） | 存在（`sp_svc_admin_vendor`、`sp_svc_admin_vanilla`） |
+| **资源 · 静态文件** | `resources/static/{css,js}/`（含 `vendor/`） | 浏览器加载的 CSS 与 JS（`vendor` 版把 Tailwind CLI 产物与 HTMX/Alpine 放 `static/{css,js}/vendor/`；`vanilla` 版放纯原生模块） | 存在（`sp_svc_admin_vendor`、`sp_svc_admin_vanilla`） |
 
 ---
 
-## 四、推荐源码阅读路线图（从 0 到全栈贯通）
+### 2.2 Flutter 前端官方标准分层架构（MVVM + 单向数据流 UDF）
 
-### 路线 A：工程骨架与公共基座（第 1 站）
+Flutter 官方现行架构指南（`docs.flutter.dev/app-architecture`）将前端划分为 **UI 层**、**可选 Domain 层**、**Data 层** 三大层次。在 MVVM 语境下：**V（View）= 视图组件**、**VM（ViewModel）= 状态管理层（Bloc / Cubit / Riverpod Notifier）**、**M（Model）= 不可变数据模型（DTO）+ Data 层（Repository + ApiClient）**。
 
-1. 根构建与基础设施：[`gradle/libs.versions.toml`](../gradle/libs.versions.toml) → [`settings.gradle.kts`](../settings.gradle.kts) → [`build.gradle.kts`](../build.gradle.kts) → [`docker-compose.yml`](../docker-compose.yml) → [`.github/workflows/ci.yaml`](../.github/workflows/ci.yaml) & [`.github/workflows/cd.yaml`](../.github/workflows/cd.yaml)
-2. 纯 Java 契约：[`ApiResponse.java`](../ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/model/ApiResponse.java) → [`ResumeContracts.java`](../ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/dto/ResumeContracts.java) → [`AuditLog.java`](../ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/annotation/AuditLog.java)
-3. 自定义 Starter 自动配置：[`AutoConfiguration.imports`](../sp_lib_config/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports) → [`AuditAopAutoConfiguration.java`](../sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/AuditAopAutoConfiguration.java) → [`WebCommonAutoConfiguration.java`](../sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/WebCommonAutoConfiguration.java) → [`GlobalExceptionHandler.java`](../sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/web/GlobalExceptionHandler.java) → [`SpLibConfigRuntimeHints.java`](../sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/aot/SpLibConfigRuntimeHints.java)
+#### 双向闭环 · 严格单向数据流（Unidirectional Data Flow）图
 
-### 路线 B：后端 4 大微服务（按业务链路推进）
+```text
+【正向：用户操作意图向上提交，逐层取数】
+浏览器地址栏 / 用户点击与滚轮交互
+  │
+  ▼
+[UI 层 · 路由]      router/（go_router + ShellRoute，决定当前渲染哪个视图与详情覆盖层）
+  │
+  ▼
+[UI 层 · 视图 V]    fl_pkg_widget/views/（纯展示界面）+ 各应用 pages/（极薄胶水层）
+  │  ── 向上发出用户意图（Bloc: add(Event) ｜ Cubit/Riverpod: 调用方法）──▶
+  ▼
+[UI 层 · 状态 VM]   features/<域>/{bloc | cubit | provider}/（管理加载/成功/报错/筛选状态）
+  │
+  ▼
+[可选 · Domain 层]  domain/usecases/（本项目业务尚未复杂到跨多状态机复用编排，故暂不建立）
+  │
+  ▼
+[Data 层 · 仓储 M]  da_pkg_common/repository/（单一真相源：协调远程请求与断网自动降级 DemoResumeData）
+  │
+  ▼
+[Data 层 · 请求 M]  da_pkg_common/client/（FlspApiClient + Dio：无状态发送 HTTP 并解包 ApiResponse）
+  │
+  ▼
+后端 Spring Boot 4 微服务（8081 / 8082 / 8083）
 
-1. **`sp_svc_resume`（内容中枢）**：Liquibase [`db.changelog-master.yaml`](../sp_svc_resume/src/main/resources/db/changelog/db.changelog-master.yaml)（含 `003` 增量加列）→ 并排对比 [`ProjectRepository.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/repository/ProjectRepository.java) 与 [`SkillMapper.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/mapper/SkillMapper.java) → [`ResumeCacheManager.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/manager/ResumeCacheManager.java) → [`ResumeService.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/service/ResumeService.java) → 四层测试 [`ResumeRepositorySliceTest.java`](../sp_svc_resume/src/test/java/me/eneisyou/sp_svc_resume/ResumeRepositorySliceTest.java) & [`ResumeSystemIntegrationTest.java`](../sp_svc_resume/src/test/java/me/eneisyou/sp_svc_resume/ResumeSystemIntegrationTest.java)
-2. **`sp_svc_visitor`（高并发异步互动）**：[`VisitorTraceContext.java`](../sp_svc_visitor/src/main/java/me/eneisyou/sp_svc_visitor/context/VisitorTraceContext.java) → [`VisitorController.java`](../sp_svc_visitor/src/main/java/me/eneisyou/sp_svc_visitor/controller/VisitorController.java) → [`VisitorService.java`](../sp_svc_visitor/src/main/java/me/eneisyou/sp_svc_visitor/service/VisitorService.java) → [`VisitorEventPublisher.java`](../sp_svc_visitor/src/main/java/me/eneisyou/sp_svc_visitor/mq/VisitorEventPublisher.java) → [`VisitorEventConsumer.java`](../sp_svc_visitor/src/main/java/me/eneisyou/sp_svc_visitor/mq/VisitorEventConsumer.java)
-3. **`sp_svc_twin`（AI 与韧性编排）**：[`ResumeHttpClient.java`](../sp_svc_twin/src/main/java/me/eneisyou/sp_svc_twin/client/ResumeHttpClient.java) → [`TwinKnowledgeService.java`](../sp_svc_twin/src/main/java/me/eneisyou/sp_svc_twin/service/TwinKnowledgeService.java) → [`TwinResumeAiTools.java`](../sp_svc_twin/src/main/java/me/eneisyou/sp_svc_twin/ai/TwinResumeAiTools.java) → [`TwinSessionStore.java`](../sp_svc_twin/src/main/java/me/eneisyou/sp_svc_twin/redis/TwinSessionStore.java) → [`TwinResilienceIntegrationTest.java`](../sp_svc_twin/src/test/java/me/eneisyou/sp_svc_twin/TwinResilienceIntegrationTest.java)
-4. **`sp_svc_admin`（SSR 与安全防线）**：[`AdminSecurityConfig.java`](../sp_svc_admin/src/main/java/me/eneisyou/sp_svc_admin/config/AdminSecurityConfig.java) → [`AdminHttpClientConfig.java`](../sp_svc_admin/src/main/java/me/eneisyou/sp_svc_admin/config/AdminHttpClientConfig.java) → [`AdminGatewayService.java`](../sp_svc_admin/src/main/java/me/eneisyou/sp_svc_admin/service/AdminGatewayService.java) → [`ResumeAdminController.java`](../sp_svc_admin/src/main/java/me/eneisyou/sp_svc_admin/controller/ResumeAdminController.java) → [`layout.html`](../sp_svc_admin/src/main/resources/templates/layout.html)
+【反向：全新不可变状态向下流动，驱动界面自动重绘】
+后端 JSON ──▶ client/ 解包为不可变 DTO ──▶ repository/ 容错组装结果 ──▶ state 层生成全新不可变 State
+  ── 状态向下流入（BlocBuilder/BlocSelector/BlocConsumer 或 ref.watch/ref.select）──▶ View 自动局部重绘
+```
 
-### 路线 C：前端 Dart / Flutter 3D 叙事展示站
+#### 前端标准分层目录全清单
 
-1. 纯 Dart 契约层：[`api_exception.dart`](../da_pkg_common/lib/src/model/api_exception.dart) → [`api_response.dart`](../da_pkg_common/lib/src/model/api_response.dart) → [`resume_models.dart`](../da_pkg_common/lib/src/model/resume_models.dart) → [`flsp_api_client.dart`](../da_pkg_common/lib/src/client/flsp_api_client.dart)
-2. 设计系统与 3D 舞台：[`flsp_theme.dart`](../fl_pkg_widget/lib/src/theme/flsp_theme.dart) → [`responsive_container.dart`](../fl_pkg_widget/lib/src/layout/responsive_container.dart) → [`glass_card.dart`](../fl_pkg_widget/lib/src/components/glass_card.dart) ↔ [`fade_slide_entrance.dart`](../fl_pkg_widget/lib/src/animation/fade_slide_entrance.dart) → [`narrative_scroll_controller.dart`](../fl_pkg_widget/lib/src/stage/narrative_scroll_controller.dart) → [`avatar_stage.dart`](../fl_pkg_widget/lib/src/stage/avatar_stage.dart)
-3. 主应用组装：[`main.dart`](../fl_app_client/lib/main.dart) → [`injection.dart`](../fl_app_client/lib/di/injection.dart) → [`app_router.dart`](../fl_app_client/lib/router/app_router.dart) → 并排对比 [`resume_bloc.dart`](../fl_app_client/lib/features/resume/bloc/resume_bloc.dart) 与 [`visitor_cubit.dart`](../fl_app_client/lib/features/visitor/cubit/visitor_cubit.dart) → [`portfolio_shell_page.dart`](../fl_app_client/lib/pages/portfolio_shell_page.dart)（观察 `BlocListener`/`BlocBuilder`/`BlocSelector`）→ [`visitor_column_view.dart`](../fl_app_client/lib/pages/widgets/visitor_column_view.dart)（观察 `BlocConsumer`）
+| 所属大层 | 具体目录位置 | 职责说明 | 本项目是否存在及分布 |
+| :--- | :--- | :--- | :--- |
+| **UI 层 · 入口与装配** | `fl_app_client_*/lib/main.dart` + `di/` 或 `providers/` | 应用启动入口与依赖注入装配（Bloc/Cubit 用 `di/` 配 `get_it + injectable`；Riverpod 用 `providers/` 原生 DI） | 存在（全部 3 个前端应用） |
+| **UI 层 · 路由层** | `fl_app_client_*/lib/router/` | `go_router` 声明式路由与 `ShellRoute` 持久化壳层（跳转 `/projects/:slug` 时左侧 3D 舞台零重建保活） | 存在（全部 3 个前端应用） |
+| **UI 层 · 视图层（V）** | `fl_pkg_widget/lib/src/{theme,layout,animation,components,navbar,stage,views}/` + `fl_app_client_*/lib/pages/` | 纯展示设计系统、3D 叙事引擎与 6 大业务视图全部下沉到 `fl_pkg_widget` 共享；各应用 `pages/` 只保留极薄状态绑定胶水 | 存在（零 UI 重复维护） |
+| **UI 层 · 状态管理层（VM）** | `fl_app_client_bloc/lib/features/*/bloc/`<br>`fl_app_client_cubit/lib/features/*/cubit/`<br>`fl_app_client_riverpod/lib/features/*/provider/` | 各自用纯 Bloc、纯 Cubit、纯 Riverpod（`@riverpod`）实现相同的 Resume / Visitor / Twin 三大业务状态闭环 | 存在（3 套 1:1 控制变量对照） |
+| **Domain 层（官方可选）** | `lib/domain/usecases/` | 当存在极复杂跨页面共享业务规则（如多步结账、风控计价）时封装 `UseCase`；官方明确建议常规页面跳过此层以防过度封装 | **本项目业务清晰，按官方建议暂未建立此目录** |
+| **Data 层 · 模型（M）** | `da_pkg_common/lib/src/model/` | 不可变 Freezed 3 DTO、`ApiResponse<T>` 泛型信封与 `ApiException`（1:1 镜像后端 `ja_lib_common`） | 存在（`da_pkg_common`） |
+| **Data 层 · 仓储（M）** | `da_pkg_common/lib/src/repository/` | 单一真相源（`ResumeRepository`、`VisitorRepository`、`TwinRepository`），统一负责并发请求、数据合并与断网回落演示数据 | 存在（`da_pkg_common`） |
+| **Data 层 · 本地兜底（M）** | `da_pkg_common/lib/src/data/` | 离线演示数据常量源 `DemoResumeData`（镜像后端 Liquibase 种子数据） | 存在（`da_pkg_common`） |
+| **Data 层 · 请求层（M）** | `da_pkg_common/lib/src/client/` | 无状态 `FlspApiClient`（Dio 封装超时、HTTP 错误翻译与 JSON 序列化） | 存在（`da_pkg_common`） |
+| **Web 宿主目录** | `fl_app_client_*/web/` | Flutter Web SPA 入口 HTML、清单与图标（移动端/桌面端按需随时 `flutter create --platforms=...` 补齐） | 存在（全部 3 个前端应用） |
 
 ---
 
-## 五、全仓全量 `【注解】` 与 `【Widget】` 速查索引表
+## 三、全仓控制变量教学对照总表
 
-> 下表完整列出本仓库源码中**实际使用的 100% Java 注解、Dart 注解与 Flutter 组件**，严格按**全仓出现频次从高到低**排序（高频核心在上、低频专项在下）；点击右侧链接可直达该项最详尽的 `【注解】` / `【Widget】` 教学注释源码处。
+推荐在 IDE 中左右分屏并排打开任意一组对照模块，业务逻辑与接口 100% 一致，看到的差异全是纯粹的技术栈差异：
 
-### 5.1 Java 25 / Spring Boot 4 / 生态全量注解索引（共 114 个不重复注解）
+| 对照维度 | 路线 A（真实生产写法） | 路线 B / C（真实生产写法） |
+| :--- | :--- | :--- |
+| **简历服务持久层** | **`sp_svc_resume_jpa`** (`8081`)：纯 Spring Data JPA + Hibernate `@Version` 自动乐观锁 + JPQL 聚合（[`ResumeJpaService.java`](../sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/service/ResumeJpaService.java)） | **`sp_svc_resume_mybatis`** (`8181`)：纯 MyBatis 4.0.1 + 手写 CAS SQL 乐观锁 + `<script>` 动态 SQL（[`ResumeMybatisService.java`](../sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/service/ResumeMybatisService.java)） |
+| **访客服务持久层 + 事务** | **`sp_svc_visitor_jpa`** (`8082`)：纯 JPA + 虚拟线程 + `ScopedValue` + `REQUIRES_NEW` 独立审计 + `@Modifying` 原子点赞（[`VisitorService.java`](../sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/service/VisitorService.java)） | **`sp_svc_visitor_mybatis`** (`8182`)：纯 MyBatis + 虚拟线程 + `ScopedValue` + `REQUIRES_NEW` + 原子 SQL 点赞（[`VisitorService.java`](../sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/service/VisitorService.java)） |
+| **并发模型与容错韧性** | **`sp_svc_twin_r4j`** (`8083`)：平台线程 + **Resilience4j 四件套**（`@CircuitBreaker`/`@Retry`/`@RateLimiter`/`@Bulkhead`）+ `StringRedisTemplate`（[`TwinKnowledgeService.java`](../sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/service/TwinKnowledgeService.java)） | **`sp_svc_twin_vt`** (`8183`)：**Java 25 虚拟线程 + `ScopedValue`** + **Spring 7 `@Retryable`/`@ConcurrencyLimit`** + **官方推荐 Resilience4j `@CircuitBreaker`** + `StringRedisTemplate`（[`TwinResilienceConfig.java`](../sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/config/TwinResilienceConfig.java)） |
+| **Redis 生产主流用法** | **声明式 Spring Cache**：`sp_svc_resume_*` 中的 [`ResumeCacheManager.java`](../sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/manager/ResumeCacheManager.java)（`@Cacheable`/`@CacheEvict`） | **命令式 `StringRedisTemplate`**：`sp_svc_twin_*` 中的 [`TwinSessionManager.java`](../sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/manager/TwinSessionManager.java)（规范 Key + Jackson 3 `JsonMapper` + 滑动 TTL） |
+| **Thymeleaf SSR 后台前端** | **`sp_svc_admin_vendor`** (`8084`)：业务域碎片 + **Tailwind v4 Standalone CLI（`static/css/vendor/tailwind.css`）+ 本地 `static/js/vendor/{htmx,alpine}.min.js`**（零 WebJars，[`head.html`](../sp_svc_admin_vendor/src/main/resources/templates/common/head.html)） | **`sp_svc_admin_vanilla`** (`8184`)：对称业务域碎片 + **纯原生模块化 `static/css/` + 原生 ES `static/js/`**（`fetch` + CSRF + 原生 `<dialog>`，[`head.html`](../sp_svc_admin_vanilla/src/main/resources/templates/common/head.html)） |
+| **Flutter 状态管理 & DI** | **`fl_app_client_bloc`**（纯 `Bloc` 事件驱动 + `get_it/injectable`，[`portfolio_shell_page.dart`](../fl_app_client_bloc/lib/pages/portfolio_shell_page.dart)） | **`fl_app_client_cubit`**（纯 `Cubit` 方法驱动 + `get_it/injectable`，[`portfolio_shell_page.dart`](../fl_app_client_cubit/lib/pages/portfolio_shell_page.dart)）<br>**`fl_app_client_riverpod`**（**`@riverpod` 代码生成 + 原生 DI + `AsyncNotifier` + `family` + `ProviderContainer`**，[`portfolio_shell_page.dart`](../fl_app_client_riverpod/lib/pages/portfolio_shell_page.dart)） |
+| **Java 25 vs Lombok** | **Java 25 原生替代**：`record` 替代 `@Value`、`var`/`final var` 替代 `val`、`try-with-resources` 替代 `@Cleanup`（[`ResumeContracts.java`](../ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/dto/ResumeContracts.java)） | **Lombok 不可替代标配**：`@RequiredArgsConstructor`、`@Slf4j`、JPA 实体专用 `@Getter`/`@Setter`/`@EqualsAndHashCode(onlyExplicitlyIncluded=true)`/`@ToString(exclude=...)`（[`VisitorMessageEntity.java`](../sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/entity/VisitorMessageEntity.java)） |
+| **Native 镜像与动画** | Buildpacks 根 [`build.gradle.kts`](../build.gradle.kts) + [`.github/workflows/cd.yaml`](../.github/workflows/cd.yaml) ｜ 隐式动画 [`glass_card.dart`](../fl_pkg_widget/lib/src/components/glass_card.dart) | 多阶段 [`docker/native.Dockerfile`](../docker/native.Dockerfile) ｜ 显式动画 [`fade_slide_entrance.dart`](../fl_pkg_widget/lib/src/animation/fade_slide_entrance.dart) & [`narrative_scroll_controller.dart`](../fl_pkg_widget/lib/src/stage/narrative_scroll_controller.dart) |
 
-| 注解 | 频次 | 核心作用（一句话定位） | 最详注释源码 |
+---
+
+## 四、推荐源码阅读路线图
+
+1. **第 1 站 · 工程骨架与基座**：[`gradle/libs.versions.toml`](../gradle/libs.versions.toml) → [`settings.gradle.kts`](../settings.gradle.kts) → [`build.gradle.kts`](../build.gradle.kts) → [`docker-compose.yaml`](../docker-compose.yaml) → [`.github/workflows/ci.yaml`](../.github/workflows/ci.yaml) & [`.github/workflows/cd.yaml`](../.github/workflows/cd.yaml) → [`ResumeContracts.java`](../ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/dto/ResumeContracts.java) → [`GlobalExceptionHandler.java`](../sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/web/GlobalExceptionHandler.java)
+2. **第 2 站 · 持久层 1:1 对照（简历域）**：并排对比 [`sp_svc_resume_jpa/.../ProjectEntity.java`](../sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/entity/ProjectEntity.java) & [`SkillRepository.java`](../sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/repository/SkillRepository.java) vs [`sp_svc_resume_mybatis/.../ProjectMapper.java`](../sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/mapper/ProjectMapper.java) & [`SkillMapper.java`](../sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/mapper/SkillMapper.java)
+3. **第 3 站 · 虚拟线程与事务全景（访客域）**：[`VisitorTraceContext.java`](../sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/context/VisitorTraceContext.java) → [`VisitorAuditManager.java`](../sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/manager/VisitorAuditManager.java)（`REQUIRES_NEW`）→ [`VisitorService.java`](../sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/service/VisitorService.java) → [`VisitorEventPublisher.java`](../sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/mq/VisitorEventPublisher.java)（`AFTER_COMMIT`）→ 并排对比 [`sp_svc_visitor_mybatis/.../ProjectStatsMapper.java`](../sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/mapper/ProjectStatsMapper.java)
+4. **第 4 站 · 容错韧性与 `StringRedisTemplate`（AI 分身域）**：并排对比 [`sp_svc_twin_r4j/.../TwinChatService.java`](../sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/service/TwinChatService.java) vs [`sp_svc_twin_vt/.../TwinResilienceConfig.java`](../sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/config/TwinResilienceConfig.java) & [`TwinSessionManager.java`](../sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/manager/TwinSessionManager.java)
+5. **第 5 站 · Thymeleaf 业务碎片与 SSR 双路线（管理后台域）**：并排对比 [`sp_svc_admin_vendor/build.gradle.kts`](../sp_svc_admin_vendor/build.gradle.kts) + [`common/head.html`](../sp_svc_admin_vendor/src/main/resources/templates/common/head.html) + [`visitors/visitor-row.html`](../sp_svc_admin_vendor/src/main/resources/templates/visitors/visitor-row.html) vs [`sp_svc_admin_vanilla/.../visitor-actions.js`](../sp_svc_admin_vanilla/src/main/resources/static/js/visitor-actions.js)
+6. **第 6 站 · 前端 Data 仓储 + 共享 3D 视图 + 三方状态管理对照**：[`resume_repository.dart`](../da_pkg_common/lib/src/repository/resume_repository.dart) → [`avatar_stage.dart`](../fl_pkg_widget/lib/src/stage/avatar_stage.dart) → [`portfolio_shell_view.dart`](../fl_pkg_widget/lib/src/views/portfolio_shell_view.dart) → 并排打开 [`fl_app_client_bloc/.../resume_bloc.dart`](../fl_app_client_bloc/lib/features/resume/bloc/resume_bloc.dart)、[`fl_app_client_cubit/.../resume_cubit.dart`](../fl_app_client_cubit/lib/features/resume/cubit/resume_cubit.dart) 与 [`fl_app_client_riverpod/.../resume_providers.dart`](../fl_app_client_riverpod/lib/features/resume/provider/resume_providers.dart)
+
+---
+
+## 五、全仓全量 `【注解】` 与 `【Widget】` 速查索引表（按出现频次降序，100% 零遗漏）
+
+### 5.1 Java 25 / Spring Boot 4 / 生态全量注解索引（共 121 个不重复注解）
+
+| 注解 | 频次 | 核心作用（大白话速览） | 源码直达 |
 | :--- | :---: | :--- | :--- |
-| `@Column` | 42 | JPA 字段到数据库列的映射，定义列名、非空、唯一与长度约束 | [`ProjectEntity.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/entity/ProjectEntity.java) |
-| `@Size` | 41 | Jakarta Validation 限制字符串长度或集合大小区间 | [`UpsertProjectRequest.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/dto/UpsertProjectRequest.java) |
-| `@Test` | 32 | JUnit 5 标记可执行测试方法 | [`ResumeServiceTest.java`](../sp_svc_resume/src/test/java/me/eneisyou/sp_svc_resume/ResumeServiceTest.java) |
-| `@DisplayName` | 32 | JUnit 5 为测试用例赋予中文业务语义可读标题 | [`ApiResponseTest.java`](../ja_lib_common/src/test/java/me/eneisyou/ja_lib_common/ApiResponseTest.java) |
-| `@JsonProperty` | 28 | Jackson 显式指定 JSON 序列化/反序列化键名（对齐前端蛇形契约） | [`ResumeContracts.java`](../ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/dto/ResumeContracts.java) |
-| `@Operation` | 23 | OpenAPI 3 / Springdoc 描述接口摘要与业务用途（生成 Swagger UI） | [`ResumeController.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/controller/ResumeController.java) |
-| `@Transactional` | 21 | Spring 声明式事务边界控制（`readOnly = true` 优化只读快照） | [`ResumeService.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/service/ResumeService.java) |
-| `@NotBlank` | 19 | Jakarta Validation 校验字符串非 null 且去除空白后非空 | [`UpsertProfileRequest.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/dto/UpsertProfileRequest.java) |
-| `@GetMapping` | 17 | 映射 HTTP GET 只读查询请求到 Controller 处理方法 | [`ResumeController.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/controller/ResumeController.java) |
-| `@PathVariable` | 15 | 绑定 URL 路径模板变量（如 `/projects/{slug}`），需 `-parameters` | [`ResumeController.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/controller/ResumeController.java) |
-| `@AuditLog` | 15 | 本项目自定义审计注解，由 `sp_lib_config` AOP 切面无侵入记录耗时与操作 | [`AuditLog.java`](../ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/annotation/AuditLog.java) |
-| `@Slf4j` | 12 | Lombok 编译期生成 `private static final Logger log` 日志字段 | [`AuditAspect.java`](../sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/aspect/AuditAspect.java) |
-| `@Value` | 12 | Spring 读取配置文件或环境变量属性（支持 `${KEY:default}` 默认值） | [`ResumeEventPublisher.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/mq/ResumeEventPublisher.java) |
-| `@RequiredArgsConstructor` | 11 | Lombok 为所有 `final` 字段生成构造器，配合 Spring 实现推荐的构造器注入 | [`ResumeService.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/service/ResumeService.java) |
-| `@PostMapping` | 11 | 映射 HTTP POST 新增/提交请求到 Controller 方法 | [`VisitorController.java`](../sp_svc_visitor/src/main/java/me/eneisyou/sp_svc_visitor/controller/VisitorController.java) |
-| `@Bean` | 10 | 在 `@Configuration` / `@AutoConfiguration` 中将方法返回值注册为 Spring Bean | [`WebCommonAutoConfiguration.java`](../sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/WebCommonAutoConfiguration.java) |
-| `@Getter` | 9 | Lombok 编译期生成所有字段的 getter（实体/枚举首选，避免 `@Data` 陷阱） | [`BusinessException.java`](../ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/exception/BusinessException.java) |
-| `@RequestBody` | 9 | 通过 Jackson 将 HTTP JSON 请求体反序列化为方法参数对象 | [`ResumeController.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/controller/ResumeController.java) |
-| `@Valid` | 8 | 触发参数对象的 Jakarta Bean Validation 递归校验，失败进全局异常或 `BindingResult` | [`ResumeController.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/controller/ResumeController.java) |
-| `@Autowired` | 7 | 指示 Spring 按类型注入依赖（本项目仅用于测试类字段注入，生产代码一律构造器注入） | [`ResumeControllerTest.java`](../sp_svc_resume/src/test/java/me/eneisyou/sp_svc_resume/ResumeControllerTest.java) |
-| `@Setter` | 7 | Lombok 生成可变字段 setter（用于 JPA 实体与 Thymeleaf 表单绑定对象） | [`ProjectEntity.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/entity/ProjectEntity.java) |
-| `@Component` | 7 | 通用 Spring 容器托管组件标记（Manager / MQ Publisher / AI Tools 等） | [`ResumeCacheManager.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/manager/ResumeCacheManager.java) |
-| `@SpringBootTest` | 6 | 启动完整 Spring Boot 应用上下文执行端到端/AOP 集成测试 | [`TwinResilienceIntegrationTest.java`](../sp_svc_twin/src/test/java/me/eneisyou/sp_svc_twin/TwinResilienceIntegrationTest.java) |
-| `@Configuration` | 6 | 声明 Spring Java 配置类（CGLIB 代理保证内部 `@Bean` 单例语义） | [`AdminSecurityConfig.java`](../sp_svc_admin/src/main/java/me/eneisyou/sp_svc_admin/config/AdminSecurityConfig.java) |
-| `@Id` | 6 | 声明实体主键（注意区分 `jakarta.persistence.Id` 与 Redis 用的 `org.springframework.data.annotation.Id`） | [`ProjectEntity.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/entity/ProjectEntity.java) / [`TwinSessionRedisEntity.java`](../sp_svc_twin/src/main/java/me/eneisyou/sp_svc_twin/redis/TwinSessionRedisEntity.java) |
-| `@RequestMapping` | 6 | 为 Controller 类定义统一的 URL 路径前缀 | [`ResumeController.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/controller/ResumeController.java) |
-| `@GetExchange` | 6 | Spring 7 声明式 HTTP 接口客户端发起 GET 请求 | [`ResumeHttpClient.java`](../sp_svc_twin/src/main/java/me/eneisyou/sp_svc_twin/client/ResumeHttpClient.java) |
-| `@Param` | 5 | 绑定 SQL 命名参数（注意区分 MyBatis `org.apache.ibatis.annotations.Param` 与 Spring Data `...query.Param`） | [`SkillMapper.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/mapper/SkillMapper.java) / [`ProjectRepository.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/repository/ProjectRepository.java) |
-| `@Entity` | 5 | 标记类为 JPA 持久化实体，与数据库表建立 ORM 映射 | [`ProjectEntity.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/entity/ProjectEntity.java) |
-| `@Table` | 5 | 指定 JPA 实体对应的数据库物理表名（如 `t_project`） | [`ProjectEntity.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/entity/ProjectEntity.java) |
-| `@GeneratedValue` | 5 | 指定 JPA 主键生成策略（`IDENTITY` 委派数据库自增序列） | [`ProjectEntity.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/entity/ProjectEntity.java) |
-| `@Select` | 5 | MyBatis 注解式查询 SQL（支持 `<script>` 动态条件与 `GROUP BY` 聚合） | [`SkillMapper.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/mapper/SkillMapper.java) |
-| `@Service` | 5 | 标注领域业务编排层 Bean（语义细化版的 `@Component`） | [`VisitorService.java`](../sp_svc_visitor/src/main/java/me/eneisyou/sp_svc_visitor/service/VisitorService.java) |
-| `@ToolParam` | 5 | Spring AI 2.0 描述工具方法参数语义，自动生成大模型 Function Calling JSON Schema | [`TwinResumeAiTools.java`](../sp_svc_twin/src/main/java/me/eneisyou/sp_svc_twin/ai/TwinResumeAiTools.java) |
-| `@ExceptionHandler` | 4 | 指定全局异常处理器拦截并转换的特定异常类型 | [`GlobalExceptionHandler.java`](../sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/web/GlobalExceptionHandler.java) |
-| `@ActiveProfiles` | 4 | 在测试类上强制激活 `test` Profile（加载 `application-test.yaml` 独立内存库） | [`ResumeServiceTest.java`](../sp_svc_resume/src/test/java/me/eneisyou/sp_svc_resume/ResumeServiceTest.java) |
-| `@SpringBootApplication` | 4 | Spring Boot 组合入口注解（配置类 + 自动装配 + 组件扫描） | [`ResumeApplication.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/ResumeApplication.java) |
-| `@HttpExchange` | 4 | Spring 7 声明式 HTTP 接口客户端基础路径标记（配合 `RestClient` 代理） | [`ResumeHttpClient.java`](../sp_svc_twin/src/main/java/me/eneisyou/sp_svc_twin/client/ResumeHttpClient.java) |
-| `@WithMockUser` | 4 | Spring Security Test 模拟已认证用户与角色，绕过真实表单登录测试鉴权逻辑 | [`AdminSecurityTest.java`](../sp_svc_admin/src/test/java/me/eneisyou/sp_svc_admin/AdminSecurityTest.java) |
-| `@Controller` | 4 | Spring MVC 服务端视图控制器（返回逻辑视图名交由 Thymeleaf 渲染 HTML） | [`ResumeAdminController.java`](../sp_svc_admin/src/main/java/me/eneisyou/sp_svc_admin/controller/ResumeAdminController.java) |
-| `@Retryable` | 4 | Spring Framework 7 原生零依赖自动重试（`maxRetries` + 指数退避 + `jitter`，仅限幂等读） | [`AdminGatewayService.java`](../sp_svc_admin/src/main/java/me/eneisyou/sp_svc_admin/service/AdminGatewayService.java) |
-| `@Data` | 3 | Lombok 组合生成 Getter/Setter/equals/hashCode/toString（仅用于纯值/MyBatis/Redis 对象，避开 JPA 实体） | [`SkillRecord.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/mapper/SkillRecord.java) |
-| `@Builder` | 3 | Lombok 编译期生成建造者模式 API，简化多字段对象构建 | [`PageQuery.java`](../ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/model/PageQuery.java) |
-| `@NoArgsConstructor` | 3 | Lombok 生成无参构造器（供框架反序列化或反射实例化） | [`SkillRecord.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/mapper/SkillRecord.java) |
-| `@AllArgsConstructor` | 3 | Lombok 生成全参构造器（配合 `@Builder` 使用） | [`SkillRecord.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/mapper/SkillRecord.java) |
-| `@Min` | 3 | Jakarta Validation 限制数值字段下界 | [`UpsertSkillRequest.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/dto/UpsertSkillRequest.java) |
-| `@ConditionalOnProperty` | 3 | 仅当指定配置属性匹配目标值时才激活 Bean（实现 Serverless 按需关闭 MQ/审计） | [`VisitorEventConsumer.java`](../sp_svc_visitor/src/main/java/me/eneisyou/sp_svc_visitor/mq/VisitorEventConsumer.java) |
-| `@ConditionalOnMissingBean` | 3 | 仅当业务服务未自定义同类 Bean 时才注册默认实现（Starter 可覆盖基石） | [`AuditAopAutoConfiguration.java`](../sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/AuditAopAutoConfiguration.java) |
-| `@RestController` | 3 | `@Controller` + `@ResponseBody` 组合，直接将返回值序列化为 JSON | [`ResumeController.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/controller/ResumeController.java) |
-| `@Tag` | 3 | OpenAPI 3 为 Controller 下的一组接口声明文档分组标签 | [`VisitorController.java`](../sp_svc_visitor/src/main/java/me/eneisyou/sp_svc_visitor/controller/VisitorController.java) |
-| `@DeleteMapping` | 3 | 映射 HTTP DELETE 删除请求到 Controller 方法 | [`ResumeController.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/controller/ResumeController.java) |
-| `@JsonAlias` | 3 | Jackson 反序列化兼容多个输入键名（同时兼容蛇形与驼峰请求体） | [`CreateVisitorMessageRequest.java`](../sp_svc_visitor/src/main/java/me/eneisyou/sp_svc_visitor/dto/CreateVisitorMessageRequest.java) |
-| `@RabbitListener` | 3 | 声明 RabbitMQ 消息队列监听消费者方法 | [`VisitorEventConsumer.java`](../sp_svc_visitor/src/main/java/me/eneisyou/sp_svc_visitor/mq/VisitorEventConsumer.java) |
-| `@QueueBinding` | 3 | 在 `@RabbitListener` 内声明式绑定 Queue、Exchange 与 Routing Key | [`VisitorEventConsumer.java`](../sp_svc_visitor/src/main/java/me/eneisyou/sp_svc_visitor/mq/VisitorEventConsumer.java) |
-| `@Queue` | 3 | 声明 RabbitMQ 持久化队列属性及死信路由参数 | [`VisitorEventConsumer.java`](../sp_svc_visitor/src/main/java/me/eneisyou/sp_svc_visitor/mq/VisitorEventConsumer.java) |
-| `@Exchange` | 3 | 声明 RabbitMQ Topic/Direct 交换机及其持久化配置 | [`TwinResumeSyncListener.java`](../sp_svc_twin/src/main/java/me/eneisyou/sp_svc_twin/mq/TwinResumeSyncListener.java) |
-| `@MockitoBean` | 3 | Spring Boot 4 / Framework 7 新一代测试替换容器 Bean 的 Mock 注解（取代已废弃 `@MockBean`） | [`TwinResilienceIntegrationTest.java`](../sp_svc_twin/src/test/java/me/eneisyou/sp_svc_twin/TwinResilienceIntegrationTest.java) |
-| `@Tool` | 3 | Spring AI 2.0 将 Java 方法暴露为大模型可自主调用的工具（Function Calling） | [`TwinResumeAiTools.java`](../sp_svc_twin/src/main/java/me/eneisyou/sp_svc_twin/ai/TwinResumeAiTools.java) |
-| `@Builder.Default` | 2 | 保留字段初始默认值不被 Lombok `@Builder` 覆盖为 `0` / `null` | [`PageQuery.java`](../ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/model/PageQuery.java) |
-| `@Max` | 2 | Jakarta Validation 限制数值字段上界 | [`UpsertSkillRequest.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/dto/UpsertSkillRequest.java) |
-| `@AutoConfiguration` | 2 | Spring Boot 4 自定义 Starter 自动配置类标记（注册于 `AutoConfiguration.imports`） | [`WebCommonAutoConfiguration.java`](../sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/WebCommonAutoConfiguration.java) |
-| `@Override` | 2 | 编译器校验方法签名严格覆写父类或接口方法，防止拼写静默失效 | [`SpLibConfigRuntimeHints.java`](../sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/aot/SpLibConfigRuntimeHints.java) |
-| `@Pattern` | 2 | Jakarta Validation 按正则表达式校验字符串格式（如 slug 仅限小写字母与短横线） | [`UpsertProjectRequest.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/dto/UpsertProjectRequest.java) |
-| `@Email` | 2 | Jakarta Validation 校验字符串符合电子邮箱格式 | [`UpsertProfileRequest.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/dto/UpsertProfileRequest.java) |
-| `@PutMapping` | 2 | 映射 HTTP PUT 幂等全量更新请求 | [`ResumeController.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/controller/ResumeController.java) |
-| `@RequestParam` | 2 | 绑定 URL 查询参数（如 `?category=Backend&minProficiency=85`） | [`ResumeController.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/controller/ResumeController.java) |
-| `@EnableResilientMethods` | 2 | 启用 Spring Framework 7 原生韧性注解（`@Retryable` / `@ConcurrencyLimit`）拦截器 | [`VisitorResilienceConfig.java`](../sp_svc_visitor/src/main/java/me/eneisyou/sp_svc_visitor/config/VisitorResilienceConfig.java) |
-| `@Argument` | 2 | 为 RabbitMQ 队列传入扩展参数（如 `x-dead-letter-exchange` 绑定死信队列） | [`VisitorEventConsumer.java`](../sp_svc_visitor/src/main/java/me/eneisyou/sp_svc_visitor/mq/VisitorEventConsumer.java) |
-| `@Mock` | 2 | Mockito 创建纯单元测试隔离替身（零 Spring 容器毫秒级启动） | [`TwinChatServiceTest.java`](../sp_svc_twin/src/test/java/me/eneisyou/sp_svc_twin/TwinChatServiceTest.java) |
-| `@BeforeEach` | 2 | JUnit 5 在每个 `@Test` 执行前重置测试前置状态 | [`AdminSecurityTest.java`](../sp_svc_admin/src/test/java/me/eneisyou/sp_svc_admin/AdminSecurityTest.java) |
-| `@PostExchange` | 2 | Spring 7 声明式 HTTP 接口客户端发起 POST 请求 | [`ResumeAdminClient.java`](../sp_svc_admin/src/main/java/me/eneisyou/sp_svc_admin/client/ResumeAdminClient.java) |
-| `@ModelAttribute` | 2 | 将 Thymeleaf HTML 表单提交字段绑定到 Java 表单对象 | [`ResumeAdminController.java`](../sp_svc_admin/src/main/java/me/eneisyou/sp_svc_admin/controller/ResumeAdminController.java) |
-| `@DeleteExchange` | 2 | Spring 7 声明式 HTTP 接口客户端发起 DELETE 请求 | [`VisitorAdminClient.java`](../sp_svc_admin/src/main/java/me/eneisyou/sp_svc_admin/client/VisitorAdminClient.java) |
-| `@Target` | 1 | Java 元注解，限定自定义注解可标注的语法位置（如 `METHOD`） | [`AuditLog.java`](../ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/annotation/AuditLog.java) |
-| `@Retention` | 1 | Java 元注解，保留策略为 `RUNTIME` 以便 Spring AOP 运行期读取 | [`AuditLog.java`](../ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/annotation/AuditLog.java) |
-| `@Documented` | 1 | Java 元注解，令自定义注解自动收录到 Javadoc 输出中 | [`AuditLog.java`](../ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/annotation/AuditLog.java) |
-| `@JsonInclude` | 1 | Jackson 控制序列化忽略规则（`NON_NULL` 省去空字段减少载荷体积） | [`ApiResponse.java`](../ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/model/ApiResponse.java) |
-| `@JsonFormat` | 1 | Jackson 指定日期时间序列化格式（如 ISO-8601 字符串） | [`ApiResponse.java`](../ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/model/ApiResponse.java) |
-| `@RestControllerAdvice` | 1 | 全局 Controller 切面，统一拦截全站异常并返回标准 JSON `ApiResponse` | [`GlobalExceptionHandler.java`](../sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/web/GlobalExceptionHandler.java) |
-| `@ConfigurationProperties` | 1 | 将 `application.yaml` 前缀下的配置强类型绑定到不可变 Java Record | [`SpLibConfigProperties.java`](../sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/properties/SpLibConfigProperties.java) |
-| `@Aspect` | 1 | AspectJ / Spring AOP 切面类标记，封装横切关注点逻辑 | [`AuditAspect.java`](../sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/aspect/AuditAspect.java) |
-| `@Around` | 1 | AOP 环绕通知，可完整包裹目标方法前后执行计时、审计与异常捕获 | [`AuditAspect.java`](../sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/aspect/AuditAspect.java) |
-| `@ConditionalOnClass` | 1 | 仅当类路径存在指定类（如 `ProceedingJoinPoint`）时才装配配置类 | [`AuditAopAutoConfiguration.java`](../sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/AuditAopAutoConfiguration.java) |
-| `@ConditionalOnWebApplication` | 1 | 仅在 Servlet Web 应用环境下生效，避免非 Web/CLI 工程装配冲突 | [`WebCommonAutoConfiguration.java`](../sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/WebCommonAutoConfiguration.java) |
-| `@EnableConfigurationProperties` | 1 | 显式激活指定 `@ConfigurationProperties` 类并注册为 Bean | [`WebCommonAutoConfiguration.java`](../sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/WebCommonAutoConfiguration.java) |
-| `@ImportRuntimeHints` | 1 | 向 Spring Boot 4 AOT / GraalVM Native 编译期注册资源与反射提示白名单 | [`WebCommonAutoConfiguration.java`](../sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/WebCommonAutoConfiguration.java) |
-| `@Testcontainers` | 1 | JUnit 5 自动管理测试容器生命周期（`disabledWithoutDocker = true` 优雅降级） | [`ResumeSystemIntegrationTest.java`](../sp_svc_resume/src/test/java/me/eneisyou/sp_svc_resume/ResumeSystemIntegrationTest.java) |
-| `@Container` | 1 | 标记需由 Testcontainers 托管启停的 Docker 容器字段（如 PostgreSQL 17） | [`ResumeSystemIntegrationTest.java`](../sp_svc_resume/src/test/java/me/eneisyou/sp_svc_resume/ResumeSystemIntegrationTest.java) |
-| `@ServiceConnection` | 1 | Spring Boot 4 自动将容器动态端口与凭据注入 `DataSource`（零硬编码 URL） | [`ResumeSystemIntegrationTest.java`](../sp_svc_resume/src/test/java/me/eneisyou/sp_svc_resume/ResumeSystemIntegrationTest.java) |
-| `@DataJpaTest` | 1 | Spring Boot 4.2 JPA 切片测试注解，仅加载持久层与事务回滚，加速验证 | [`ResumeRepositorySliceTest.java`](../sp_svc_resume/src/test/java/me/eneisyou/sp_svc_resume/ResumeRepositorySliceTest.java) |
-| `@AutoConfigureMockMvc` | 1 | 自动装配 `MockMvc`，无需启动真实端口即可全链路模拟 HTTP 请求 | [`ResumeControllerTest.java`](../sp_svc_resume/src/test/java/me/eneisyou/sp_svc_resume/ResumeControllerTest.java) |
-| `@Query` | 1 | Spring Data JPA 编写显式 JPQL/原生 SQL 查询以替代长方法名推导 | [`ProjectRepository.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/repository/ProjectRepository.java) |
-| `@EnableCaching` | 1 | 启用 Spring Cache 代理拦截（独立配置类隔离，避免破坏 `@DataJpaTest`） | [`ResumeCacheConfig.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/config/ResumeCacheConfig.java) |
-| `@Version` | 1 | JPA 乐观锁版本号字段，防并发覆盖写并在冲突时抛 `OptimisticLockException` | [`ProjectEntity.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/entity/ProjectEntity.java) |
-| `@Mapper` | 1 | MyBatis 4.0.1 声明 SQL 映射器接口并交由 Spring 自动扫描生成代理 | [`SkillMapper.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/mapper/SkillMapper.java) |
-| `@Insert` | 1 | MyBatis 注解式插入 SQL 语句 | [`SkillMapper.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/mapper/SkillMapper.java) |
-| `@Options` | 1 | MyBatis 声明自增主键回填（`useGeneratedKeys = true, keyProperty = "id"`） | [`SkillMapper.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/mapper/SkillMapper.java) |
-| `@Update` | 1 | MyBatis 注解式更新 SQL 语句 | [`SkillMapper.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/mapper/SkillMapper.java) |
-| `@Delete` | 1 | MyBatis 注解式删除 SQL 语句 | [`SkillMapper.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/mapper/SkillMapper.java) |
-| `@Cacheable` | 1 | Spring Cache 读穿透缓存：命中直接返回，未命中查库并回填 | [`ResumeCacheManager.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/manager/ResumeCacheManager.java) |
-| `@CacheEvict` | 1 | Spring Cache 写后清理缓存，维护数据库与缓存最终一致性 | [`ResumeCacheManager.java`](../sp_svc_resume/src/main/java/me/eneisyou/sp_svc_resume/manager/ResumeCacheManager.java) |
-| `@EnableAsync` | 1 | 启用 Spring 异步方法执行（在虚拟线程模式下自动由虚拟线程调度） | [`VisitorResilienceConfig.java`](../sp_svc_visitor/src/main/java/me/eneisyou/sp_svc_visitor/config/VisitorResilienceConfig.java) |
-| `@PatchMapping` | 1 | 映射 HTTP PATCH 局部状态变更请求（如标记留言已读） | [`VisitorController.java`](../sp_svc_visitor/src/main/java/me/eneisyou/sp_svc_visitor/controller/VisitorController.java) |
-| `@Async` | 1 | 将事件发送等非核心链路异步抛出主请求线程，缩短接口响应延迟 | [`VisitorEventPublisher.java`](../sp_svc_visitor/src/main/java/me/eneisyou/sp_svc_visitor/mq/VisitorEventPublisher.java) |
-| `@TransactionalEventListener` | 1 | 绑定事务阶段（`AFTER_COMMIT`）触发监听，杜绝回滚后发出幽灵 MQ 消息 | [`VisitorEventPublisher.java`](../sp_svc_visitor/src/main/java/me/eneisyou/sp_svc_visitor/mq/VisitorEventPublisher.java) |
-| `@ConcurrencyLimit` | 1 | Spring Framework 7 原生并发舱壁限流，保护虚拟线程下游数据库连接池 | [`VisitorService.java`](../sp_svc_visitor/src/main/java/me/eneisyou/sp_svc_visitor/service/VisitorService.java) |
-| `@ExtendWith` | 1 | JUnit 5 挂载扩展（如 `MockitoExtension.class` 自动初始化 `@Mock`） | [`TwinChatServiceTest.java`](../sp_svc_twin/src/test/java/me/eneisyou/sp_svc_twin/TwinChatServiceTest.java) |
-| `@RedisHash` | 1 | Spring Data Redis 将对象映射为 Redis Hash 结构（对比 Spring Cache 整包缓存） | [`TwinSessionRedisEntity.java`](../sp_svc_twin/src/main/java/me/eneisyou/sp_svc_twin/redis/TwinSessionRedisEntity.java) |
-| `@TimeToLive` | 1 | 指定 Redis Hash 对象的动态过期秒数（TTL），实现会话自动淘汰 | [`TwinSessionRedisEntity.java`](../sp_svc_twin/src/main/java/me/eneisyou/sp_svc_twin/redis/TwinSessionRedisEntity.java) |
-| `@CircuitBreaker` | 1 | Resilience4j 2.4.0 断路器状态机，下游连续失败时快速熔断并走 `fallbackMethod` | [`TwinKnowledgeService.java`](../sp_svc_twin/src/main/java/me/eneisyou/sp_svc_twin/service/TwinKnowledgeService.java) |
-| `@EnableWebSecurity` | 1 | 启用 Spring Security 7 Web 安全过滤器链与自定义 `SecurityFilterChain` | [`AdminSecurityConfig.java`](../sp_svc_admin/src/main/java/me/eneisyou/sp_svc_admin/config/AdminSecurityConfig.java) |
-| `@EnableMethodSecurity` | 1 | 启用方法级细粒度权限注解支持（如 `@PreAuthorize`） | [`AdminSecurityConfig.java`](../sp_svc_admin/src/main/java/me/eneisyou/sp_svc_admin/config/AdminSecurityConfig.java) |
-| `@PutExchange` | 1 | Spring 7 声明式 HTTP 接口客户端发起 PUT 更新请求 | [`ResumeAdminClient.java`](../sp_svc_admin/src/main/java/me/eneisyou/sp_svc_admin/client/ResumeAdminClient.java) |
-| `@PatchExchange` | 1 | Spring 7 声明式 HTTP 接口客户端发起 PATCH 请求（配合 JDK HttpClient） | [`VisitorAdminClient.java`](../sp_svc_admin/src/main/java/me/eneisyou/sp_svc_admin/client/VisitorAdminClient.java) |
+| `@Size` | 82 | 校验字符串长度或集合元素数量必须落在允许范围内 | [`ProfileForm.java`](../sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/dto/ProfileForm.java) |
+| `@Test` | 80 | JUnit 5 标记一个可独立执行的自动化测试方法 | [`ApiResponseTest.java`](../ja_lib_common/src/test/java/me/eneisyou/ja_lib_common/ApiResponseTest.java) |
+| `@DisplayName` | 80 | 给测试用例起一句中文业务标题，让测试报告一眼看懂测了什么 | [`ApiResponseTest.java`](../ja_lib_common/src/test/java/me/eneisyou/ja_lib_common/ApiResponseTest.java) |
+| `@Column` | 53 | 指定 JPA 实体字段对应哪一列、是否允许为空、最大长度或列类型 | [`ProjectEntity.java`](../sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/entity/ProjectEntity.java) |
+| `@Transactional` | 51 | 为方法划定数据库事务边界（含只读优化、异常回滚规则与 `REQUIRES_NEW` 传播行为） | [`VisitorService.java`](../sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/service/VisitorService.java) |
+| `@Operation` | 48 | OpenAPI / Swagger 写清接口用途摘要，自动生成交互式接口文档 | [`ResumeController.java`](../sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/controller/ResumeController.java) |
+| `@NotBlank` | 38 | 校验字符串不能为 null、空串或纯空格 | [`UpsertProfileRequest.java`](../sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/dto/UpsertProfileRequest.java) |
+| `@PathVariable` | 38 | 把 URL 路径里的动态占位符（如 `{slug}`、`{id}`）取出来传给方法参数 | [`ResumeController.java`](../sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/controller/ResumeController.java) |
+| `@GetMapping` | 34 | 让该方法专门处理指定路径的 HTTP GET 只读查询请求 | [`ResumeController.java`](../sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/controller/ResumeController.java) |
+| `@AuditLog` | 32 | 本项目自定义审计注解，由 `sp_lib_config` 切面自动记录操作耗时与成败 | [`AuditLog.java`](../ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/annotation/AuditLog.java) |
+| `@Autowired` | 30 | 指示 Spring 从容器里按类型注入所需对象（生产代码首选构造器注入，此注解主要用于测试类与多构造器指定） | [`TwinSessionManager.java`](../sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/manager/TwinSessionManager.java) |
+| `@Param` | 29 | 给 SQL 里的命名参数起名字（注意区分 MyBatis 与 Spring Data JPA 两个不同导包） | [`SkillMapper.java`](../sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/mapper/SkillMapper.java) / [`ProjectRepository.java`](../sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/repository/ProjectRepository.java) |
+| `@JsonProperty` | 28 | 指定 Jackson 转 JSON 时的精确字段名（把 Java 驼峰名转为蛇形键名与 Dart 对齐） | [`ResumeContracts.java`](../ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/dto/ResumeContracts.java) |
+| `@PostMapping` | 28 | 让该方法专门处理指定路径的 HTTP POST 新增或动作提交请求 | [`VisitorController.java`](../sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/controller/VisitorController.java) |
+| `@Slf4j` | 24 | Lombok 编译期自动生成 SLF4J 日志字段 `log`，免手写工厂代码 | [`AuditAspect.java`](../sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/aspect/AuditAspect.java) |
+| `@RequiredArgsConstructor` | 24 | Lombok 为所有 `final` 字段生成构造器，配合 Spring 实现推荐的构造器注入 | [`ResumeJpaService.java`](../sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/service/ResumeJpaService.java) |
+| `@Value` | 24 | 从 `application.yaml` 或环境变量读取配置值并填入参数/字段（支持冒号写默认值） | [`AdminHttpClientConfig.java`](../sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/config/AdminHttpClientConfig.java) |
+| `@Select` | 24 | MyBatis 在接口方法上直接声明查询 SQL（支持 `<script>` 动态拼接条件） | [`SkillMapper.java`](../sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/mapper/SkillMapper.java) |
+| `@RequestBody` | 20 | 让 Spring 用 Jackson 3 把 HTTP 请求体里的 JSON 自动反序列化成 Java 对象 | [`ResumeController.java`](../sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/controller/ResumeController.java) |
+| `@Bean` | 18 | 在配置类里把方法返回的对象注册进 Spring 容器供其他组件注入 | [`WebCommonAutoConfiguration.java`](../sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/WebCommonAutoConfiguration.java) |
+| `@Valid` | 18 | 在参数进入方法前自动触发对象上所有校验注解，不通过则拦截报错或写入 `BindingResult` | [`ResumeController.java`](../sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/controller/ResumeController.java) |
+| `@Component` | 16 | 把普通辅助类（如缓存管理、MQ 收发、AI 工具）注册为 Spring 托管组件 | [`ResumeCacheManager.java`](../sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/manager/ResumeCacheManager.java) |
+| `@SpringBootTest` | 14 | 在测试中拉起完整 Spring Boot 应用容器，用来验证真实代理、事务与全链路行为 | [`TwinVtResilienceIntegrationTest.java`](../sp_svc_twin_vt/src/test/java/me/eneisyou/sp_svc_twin_vt/TwinVtResilienceIntegrationTest.java) |
+| `@Getter` | 13 | Lombok 自动生成所有字段的读取方法（JPA 实体和枚举类的安全首选） | [`VisitorMessageEntity.java`](../sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/entity/VisitorMessageEntity.java) |
+| `@Configuration` | 13 | 声明一个 Spring Java 配置类，集中定义内部 `@Bean` 与全局功能开关 | [`AdminSecurityConfig.java`](../sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/config/AdminSecurityConfig.java) |
+| `@RequestMapping` | 12 | 给整个 Controller 类统一加上 URL 路径前缀 | [`ResumeController.java`](../sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/controller/ResumeController.java) |
+| `@GetExchange` | 12 | Spring 7 声明式 HTTP 客户端发起 GET 请求调下游微服务 | [`ResumeHttpClient.java`](../sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/client/ResumeHttpClient.java) |
+| `@Setter` | 11 | Lombok 为可变字段生成修改方法（用于 JPA 实体和 Thymeleaf 表单对象） | [`ProjectEntity.java`](../sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/entity/ProjectEntity.java) |
+| `@WithMockUser` | 11 | 在安全测试里直接模拟一个已登录用户与角色，不用每次先发登录请求 | [`AdminVendorSecurityTest.java`](../sp_svc_admin_vendor/src/test/java/me/eneisyou/sp_svc_admin_vendor/AdminVendorSecurityTest.java) |
+| `@Service` | 10 | 标记核心业务编排层组件并交给 Spring 容器管理与代理增强 | [`ResumeJpaService.java`](../sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/service/ResumeJpaService.java) |
+| `@ToolParam` | 10 | Spring AI 2.0 为大模型工具参数补充中文含义说明，自动生成函数调用 Schema | [`TwinResumeAiTools.java`](../sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/ai/TwinResumeAiTools.java) |
+| `@ActiveProfiles` | 9 | 让测试类强制启用 `test` 环境配置（切到独立 H2 内存库） | [`VisitorServiceTest.java`](../sp_svc_visitor_jpa/src/test/java/me/eneisyou/sp_svc_visitor_jpa/VisitorServiceTest.java) |
+| `@Retryable` | 9 | Spring Framework 7 原生零外部依赖自动重试（指数退避 + 随机抖动，仅用于幂等读） | [`AdminGatewayService.java`](../sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/service/AdminGatewayService.java) |
+| `@Data` | 8 | Lombok 一键生成 Getter/Setter/equals/hashCode/toString（仅用于纯 POJO、MyBatis 实体或表单，严禁贴在 JPA `@Entity` 上） | [`SkillEntity.java`](../sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/entity/SkillEntity.java) |
+| `@Builder` | 8 | Lombok 生成链式建造者 API，解决多字段对象构造参数易写错顺序的痛点 | [`PageQuery.java`](../ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/model/PageQuery.java) |
+| `@NoArgsConstructor` | 8 | Lombok 生成无参构造器，供框架反射反序列化使用 | [`SkillEntity.java`](../sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/entity/SkillEntity.java) |
+| `@AllArgsConstructor` | 8 | Lombok 生成全参构造器，配合 `@Builder` 一起使用 | [`SkillEntity.java`](../sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/entity/SkillEntity.java) |
+| `@SpringBootApplication` | 8 | 标记 Spring Boot 启动类，开启自动装配与同包组件扫描 | [`ResumeJpaApplication.java`](../sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/ResumeJpaApplication.java) |
+| `@ToString` | 8 | Lombok 自动生成便于排错的字符串输出，可用 `exclude` 屏蔽手机号/邮箱等隐私字段 | [`VisitorMessageEntity.java`](../sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/entity/VisitorMessageEntity.java) |
+| `@HttpExchange` | 8 | 声明一个由 Spring 7 自动生成动态代理的跨服务 HTTP 客户端接口 | [`ResumeHttpClient.java`](../sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/client/ResumeHttpClient.java) |
+| `@Controller` | 8 | 声明服务端渲染控制器，返回逻辑模板名交给 Thymeleaf 渲染 HTML | [`VisitorAdminController.java`](../sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/controller/VisitorAdminController.java) |
+| `@Builder.Default` | 7 | 让 Lombok `@Builder` 保留字段上写的初始默认值，不被重置成 0 或 null | [`PageQuery.java`](../ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/model/PageQuery.java) |
+| `@EqualsAndHashCode` | 7 | 配合 `onlyExplicitlyIncluded = true` 让 JPA 实体仅按主键比较相等，避开集合丢对象大坑 | [`VisitorMessageEntity.java`](../sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/entity/VisitorMessageEntity.java) |
+| `@Entity` | 7 | 标记该类是交给 Hibernate 管理的 JPA 数据库表映射实体 | [`ProjectEntity.java`](../sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/entity/ProjectEntity.java) |
+| `@Table` | 7 | 显式指明 JPA 实体对应的物理数据库表名 | [`ProjectEntity.java`](../sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/entity/ProjectEntity.java) |
+| `@Id` | 7 | 声明 JPA 实体对应的数据库主键列 | [`ProjectEntity.java`](../sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/entity/ProjectEntity.java) |
+| `@GeneratedValue` | 7 | 声明主键由数据库自增列（`IDENTITY`）自动分配 | [`ProjectEntity.java`](../sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/entity/ProjectEntity.java) |
+| `@EqualsAndHashCode.Include` | 7 | 把主键 `id` 单独加入 `equals`/`hashCode` 比较白名单 | [`VisitorMessageEntity.java`](../sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/entity/VisitorMessageEntity.java) |
+| `@Mapper` | 7 | 告诉 MyBatis 扫描该接口并在启动时自动生成执行 SQL 的代理实现 | [`ProjectMapper.java`](../sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/mapper/ProjectMapper.java) |
+| `@Insert` | 7 | MyBatis 在接口方法上直接声明插入数据的 INSERT 语句 | [`SkillMapper.java`](../sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/mapper/SkillMapper.java) |
+| `@Options` | 7 | 配置 MyBatis 插入后把数据库自增主键自动填回实体对象的 `id` 字段 | [`SkillMapper.java`](../sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/mapper/SkillMapper.java) |
+| `@RestController` | 6 | 组合了 `@Controller` 与 `@ResponseBody`，返回值直接序列化为 JSON 响应 | [`ResumeController.java`](../sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/controller/ResumeController.java) |
+| `@Tag` | 6 | 在 Swagger UI 文档里为当前 Controller 下所有接口归入同一分组标题 | [`VisitorController.java`](../sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/controller/VisitorController.java) |
+| `@PutMapping` | 6 | 映射 HTTP PUT 幂等全量更新请求 | [`ResumeController.java`](../sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/controller/ResumeController.java) |
+| `@RequestParam` | 6 | 读取 URL 问号后面的查询参数（如 `?category=Backend`） | [`ResumeController.java`](../sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/controller/ResumeController.java) |
+| `@DeleteMapping` | 6 | 映射 HTTP DELETE 删除资源请求 | [`ResumeController.java`](../sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/controller/ResumeController.java) |
+| `@Update` | 6 | MyBatis 在接口方法上直接声明修改数据的 UPDATE 语句（含手写 CAS 乐观锁与原子点赞） | [`ProjectMapper.java`](../sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/mapper/ProjectMapper.java) |
+| `@JsonAlias` | 6 | 让 Jackson 反序列化同时兼容蛇形与驼峰多个输入字段名 | [`CreateVisitorMessageRequest.java`](../sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/dto/CreateVisitorMessageRequest.java) |
+| `@RabbitListener` | 6 | 让方法持续监听指定 RabbitMQ 队列，收到消息自动触发消费 | [`VisitorEventConsumer.java`](../sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/mq/VisitorEventConsumer.java) |
+| `@QueueBinding` | 6 | 在消费者注解内一次性声明队列、交换机和路由键之间的投递关系 | [`VisitorEventConsumer.java`](../sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/mq/VisitorEventConsumer.java) |
+| `@Queue` | 6 | 声明 RabbitMQ 持久化队列属性及附加参数 | [`VisitorEventConsumer.java`](../sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/mq/VisitorEventConsumer.java) |
+| `@Exchange` | 6 | 声明 RabbitMQ 交换机名称与类型（如 Topic） | [`TwinResumeSyncListener.java`](../sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/mq/TwinResumeSyncListener.java) |
+| `@BeforeEach` | 6 | JUnit 5 在每个测试方法开跑之前执行前置初始化或清理 | [`AdminVendorSecurityTest.java`](../sp_svc_admin_vendor/src/test/java/me/eneisyou/sp_svc_admin_vendor/AdminVendorSecurityTest.java) |
+| `@MockitoBean` | 6 | Spring Boot 4 新一代测试替换容器 Bean 的 Mock 注解（取代已废弃的 `@MockBean`） | [`TwinR4jResilienceIntegrationTest.java`](../sp_svc_twin_r4j/src/test/java/me/eneisyou/sp_svc_twin_r4j/TwinR4jResilienceIntegrationTest.java) |
+| `@Tool` | 6 | Spring AI 2.0 把普通 Java 方法暴露给大模型作为可主动调用的工具函数 | [`TwinResumeAiTools.java`](../sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/ai/TwinResumeAiTools.java) |
+| `@ConditionalOnProperty` | 5 | 只有配置文件里指定开关等于目标值时，才把该组件装配进容器（例如关闭 MQ） | [`VisitorEventConsumer.java`](../sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/mq/VisitorEventConsumer.java) |
+| `@Query` | 5 | 在 JPA Repository 上手写 JPQL 语句实现复杂模糊搜索、聚合报表或原子更新 | [`SkillRepository.java`](../sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/repository/SkillRepository.java) |
+| `@EnableResilientMethods` | 5 | 开启 Spring Framework 7 原生韧性注解（`@Retryable` / `@ConcurrencyLimit`）拦截支持 | [`TwinResilienceConfig.java`](../sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/config/TwinResilienceConfig.java) |
+| `@ResponseBody` | 5 | 在普通 SSR `@Controller` 里让个别方法直接输出 JSON 或空响应体（供原生 `fetch` / HTMX 删除使用） | [`VisitorAdminController.java`](../sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/controller/VisitorAdminController.java) |
+| `@Min` | 4 | 校验数值字段不能小于指定下限 | [`UpsertSkillRequest.java`](../sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/dto/UpsertSkillRequest.java) |
+| `@ExceptionHandler` | 4 | 告诉全局异常处理类专门捕获哪一种异常并转成统一错误响应 | [`GlobalExceptionHandler.java`](../sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/web/GlobalExceptionHandler.java) |
+| `@AutoConfigureMockMvc` | 4 | 自动装配 `MockMvc`，不用起真实端口就能模拟完整 HTTP 请求与过滤器链 | [`ResumeJpaControllerTest.java`](../sp_svc_resume_jpa/src/test/java/me/eneisyou/sp_svc_resume_jpa/ResumeJpaControllerTest.java) |
+| `@Pattern` | 4 | 用正则表达式约束字符串格式（如 slug 只允许小写字母、数字和短横线） | [`UpsertProjectRequest.java`](../sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/dto/UpsertProjectRequest.java) |
+| `@Email` | 4 | 校验字符串必须符合合法电子邮箱格式 | [`UpsertProfileRequest.java`](../sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/dto/UpsertProfileRequest.java) |
+| `@Delete` | 4 | MyBatis 在接口方法上直接声明删除数据的 DELETE 语句 | [`SkillMapper.java`](../sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/mapper/SkillMapper.java) |
+| `@Argument` | 4 | 给 RabbitMQ 队列传入扩展参数（如 `x-dead-letter-exchange` 指定死信目的地） | [`VisitorEventConsumer.java`](../sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/mq/VisitorEventConsumer.java) |
+| `@Mock` | 4 | Mockito 为纯单元测试创建隔离替身对象，无需启动 Spring 容器 | [`TwinR4jChatServiceTest.java`](../sp_svc_twin_r4j/src/test/java/me/eneisyou/sp_svc_twin_r4j/TwinR4jChatServiceTest.java) |
+| `@PostExchange` | 4 | Spring 7 声明式 HTTP 客户端发起 POST 请求 | [`ResumeAdminClient.java`](../sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/client/ResumeAdminClient.java) |
+| `@ModelAttribute` | 4 | 把 HTML 表单提交的一组字段自动组装进 Java 表单对象 | [`ResumeAdminController.java`](../sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/controller/ResumeAdminController.java) |
+| `@DeleteExchange` | 4 | Spring 7 声明式 HTTP 客户端发起 DELETE 请求 | [`VisitorAdminClient.java`](../sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/client/VisitorAdminClient.java) |
+| `@Max` | 3 | 校验数值字段不能大于指定上限 | [`UpsertSkillRequest.java`](../sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/dto/UpsertSkillRequest.java) |
+| `@ConditionalOnMissingBean` | 3 | 只有业务微服务自己没提供同类 Bean 时，Starter 才注册默认兜底实现 | [`AuditAopAutoConfiguration.java`](../sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/AuditAopAutoConfiguration.java) |
+| `@ConcurrencyLimit` | 3 | Spring 7 原生并发限流，配合 Java 25 虚拟线程防止海量并发瞬间打满下游连接池 | [`TwinChatService.java`](../sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/service/TwinChatService.java) |
+| `@AutoConfiguration` | 2 | Spring Boot 4 自定义 Starter 自动配置类标记（登记在 `AutoConfiguration.imports` 中） | [`WebCommonAutoConfiguration.java`](../sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/WebCommonAutoConfiguration.java) |
+| `@Override` | 2 | 让 Java 编译器核对该方法确实正确覆写了父类或接口定义 | [`SpLibConfigRuntimeHints.java`](../sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/aot/SpLibConfigRuntimeHints.java) |
+| `@Testcontainers` | 2 | JUnit 5 自动托管测试用 Docker 容器启停（无 Docker 时优雅跳过） | [`ResumeJpaSystemIntegrationTest.java`](../sp_svc_resume_jpa/src/test/java/me/eneisyou/sp_svc_resume_jpa/ResumeJpaSystemIntegrationTest.java) |
+| `@Container` | 2 | 声明需要由 Testcontainers 自动拉起和销毁的真实 PostgreSQL 17 容器 | [`ResumeJpaSystemIntegrationTest.java`](../sp_svc_resume_jpa/src/test/java/me/eneisyou/sp_svc_resume_jpa/ResumeJpaSystemIntegrationTest.java) |
+| `@ServiceConnection` | 2 | Spring Boot 4 自动把测试容器随机端口和账号密码注入数据源，免手写测试 URL | [`ResumeJpaSystemIntegrationTest.java`](../sp_svc_resume_jpa/src/test/java/me/eneisyou/sp_svc_resume_jpa/ResumeJpaSystemIntegrationTest.java) |
+| `@EnableCaching` | 2 | 启用 Spring Cache 缓存拦截（放在独立配置类里避免影响 `@DataJpaTest` 切片测试） | [`ResumeCacheConfig.java`](../sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/config/ResumeCacheConfig.java) |
+| `@Cacheable` | 2 | 方法执行前先查缓存，命中直接返回，未命中再查数据库并回填缓存 | [`ResumeCacheManager.java`](../sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/manager/ResumeCacheManager.java) |
+| `@CacheEvict` | 2 | 数据修改成功后自动清除旧缓存，保证后续读到最新内容 | [`ResumeCacheManager.java`](../sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/manager/ResumeCacheManager.java) |
+| `@Modifying` | 2 | 告诉 Spring Data JPA 这条 `@Query` 是修改数据的 UPDATE/DELETE，并清理一级缓存防止读到旧值 | [`ProjectStatsRepository.java`](../sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/repository/ProjectStatsRepository.java) |
+| `@EnableAsync` | 2 | 开启 Spring 异步执行支持（虚拟线程开启时自动交由虚拟线程调度） | [`VisitorResilienceConfig.java`](../sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/config/VisitorResilienceConfig.java) |
+| `@PatchMapping` | 2 | 映射 HTTP PATCH 局部状态修改请求（如审核通过留言） | [`VisitorController.java`](../sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/controller/VisitorController.java) |
+| `@Async` | 2 | 把发通知等耗时副操作放到后台线程异步执行，不拖慢主接口返回 | [`VisitorEventPublisher.java`](../sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/mq/VisitorEventPublisher.java) |
+| `@TransactionalEventListener` | 2 | 等外层数据库事务真正提交成功（`AFTER_COMMIT`）后再执行事件回调，杜绝回滚发假消息 | [`VisitorEventPublisher.java`](../sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/mq/VisitorEventPublisher.java) |
+| `@ExtendWith` | 2 | 为 JUnit 5 挂上 Mockito 扩展，自动初始化测试类里的 `@Mock` 字段 | [`TwinR4jChatServiceTest.java`](../sp_svc_twin_r4j/src/test/java/me/eneisyou/sp_svc_twin_r4j/TwinR4jChatServiceTest.java) |
+| `@SuppressWarnings` | 2 | 在已确认类型安全的单元测试泛型 Mock 处安静屏蔽编译器冗余告警 | [`TwinR4jChatServiceTest.java`](../sp_svc_twin_r4j/src/test/java/me/eneisyou/sp_svc_twin_r4j/TwinR4jChatServiceTest.java) |
+| `@CircuitBreaker` | 2 | Resilience4j 2.4.0 断路器：下游连续报错时自动跳闸快速失败并改走降级方法 | [`TwinKnowledgeService.java`](../sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/service/TwinKnowledgeService.java) |
+| `@EnableWebSecurity` | 2 | 启用 Spring Security 7 Web 安全过滤链以生效自定义登录与 CSRF 规则 | [`AdminSecurityConfig.java`](../sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/config/AdminSecurityConfig.java) |
+| `@EnableMethodSecurity` | 2 | 启用方法级别的权限校验注解能力（如 `@PreAuthorize`） | [`AdminSecurityConfig.java`](../sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/config/AdminSecurityConfig.java) |
+| `@PutExchange` | 2 | Spring 7 声明式 HTTP 客户端发起 PUT 全量更新请求 | [`ResumeAdminClient.java`](../sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/client/ResumeAdminClient.java) |
+| `@PatchExchange` | 2 | Spring 7 声明式 HTTP 客户端发起 PATCH 局部更新请求（需配 JDK HttpClient） | [`VisitorAdminClient.java`](../sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/client/VisitorAdminClient.java) |
+| `@Target` | 1 | Java 元注解，规定自定义注解只能贴在方法等指定位置上 | [`AuditLog.java`](../ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/annotation/AuditLog.java) |
+| `@Retention` | 1 | Java 元注解，设为 `RUNTIME` 让程序跑起来后 AOP 还能读取到注解信息 | [`AuditLog.java`](../ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/annotation/AuditLog.java) |
+| `@Documented` | 1 | Java 元注解，让自定义注解随 Javadoc 文档一起生成展示 | [`AuditLog.java`](../ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/annotation/AuditLog.java) |
+| `@JsonInclude` | 1 | 让 Jackson 在输出 JSON 时跳过值为 null 的字段，节省网络传输体积 | [`ApiResponse.java`](../ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/model/ApiResponse.java) |
+| `@JsonFormat` | 1 | 指定日期时间字段输出为标准 ISO-8601 字符串格式 | [`ApiResponse.java`](../ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/model/ApiResponse.java) |
+| `@RestControllerAdvice` | 1 | 全局拦截所有 `@RestController` 抛出的异常，统一包装成标准 JSON 错误信封 | [`GlobalExceptionHandler.java`](../sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/web/GlobalExceptionHandler.java) |
+| `@ConfigurationProperties` | 1 | 把配置文件中指定前缀下的整组配置项自动装进不可变 Java Record | [`SpLibConfigProperties.java`](../sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/properties/SpLibConfigProperties.java) |
+| `@Aspect` | 1 | 声明一个 AOP 切面类，集中封装日志审计等横切公共逻辑 | [`AuditAspect.java`](../sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/aspect/AuditAspect.java) |
+| `@Around` | 1 | AOP 环绕通知：在目标方法执行前后自动包上一层计时与异常记录逻辑 | [`AuditAspect.java`](../sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/aspect/AuditAspect.java) |
+| `@ConditionalOnClass` | 1 | 只有项目真的引入了 AspectJ 相关类时，才装配审计切面配置 | [`AuditAopAutoConfiguration.java`](../sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/AuditAopAutoConfiguration.java) |
+| `@ConditionalOnWebApplication` | 1 | 仅在 Servlet Web 应用下生效，防止纯命令行程序误加载 Web 异常处理器 | [`WebCommonAutoConfiguration.java`](../sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/WebCommonAutoConfiguration.java) |
+| `@EnableConfigurationProperties` | 1 | 显式启用指定配置属性类并注册到 Spring 容器中 | [`WebCommonAutoConfiguration.java`](../sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/WebCommonAutoConfiguration.java) |
+| `@ImportRuntimeHints` | 1 | 提前告知 GraalVM Native 编译期需要打包进二进制的模板与 YAML 资源白名单 | [`WebCommonAutoConfiguration.java`](../sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/WebCommonAutoConfiguration.java) |
+| `@DataJpaTest` | 1 | Spring Boot 4.2 JPA 切片测试：只起持久层和内存库，极速验证 Repository 与 SQL | [`ResumeJpaRepositorySliceTest.java`](../sp_svc_resume_jpa/src/test/java/me/eneisyou/sp_svc_resume_jpa/ResumeJpaRepositorySliceTest.java) |
+| `@Version` | 1 | JPA 自动乐观锁版本号列：更新时自动校验版本防并发互相覆盖 | [`ProjectEntity.java`](../sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/entity/ProjectEntity.java) |
+| `@Retry` | 1 | Resilience4j 重试注解：下游短暂网络抖动时自动按配置重发请求 | [`TwinKnowledgeService.java`](../sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/service/TwinKnowledgeService.java) |
+| `@RateLimiter` | 1 | Resilience4j 限流注解：控制单位时间内进入 AI 对话接口的最大次数，保护大模型费用 | [`TwinChatService.java`](../sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/service/TwinChatService.java) |
+| `@Bulkhead` | 1 | Resilience4j 信号量舱壁隔离：限制同时在跑的 AI 调用并发数，防止拖垮整个服务 | [`TwinChatService.java`](../sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/service/TwinChatService.java) |
 
 ---
 
-### 5.2 Dart 3.14 / Freezed 3 / Injectable 3 / `package:meta` 全量注解索引（共 15 个不重复注解）
+### 5.2 Dart 3.14 / Freezed 3 / Injectable 3 / Riverpod 4 / `package:meta` 全量注解索引（共 17 个不重复注解）
 
-| 注解 | 频次 | 核心作用（一句话定位） | 最详注释源码 |
+| 注解 | 频次 | 核心作用（大白话速览） | 源码直达 |
 | :--- | :---: | :--- | :--- |
-| `@override` | 70 | Dart 内置静态检查注解，确保子类成员严格覆写父类或接口契约 | [`portfolio_shell_page.dart`](../fl_app_client/lib/pages/portfolio_shell_page.dart) |
-| `@Default` | 45 | Freezed 3 为可选命名参数提供编译期安全默认值（如空列表 / `false`） | [`resume_models.dart`](../da_pkg_common/lib/src/model/resume_models.dart) |
-| `@JsonKey` | 29 | `json_serializable` 将后端蛇形字段（如 `trace_id`）映射为 Dart 驼峰属性 | [`resume_models.dart`](../da_pkg_common/lib/src/model/resume_models.dart) |
-| `@freezed` | 17 | Freezed 3 编译期生成不可变数据类、`copyWith`、值相等与 `sealed` 模式匹配 | [`resume_models.dart`](../da_pkg_common/lib/src/model/resume_models.dart) |
-| `@Named` | 9 | `injectable` 3 按名称区分同类型依赖（如 3 个微服务的 `String` BaseURL，对标 `@Qualifier`） | [`injection.dart`](../fl_app_client/lib/di/injection.dart) |
-| `@immutable` | 4 | `package:meta` 强制类及子类字段全部 `final`，保障值对象与 `const` Widget 树安全 | [`api_exception.dart`](../da_pkg_common/lib/src/model/api_exception.dart) |
-| `@dev` | 3 | `injectable` 3 环境隔离标记，仅在开发环境注册本机 `localhost:808x` 地址（对标 `@Profile("dev")`） | [`injection.dart`](../fl_app_client/lib/di/injection.dart) |
-| `@prod` | 3 | `injectable` 3 环境隔离标记，生产环境读取 `--dart-define` 云端地址（对标 `@Profile("prod")`） | [`injection.dart`](../fl_app_client/lib/di/injection.dart) |
-| `@injectable` | 3 | `injectable` 3 注册多例工厂（每次获取新实例，专供 Bloc/Cubit，对标 `@Scope("prototype")`） | [`resume_bloc.dart`](../fl_app_client/lib/features/resume/bloc/resume_bloc.dart) |
-| `@JsonSerializable` | 1 | 编译期生成零反射 `fromJson`/`toJson`（`genericArgumentFactories: true` 支撑泛型信封） | [`api_response.dart`](../da_pkg_common/lib/src/model/api_response.dart) |
-| `@useResult` | 1 | `package:meta` 提醒调用方不得丢弃方法返回值，防止遗漏错误处理 | [`api_exception.dart`](../da_pkg_common/lib/src/model/api_exception.dart) |
-| `@visibleForTesting` | 1 | `package:meta` 限定测试专用构造器仅允许在 `test/` 中调用，生产调用触发告警 | [`api_exception.dart`](../da_pkg_common/lib/src/model/api_exception.dart) |
-| `@InjectableInit` | 1 | `injectable` 3 DI 扫描入口，触发 `build_runner` 生成 `injection.config.dart` | [`injection.dart`](../fl_app_client/lib/di/injection.dart) |
-| `@module` | 1 | 声明第三方或手动构建对象的提供者模块（对标 Spring `@Configuration` + `@Bean`） | [`injection.dart`](../fl_app_client/lib/di/injection.dart) |
-| `@lazySingleton` | 1 | 首次访问时延迟初始化并全局复用单一实例（如 `FlspApiClient` 复用 Dio 连接池） | [`injection.dart`](../fl_app_client/lib/di/injection.dart) |
+| `@override` | 108 | 让 Dart 编译器确认当前方法确实覆写了父类或接口里定义的方法，防手误拼错 | [`api_exception.dart`](../da_pkg_common/lib/src/model/api_exception.dart) |
+| `@Default` | 65 | 给 Freezed 不可变类的可选参数指定安全默认值（如空列表或 `false`） | [`resume_models.dart`](../da_pkg_common/lib/src/model/resume_models.dart) |
+| `@JsonKey` | 29 | 告诉代码生成器把后端蛇形 JSON 键名（如 `trace_id`）对应到 Dart 驼峰属性 | [`resume_models.dart`](../da_pkg_common/lib/src/model/resume_models.dart) |
+| `@freezed` | 22 | 编译期自动生成不可变数据类、`copyWith`、值相等比较与 `sealed` 穷尽模式匹配 | [`resume_models.dart`](../da_pkg_common/lib/src/model/resume_models.dart) |
+| `@Named` | 18 | 当容器里存在多个同类型对象（如 3 个 `String` 地址）时，贴上名字标签以便按名精准注入 | [`injection.dart`](../fl_app_client_bloc/lib/di/injection.dart) |
+| `@Riverpod` | 11 | Riverpod 代码生成高级配置注解，设为 `keepAlive: true` 让全局数据/状态在切页时不自动销毁 | [`resume_providers.dart`](../fl_app_client_riverpod/lib/features/resume/provider/resume_providers.dart) |
+| `@immutable` | 9 | `package:meta` 强制类及子类所有字段都是 `final`，保护值对象和 `const` 界面性能 | [`api_exception.dart`](../da_pkg_common/lib/src/model/api_exception.dart) |
+| `@lazySingleton` | 8 | 首次使用时才创建唯一实例并全应用复用（如 `FlspApiClient` 复用 Dio 连接池与三大仓储） | [`injection.dart`](../fl_app_client_bloc/lib/di/injection.dart) |
+| `@dev` | 6 | 仅在开发环境激活注册（直连本机 `localhost:8081/8082/8083`） | [`injection.dart`](../fl_app_client_bloc/lib/di/injection.dart) |
+| `@prod` | 6 | 仅在生产环境激活注册（读取 `--dart-define` 云端网关域名） | [`injection.dart`](../fl_app_client_bloc/lib/di/injection.dart) |
+| `@injectable` | 6 | 标记为多例工厂，每次获取都新建一个干净实例（专供 `Bloc` / `Cubit`） | [`resume_bloc.dart`](../fl_app_client_bloc/lib/features/resume/bloc/resume_bloc.dart) |
+| `@InjectableInit` | 2 | 标记 `injectable_generator` 的扫描起点，自动生成 `injection.config.dart` 装配代码 | [`injection.dart`](../fl_app_client_bloc/lib/di/injection.dart) |
+| `@module` | 2 | 声明第三方类工厂配置类，用来把外部包里的 `FlspApiClient` 和仓储注册进 `get_it` | [`injection.dart`](../fl_app_client_bloc/lib/di/injection.dart) |
+| `@riverpod` | 2 | Riverpod 默认自动销毁（autoDispose）代码生成注解，适合随用随算的派生 Provider 和 Family 查询 | [`resume_providers.dart`](../fl_app_client_riverpod/lib/features/resume/provider/resume_providers.dart) |
+| `@JsonSerializable` | 1 | 编译期生成零反射 `fromJson`/`toJson`（开启 `genericArgumentFactories` 支撑泛型信封） | [`api_response.dart`](../da_pkg_common/lib/src/model/api_response.dart) |
+| `@useResult` | 1 | 提醒调用者必须接收处理方法返回值，不要顺手丢弃造成遗漏 | [`api_exception.dart`](../da_pkg_common/lib/src/model/api_exception.dart) |
+| `@visibleForTesting` | 1 | 限制测试辅助构造器只能在 `test/` 目录里调用，在正式业务代码里误用会标黄警告 | [`api_exception.dart`](../da_pkg_common/lib/src/model/api_exception.dart) |
 
 ---
 
-### 5.3 Flutter 全量官方与生态 `【Widget】` 索引（含 `child` / `children` 布局语义）
+### 5.3 Flutter 官方与生态全量 `【Widget】` 索引（含 `child` / `children`）
 
-| Widget / 布局原语 | 频次 | 核心作用与选型理由 | 最详注释源码 |
+| Widget / 布局原语 | 频次 | 核心作用（大白话速览） | 源码直达 |
 | :--- | :---: | :--- | :--- |
-| `child` / `children` | 99 | Flutter 组合优于继承的核心骨架：单子向下传递 `BoxConstraints`，多子按主/交叉轴排版 | [`portfolio_shell_page.dart`](../fl_app_client/lib/pages/portfolio_shell_page.dart) |
-| `SizedBox`（含 `.shrink` / `.expand`） | 82 | 零额外渲染开销的固定留白、精确尺寸约束、零占位裁剪或铺满父容器 | [`projects_column_view.dart`](../fl_app_client/lib/pages/widgets/projects_column_view.dart) |
-| `Text` | 64 | 基础文本渲染组件，承接 `Theme.of(context).textTheme` 与 `FlspThemeTokens` 字色 | [`editorial_column.dart`](../fl_pkg_widget/lib/src/components/editorial_column.dart) |
-| `Container` | 30 | 组合装饰、内外边距与尺寸的多合一便捷盒（纯装饰场景优选更轻的 `DecoratedBox`） | [`projects_column_view.dart`](../fl_app_client/lib/pages/widgets/projects_column_view.dart) |
-| `Row` | 28 | 水平主轴多子弹性排列，配合 `Expanded`/`Flexible`/`Spacer` 防止窄屏溢出 | [`floating_capsule_navbar.dart`](../fl_pkg_widget/lib/src/navbar/floating_capsule_navbar.dart) |
-| `Column` | 25 | 垂直主轴多子排列，内嵌滚动列表时必须由 `Expanded` 赋予有界高度 | [`skills_column_view.dart`](../fl_app_client/lib/pages/widgets/skills_column_view.dart) |
-| `MouseRegion` | 17 | 桌面/Web 指针悬停监听、光标形态切换与内滚区域滚轮锁定拦截 | [`floating_capsule_navbar.dart`](../fl_pkg_widget/lib/src/navbar/floating_capsule_navbar.dart) |
-| `GestureDetector` | 17 | 非 Material 涟漪风格的自定义点击、拖拽手势识别（`HitTestBehavior.opaque` 扩大热区） | [`glass_card.dart`](../fl_pkg_widget/lib/src/components/glass_card.dart) |
-| `Expanded` | 16 | 强制占满 `Row`/`Column` 剩余主轴空间并下发紧约束（防文本与 `ListView` 溢出） | [`editorial_column.dart`](../fl_pkg_widget/lib/src/components/editorial_column.dart) |
-| `Icon` | 14 | 矢量图标字体渲染（Flutter Web 构建自动执行图标 Tree-Shaking） | [`scoped_project_detail_view.dart`](../fl_app_client/lib/pages/widgets/scoped_project_detail_view.dart) |
-| `AnimatedContainer` | 9 | 隐式动画主力：自动对背景色、边框、圆角、阴影、内边距平滑插值，零控制器样板 | [`glass_card.dart`](../fl_pkg_widget/lib/src/components/glass_card.dart) |
-| `Padding` | 8 | 仅增加内边距的极轻量单子盒（无需背景装饰时比 `Container` 更省树节点） | [`responsive_container.dart`](../fl_pkg_widget/lib/src/layout/responsive_container.dart) |
-| `Align` | 8 | 将子组件对齐至父容器指定方位（聊天气泡左右分边、大屏居中限宽） | [`twin_chat_column_view.dart`](../fl_app_client/lib/pages/widgets/twin_chat_column_view.dart) |
-| `Wrap` | 8 | 流式自动换行布局，专治技术标签胶囊与筛选 Chip 在窄栏水平溢出 | [`skills_column_view.dart`](../fl_app_client/lib/pages/widgets/skills_column_view.dart) |
-| `ConstrainedBox` | 5 | 对子组件施加最小/最大宽高硬约束（如顶栏最大宽、聊天气泡最大占比） | [`responsive_container.dart`](../fl_pkg_widget/lib/src/layout/responsive_container.dart) |
-| `BlocBuilder` | 5 | `flutter_bloc` 状态驱动 UI 局部重建组件（仅在状态变化时重绘子树） | [`projects_column_view.dart`](../fl_app_client/lib/pages/widgets/projects_column_view.dart) |
-| `RepaintBoundary` | 4 | 强制独立 GPU 光栅缓存层，隔离 60fps 3D 画布或毛玻璃重绘不波及周边文字 | [`avatar_stage.dart`](../fl_pkg_widget/lib/src/stage/avatar_stage.dart) |
-| `IgnorePointer` | 4 | 让透明退场覆盖层穿透鼠标与滚轮事件，避免“隐形墙”阻挡下方 3D 交互 | [`resume_timeline_overlay.dart`](../fl_pkg_widget/lib/src/components/resume_timeline_overlay.dart) |
-| `Transform.translate` | 4 | 在合成层做 GPU 零重排位移动画（驱动视差漂移与 72% 专栏滑入滑出） | [`portfolio_shell_page.dart`](../fl_app_client/lib/pages/portfolio_shell_page.dart) |
-| `Positioned` | 4 | 在 `Stack` 内按四边绝对定位悬浮顶栏、右侧栏与阶段引导浮层 | [`portfolio_shell_page.dart`](../fl_app_client/lib/pages/portfolio_shell_page.dart) |
-| `TextFormField` | 4 | 接入 `Form` 校验体系的输入框（内置 `validator` 错误态与主题聚焦边框） | [`visitor_column_view.dart`](../fl_app_client/lib/pages/widgets/visitor_column_view.dart) |
-| `Scaffold` | 3 | 页面顶级视觉框架，承载深黑底色与 `ScaffoldMessenger` 全局 SnackBar 宿主 | [`portfolio_shell_page.dart`](../fl_app_client/lib/pages/portfolio_shell_page.dart) |
-| `Spacer` | 3 | 基于 `Expanded(child: SizedBox.shrink())` 的弹性留白，把首尾元素撑开至两端 | [`floating_capsule_navbar.dart`](../fl_pkg_widget/lib/src/navbar/floating_capsule_navbar.dart) |
-| `LayoutBuilder` | 3 | 获取父级真实可用宽度做容器级响应式布局（优于全局 `MediaQuery`） | [`responsive_container.dart`](../fl_pkg_widget/lib/src/layout/responsive_container.dart) |
-| `Stack` | 3 | Z 轴多层叠放画布（实现 3D 舞台背景 + 时间线浮层 + 右侧栏 + 悬浮胶囊顶栏 5 层叠置） | [`portfolio_shell_page.dart`](../fl_app_client/lib/pages/portfolio_shell_page.dart) |
-| `BlocProvider` | 3 | 向子树注入 Bloc / Cubit 实例并自动在卸载时调用 `close()` 防内存泄漏 | [`main.dart`](../fl_app_client/lib/main.dart) |
-| `SnackBar` | 3 | 底部非阻塞轻量反馈条（提示离线演示模式、点赞/留言结果与复制邮箱） | [`visitor_column_view.dart`](../fl_app_client/lib/pages/widgets/visitor_column_view.dart) |
-| `ClipRRect` | 2 | 圆角裁剪容器，强制约束 `BackdropFilter` 毛玻璃模糊半径不溢出到全屏 | [`glass_card.dart`](../fl_pkg_widget/lib/src/components/glass_card.dart) |
-| `BackdropFilter` | 2 | 对下层像素执行 `ImageFilter.blur` 高斯模糊，打造电影级玻璃拟态质感 | [`floating_capsule_navbar.dart`](../fl_pkg_widget/lib/src/navbar/floating_capsule_navbar.dart) |
-| `SingleChildScrollView` | 2 | 轻量单子滚动视口（用于平板顶栏横滑防溢出与项目详情页纵向滚动） | [`scoped_project_detail_view.dart`](../fl_app_client/lib/pages/widgets/scoped_project_detail_view.dart) |
-| `Center` | 2 | `Align(alignment: Alignment.center)` 语法糖，快速居中单子元素 | [`resume_timeline_overlay.dart`](../fl_pkg_widget/lib/src/components/resume_timeline_overlay.dart) |
-| `Opacity` | 2 | 同步透明度控制（滚轮进度锁步淡入淡出专用，避免 `AnimatedOpacity` 双重阻尼延迟） | [`resume_timeline_overlay.dart`](../fl_pkg_widget/lib/src/components/resume_timeline_overlay.dart) |
-| `MediaQuery` / `MediaQuery.sizeOf` | 2 | 精准订阅视口尺寸（`sizeOf` 避免键盘弹出/文字缩放等无关属性引发整树无效重建） | [`flsp_theme.dart`](../fl_pkg_widget/lib/src/theme/flsp_theme.dart) |
-| `CustomPaint` | 2 | 直接调用 Skia/Impeller `Canvas` 绘制 7 层 2.5D 角色舞台与序列帧动画 | [`avatar_stage.dart`](../fl_pkg_widget/lib/src/stage/avatar_stage.dart) |
-| `AnimatedSwitcher` | 2 | 依赖 `ValueKey` 在新旧子组件切换时自动执行淡入淡出过渡（切换 4 大专栏与项目预览） | [`portfolio_shell_page.dart`](../fl_app_client/lib/pages/portfolio_shell_page.dart) |
-| `KeyedSubtree` | 2 | 为已存在子组件显式附加 `Key`，帮助 `AnimatedSwitcher` 准确识别新旧面板身份 | [`portfolio_shell_page.dart`](../fl_app_client/lib/pages/portfolio_shell_page.dart) |
-| `DecoratedBox` | 2 | 专职绘制背景渐变/边框/阴影，比 `Container` 少一层多余布局包装 | [`portfolio_shell_page.dart`](../fl_app_client/lib/pages/portfolio_shell_page.dart) |
-| `CircularProgressIndicator` | 2 | 轻量异步提交/AI 思考中的加载旋转指示器 | [`twin_chat_column_view.dart`](../fl_app_client/lib/pages/widgets/twin_chat_column_view.dart) |
-| `ListView.separated` | 2 | 懒加载虚拟滚动列表并自动在相邻项间插入固定间距分隔器（留言板、对话流） | [`twin_chat_column_view.dart`](../fl_app_client/lib/pages/widgets/twin_chat_column_view.dart) |
-| `NoTransitionPage` | 2 | `go_router` 零转场页封装，将切换动效完全交由壳层 `AnimatedSwitcher` 掌控 | [`app_router.dart`](../fl_app_client/lib/router/app_router.dart) |
-| `MaterialApp` / `MaterialApp.router` | 3 | 应用根容器（`.router` 原生接入 `GoRouter`、Web 浏览器历史栈与 `FlspTheme`） | [`main.dart`](../fl_app_client/lib/main.dart) |
-| `SafeArea` | 1 | 自动避让移动端刘海屏/灵动岛安全区（顶栏设置 `bottom: false` 仅避顶部） | [`floating_capsule_navbar.dart`](../fl_pkg_widget/lib/src/navbar/floating_capsule_navbar.dart) |
-| `Flexible` | 1 | 允许子组件在剩余空间内弹性收缩而不强制撑满（保障平板顶栏居中且不溢出） | [`floating_capsule_navbar.dart`](../fl_pkg_widget/lib/src/navbar/floating_capsule_navbar.dart) |
-| `Tooltip` | 1 | 鼠标悬停或长按显示无障碍语义提示文本 | [`floating_capsule_navbar.dart`](../fl_pkg_widget/lib/src/navbar/floating_capsule_navbar.dart) |
-| `InkWell` | 1 | 提供标准键盘焦点与交互反馈热区 | [`floating_capsule_navbar.dart`](../fl_pkg_widget/lib/src/navbar/floating_capsule_navbar.dart) |
-| `FadeTransition` | 1 | 显式透明度动画过渡，直接绑定 `Animation<double>` 在合成层零 `build` 开销渲染 | [`fade_slide_entrance.dart`](../fl_pkg_widget/lib/src/animation/fade_slide_entrance.dart) |
-| `SlideTransition` | 1 | 显式位移动画过渡，直接绑定 `Animation<Offset>` 与 `FadeTransition` 组成入场交错动效 | [`fade_slide_entrance.dart`](../fl_pkg_widget/lib/src/animation/fade_slide_entrance.dart) |
-| `AnimatedOpacity` | 1 | 隐式透明度渐变（用于离散焦点状态切换，如时间线里程碑高亮） | [`resume_timeline_overlay.dart`](../fl_pkg_widget/lib/src/components/resume_timeline_overlay.dart) |
-| `AnimatedScale` | 1 | 隐式缩放微动效（卡片悬停轻微浮起 `1.015x`） | [`glass_card.dart`](../fl_pkg_widget/lib/src/components/glass_card.dart) |
-| `AnimatedSlide` | 1 | 隐式相对位移（编辑列表行悬停右推 18% 营造杂志感交互） | [`editorial_column.dart`](../fl_pkg_widget/lib/src/components/editorial_column.dart) |
-| `Theme` / `Theme.of` | 1 | 通过 `InheritedWidget` 向下广播深色主题与自定义 `FlspThemeTokens` | [`flsp_theme.dart`](../fl_pkg_widget/lib/src/theme/flsp_theme.dart) |
-| `Listener` | 1 | 底层指针原始事件监听，捕获 `PointerScrollEvent` 滚轮增量（`GestureDetector` 无法捕滚轮） | [`avatar_stage.dart`](../fl_pkg_widget/lib/src/stage/avatar_stage.dart) |
-| `AnimatedBuilder` | 1 | 订阅 `Animation`/`Listenable` 精准驱动单棵动画子树局部重绘 | [`avatar_stage.dart`](../fl_pkg_widget/lib/src/stage/avatar_stage.dart) |
-| `MultiBlocProvider` | 1 | 扁平化合并多个顶层 `BlocProvider`，避免嵌套回调地狱 | [`main.dart`](../fl_app_client/lib/main.dart) |
-| `BlocListener` | 1 | 仅响应状态变化触发一次性副作用（如弹出离线提示 SnackBar），绝不触发 UI 重建 | [`portfolio_shell_page.dart`](../fl_app_client/lib/pages/portfolio_shell_page.dart) |
-| `BlocSelector` | 1 | 精确投影单一布尔字段（如 `isThinking`），状态其余字段变化时完全跳过重绘 | [`portfolio_shell_page.dart`](../fl_app_client/lib/pages/portfolio_shell_page.dart) |
-| `BlocConsumer` | 1 | 将 `BlocListener`（成功/错误 SnackBar）与 `BlocBuilder`（表单+列表）合二为一 | [`visitor_column_view.dart`](../fl_app_client/lib/pages/widgets/visitor_column_view.dart) |
-| `ListenableBuilder` | 1 | Flutter 3 现代轻量监听组件，订阅 `NarrativeScrollController` 仅重绘受滚轮影响的舞台层 | [`portfolio_shell_page.dart`](../fl_app_client/lib/pages/portfolio_shell_page.dart) |
-| `ClipRect` | 1 | 矩形裁切视口，配合 `OverflowBox` 防止专栏在极窄过渡宽度时爆出黄黑溢出条纹 | [`portfolio_shell_page.dart`](../fl_app_client/lib/pages/portfolio_shell_page.dart) |
-| `OverflowBox` | 1 | 允许子专栏保持目标设计宽度平稳滑出，再由外层 `ClipRect` 优雅裁切边缘 | [`portfolio_shell_page.dart`](../fl_app_client/lib/pages/portfolio_shell_page.dart) |
-| `Form` | 1 | 配合 `GlobalKey<FormState>` 统一编排多个 `TextFormField` 的声明式表单校验 | [`visitor_column_view.dart`](../fl_app_client/lib/pages/widgets/visitor_column_view.dart) |
-| `ListView` | 1 | 有限异构子项的纵向滚动列表（技能页组合筛选区、聚合报表卡片与技能矩阵） | [`skills_column_view.dart`](../fl_app_client/lib/pages/widgets/skills_column_view.dart) |
-| `ListView.builder` | 1 | 按需惰性构建超长同构列表项（项目作品集目录） | [`projects_column_view.dart`](../fl_app_client/lib/pages/widgets/projects_column_view.dart) |
-| `TweenAnimationBuilder` | 1 | 零 `AnimationController` 的一次性声明式插值动画（技能熟练度条加载增长动画） | [`skills_column_view.dart`](../fl_app_client/lib/pages/widgets/skills_column_view.dart) |
-| `FractionallySizedBox` | 1 | 按父容器宽度百分比（`widthFactor: 0.0~1.0`）自适应渲染熟练度进度填充条 | [`skills_column_view.dart`](../fl_app_client/lib/pages/widgets/skills_column_view.dart) |
-| `TextField` | 1 | 轻量非表单单框输入（AI 数字分身回车即发场景，无需 `Form` 校验框架） | [`twin_chat_column_view.dart`](../fl_app_client/lib/pages/widgets/twin_chat_column_view.dart) |
-| `ShellRoute` | 1 | `go_router` 持久化壳层路由：路由跳转 `/projects/:slug` 时左侧 3D 舞台与顶栏零销毁保活 | [`app_router.dart`](../fl_app_client/lib/router/app_router.dart) |
+| `SizedBox`（含 `.shrink`/`.expand`） | 87 | 极轻量的固定留白、精确尺寸约束、零占位裁剪或铺满父容器 | [`editorial_column.dart`](../fl_pkg_widget/lib/src/components/editorial_column.dart) |
+| `child` / `children` | 75 | Flutter 组合树骨架：父组件通过单子/多子插槽把尺寸约束传给内部子界面 | [`portfolio_shell_view.dart`](../fl_pkg_widget/lib/src/views/portfolio_shell_view.dart) |
+| `Text` | 70 | 显示文字并读取主题字号、字重与配色令牌 | [`editorial_column.dart`](../fl_pkg_widget/lib/src/components/editorial_column.dart) |
+| `Container` | 34 | 集合背景色、圆角、边框、阴影与内外边距的多合一常用盒子 | [`projects_section_view.dart`](../fl_pkg_widget/lib/src/views/projects_section_view.dart) |
+| `Row` | 30 | 从左到右水平排布多个子组件 | [`floating_capsule_navbar.dart`](../fl_pkg_widget/lib/src/navbar/floating_capsule_navbar.dart) |
+| `Column` | 25 | 从上到下垂直排布多个子组件 | [`skills_section_view.dart`](../fl_pkg_widget/lib/src/views/skills_section_view.dart) |
+| `MouseRegion` | 18 | 桌面/Web 鼠标移入移出监听、切换手型光标与内滚列表滚轮锁 | [`floating_capsule_navbar.dart`](../fl_pkg_widget/lib/src/navbar/floating_capsule_navbar.dart) |
+| `GestureDetector` | 18 | 监听自定义点击与手势交互（非水波纹风格的精致卡片与按钮） | [`glass_card.dart`](../fl_pkg_widget/lib/src/components/glass_card.dart) |
+| `Expanded` | 16 | 在 `Row`/`Column` 里占满剩余空间并给内部滚动列表提供明确高度，防止溢出报错 | [`editorial_column.dart`](../fl_pkg_widget/lib/src/components/editorial_column.dart) |
+| `Icon` | 15 | 渲染矢量图标（Web 打包自动剔除未用图标，体积缩减 99%+） | [`scoped_project_detail_view.dart`](../fl_pkg_widget/lib/src/views/scoped_project_detail_view.dart) |
+| `AnimatedContainer` | 9 | 隐式动画主力：颜色、边框、阴影、尺寸变化时自动平滑过渡 | [`glass_card.dart`](../fl_pkg_widget/lib/src/components/glass_card.dart) |
+| `Padding` | 8 | 只管加内边距的轻量单子盒，不需要背景装饰时比 `Container` 更省开销 | [`responsive_container.dart`](../fl_pkg_widget/lib/src/layout/responsive_container.dart) |
+| `Align` | 8 | 把子组件贴齐父容器的指定角落或居中（聊天气泡左右分边、大屏居中限宽） | [`twin_chat_section_view.dart`](../fl_pkg_widget/lib/src/views/twin_chat_section_view.dart) |
+| `Wrap` | 8 | 流式自动换行排布，防止技能标签和筛选胶囊在窄屏右侧爆框 | [`skills_section_view.dart`](../fl_pkg_widget/lib/src/views/skills_section_view.dart) |
+| `BlocBuilder` | 8 | `flutter_bloc` 监听状态变化并只重建包裹的那一小块 UI | [`portfolio_shell_page.dart`](../fl_app_client_bloc/lib/pages/portfolio_shell_page.dart) |
+| `Positioned` | 6 | 在 `Stack` 内按四边坐标绝对摆放悬浮顶栏、右侧栏与架构角标 | [`portfolio_shell_view.dart`](../fl_pkg_widget/lib/src/views/portfolio_shell_view.dart) |
+| `SnackBar` | 6 | 底部轻量非阻塞提示条（展示离线演示提示、提交反馈与复制邮箱） | [`portfolio_shell_page.dart`](../fl_app_client_bloc/lib/pages/portfolio_shell_page.dart) |
+| `BlocProvider` | 6 | 向子树提供 Bloc 或 Cubit 实例并在卸载时自动关闭释放内存 | [`main.dart`](../fl_app_client_bloc/lib/main.dart) |
+| `NoTransitionPage` | 6 | `go_router` 零默认转场页包装，让动效完全交给壳层 `AnimatedSwitcher` 掌控 | [`app_router.dart`](../fl_app_client_bloc/lib/router/app_router.dart) |
+| `ConstrainedBox` | 5 | 对子组件施加最大/最小宽高限制（如顶栏最大宽度、气泡最大宽） | [`responsive_container.dart`](../fl_pkg_widget/lib/src/layout/responsive_container.dart) |
+| `IgnorePointer` | 5 | 让完全透明或纯装饰层放行鼠标和滚轮事件，不挡住下层交互 | [`resume_timeline_overlay.dart`](../fl_pkg_widget/lib/src/components/resume_timeline_overlay.dart) |
+| `MaterialApp` / `MaterialApp.router` | 7 | 应用总容器（`.router` 接入 `GoRouter`、浏览器前进后退与黑青橙主题） | [`main.dart`](../fl_app_client_riverpod/lib/main.dart) |
+| `RepaintBoundary` | 4 | 独立 GPU 绘制缓存层，隔离 60fps 3D 画布重绘不波及周边文字 | [`avatar_stage.dart`](../fl_pkg_widget/lib/src/stage/avatar_stage.dart) |
+| `Transform.translate` | 4 | 在 GPU 合成层直接平移位置，零重排驱动视差漂移与专栏滑入滑出 | [`portfolio_shell_view.dart`](../fl_pkg_widget/lib/src/views/portfolio_shell_view.dart) |
+| `TextFormField` | 4 | 配合 `Form` 做统一规则校验与错误提示的表单输入框 | [`visitor_section_view.dart`](../fl_pkg_widget/lib/src/views/visitor_section_view.dart) |
+| `Scaffold` | 3 | 页面顶级视觉框架，提供深黑底色与底部 `SnackBar` 显示容器 | [`portfolio_shell_view.dart`](../fl_pkg_widget/lib/src/views/portfolio_shell_view.dart) |
+| `Spacer` | 3 | 自动撑开空白把左右元素推向两端 | [`floating_capsule_navbar.dart`](../fl_pkg_widget/lib/src/navbar/floating_capsule_navbar.dart) |
+| `LayoutBuilder` | 3 | 读取父级真实可用宽度做容器级自适应排版（比全局屏宽更准确） | [`responsive_container.dart`](../fl_pkg_widget/lib/src/layout/responsive_container.dart) |
+| `Stack` | 3 | 前后多层叠放画布（实现 3D 舞台背景 + 履历浮层 + 右侧专栏 + 顶栏 5 层叠置） | [`portfolio_shell_view.dart`](../fl_pkg_widget/lib/src/views/portfolio_shell_view.dart) |
+| `ShellRoute` | 3 | `go_router` 持久壳层路由：进入 `/projects/:slug` 时左侧 3D 舞台不重建 | [`app_router.dart`](../fl_app_client_riverpod/lib/router/app_router.dart) |
+| `ClipRRect` | 2 | 圆角裁剪，强制把毛玻璃模糊效果关在圆角框内不溢满全屏 | [`glass_card.dart`](../fl_pkg_widget/lib/src/components/glass_card.dart) |
+| `BackdropFilter` | 2 | 对底层背景像素做高斯模糊，呈现电影级毛玻璃质感 | [`floating_capsule_navbar.dart`](../fl_pkg_widget/lib/src/navbar/floating_capsule_navbar.dart) |
+| `SingleChildScrollView` | 2 | 单子滚动视口（平板顶栏横滑防溢出、详情页纵向滚动） | [`scoped_project_detail_view.dart`](../fl_pkg_widget/lib/src/views/scoped_project_detail_view.dart) |
+| `Tooltip` | 2 | 鼠标悬停时显示简短说明浮层，提升可用性 | [`floating_capsule_navbar.dart`](../fl_pkg_widget/lib/src/navbar/floating_capsule_navbar.dart) |
+| `Center` | 2 | 快速把子组件放进父容器正中央 | [`resume_timeline_overlay.dart`](../fl_pkg_widget/lib/src/components/resume_timeline_overlay.dart) |
+| `Opacity` | 2 | 同步透明度控制（与滚轮进度精确锁步淡入淡出） | [`resume_timeline_overlay.dart`](../fl_pkg_widget/lib/src/components/resume_timeline_overlay.dart) |
+| `MediaQuery` / `MediaQuery.sizeOf` | 3 | 只精准订阅屏幕宽高变化，避免无关系统属性引发全树无谓重绘 | [`flsp_theme.dart`](../fl_pkg_widget/lib/src/theme/flsp_theme.dart) |
+| `CustomPaint` | 2 | 直接调用 Skia/Impeller 画布绘制 7 层 2.5D 角色舞台与序列帧 | [`avatar_stage.dart`](../fl_pkg_widget/lib/src/stage/avatar_stage.dart) |
+| `CircularProgressIndicator` | 2 | 异步提交或 AI 思考中的旋转加载提示 | [`twin_chat_section_view.dart`](../fl_pkg_widget/lib/src/views/twin_chat_section_view.dart) |
+| `ListView.separated` | 2 | 懒加载长列表并自动在相邻条目间插入固定间距 | [`twin_chat_section_view.dart`](../fl_pkg_widget/lib/src/views/twin_chat_section_view.dart) |
+| `AnimatedSwitcher` | 2 | 通过 `ValueKey` 识别新旧组件切换，自动执行交叉淡入淡出过渡 | [`portfolio_shell_view.dart`](../fl_pkg_widget/lib/src/views/portfolio_shell_view.dart) |
+| `KeyedSubtree` | 2 | 为已存在子界面补充显式身份 `Key`，配合 `AnimatedSwitcher` 触发过渡 | [`portfolio_shell_view.dart`](../fl_pkg_widget/lib/src/views/portfolio_shell_view.dart) |
+| `DecoratedBox` | 2 | 只画背景渐变与边框，比 `Container` 更轻量 | [`portfolio_shell_view.dart`](../fl_pkg_widget/lib/src/views/portfolio_shell_view.dart) |
+| `MultiBlocProvider` | 2 | 扁平合并多个顶层 `BlocProvider`，避免层层嵌套 | [`main.dart`](../fl_app_client_bloc/lib/main.dart) |
+| `BlocListener` | 2 | 只用来在状态变化时触发弹窗等一次性副作用，不触发界面重绘 | [`portfolio_shell_page.dart`](../fl_app_client_bloc/lib/pages/portfolio_shell_page.dart) |
+| `BlocConsumer` | 2 | 把 `BlocListener`（弹反馈条）和 `BlocBuilder`（刷界面）合二为一 | [`portfolio_shell_page.dart`](../fl_app_client_bloc/lib/pages/portfolio_shell_page.dart) |
+| `BlocSelector` | 2 | 只盯住状态里的单个字段（如 `isThinking`），其他字段变了绝不重绘 | [`portfolio_shell_page.dart`](../fl_app_client_bloc/lib/pages/portfolio_shell_page.dart) |
+| `ProviderScope` | 2 | `flutter_riverpod` 应用根容器，存放所有 `@riverpod` Provider 状态并支持测试覆写 | [`main.dart`](../fl_app_client_riverpod/lib/main.dart) |
+| `SafeArea` | 1 | 自动避开移动端刘海屏或灵动岛区域 | [`floating_capsule_navbar.dart`](../fl_pkg_widget/lib/src/navbar/floating_capsule_navbar.dart) |
+| `Flexible` | 1 | 允许子项在剩余空间里弹性收缩而不硬撑满 | [`floating_capsule_navbar.dart`](../fl_pkg_widget/lib/src/navbar/floating_capsule_navbar.dart) |
+| `InkWell` | 1 | 提供标准点击交互热区与键盘焦点支持 | [`floating_capsule_navbar.dart`](../fl_pkg_widget/lib/src/navbar/floating_capsule_navbar.dart) |
+| `FadeTransition` | 1 | 显式透明度过渡组件，直接听命于 `AnimationController` 零 `build` 渲染 | [`fade_slide_entrance.dart`](../fl_pkg_widget/lib/src/animation/fade_slide_entrance.dart) |
+| `SlideTransition` | 1 | 显式位移过渡组件，与 `FadeTransition` 配合实现卡片交错滑入 | [`fade_slide_entrance.dart`](../fl_pkg_widget/lib/src/animation/fade_slide_entrance.dart) |
+| `AnimatedOpacity` | 1 | 隐式透明度渐变（用于离散的里程碑聚光灯高亮） | [`resume_timeline_overlay.dart`](../fl_pkg_widget/lib/src/components/resume_timeline_overlay.dart) |
+| `AnimatedScale` | 1 | 隐式微缩放动效（鼠标悬停卡片轻微浮起） | [`glass_card.dart`](../fl_pkg_widget/lib/src/components/glass_card.dart) |
+| `AnimatedSlide` | 1 | 隐式位移微动效（悬停杂志行项右滑营造层次感） | [`editorial_column.dart`](../fl_pkg_widget/lib/src/components/editorial_column.dart) |
+| `Theme` | 1 | 向下广播深色配色与自定义 `FlspThemeTokens` 设计令牌 | [`flsp_theme.dart`](../fl_pkg_widget/lib/src/theme/flsp_theme.dart) |
+| `Listener` | 1 | 捕获原始鼠标滚轮事件 `PointerScrollEvent`（`GestureDetector` 抓不到滚轮） | [`avatar_stage.dart`](../fl_pkg_widget/lib/src/stage/avatar_stage.dart) |
+| `AnimatedBuilder` | 1 | 订阅动画驱动器只刷新内部单棵动画子树 | [`avatar_stage.dart`](../fl_pkg_widget/lib/src/stage/avatar_stage.dart) |
+| `Form` | 1 | 配合 `GlobalKey<FormState>` 一次性校验访客留言表单全部输入项 | [`visitor_section_view.dart`](../fl_pkg_widget/lib/src/views/visitor_section_view.dart) |
+| `ListenableBuilder` | 1 | 监听 `NarrativeScrollController` 滚轮进度变化并只局部刷新舞台 | [`portfolio_shell_view.dart`](../fl_pkg_widget/lib/src/views/portfolio_shell_view.dart) |
+| `LinearProgressIndicator` | 1 | 顶部 2px 极细非阻塞异步加载进度条 | [`portfolio_shell_view.dart`](../fl_pkg_widget/lib/src/views/portfolio_shell_view.dart) |
+| `ClipRect` | 1 | 矩形裁切视口，配合 `OverflowBox` 防止专栏滑入瞬间出现黄黑溢出条 | [`portfolio_shell_view.dart`](../fl_pkg_widget/lib/src/views/portfolio_shell_view.dart) |
+| `OverflowBox` | 1 | 允许子专栏保持目标设计宽度平滑进出场，再由外层 `ClipRect` 整齐裁边 | [`portfolio_shell_view.dart`](../fl_pkg_widget/lib/src/views/portfolio_shell_view.dart) |
+| `TextField` | 1 | 轻量单框输入（AI 数字分身回车即发场景，无需整套 `Form` 表单校验） | [`twin_chat_section_view.dart`](../fl_pkg_widget/lib/src/views/twin_chat_section_view.dart) |
+| `ListView` | 1 | 异构组合内容的纵向滚动容器（技能页筛选条 + 报表摘要 + 技能卡片） | [`skills_section_view.dart`](../fl_pkg_widget/lib/src/views/skills_section_view.dart) |
+| `ListView.builder` | 1 | 按需惰性构建同构长列表（作品集目录） | [`projects_section_view.dart`](../fl_pkg_widget/lib/src/views/projects_section_view.dart) |
+| `TweenAnimationBuilder` | 1 | 无需手写 `AnimationController` 的一次性声明式插值动画（熟练度进度条） | [`skills_section_view.dart`](../fl_pkg_widget/lib/src/views/skills_section_view.dart) |
+| `FractionallySizedBox` | 1 | 按父宽度百分比（0.0~1.0）渲染技能熟练度填充条 | [`skills_section_view.dart`](../fl_pkg_widget/lib/src/views/skills_section_view.dart) |
 
 ---
 
-### 5.4 本项目公开自定义 `【Widget】` 组件索引（`fl_pkg_widget` & `fl_app_client`）
+### 5.4 本项目公开自定义 `【Widget】` 组件索引
 
-| 自定义组件 | 所属包 | 职责与核心设计模式 | 源码位置 |
+| 自定义组件 | 所属包 | 职责说明 | 源码直达 |
 | :--- | :---: | :--- | :--- |
-| `GlassCard` | `fl_pkg_widget` | 隐式动画玻璃拟态卡片（`enableBlur` Web 60fps 开关 + 悬停微缩放 + 青光描边） | [`glass_card.dart`](../fl_pkg_widget/lib/src/components/glass_card.dart) |
-| `EditorialColumn` | `fl_pkg_widget` | 极简杂志感专栏容器（`1px` 竖向分割线 + 章节编号头 + 有界高度内容区） | [`editorial_column.dart`](../fl_pkg_widget/lib/src/components/editorial_column.dart) |
-| `EditorialHairlineRow` | `fl_pkg_widget` | 水平细线交互行（悬停高亮 + `AnimatedSlide` 右推 18% 动效） | [`editorial_column.dart`](../fl_pkg_widget/lib/src/components/editorial_column.dart) |
-| `FlspGlassSurface` | `fl_pkg_widget` | 轻量静态半透明面板（无昂贵模糊滤镜，用于高频滚动表单与消息气泡） | [`editorial_column.dart`](../fl_pkg_widget/lib/src/components/editorial_column.dart) |
-| `FadeSlideEntrance` | `fl_pkg_widget` | 显式动画交错入场容器（`AnimationController` + `FadeTransition` + `SlideTransition`） | [`fade_slide_entrance.dart`](../fl_pkg_widget/lib/src/animation/fade_slide_entrance.dart) |
-| `ResponsiveContainer` | `fl_pkg_widget` | 容器级响应式居中限宽盒（基于 `LayoutBuilder` 而非全屏宽度） | [`responsive_container.dart`](../fl_pkg_widget/lib/src/layout/responsive_container.dart) |
-| `ResponsiveGrid` | `fl_pkg_widget` | 容器级自适应多列栅格（`LayoutBuilder` + `Wrap`，嵌套滚动列表零冲突） | [`responsive_container.dart`](../fl_pkg_widget/lib/src/layout/responsive_container.dart) |
-| `FloatingCapsuleNavbar` | `fl_pkg_widget` | 顶部悬浮毛玻璃胶囊导航栏（1px 渐变描边 + 章节平滑滑行跳转 + AI 分身 CTA） | [`floating_capsule_navbar.dart`](../fl_pkg_widget/lib/src/navbar/floating_capsule_navbar.dart) |
-| `ResumeTimelineOverlay` | `fl_pkg_widget` | Stage 2 居中履历时间线浮层（滚轮同步视差漂移 + 聚光灯激活高亮） | [`resume_timeline_overlay.dart`](../fl_pkg_widget/lib/src/components/resume_timeline_overlay.dart) |
-| `ScrollytellingViewport` | `fl_pkg_widget` | 全屏滚轮与鼠标归一化捕获壳（阻尼驱动 4 阶段时间轴与 3D 视差偏移） | [`avatar_stage.dart`](../fl_pkg_widget/lib/src/stage/avatar_stage.dart) |
-| `InteractiveStylizedAvatarStage` | `fl_pkg_widget` | 引擎 A：7 层 `CustomPaint` 2.5D 电影级矢量动态角色舞台（零外部素材依赖） | [`avatar_stage.dart`](../fl_pkg_widget/lib/src/stage/avatar_stage.dart) |
-| `FrameSequenceAvatarStage` | `fl_pkg_widget` | 引擎 B：高质量离线渲染序列帧 `O(1)` 随帧索引正倒放适配器（无损热切换） | [`avatar_stage.dart`](../fl_pkg_widget/lib/src/stage/avatar_stage.dart) |
-| `FlspApp` | `fl_app_client` | 根应用组装入口（`MultiBlocProvider` + `MaterialApp.router` + `FlspTheme`） | [`main.dart`](../fl_app_client/lib/main.dart) |
-| `PortfolioShellPage` | `fl_app_client` | 全站 5 层 Z 轴 3D 叙事主壳层（联动 `BlocListener`/`BlocBuilder`/`BlocSelector`） | [`portfolio_shell_page.dart`](../fl_app_client/lib/pages/portfolio_shell_page.dart) |
-| `ProjectsColumnView` | `fl_app_client` | 作品集目录栏（消费 `ResumeBloc` + `VisitorCubit` 实时点赞计数 + 悬停预览） | [`projects_column_view.dart`](../fl_app_client/lib/pages/widgets/projects_column_view.dart) |
-| `ScopedProjectDetailView` | `fl_app_client` | 右侧 72% 局域路由项目详情页（`/projects/:slug` 深度解析 + 架构亮点 + 乐观点赞） | [`scoped_project_detail_view.dart`](../fl_app_client/lib/pages/widgets/scoped_project_detail_view.dart) |
-| `SkillsColumnView` | `fl_app_client` | 技能雷达与聚合看板栏（消费 MyBatis `/analytics` 报表 + 分类筛选 + 熟练度动画条） | [`skills_column_view.dart`](../fl_app_client/lib/pages/widgets/skills_column_view.dart) |
-| `VisitorColumnView` | `fl_app_client` | 访客留言与面试邀约栏（`BlocConsumer` + `Form` 声明式校验 + 列表实时回显） | [`visitor_column_view.dart`](../fl_app_client/lib/pages/widgets/visitor_column_view.dart) |
-| `TwinChatColumnView` | `fl_app_client` | AI 数字分身对话栏（消费 `TwinChatBloc` + 快捷提问胶囊 + 思考态联动 3D 光环） | [`twin_chat_column_view.dart`](../fl_app_client/lib/pages/widgets/twin_chat_column_view.dart) |
+| `PortfolioShellView` | `fl_pkg_widget` | 零状态管理依赖的 5 层 3D 滚轮叙事主舞台壳层（被 3 套前端应用共享） | [`portfolio_shell_view.dart`](../fl_pkg_widget/lib/src/views/portfolio_shell_view.dart) |
+| `ProjectsSectionView` | `fl_pkg_widget` | 纯展示作品集目录专栏（悬停预览横幅 + 实时点赞胶囊） | [`projects_section_view.dart`](../fl_pkg_widget/lib/src/views/projects_section_view.dart) |
+| `ScopedProjectDetailView` | `fl_pkg_widget` | 右侧 72% 局域项目详情纯展示视图（含“问问 AI 分身”追问入口） | [`scoped_project_detail_view.dart`](../fl_pkg_widget/lib/src/views/scoped_project_detail_view.dart) |
+| `SkillsSectionView` | `fl_pkg_widget` | 纯展示技能矩阵与聚合统计看板专栏 | [`skills_section_view.dart`](../fl_pkg_widget/lib/src/views/skills_section_view.dart) |
+| `VisitorSectionView` | `fl_pkg_widget` | 纯展示访客留言表单与审核通过留言墙专栏 | [`visitor_section_view.dart`](../fl_pkg_widget/lib/src/views/visitor_section_view.dart) |
+| `TwinChatSectionView` | `fl_pkg_widget` | 纯展示 AI 数字分身多轮对话专栏 | [`twin_chat_section_view.dart`](../fl_pkg_widget/lib/src/views/twin_chat_section_view.dart) |
+| `GlassCard` | `fl_pkg_widget` | 隐式动画毛玻璃卡片（含 `enableBlur` Web 60fps 性能开关） | [`glass_card.dart`](../fl_pkg_widget/lib/src/components/glass_card.dart) |
+| `EditorialColumn` / `EditorialHairlineRow` / `FlspGlassSurface` | `fl_pkg_widget` | 极简杂志感专栏骨架、细线悬停滑移行与轻量半透明表面 | [`editorial_column.dart`](../fl_pkg_widget/lib/src/components/editorial_column.dart) |
+| `FadeSlideEntrance` | `fl_pkg_widget` | 显式 `AnimationController` 交错入场动效容器 | [`fade_slide_entrance.dart`](../fl_pkg_widget/lib/src/animation/fade_slide_entrance.dart) |
+| `ResponsiveContainer` / `ResponsiveGrid` | `fl_pkg_widget` | 基于 `LayoutBuilder` 的容器级响应式限宽盒与自适应多列栅格 | [`responsive_container.dart`](../fl_pkg_widget/lib/src/layout/responsive_container.dart) |
+| `FloatingCapsuleNavbar` | `fl_pkg_widget` | 顶部悬浮毛玻璃胶囊导航栏（1px 渐变描边 + 章节平滑滑行跳转） | [`floating_capsule_navbar.dart`](../fl_pkg_widget/lib/src/navbar/floating_capsule_navbar.dart) |
+| `ResumeTimelineOverlay` | `fl_pkg_widget` | Stage 2 居中履历时间线浮层（视差漂移 + 聚光灯激活高亮） | [`resume_timeline_overlay.dart`](../fl_pkg_widget/lib/src/components/resume_timeline_overlay.dart) |
+| `ScrollytellingViewport` / `InteractiveStylizedAvatarStage` / `FrameSequenceAvatarStage` | `fl_pkg_widget` | 滚轮捕获壳 + 7 层矢量 2.5D 动态舞台 + 离线序列帧正倒放引擎 | [`avatar_stage.dart`](../fl_pkg_widget/lib/src/stage/avatar_stage.dart) |
+| `FlspApp` / `PortfolioShellPage` / `ProjectDetailRouteOverlay` | `fl_app_client_{bloc,cubit,riverpod}` | 各前端应用的极薄胶水外壳（把各自状态层与路由连到共享 `PortfolioShellView`） | [`fl_app_client_riverpod/.../portfolio_shell_page.dart`](../fl_app_client_riverpod/lib/pages/portfolio_shell_page.dart) |
 
 ---
 
-## 六、常用开发与验收命令速查
+## 六、常用开发与全栈验收命令速查
 
 ```bash
-# 1. 后端 6 个模块全量测试（含 JPA + MyBatis + Security + Resilience4j + Spring Boot 4.2 AOT 编译）
+# 1. 后端 10 个模块全量测试（含 JPA + MyBatis + 事务 + Resilience4j + Spring 7 + Security + HTMX + AOT）
 ./gradlew test --no-daemon
 
-# 2. 启动本地基础设施（macOS Colima）与 4 个微服务
+# 2. 启动本地基础设施与按需并行启动对照微服务（端口互不冲突）
 docker compose up -d
-./gradlew :sp_svc_resume:bootRun    # http://localhost:8081/swagger-ui.html
-./gradlew :sp_svc_visitor:bootRun   # http://localhost:8082/swagger-ui.html
-./gradlew :sp_svc_twin:bootRun      # http://localhost:8083/swagger-ui.html
-./gradlew :sp_svc_admin:bootRun     # http://localhost:8084/admin (admin / admin2026)
+./gradlew :sp_svc_resume_jpa:bootRun      # 8081  ｜  ./gradlew :sp_svc_resume_mybatis:bootRun   # 8181
+./gradlew :sp_svc_visitor_jpa:bootRun     # 8082  ｜  ./gradlew :sp_svc_visitor_mybatis:bootRun  # 8182
+./gradlew :sp_svc_twin_r4j:bootRun        # 8083  ｜  ./gradlew :sp_svc_twin_vt:bootRun          # 8183
+./gradlew :sp_svc_admin_vendor:bootRun    # 8084  ｜  ./gradlew :sp_svc_admin_vanilla:bootRun    # 8184
 
-# 3. 前端 Workspace 依赖、代码生成、零告警静态分析、测试与 Web 生产构建
+# 3. 前端 5 包依赖、代码生成、零告警分析、测试与 3 套 Web 生产构建
 flutter pub get
 (cd da_pkg_common && dart run build_runner build && dart test)
 (cd fl_pkg_widget && flutter test)
-(cd fl_app_client && dart run build_runner build && flutter test)
-dart analyze da_pkg_common fl_pkg_widget fl_app_client
-(cd fl_app_client && flutter build web --release)
+(cd fl_app_client_bloc && dart run build_runner build && flutter test && flutter build web --release)
+(cd fl_app_client_cubit && dart run build_runner build && flutter test && flutter build web --release)
+(cd fl_app_client_riverpod && dart run build_runner build && flutter test && flutter build web --release)
+dart analyze da_pkg_common fl_pkg_widget fl_app_client_bloc fl_app_client_cubit fl_app_client_riverpod
 ```

@@ -17,7 +17,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/flsp_theme.dart';
 
-/// 【Widget】`GlassCard`（自定义磨砂玻璃拟态交互卡片）
+/// 【Widget】`GlassCard`（本包自定义磨砂玻璃拟态交互卡片）：封装全站统一的半透明深青玻璃底色、悬停暖橙发光微放大与按需高斯模糊效果。
 ///
 /// - 职责：提供全站统一的深青半透明玻璃表面、桌面端悬停发光微浮起动效以及可选点击与实时毛玻璃模糊开关。
 /// - 选型：因需维护内部鼠标悬停态 `_hovered`，采用 `StatefulWidget` 配合隐式动画组件实现。
@@ -68,10 +68,8 @@ class _GlassCardState extends State<GlassCard> {
     final radius = widget.borderRadius ?? tokens.cardRadius;
     final active = widget.enableHoverEffect && _hovered;
 
-    // 【Widget】AnimatedContainer（官方隐式装饰过渡容器）：
-    //   【作用/原理】内部自带隐式 `AnimationController`，只要 `decoration`（背景色、边框色宽、投影）
-    //               或 `padding` 发生变化，即在 220ms 内沿 `Curves.easeOutCubic` 自动补间插值，免写 Ticker 样板。
-    //   【对比取舍】相比普通 `Container`（生硬瞬切）或手写显式动画（代码冗长），最适合悬停态样式过渡。[规范]
+    // 【Widget】AnimatedContainer（Flutter 官方隐式装饰过渡容器）：内部自带补间动画控制器，只要悬停态 `_hovered` 引起背景色、
+    // 暖橙描边或阴影发生变化，就会在 220 毫秒内沿缓出曲线平滑过渡，既比普通 `Container` 柔和，又省去了手写显式动画的样板代码。
     Widget cardBody = AnimatedContainer(
       duration: const Duration(milliseconds: 220),
       curve: Curves.easeOutCubic,
@@ -97,69 +95,57 @@ class _GlassCardState extends State<GlassCard> {
               ]
             : null,
       ),
-      // 【Widget】child（受卡片内边距与装饰边界约束的业务内容）：原样透传外部传入的 `widget.child`。
+      // 【Widget】child（外部传进卡片里的具体业务内容）：直接放进带有内边距和玻璃边框的卡片主体内部展示。
       child: widget.child,
     );
 
     if (widget.enableBlur) {
-      // 【Widget】RepaintBoundary（官方独立光栅合成层边界）：
-      //   【作用/原理】为昂贵的毛玻璃卡片建立独立的 GPU 纹理缓存层（Composited Layer），
-      //               避免页面其他区域动画重绘时无辜连带本卡片反复重算高斯模糊！
-      //   【对比取舍】配合 `BackdropFilter` 使用可显著降低帧耗时，但切忌滥用于极轻量纯文本节点。[规范]
+      // 【Widget】RepaintBoundary（Flutter 官方独立绘制缓存边界）：为开启实时毛玻璃模糊的卡片建立单独的 GPU 纹理缓存层，
+      // 避免页面其他区域发生动画刷新时，连累这张卡片反复重算昂贵的高斯模糊滤镜。
       cardBody = RepaintBoundary(
-        // 【Widget】child（隔离后的毛玻璃子树）：先圆角裁剪，再施加滤镜。
-        // 【Widget】ClipRRect（官方圆角矩形裁剪组件）：
-        //   【作用/原理】将子树的绘制与滤镜采样区域严格裁剪在 `BorderRadius.circular(radius)` 范围内。
-        //   【高频避坑】[强制] `BackdropFilter` 默认会模糊它所在整个父级画布！必须紧贴外层包裹 `ClipRRect`，
-        //               否则模糊效果会溢出卡片铺满全屏！
+        // 【Widget】child（放进独立缓存层里的毛玻璃结构）：先用圆角把模糊区域裁齐，再叠加高斯模糊滤镜和半透明卡片底面。
+        // 【Widget】ClipRRect（Flutter 官方圆角矩形裁剪组件）：把背景模糊的采样范围严格限制在卡片自己的圆角边界内，
+        // 因为 `BackdropFilter` 默认会模糊整张父画布，如果不紧贴外层包上 `ClipRRect`，模糊效果就会漏出去铺满整个屏幕。
         child: ClipRRect(
           borderRadius: BorderRadius.circular(radius),
-          // 【Widget】child（受圆角边界裁切的高斯模糊层）：防止背景模糊泄漏出圆角外。
-          // 【Widget】BackdropFilter（官方实时背景像素滤镜组件）：
-          //   【作用/原理】对屏幕中位于本组件“正后方”的已渲染像素施加 `ImageFilter.blur` 高斯卷积，
-          //               再将半透明的 `cardBody` 叠加其上，形成真实苹果/电影级毛玻璃拟态质感。
-          //   【对比取舍】仅在 `enableBlur == true` 时挂载，兼顾视觉美学与长列表 60fps 性能。[取舍]
+          // 【Widget】child（已被圆角边界裁切好的模糊滤镜层）：确保高斯模糊只作用在卡片轮廓内部而绝不向外溢出。
+          // 【Widget】BackdropFilter（Flutter 官方实时背景像素滤镜组件）：对卡片正后方已经画好的背景像素做实时高斯模糊，
+          // 再把半透明玻璃底面叠在上面，只在调用方显式开启 `enableBlur` 时才挂载以兼顾长列表 60fps 流畅度。
           child: BackdropFilter(
             filter: ImageFilter.blur(
               sigmaX: tokens.glassBlurSigma,
               sigmaY: tokens.glassBlurSigma,
             ),
-            // 【Widget】child（叠加在模糊背板上的半透明玻璃卡片主体）：透出柔和模糊底光。
+            // 【Widget】child（叠在模糊背景之上的半透明玻璃卡片主体）：让背后柔化后的光影自然透出，形成磨砂玻璃质感。
             child: cardBody,
           ),
         ),
       );
     }
 
-    // 【Widget】AnimatedScale（官方隐式缩放过渡组件）：
-    //   【作用/原理】在悬停时将卡片平滑缩放至 `1.012` 倍；因仅作用于合成阶段 Transform 矩阵，
-    //               不会改变自身布局占位尺寸，故完全不挤压相邻卡片，也不触发昂贵的子树 Relayout！
-    //   【对比取舍】相比修改 `width`/`height`（触发布局抖动），`AnimatedScale` 零布局重排。[规范]
+    // 【Widget】AnimatedScale（Flutter 官方隐式缩放过渡组件）：鼠标悬停时把整张卡片平滑放大到 `1.012` 倍，
+    // 因为它只修改最终绘制时的变换矩阵，不会改变卡片原本占用的布局尺寸，所以完全不会挤动旁边的卡片，也不会触发布局重排。
     cardBody = AnimatedScale(
       scale: active ? 1.012 : 1.0,
       duration: const Duration(milliseconds: 220),
       curve: Curves.easeOutCubic,
-      // 【Widget】child（执行 GPU 矩阵缩放的完整卡片体）：含装饰框与可选模糊层。
+      // 【Widget】child（接受微放大动画变换的完整卡片本体）：包含装饰底框以及按需开启的毛玻璃滤镜层。
       child: cardBody,
     );
 
     if (widget.onTap != null) {
-      // 【Widget】GestureDetector（官方高级手势识别组件）：
-      //   【作用/原理】仅当 `onTap != null` 时才挂载点击手势竞技场（Gesture Arena），避免无交互卡片多余参与命中测试；
-      //               设置 `HitTestBehavior.opaque` 确保卡片内部空白边距区域也能稳定响应点击！
-      //   【对比取舍】相比 `InkWell`（强依赖祖先 `Material` 并带默认水波纹），`GestureDetector` 更贴合极简玻璃拟态风。[取舍]
+      // 【Widget】GestureDetector（Flutter 官方手势识别组件）：只在外部传入 `onTap` 回调时才挂载点击识别，并设置 `HitTestBehavior.opaque`
+      // 确保点到卡片内部空白留白处也能触发回调；相比带默认水波纹的 `InkWell`，它更符合这里的极简玻璃拟态视觉风格。
       cardBody = GestureDetector(
         onTap: widget.onTap,
         behavior: HitTestBehavior.opaque,
-        // 【Widget】child（可点击卡片主体）：整块卡片矩形区域均可命中。
+        // 【Widget】child（包裹在点击热区里的完整玻璃卡片）：让整块卡片矩形范围内的任意位置都能响应点击并回调给外层。
         child: cardBody,
       );
     }
 
-    // 【Widget】MouseRegion（官方桌面端/Web 指针悬停与光标控制组件）：
-    //   【作用/原理】监听鼠标移入（`onEnter`）/移出（`onExit`）事件驱动 `_hovered` 状态切换，
-    //               并在可点击时自动将系统鼠标指针切换为手型（`SystemMouseCursors.click`）。
-    //   【对比取舍】`GestureDetector` 无法感知鼠标 Hover 与修改系统光标，Web/桌面端交互必须配合 `MouseRegion`。[强制]
+    // 【Widget】MouseRegion（Flutter 官方桌面端鼠标悬停与光标控制组件）：监听鼠标移入与移出以更新 `_hovered` 悬停状态，
+    // 并在卡片可点击时把鼠标指针切成手型图标，补足 `GestureDetector` 无法感知悬停与切换系统光标的能力。
     return MouseRegion(
       cursor: widget.onTap != null
           ? SystemMouseCursors.click
@@ -170,7 +156,7 @@ class _GlassCardState extends State<GlassCard> {
       onExit: widget.enableHoverEffect
           ? (_) => setState(() => _hovered = false)
           : null,
-      // 【Widget】child（最内层已组合动效与点击的玻璃卡片）：整体处于悬停热区内。
+      // 【Widget】child（最外层悬停感知区包裹的完整玻璃卡片）：把前面组装好的样式、模糊、微放大和点击能力统统放进悬停热区里。
       child: cardBody,
     );
   }

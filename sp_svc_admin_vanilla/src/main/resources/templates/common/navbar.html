@@ -1,0 +1,43 @@
+<!--/*
+  ==============================================================================
+  【L1 文件定位】顶部吸顶毛玻璃导航栏碎片（templates/common/navbar.html）
+  ------------------------------------------------------------------------------
+  - 职责：展示品牌标识、根据 activeNav 高亮当前业务路由的导航菜单、已认证管理员用户名，
+    以及携带 CSRF 隐藏域的 POST 安全退出表单。
+  - 上下游引用：
+    * 被 templates/common/layout.html 通过 `th:replace="~{common/navbar :: navbar}"` 引入；
+    * 与 AdminSecurityConfig 的退出端点 `/admin/logout` 和 Spring Security Thymeleaf 方言联动。
+  ==============================================================================
+*/-->
+<!DOCTYPE html>
+<html lang="zh-CN"
+      xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<body>
+<header th:fragment="navbar" class="topbar">
+    <div class="brand">
+        <span class="brand-dot"></span>
+        <span>FLSP CONTROL PLANE</span>
+        <span class="badge badge-orange">Vanilla SSR</span>
+    </div>
+
+    <!--/* 仅已认证用户可见导航链接，配合 Controller 传入的 activeNav 动态追加 .active 样式 */-->
+    <nav class="nav-links" sec:authorize="isAuthenticated()">
+        <a class="nav-link" th:href="@{/admin}"
+           th:classappend="${activeNav == 'dashboard'} ? ' active'">控制台总览</a>
+        <a class="nav-link" th:href="@{/admin/projects}"
+           th:classappend="${activeNav == 'projects'} ? ' active'">作品集管理</a>
+        <a class="nav-link" th:href="@{/admin/visitors}"
+           th:classappend="${activeNav == 'visitors'} ? ' active'">访客留言审核</a>
+    </nav>
+
+    <div class="user-bar" sec:authorize="isAuthenticated()">
+        <span>管理员：<strong sec:authentication="name">admin</strong></span>
+        <!--/* 退出登录使用 POST + th:action，确保自动附带 CSRF 令牌防跨站强制登出 */-->
+        <form th:action="@{/admin/logout}" method="post" class="inline-form">
+            <button type="submit" class="btn btn-ghost btn-sm">退出登录</button>
+        </form>
+    </div>
+</header>
+</body>
+</html>

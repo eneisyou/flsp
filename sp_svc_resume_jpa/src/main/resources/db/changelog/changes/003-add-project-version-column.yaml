@@ -1,0 +1,44 @@
+# ==============================================================================
+# 【L1 文件定位】Liquibase 增量演进变更集 003：为 t_project 新增乐观锁 version 列
+# ------------------------------------------------------------------------------
+# - 职责：演示企业生产环境里绝不修改已上线的 001 建表脚本，而是追加新编号脚本安全增加字段。
+# - 双引擎乐观锁支撑：本列同时服务于 sp_svc_resume_jpa 的 Hibernate @Version 自动乐观锁，
+#   以及 sp_svc_resume_mybatis 的 ProjectMapper#updateWithOptimisticLock 手写 CAS SQL 乐观锁！
+# - 共享 Schema 幂等保障：显式锁定 logicalFilePath，确保两个服务共用同一 Schema 校验和 100% 一致。
+# ==============================================================================
+databaseChangeLog:
+  - logicalFilePath: db/changelog/changes/003-add-project-version-column.yaml
+  - changeSet:
+      id: 003-add-project-version-column
+      author: eneisyou
+      logicalFilePath: db/changelog/changes/003-add-project-version-column.yaml
+      comment: 为 t_project 增加乐观锁版本号列，支撑 JPA @Version 与 MyBatis CAS 并发防覆盖对照
+      # ------------------------------------------------------------------------
+      # 【L2 前置幂等检查：仅当 t_project.version 列不存在时才执行加列】
+      # ------------------------------------------------------------------------
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            columnExists:
+              tableName: t_project
+              columnName: version
+      # ------------------------------------------------------------------------
+      # 【L2 增量加列：为存量历史记录自动填充初始版本号 0，避免 NOT NULL 约束在旧数据上失败】
+      # ------------------------------------------------------------------------
+      changes:
+        - addColumn:
+            tableName: t_project
+            columns:
+              - column:
+                  name: version
+                  type: BIGINT
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+      # ------------------------------------------------------------------------
+      # 【L2 声明式回滚策略：版本回退时删除 version 列】
+      # ------------------------------------------------------------------------
+      rollback:
+        - dropColumn:
+            tableName: t_project
+            columnName: version

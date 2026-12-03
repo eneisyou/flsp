@@ -1,0 +1,48 @@
+# ==============================================================================
+# 【L1 文件定位】纯 Spring Data JPA 版简历微服务测试专属配置（@ActiveProfiles("test") 激活）
+# ------------------------------------------------------------------------------
+# - 职责：把主配置中的外部 PostgreSQL 切换为进程内 H2 内存数据库（开启 PostgreSQL 语法兼容模式），
+#   让单元测试、MockMvc 接口测试与 @DataJpaTest 切片测试在没有 Docker 的机器上也能秒级完成全部验证。
+# - 多测试上下文隔离设计：在 H2 连接地址中拼接 ${random.uuid}，确保 @SpringBootTest 与 @DataJpaTest
+#   各自拥有完全独立的内存库，彻底杜绝重复创建 databasechangelog 表引发的冲突。
+# ==============================================================================
+
+spring:
+  # ----------------------------------------------------------------------------
+  # 【L2 隔离 H2 内存数据源（开启 PostgreSQL 兼容模式、小写标识符与一致空值排序）】
+  # ----------------------------------------------------------------------------
+  datasource:
+    url: jdbc:h2:mem:resume_test_${random.uuid};MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+
+  # ----------------------------------------------------------------------------
+  # 【L2 测试库 Liquibase 迁移配置（显式小写跟踪表名与 PostgreSQL 习惯一致）】
+  # ----------------------------------------------------------------------------
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+    contexts: dev
+    database-change-log-table: databasechangelog
+    database-change-log-lock-table: databasechangeloglock
+
+  # ----------------------------------------------------------------------------
+  # 【L2 纯 JPA 测试行为与进程内简单缓存】
+  # ----------------------------------------------------------------------------
+  jpa:
+    hibernate:
+      # 测试库已由 Liquibase 完整建表并加列，这里设为 none 避免 Hibernate 重复操作表结构
+      ddl-auto: none
+    open-in-view: false
+
+  cache:
+    # 测试环境使用进程内 ConcurrentMap 简易缓存，无需外部 Redis 即可验证 @Cacheable 与 @CacheEvict
+    type: simple
+
+# ------------------------------------------------------------------------------
+# 【L2 测试期间关闭 RabbitMQ 广播，保证离线环境 100% 稳定运行】
+# ------------------------------------------------------------------------------
+me:
+  eneisyou:
+    mq:
+      enabled: false

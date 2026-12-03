@@ -1,0 +1,98 @@
+<!--/*
+  ==============================================================================
+  【L1 文件定位】单条访客留言表格行碎片（templates/visitors/visitor-row.html）
+  ------------------------------------------------------------------------------
+  - 职责：定义核心业务碎片 `th:fragment="row(msg)"`，同时服务于两种渲染场景：
+    1) 首次整页渲染：由 templates/visitors/list.html 通过 `th:replace="~{visitors/visitor-row :: row(${m})}"` 循环渲染；
+    2) HTMX 局部无刷新替换：当管理员点击「审核通过」时，VisitorAdminController#approveMessageHtmx
+       把已审核的 VisitorMessageDto 放入 Model("msg") 并直接返回 `"visitors/visitor-row :: row"`，
+       浏览器仅收到这一行 `<tr>` 并自动替换旧行，做到「整页与局部共享唯一 HTML 真相源」！
+  - 交互分工：
+    * 服务端状态更新（审核通过、删除落库）交由 HTMX（`hx-post` + `hx-target="closest tr"` + `hx-swap="outerHTML"`）；
+    * 纯本地交互态（删除前的二次确认按钮切换）交由 Alpine.js（`x-data="{ confirming: false }"`）。
+  ==============================================================================
+*/-->
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<body>
+<table>
+    <tbody>
+    <tr th:fragment="row(msg)"
+        th:id="'visitor-row-' + ${msg.id()}"
+        class="align-top transition hover:bg-surface-elevated/40">
+        <td class="px-3 py-3.5">
+            <strong class="font-semibold text-ink" th:text="${msg.visitorName()}">Visitor</strong>
+            <!--/* 空安全拼接访客公司与职位，避免任一字段为 null 时在页面渲染出 "null" 字面量 */-->
+            <div class="mt-0.5 text-xs text-muted"
+                 th:text="${(msg.company() != null ? msg.company() : '') + (msg.role() != null ? ' · ' + msg.role() : '')}">
+            </div>
+            <div class="mt-0.5 text-xs text-cyan-brand" th:text="${msg.contact()}"></div>
+        </td>
+        <td class="px-3 py-3.5">
+            <span class="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold"
+                  th:classappend="${msg.messageType() == 'INTERVIEW_INVITE'}
+                      ? ' border-orange-brand/35 bg-orange-brand/15 text-orange-brand'
+                      : ' border-cyan-brand/35 bg-cyan-brand/15 text-cyan-brand'"
+                  th:text="${msg.messageType()}">GUESTBOOK</span>
+        </td>
+        <td class="max-w-md px-3 py-3.5 text-ink" th:text="${msg.content()}">Content</td>
+        <td class="px-3 py-3.5">
+            <span th:if="${msg.approved()}"
+                  class="inline-flex items-center rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">
+                已公开
+            </span>
+            <span th:unless="${msg.approved()}"
+                  class="inline-flex items-center rounded-full border border-orange-brand/35 bg-orange-brand/15 px-2.5 py-0.5 text-xs font-semibold text-orange-brand">
+                待审核
+            </span>
+        </td>
+        <td class="px-3 py-3.5">
+            <div class="flex flex-wrap items-center gap-2">
+                <!--/* HTMX 无刷新审核表单：携带 HX-Request: true 与 CSRF 头提交，服务端直接返回本碎片替换当前 <tr> */-->
+                <form th:if="${!msg.approved()}"
+                      th:action="@{/admin/visitors/{id}/approve(id=${msg.id()})}"
+                      th:attr="hx-post=@{/admin/visitors/{id}/approve(id=${msg.id()})}"
+                      hx-target="closest tr"
+                      hx-swap="outerHTML"
+                      method="post"
+                      class="m-0">
+                    <button type="submit"
+                            class="cursor-pointer rounded-lg bg-gradient-to-br from-cyan-brand to-cyan-600 px-3 py-1 text-xs font-semibold text-slate-950 transition hover:brightness-110">
+                        审核通过
+                    </button>
+                </form>
+
+                <!--/* Alpine.js 行内二次确认 + HTMX 无刷新删除 */-->
+                <div x-data="{ confirming: false }" class="flex items-center gap-1.5">
+                    <button type="button"
+                            x-show="!confirming"
+                            @click="confirming = true"
+                            class="cursor-pointer rounded-lg border border-red-500/40 bg-red-500/15 px-3 py-1 text-xs font-semibold text-red-300 transition hover:bg-red-500/25">
+                        删除
+                    </button>
+                    <div x-show="confirming" x-cloak class="flex items-center gap-1.5">
+                        <form th:action="@{/admin/visitors/{id}/delete(id=${msg.id()})}"
+                              th:attr="hx-post=@{/admin/visitors/{id}/delete(id=${msg.id()})}"
+                              hx-target="closest tr"
+                              hx-swap="outerHTML swap:200ms"
+                              method="post"
+                              class="m-0">
+                            <button type="submit"
+                                    class="cursor-pointer rounded-lg bg-red-600 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-red-500">
+                                确认删除
+                            </button>
+                        </form>
+                        <button type="button"
+                                @click="confirming = false"
+                                class="cursor-pointer rounded-lg border border-line bg-transparent px-2.5 py-1 text-xs font-semibold text-muted transition hover:bg-surface-elevated hover:text-ink">
+                            取消
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </td>
+    </tr>
+    </tbody>
+</table>
+</body>
+</html>

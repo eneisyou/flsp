@@ -1,0 +1,57 @@
+/* ============================================================================
+ * 【L1 文件定位】基础设计令牌与全局重置样式（static/css/base.css）
+ * ----------------------------------------------------------------------------
+ * - 职责：采用零第三方框架的纯原生 CSS Custom Properties 定义全站统一的深黑·青·橙配色体系、
+ *   圆角与字体基础规则，为 layout.css 与 components.css 提供单一视觉真相源。
+ * - 上下游引用：
+ *   * 由 templates/common/head.html 作为第一张样式表优先加载；
+ *   * 所有色板变量与前台 Flutter 主题 fl_pkg_widget/lib/src/theme/flsp_theme.dart 保持同源。
+ * ============================================================================ */
+
+:root {
+    /* 深空暗黑底色与多层级表面容器色 */
+    --bg: #080b12;
+    --surface: #111827;
+    --surface-elevated: #172033;
+    --border: #24314a;
+
+    /* 冷白主正文与灰蓝次级文字 */
+    --text: #e5edf8;
+    --text-muted: #8fa1bf;
+
+    /* 品牌双主色：科技青（主操作与激活态）与流光橙（CTA、精选与待审核警示） */
+    --cyan: #06b6d4;
+    --cyan-soft: rgba(6, 182, 212, 0.14);
+    --orange: #f97316;
+    --orange-soft: rgba(249, 115, 22, 0.16);
+
+    /* 语义反馈色：成功绿与危险红 */
+    --success: #10b981;
+    --danger: #ef4444;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", sans-serif;
+    /* 左上科技青 + 右下流光橙双径向渐变，营造暗黑控制台质感 */
+    background:
+        radial-gradient(circle at 12% 10%, rgba(6, 182, 212, 0.13), transparent 36%),
+        radial-gradient(circle at 88% 85%, rgba(249, 115, 22, 0.11), transparent 36%),
+        var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    line-height: 1.5;
+}
+
+a {
+    color: var(--cyan);
+    text-decoration: none;
+}
+
+a:hover {
+    text-decoration: underline;
+}

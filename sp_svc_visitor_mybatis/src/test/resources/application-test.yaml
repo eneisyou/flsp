@@ -1,0 +1,35 @@
+# ==============================================================================
+# 【L1 文件定位】sp_svc_visitor_mybatis 测试环境专属配置（由测试类上的 @ActiveProfiles("test") 激活）
+# ------------------------------------------------------------------------------
+# - 职责：把生产 PostgreSQL 切换为每次启动随机命名的 H2 内存数据库，关闭外部 RabbitMQ 连接，
+#   保持 MyBatis 蛇形转驼峰自动映射，同时把每分钟防刷限流上限压低为 3 次以便精准测出 429 与独立子事务落库。
+# ==============================================================================
+
+spring:
+  # 使用随机 UUID 隔离每个测试上下文的 H2 内存库，并开启 PostgreSQL 语法兼容、小写表名以及空值排序对齐。
+  datasource:
+    url: jdbc:h2:mem:visitor_test_${random.uuid};MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  # 测试启动时照常运行全套 Liquibase 迁移脚本，端到端验证建表语句、逻辑路径和 MyBatis SQL 字段名是否完全一致。
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+    contexts: dev
+    # 显式把 Liquibase 两张元数据跟踪表定为小写，避免 H2 大小写敏感模式下出现表名不匹配问题。
+    database-change-log-table: databasechangelog
+    database-change-log-lock-table: databasechangeloglock
+
+# 与主配置保持一致，确保测试环境里 MyBatis 同样自动把 visitor_name 等蛇形列名映射回驼峰 POJO 字段。
+mybatis:
+  configuration:
+    map-underscore-to-camel-case: true
+
+me:
+  eneisyou:
+    mq:
+      # 单元测试环境默认关闭 RabbitMQ 连接，让提交留言后的异步事件自动走本地虚拟线程日志演示分支。
+      enabled: false
+    sp-svc-visitor:
+      # 把每分钟允许提交的次数压低到 3 次，测试里连续发 4 次请求就能精准触发 429 限流并验证 REQUIRES_NEW 审计留存。
+      rate-limit-per-minute: 3

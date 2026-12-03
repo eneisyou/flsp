@@ -57,9 +57,9 @@ class AutoConfigurationTest {
                 .run(ctx -> assertThat(ctx).doesNotHaveBean(AuditAspect.class));
     }
 
-    // 【注解】@Test：标记 Servlet Web 自动配置条件验证用例
+    // 【注解】@Test：告诉 JUnit 5 测试引擎运行下面这条测试方法，用来验证在模拟的 Servlet Web 容器环境里公共自动配置是否按预期生效。
     @Test
-    // 【注解】@DisplayName：说明本用例验证 WebCommonAutoConfiguration 在 Servlet 容器下的装配结果
+    // 【注解】@DisplayName：为测试报告提供易读的中文说明，明确指出这条用例是在检查 WebCommonAutoConfiguration 是否在 Servlet 环境下自动注册了全局异常处理器。
     @DisplayName("Servlet Web 环境应自动装配 GlobalExceptionHandler")
     void shouldRegisterGlobalExceptionHandlerInWebApp() {
         // 【验证】WebApplicationContextRunner 会提供 MockServletContext，满足 SERVLET 条件从而装配全局异常处理器

@@ -12,9 +12,9 @@ import lombok.NoArgsConstructor;
  * <p>
  * - 职责：统一封装分页列表查询的 {@code page}、{@code size}、{@code keyword} 三个高频参数，并在入口自动阻断恶意超大分页请求。
  * - 为什么这里用传统 {@code class} + Lombok，而不是 {@code record}？
- *   【教学对照】Spring MVC 在绑定 URL Query 参数（如 {@code ?page=1&size=20}）或 Thymeleaf 表单绑定时，
- *   经常需要无参构造器 + 默认值回退 + 可变 Setter；用本类与 {@link ApiResponse}（Record）并排对照，
- *   可直观理解何时选 Java Record（不可变 JSON 契约）、何时选 Lombok Bean（表单/查询参数绑定）。
+ *   【教学对照】Spring MVC 把 URL 查询参数（如 {@code ?page=1&size=20}）或 Thymeleaf 网页表单提交的数据自动填进 Java 对象时，
+ *   经常需要先用无参构造器建出空对象，再逐个调用 Setter 填入值并保留默认值；用本类与 {@link ApiResponse}（Record）并排对照，
+ *   可直观理解何时选 Java Record（不可变 JSON 数据契约）、何时选 Lombok Bean（需要按字段逐项填值的表单或查询参数对象）。
  * - 上下游引用：
  *   * 校验规则由 {@code jakarta.validation-api} 声明，运行时由微服务中的 {@code spring-boot-starter-validation}（Hibernate Validator）执行；
  *   * 校验不通过会抛出 {@code MethodArgumentNotValidException}，由 {@code sp_lib_config/.../GlobalExceptionHandler} 拦截返回 400。
@@ -27,7 +27,7 @@ import lombok.NoArgsConstructor;
 // 【原理】编译期生成静态内部类 `PageQueryBuilder`，大幅提升多可选参数构造与单元测试可读性。
 // 【性质】[设计模式最佳实践]
 @Builder
-// 【注解】@NoArgsConstructor：Lombok 无参构造器生成注解，供 Spring MVC Query 参数绑定与 Jackson/Thymeleaf 反射实例化。
+// 【注解】@NoArgsConstructor：让 Lombok 在编译期自动生成一个无参构造器，这样 Spring MVC 解析网址查询参数或者 Jackson/Thymeleaf 创建对象时，就能先通过反射新建出一个空实例再逐个填入字段。
 // 【原理】一旦同时使用 @Builder，Lombok 会生成全参构造器并取消编译器默认的隐式无参构造器，因此必须显式补齐。
 // 【性质】[框架规范] 搭配 @Builder 使用时的标配注解。
 @NoArgsConstructor
@@ -51,9 +51,9 @@ public class PageQuery {
     @Min(value = 1, message = "页码不能小于 1")
     private int page = 1;
 
-    // 【注解】@Builder.Default：保留 size 默认值 20，防止 Builder 构造时退化为 0
+    // 【注解】@Builder.Default：告诉 Lombok 的建造者代码保留字段上写好的默认初始值 20，这样调用方执行 PageQuery.builder().build() 且没传 size 时，不会退化成 int 零值 0 导致触发下面的校验报错。
     @Builder.Default
-    // 【注解】@Min：校验每页条数下限，防止传入 0 或负数导致分页 SQL 异常
+    // 【注解】@Min：这是 Jakarta Bean Validation 的数字下限校验注解，当接口收到请求参数时，框架会自动检查每页条数不能小于 1，防止客户端传入 0 或负数导致下游分页 SQL 计算报错。
     @Min(value = 1, message = "每页条数不能小于 1")
     // 【注解】@Max：Jakarta Bean Validation 数值上限约束注解，强制封顶每页最多查询 100 条记录。
     // 【原理/安全防护】阻断恶意客户端传入 `?size=9999999` 一次性拉爆数据库缓冲池与 JVM 堆内存（经典分页 OOM 攻击面）。

@@ -1,0 +1,83 @@
+<!--/*
+  ==============================================================================
+  【L1 文件定位】仪表盘个人档案快捷编辑表单碎片（templates/dashboard/profile-form.html）
+  ------------------------------------------------------------------------------
+  - 职责：封装个人名片档案的双向读写编辑表单，既把后端数据回显到输入框，又把修改后的内容提交给后端更新 sp_svc_resume 数据库并刷新缓存。
+  - 上下游引用：
+    * 被 templates/dashboard/index.html 通过 `th:replace="~{dashboard/profile-form :: form}"` 嵌入；
+    * 表单对象 profileForm 由 AdminDashboardController#dashboard 填充；
+    * 提交目标 POST /admin/profile 由 ResumeAdminController#updateProfile 处理并走 PRG 重定向。
+  ==============================================================================
+*/-->
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<body>
+<section th:fragment="form" class="rounded-2xl border border-line bg-surface p-6 shadow-xl">
+    <div class="mb-5 flex flex-wrap items-center justify-between gap-4">
+        <div>
+            <h2 class="text-lg font-bold text-ink">个人档案快捷编辑</h2>
+            <p class="mt-1 text-sm text-muted">保存后将同步更新 sp_svc_resume 数据库并触发 Redis 缓存刷新</p>
+        </div>
+        <a th:href="@{/admin/projects/new}"
+           class="inline-flex items-center rounded-lg bg-gradient-to-br from-orange-brand to-orange-600 px-3.5 py-2 text-xs font-semibold text-slate-950 transition hover:brightness-110">
+            + 新增项目作品
+        </a>
+    </div>
+
+    <!--/* th:object 指定整个表单对应后端的 ProfileForm 对象，th:field 自动生成输入框的 id/name/value，并顺手为复选框补一个隐藏域保证取消勾选时也能把 false 传回后端 */-->
+    <form th:action="@{/admin/profile}" th:object="${profileForm}" method="post" class="space-y-4">
+        <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div>
+                <label for="fullName" class="mb-1.5 block text-xs font-medium text-muted">姓名 *</label>
+                <input id="fullName" type="text" th:field="*{fullName}" required
+                       class="w-full rounded-lg border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-cyan-brand focus:ring-2 focus:ring-cyan-brand/25 focus:outline-none">
+            </div>
+            <div>
+                <label for="headline" class="mb-1.5 block text-xs font-medium text-muted">职业定位 *</label>
+                <input id="headline" type="text" th:field="*{headline}" required
+                       class="w-full rounded-lg border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-cyan-brand focus:ring-2 focus:ring-cyan-brand/25 focus:outline-none">
+            </div>
+            <div>
+                <label for="location" class="mb-1.5 block text-xs font-medium text-muted">常驻城市</label>
+                <input id="location" type="text" th:field="*{location}"
+                       class="w-full rounded-lg border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-cyan-brand focus:ring-2 focus:ring-cyan-brand/25 focus:outline-none">
+            </div>
+            <div>
+                <label for="email" class="mb-1.5 block text-xs font-medium text-muted">联系邮箱</label>
+                <input id="email" type="email" th:field="*{email}"
+                       class="w-full rounded-lg border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-cyan-brand focus:ring-2 focus:ring-cyan-brand/25 focus:outline-none">
+            </div>
+            <div>
+                <label for="githubUrl" class="mb-1.5 block text-xs font-medium text-muted">GitHub 链接</label>
+                <input id="githubUrl" type="text" th:field="*{githubUrl}"
+                       class="w-full rounded-lg border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-cyan-brand focus:ring-2 focus:ring-cyan-brand/25 focus:outline-none">
+            </div>
+            <div>
+                <label for="avatarModelUrl" class="mb-1.5 block text-xs font-medium text-muted">3D 模型资源路径</label>
+                <input id="avatarModelUrl" type="text" th:field="*{avatarModelUrl}"
+                       class="w-full rounded-lg border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-cyan-brand focus:ring-2 focus:ring-cyan-brand/25 focus:outline-none">
+            </div>
+        </div>
+
+        <div>
+            <label for="bio" class="mb-1.5 block text-xs font-medium text-muted">个人简介 *</label>
+            <textarea id="bio" th:field="*{bio}" required rows="4"
+                      class="w-full rounded-lg border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-cyan-brand focus:ring-2 focus:ring-cyan-brand/25 focus:outline-none"></textarea>
+        </div>
+
+        <label for="openToWork" class="flex cursor-pointer items-center gap-2.5 text-sm text-ink">
+            <input id="openToWork" type="checkbox" th:field="*{openToWork}"
+                   class="h-4 w-4 rounded border-line bg-canvas accent-cyan-brand">
+            <span>当前开放求职与面试邀约（Open to Work）</span>
+        </label>
+
+        <div class="pt-2">
+            <button type="submit"
+                    class="cursor-pointer rounded-lg bg-gradient-to-br from-cyan-brand to-cyan-600 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:brightness-110">
+                保存个人档案
+            </button>
+        </div>
+    </form>
+</section>
+</body>
+</html>

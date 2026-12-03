@@ -1,0 +1,37 @@
+# ==============================================================================
+# 【L1 文件定位】sp_svc_visitor_jpa 测试环境专属配置（由测试类上的 @ActiveProfiles("test") 激活）
+# ------------------------------------------------------------------------------
+# - 职责：把生产 PostgreSQL 切换为每次启动随机命名的 H2 内存数据库，关闭外部 RabbitMQ 连接，
+#   同时把每分钟防刷限流上限压低为 3 次，让自动化测试无需 Docker 就能在毫秒级跑完所有业务与事务验证。
+# ==============================================================================
+
+spring:
+  # 使用随机 UUID 隔离每个测试上下文的 H2 内存库，并开启 PostgreSQL 语法兼容、小写表名以及空值排序对齐。
+  datasource:
+    url: jdbc:h2:mem:visitor_test_${random.uuid};MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  # 测试启动时照常运行全套 Liquibase 迁移脚本，端到端验证建表语句、逻辑路径和实体映射是否完全一致。
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+    contexts: dev
+    # 显式把 Liquibase 两张元数据跟踪表定为小写，避免 H2 大小写敏感模式下出现表名不匹配问题。
+    database-change-log-table: databasechangelog
+    database-change-log-lock-table: databasechangeloglock
+  jpa:
+    hibernate:
+      # 生产环境 application.yaml 面对真实 PostgreSQL 17 保持 ddl-auto: validate；
+      # 测试环境使用 H2 内存库时，H2 会把 Liquibase 的 TEXT 列映射为 CLOB，而 Hibernate 7.4 的 H2 方言期望 VARCHAR，
+      # 因此测试环境设为 none（表结构已由上方 Liquibase 完整创建，所有读写测试仍会严格验证每一列）。
+      ddl-auto: none
+    open-in-view: false
+
+me:
+  eneisyou:
+    mq:
+      # 单元测试环境默认关闭 RabbitMQ 连接，让提交留言后的异步事件自动走本地虚拟线程日志演示分支。
+      enabled: false
+    sp-svc-visitor:
+      # 把每分钟允许提交的次数压低到 3 次，测试里连续发 4 次请求就能精准触发 429 限流并验证 REQUIRES_NEW 审计留存。
+      rate-limit-per-minute: 3

@@ -23,17 +23,12 @@ import 'package:meta/meta.dart';
 part 'api_response.g.dart';
 
 /// 全端统一 REST JSON 响应信封模型（泛型容器 `ApiResponse<T>`）。
-// 【注解】@immutable（来自 `package:meta`）：
-//   【原理】强制所有信封字段为 `final`，支持 `const` 构造，确保反序列化后的响应快照不可被下游篡改。
-//   【性质】[package:meta 最佳实践]
+// 【注解】@immutable（来自 `package:meta`）：要求所有响应信封字段都为只读 `final` 并支持 `const` 构造，
+// 确保反序列化出来的接口响应快照在向下游传递的过程中不会被随意改写。
 @immutable
-// 【注解】@JsonSerializable(genericArgumentFactories: true)（来自 `package:json_annotation`）：
-//   【原理】指示 `json_serializable` 在编译期生成零反射的 `_$ApiResponseFromJson` / `_$ApiResponseToJson` 函数。
-//   【为什么必须开启 `genericArgumentFactories: true`？】
-//     Dart 在运行期无法对泛型类型参数 `T` 直接调用静态工厂 `T.fromJson(...)`（既无反射也不支持静态接口方法）；
-//     开启此开关后，生成器会为 `fromJson` / `toJson` 额外注入高阶回调参数 `fromJsonT` / `toJsonT`，
-//     由外层调用方（如 `FlspApiClient`）显式传入具体 DTO 的反序列化闭包！
-//   【性质】[json_serializable 泛型信封强制规范]
+// 【注解】@JsonSerializable(genericArgumentFactories: true)（来自 `package:json_annotation`）：让代码生成器在编译期产出零反射的 JSON 编解码函数，
+// 因为 Dart 运行期无法直接调用泛型参数 `T` 的静态构造方法，开启此开关后会额外生成 `fromJsonT` 和 `toJsonT` 回调，
+// 让外层的 `FlspApiClient` 可以把具体 DTO 的解析函数传进来完成强类型解码。
 @JsonSerializable(genericArgumentFactories: true)
 class ApiResponse<T> {
   /// 构造不可变响应信封实例。
@@ -55,10 +50,8 @@ class ApiResponse<T> {
   final T? data;
 
   /// 后端透传的全链路追踪 ID，用于关联分布式微服务日志。
-  // 【注解】@JsonKey(name: 'trace_id')（来自 `package:json_annotation`）：
-  //   【原理】显式建立 JSON 线协议蛇形命名（`snake_case`）与 Dart 规范驼峰属性（`camelCase`）的双向映射。
-  //   【联动】1:1 严格对应 Java 后端 `ApiResponse` Record 上的 `@JsonProperty("trace_id")`。
-  //   【性质】[跨语言契约强制对齐]
+  // 【注解】@JsonKey(name: 'trace_id')（来自 `package:json_annotation`）：把后端 JSON 里的蛇形键名 `trace_id`
+  // 精确对应到 Dart 的驼峰字段 `traceId`，与 Java 后端 `ApiResponse` 的 `@JsonProperty("trace_id")` 保持完全一致。
   @JsonKey(name: 'trace_id')
   final String? traceId;
 

@@ -79,9 +79,8 @@ final class AvatarStageState {
     );
   }
 
-  // 【注解】@override（Dart 核心内置注解）：
-  //   【原理】编译期校验签名严格覆写 `Object.==`，避免拼写失误静默失效；
-  //   【作用】提供按字段值相等判断，支撑 `CustomPainter.shouldRepaint` 精准跳过无变化帧。
+  // 【注解】@override（Dart 核心内置注解）：让编译器严格检查本方法准确覆写 `Object.==`，
+  // 并按五个舞台状态字段的值逐一对比是否相等，帮助 `CustomPainter.shouldRepaint` 跳过没有变化的帧。
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -149,10 +148,8 @@ class ScrollytellingViewport extends StatelessWidget {
   // 【注解】@override：覆写 `StatelessWidget.build`，组装 `Listener` 滚轮拦截与 `MouseRegion` 视线追踪双外壳。
   @override
   Widget build(BuildContext context) {
-    // 【Widget】Listener（官方底层原始指针事件监听器）：
-    //   【作用/原理】绕过高级手势竞技场直接监听底层硬件指针信号（`onPointerSignal`），
-    //               设置 `HitTestBehavior.translucent` 确保在监听滚轮的同时，所有点击事件照常穿透给子按钮！
-    //   【对比取舍】唯一能捕获 Web/桌面 `PointerScrollEvent` 的官方 Widget，`GestureDetector` 无法替代。[强制]
+    // 【Widget】Listener（Flutter 官方底层原始指针事件监听器）：绕过普通手势竞技场直接监听浏览器发来的鼠标滚轮信号 `PointerScrollEvent`，
+    // 同时把命中策略设为 `HitTestBehavior.translucent`，确保捕捉滚轮时不会挡住里面按钮的正常点击；`GestureDetector` 拿不到滚轮事件，因此这里必须选用它。
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerSignal: (signal) {
@@ -161,9 +158,9 @@ class ScrollytellingViewport extends StatelessWidget {
           onScrollDelta(signal.scrollDelta.dy);
         }
       },
-      // 【Widget】child（滚轮监听壳内部的全局鼠标追踪层）：不拦截点击，仅旁路采样指针坐标。
-      // 【Widget】MouseRegion（官方桌面指针悬停感知器）：
-      //   【原理】`opaque: false` 允许悬停事件继续向下透传给子按钮自己的 `MouseRegion`（否则顶栏和卡片悬停会失效！）。[强制]
+      // 【Widget】child（放在滚轮监听壳里面的全局鼠标悬停层）：不拦截任何点击操作，只负责把鼠标坐标换算后交给眼神追踪回调。
+      // 【Widget】MouseRegion（Flutter 官方桌面指针悬停感知器）：把 `opaque` 设为 `false` 让悬停事件继续穿透给子按钮自己的 `MouseRegion`，
+      // 同时在鼠标移动时把指针位置归一化到 `[-1.0, 1.0]` 并传给 `onPointerNormalized`，驱动 3D 人物目光跟随。
       child: MouseRegion(
         opaque: false,
         onHover: onPointerNormalized == null
@@ -261,22 +258,17 @@ class _InteractiveStylizedAvatarCanvasState
   @override
   Widget build(BuildContext context) {
     final tokens = context.flspTokens;
-    // 【Widget】RepaintBoundary（官方独立 GPU 合成层边界）：
-    //   【作用/原理】本舞台每秒以 60/120Hz 持续呼吸重绘；用 `RepaintBoundary` 将其彻底隔离到独立图层，
-    //               防止舞台每帧重绘波及上层的悬浮胶囊顶栏、时间线文字与右侧杂志画廊！[强制]
+    // 【Widget】RepaintBoundary（Flutter 官方独立绘制缓存边界）：把这个每秒 60 到 120 帧持续呼吸重绘的 3D 舞台隔离到单独的 GPU 图层里，
+    // 防止背景动画每帧刷新时连带着让上方的悬浮胶囊导航栏、履历时间线和右侧杂志画廊一起跟着重绘。
     return RepaintBoundary(
-      // 【Widget】child（受光栅边界隔离的高频动画画布）：仅在独立图层内刷新。
-      // 【Widget】AnimatedBuilder（官方动画监听局部重建器，等价于 `ListenableBuilder`）：
-      //   【作用/原理】监听 `_ambientController` 的每帧相位推进，只局部重建内部轻量 `CustomPaint` 描述对象，
-      //               不触发外层页面或兄弟组件 rebuild。[规范]
+      // 【Widget】child（被独立图层边界隔离开的高频呼吸动画画布）：把每帧重绘的开销严格限制在当前舞台图层内部。
+      // 【Widget】AnimatedBuilder（Flutter 官方动画监听局部重建器）：监听 8 秒循环的 `_ambientController` 相位变化，
+      // 每次只重新构建里面的轻量 `CustomPaint` 描述，不打扰外层页面或兄弟组件。
       child: AnimatedBuilder(
         animation: _ambientController,
         builder: (context, _) {
-          // 【Widget】CustomPaint（官方底层 Skia/Impeller Canvas 直绘组件）：
-          //   【作用/原理】直接把绘制控制权交给 `_StylizedAvatarStagePainter.paint(canvas, size)`，
-          //               用极低开销的一次性路径与着色器命令画出 7 层电影级光影与 3D 视差人物！
-          //   【对比取舍】相比拼装几十个 `Stack + Positioned + Container` 模拟几何图形，单画布 `CustomPaint`
-          //               彻底免除多节点 Layout 与图层合成开销，在 Flutter Web 上稳锁 60fps。[取舍]
+          // 【Widget】CustomPaint（Flutter 官方底层画布直绘组件）：把绘制工作直接交给 `_StylizedAvatarStagePainter`，
+          // 用一次性的路径与着色器命令画出七层电影光影和 3D 视差人物，比堆叠几十个普通容器流畅得多。
           return CustomPaint(
             painter: _StylizedAvatarStagePainter(
               tokens: tokens,
@@ -284,9 +276,8 @@ class _InteractiveStylizedAvatarCanvasState
               ambientPhase: _ambientController.value,
               compactMobileDock: widget.compactMobileDock,
             ),
-            // 【Widget】child（撑满父级可用视口的零绘空占位）：
-            // 【Widget】SizedBox.expand（官方撑满约束盒）：强制让 `CustomPaint` 获得父级最大宽高作为 `size`，
-            //   否则无子节点时 `CustomPaint` 默认尺寸为 `Size.zero` 什么都画不出来！[强制]
+            // 【Widget】child（用来给画布提供全屏尺寸的空占位节点）：把父容器的全部可用宽高传给 `CustomPaint` 作为画布大小。
+            // 【Widget】SizedBox.expand（Flutter 官方撑满父容器尺寸盒）：强制占满父级给出的最大宽高，避免 `CustomPaint` 没有子组件时宽高退化成零而什么都画不出来。
             child: const SizedBox.expand(),
           );
         },
@@ -1084,8 +1075,8 @@ class FrameSequenceAvatarStage implements AvatarStageRenderer {
       // 【Widget】CustomPaint：挂载 [FrameSequencePainter] 将命中帧以 `BoxFit.cover` 铺满视口。
       child: CustomPaint(
         painter: FrameSequencePainter(frame: frames[frameIndex]),
-        // 【Widget】child（强制撑满父级视口约束）：确保 `FrameSequencePainter.paint` 拿到完整屏幕尺寸。
-        // 【Widget】SizedBox.expand：零绘制开销撑满约束盒。
+        // 【Widget】child（强制撑满父级视口约束的空占位节点）：确保 `FrameSequencePainter.paint` 拿到完整屏幕尺寸来铺绘序列帧。
+        // 【Widget】SizedBox.expand（Flutter 官方撑满父容器尺寸盒）：零绘制开销直接把父容器的最大宽高交给画布铺满全屏。
         child: const SizedBox.expand(),
       ),
     );

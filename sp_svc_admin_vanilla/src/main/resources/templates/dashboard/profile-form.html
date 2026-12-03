@@ -1,0 +1,67 @@
+<!--/*
+  ==============================================================================
+  【L1 文件定位】仪表盘个人档案快捷编辑表单碎片（templates/dashboard/profile-form.html）
+  ------------------------------------------------------------------------------
+  - 职责：封装对应 ProfileForm 对象的个人档案快捷编辑卡片，既回显原数据又接收修改，提交后同步更新 sp_svc_resume 并刷新缓存。
+  - 上下游引用：
+    * 被 templates/dashboard/index.html 通过 `th:replace="~{dashboard/profile-form :: form}"` 嵌入；
+    * 提交至 POST /admin/profile，由 ResumeAdminController#updateProfile 处理并 PRG 重定向。
+  ==============================================================================
+*/-->
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<body>
+<section th:fragment="form" class="card">
+    <div class="page-header" style="margin-bottom: 14px;">
+        <div>
+            <h2 style="margin:0; font-size:18px;">个人档案快捷编辑</h2>
+            <p class="page-subtitle">保存后将同步更新 sp_svc_resume 数据库并刷新缓存</p>
+        </div>
+        <a th:href="@{/admin/projects/new}" class="btn btn-orange btn-sm">+ 新增项目作品</a>
+    </div>
+
+    <form th:action="@{/admin/profile}" th:object="${profileForm}" method="post">
+        <div class="grid-2">
+            <div class="form-group">
+                <label for="fullName">姓名 *</label>
+                <input id="fullName" type="text" th:field="*{fullName}" class="form-control" required>
+            </div>
+            <div class="form-group">
+                <label for="headline">职业定位 *</label>
+                <input id="headline" type="text" th:field="*{headline}" class="form-control" required>
+            </div>
+            <div class="form-group">
+                <label for="location">常驻城市</label>
+                <input id="location" type="text" th:field="*{location}" class="form-control">
+            </div>
+            <div class="form-group">
+                <label for="email">联系邮箱</label>
+                <input id="email" type="email" th:field="*{email}" class="form-control">
+            </div>
+            <div class="form-group">
+                <label for="githubUrl">GitHub 链接</label>
+                <input id="githubUrl" type="text" th:field="*{githubUrl}" class="form-control">
+            </div>
+            <div class="form-group">
+                <label for="avatarModelUrl">3D 模型资源路径</label>
+                <input id="avatarModelUrl" type="text" th:field="*{avatarModelUrl}" class="form-control">
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label for="bio">个人简介 *</label>
+            <textarea id="bio" th:field="*{bio}" class="form-control" required></textarea>
+        </div>
+
+        <div class="checkbox-row">
+            <input id="openToWork" type="checkbox" th:field="*{openToWork}">
+            <label for="openToWork">当前开放求职与面试邀约（Open to Work）</label>
+        </div>
+
+        <div style="margin-top: 18px;">
+            <button type="submit" class="btn btn-primary">保存个人档案</button>
+        </div>
+    </form>
+</section>
+</body>
+</html>

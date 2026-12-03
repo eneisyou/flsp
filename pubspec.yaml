@@ -1,35 +1,37 @@
 # ==============================================================================
 # 【L1 文件定位】Dart 3.14 Pub Workspaces 根目录空壳总管
 # ------------------------------------------------------------------------------
-# - 职责：与后端 settings.gradle.kts 严格对称，统一纳管平铺在根目录的 3 个前端包，
-#   让整个前端 Monorepo 共享一份 pubspec.lock 与单一依赖解析图，避免子包版本分裂。
+# - 职责：与后端 settings.gradle.kts 严格对称，统一纳管平铺在根目录的 5 个前端包，
+#   让整个前端 Monorepo 共享一份 pubspec.lock 与单一依赖解析图，避免多个子包版本分裂。
 # - 上下游引用：
-#   * 向下纳管 da_pkg_common、fl_pkg_widget、fl_app_client；
-#   * 各子包的 pubspec.yaml 中必须声明 `resolution: workspace` 与本文件双向绑定；
-#   * 被根目录命令 `flutter pub get` 与 .github/workflows/ci.yaml 读取。
+#   * 向下纳管 Data 层共享包 da_pkg_common、纯展示 UI 层共享包 fl_pkg_widget，
+#     以及 3 个控制变量对照前端应用（Bloc / Cubit / Riverpod）；
+#   * 每个子包的 pubspec.yaml 中必须写明 `resolution: workspace`，与本文件建立双向归属关系；
+#   * 被根目录命令 `flutter pub get` 与 .github/workflows/ci.yaml 直接读取。
 # - 未来拆仓说明：
-#   若将来将 da_pkg_common / fl_pkg_widget 拆为独立 GitHub 仓库，需移除对应子包中的
-#   `resolution: workspace`，并改为 Git Tag 依赖（详见 fl_pkg_widget/pubspec.yaml 与
-#   fl_app_client/pubspec.yaml 中的注释指南）。
+#   若将来把 da_pkg_common 或 fl_pkg_widget 拆出为独立 GitHub 仓库，需删除对应子包中的
+#   `resolution: workspace`，并在下游应用改用 Git Tag 依赖（详见各子包 pubspec.yaml 注释指南）。
 # ==============================================================================
 
-# 【作用】根空壳占位名，表示根目录本身不是可被其他包 import 的 Dart 库。
-# 【性质】[Dart Pub Workspaces 官方规范] 使用 `_` 避免与子包产生命名空间混淆。
+# 【作用】根空壳占位名，告诉 Dart 工具链根目录本身不是可被其他包 import 的 Dart 库。
+# 【性质】[Dart Pub Workspaces 官方规范] 使用下划线 `_` 避免与任何子包产生命名冲突。
 name: _
 
-# 【作用】禁止被误发布到公共 pub.dev 仓库。
-# 【性质】[生产规范] 私有 Monorepo 必须设置 `publish_to: none`。
+# 【作用】禁止把根目录误发布到公共 pub.dev 仓库。
+# 【性质】[生产规范] 私有 Monorepo 根工程必须显式设置 `publish_to: none`。
 publish_to: none
 
-# 【作用】锁定工作区最低 Dart SDK 版本为 3.14.0（支持 Dart 3.x sealed / pattern matching /
-#         null-aware elements / Pub Workspaces 与 Flutter 解耦版 `material_ui` 生态）。
+# 【作用】锁定整个工作区的最低 Dart SDK 版本为 3.14.0，统一启用 Dart 3.x sealed 类、
+#         模式匹配、Pub Workspaces 与 Flutter 解耦版 `material_ui` 生态。
 # 【性质】[Dart 强制] 所有子包的 sdk 约束必须与根工作区兼容。
 environment:
   sdk: ^3.14.0
 
-# 【作用】声明加入工作区的 3 个平铺子包（前缀规范：da_=纯Dart, fl_=Flutter, pkg_=复用包, app_=可运行应用）。
-# 【联动】在根目录执行一次 `flutter pub get` 即可同时解析并链接全部 3 个子包，无需手写相对 path 覆盖。
+# 【作用】声明加入本工作区的 5 个平铺前端包（前缀规范：da_=纯Dart, fl_=Flutter, pkg_=复用包, app_=可运行应用）。
+# 【联动】在仓库根目录执行一次 `flutter pub get` 即可同时解析并链接全部 5 个包，无需手写本地相对路径覆盖。
 workspace:
-  - da_pkg_common  # 纯 Dart 公共契约（零 Flutter 依赖，镜像后端 ja_lib_common）
-  - fl_pkg_widget  # Flutter 设计系统与 3D 叙事舞台组件库（无业务逻辑，纯 UI + 动画引擎）
-  - fl_app_client  # Flutter 多端主应用（一期 Web，负责 DI / Bloc+Cubit / go_router / 页面组装）
+  - da_pkg_common          # Data 数据层共享包（零 Flutter 依赖：DTO、Dio 请求层、Repository 仓储层与演示兜底）
+  - fl_pkg_widget          # View 纯展示 UI 共享包（设计系统、动效、3D 舞台与零状态管理依赖的全部业务视图）
+  - fl_app_client_bloc     # 前端对照应用 1：纯 Bloc 事件驱动 + get_it/injectable（仅保留 web/ 壳层）
+  - fl_app_client_cubit    # 前端对照应用 2：纯 Cubit 方法驱动 + get_it/injectable（仅保留 web/ 壳层）
+  - fl_app_client_riverpod # 前端对照应用 3：纯 Riverpod + @riverpod 代码生成 + 原生 DI（默认 CDN 发布主线）

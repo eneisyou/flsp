@@ -19,11 +19,8 @@ import 'package:meta/meta.dart';
 /// - 为什么实现 `Exception` 而不是 `Error`？
 ///   [Dart 官方规范] `Error` 代表程序逻辑缺陷（如越界、空断言崩溃），不应被业务捕获恢复；
 ///   `Exception` 代表可预期的外部运行时失败（网络波动、业务校验不通过、限流 429），必须由业务层优雅降级处理！
-// 【注解】@immutable（来自 `package:meta`）：
-//   【原理】指示 Dart 静态分析器检查本类及其所有子类的实例字段必须全部为 `final`（不可变）。
-//   【价值】1) 异常对象一旦抛出就不应在中途被调用方篡改字段；2) 允许使用 `const ApiException(...)`
-//          在编译期创建零堆内存分配的常量实例；3) 与 Flutter `const` Widget 树及 Bloc 状态比对完美协同。
-//   【性质】[package:meta 最佳实践]
+// 【注解】@immutable（来自 `package:meta`）：要求静态分析器检查本类及其子类的所有字段都声明为 `final` 不可变，
+// 避免异常抛出后中途被调用方篡改内容，同时支持 `const ApiException(...)` 编译期零分配构造以及 Bloc/Cubit 状态比对。
 @immutable
 // 【Dart 3 现代类修饰符 · `final class`】
 // 【作用】彻底禁止外部库 `extends` 继承或 `implements` 实现本异常类（同库内亦受限）。
@@ -52,20 +49,14 @@ final class ApiException implements Exception {
   final int? statusCode;
 
   /// 拼装带 `[code]` 错误码前缀的标准展示文案，供 UI 提示组件直接渲染。
-  // 【注解】@useResult（来自 `package:meta`）：
-  //   【原理】强制静态分析器校验调用方必须消费本方法的返回值（赋值给变量、作为参数传递或 return）。
-  //   【价值】本方法是无副作用的纯格式化函数；若误写成独立语句 `e.toUserFriendlyMessage();` 忘记交给 UI，
-  //          `dart analyze` 会立刻给出编译期警告，防止静默失效 Bug！
-  //   【性质】[package:meta 静态契约]
+  // 【注解】@useResult（来自 `package:meta`）：提醒静态分析器检查调用方必须使用本方法拼出来的提示字符串，
+  // 因为它只是纯格式化函数不会改变任何状态，若误写成单独语句忘了交给提示组件，分析期就会立刻告警拦截。
   @useResult
   String toUserFriendlyMessage() => '[$code] $message';
 
   /// 仅供单元测试使用的确定性 500 模拟异常工厂，免去测试代码重复手写样板字段。
-  // 【注解】@visibleForTesting（来自 `package:meta`）：
-  //   【原理】声明该成员仅允许同库内部及 `test/` 目录下的测试代码调用。
-  //   【价值】若在 `lib/` 生产业务代码中误调用了测试工厂方法，`dart analyze` 会直接报错拦截，
-  //          守住测试辅助代码绝不泄漏到线上产物的架构红线！
-  //   【性质】[package:meta 静态契约]
+  // 【注解】@visibleForTesting（来自 `package:meta`）：限定这个 500 模拟异常工厂只能在同库内部和 `test/` 测试代码里调用，
+  // 一旦生产业务代码误用了它，静态分析器会直接拦截，避免测试辅助代码混入正式上线版本。
   @visibleForTesting
   static ApiException mockServerError({String? traceId}) => ApiException(
     code: 500,
@@ -74,11 +65,8 @@ final class ApiException implements Exception {
     statusCode: 500,
   );
 
-  // 【注解】@override（Dart 核心内置注解）：
-  //   【原理】告知编译器本成员意在覆写父类（`Object`）的同名运算符或方法；若父类签名变更或拼写错误，
-  //          编译器会立刻报错，避免静默退化为定义一个全新方法导致多态失效。
-  //   【作用】重写值相等（`==`），使 Bloc/Cubit 状态比对与单元测试 `expect(err, equals(...))` 按字段值判定。
-  //   【性质】[Dart 语言规范 · 覆写 `==` 必须同步覆写 `hashCode`]
+  // 【注解】@override（Dart 核心内置注解）：明确覆写 `Object.==` 并交由编译器校验签名一致，
+  // 让 Bloc/Cubit 状态比对与单元测试能够按四个字段的值是否完全相同来判断两个异常相等，同时配合下方 `hashCode` 保持一致。
   @override
   bool operator ==(Object other) =>
       // 【性能快路径】先用 `identical` 比较内存指针地址，同一实例直接 O(1) 返回 true

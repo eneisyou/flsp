@@ -32,37 +32,30 @@ part 'resume_models.freezed.dart';
 part 'resume_models.g.dart';
 
 /// 个人名片与 3D 形象模型路径契约（镜像后端 Java `ResumeContracts.ProfileDto`，表 `t_profile`）。
-// 【注解】@freezed（来自 `package:freezed_annotation`，Freezed 3.0 现代语法）：
-//   【原理】指示 `freezed` 生成器为本类合成不可变数据类（值相等、深度 `copyWith`、不可变集合包装与 `toJson`）；
-//          若定义多分支联合类型（Union Types），Freezed 3 会结合 Dart 3 `sealed class` 实现穷尽式 `switch` 模式匹配！
-//   【Freezed 3.0 强制演进】单构造器数据类必须显式声明为 `abstract class Xxx with _$Xxx`，取代旧版 2.x 的 `class`！
-//   【性质】[Freezed 3.0 强制规范]
+// 【注解】@freezed（来自 `package:freezed_annotation`，Freezed 3.0 现代语法）：让代码生成器自动合成不可变实现类、
+// 值相等判断、`copyWith` 拷贝与 JSON 序列化方法；Freezed 3 规定单构造器数据类必须写成 `abstract class Xxx with _$Xxx`。
 @freezed
 abstract class ProfileDto with _$ProfileDto {
   // 【作用】`const factory` 重定向构造器：允许在 `DemoResumeData` 中编译期常量实例化（零运行时堆分配）；
   //         右侧 `= _ProfileDto` 指向 `resume_models.freezed.dart` 中自动生成的私有不可变实现类。
   const factory ProfileDto({
     required int id,
-    // 【注解】@JsonKey(name: 'full_name')（来自 `package:json_annotation`）：
-    //   【原理】因为 Flutter Web/Wasm 禁用 `dart:mirrors` 反射，必须在编译期通过注解显式声明
-    //          后端 JSON 蛇形键 `full_name` 与 Dart 驼峰属性 `fullName` 的映射关系。
-    //   【性质】[跨语言 JSON 契约强制对齐]
+    // 【注解】@JsonKey(name: 'full_name')（来自 `package:json_annotation`）：因为 Flutter Web/Wasm 禁用运行期反射，
+    // 这里在编译期把后端 JSON 的蛇形键名 `full_name` 明确对应到 Dart 的驼峰字段 `fullName`。
     @JsonKey(name: 'full_name') required String fullName,
     required String headline,
-    // 【注解】@Default('')（来自 `package:freezed_annotation`）：
-    //   【原理】同时赋予「Dart 构造器缺省值」与「JSON 反序列化字段缺失/为 null 时的安全兜底值」，
-    //          彻底消除前端对可选文案字段判空引发的运行时空指针异常。
-    //   【性质】[Freezed 空安全防崩溃最佳实践]
+    // 【注解】@Default('')（来自 `package:freezed_annotation`）：当后端接口未返回个人简介或值为 `null` 时，
+    // 自动把 `bio` 兜底成空字符串，避免前端渲染个人名片时因为判空遗漏而报错。
     @Default('') String bio,
-    // 【注解】@Default('')：所在地缺失时兜底为空串。
+    // 【注解】@Default('')（来自 `package:freezed_annotation`）：当后端未填写所在城市或返回 `null` 时自动兜底为空字符串，让前端名片区可以直接安全展示。
     @Default('') String location,
-    // 【注解】@Default('')：联系邮箱缺失时兜底为空串。
+    // 【注解】@Default('')（来自 `package:freezed_annotation`）：当后端未配置联系邮箱或返回 `null` 时自动兜底为空字符串，省去视图层反复判空的样板代码。
     @Default('') String email,
-    // 【注解】@JsonKey(name: 'github_url')：映射后端蛇形字段 `github_url` -> `githubUrl`。
+    // 【注解】@JsonKey(name: 'github_url')：把后端 JSON 里的蛇形键名 `github_url` 对应到 Dart 驼峰字段 `githubUrl`，供顶部导航栏的源码外链按钮读取。
     @JsonKey(name: 'github_url') String? githubUrl,
-    // 【注解】@JsonKey(name: 'avatar_model_url')：映射后端 3D 模型资产路径 `avatar_model_url` -> `avatarModelUrl`。
+    // 【注解】@JsonKey(name: 'avatar_model_url')：把后端返回的 3D 模型资产路径键 `avatar_model_url` 对应到 `avatarModelUrl`，方便后续接入远程 3D 形象。
     @JsonKey(name: 'avatar_model_url') String? avatarModelUrl,
-    // 【注解】@JsonKey(name: 'open_to_work') + @Default(true)：映射求职状态布尔位，缺省默认开放机会。
+    // 【注解】@JsonKey(name: 'open_to_work') + @Default(true)：把后端蛇形键 `open_to_work` 对应到求职状态开关，字段缺失时默认处于开放机会状态。
     @JsonKey(name: 'open_to_work') @Default(true) bool openToWork,
   }) = _ProfileDto;
 
@@ -106,7 +99,7 @@ abstract class SkillDto with _$SkillDto {
     required String category,
     required String name,
     required int proficiency,
-    // 【注解】@Default('')：技能简介缺省兜底为空串。
+    // 【注解】@Default('')（来自 `package:freezed_annotation`）：当某项技能没有填写补充简介或后端返回 `null` 时兜底为空字符串，避免技能列表项渲染判空报错。
     @Default('') String summary,
     // 【注解】@JsonKey(name: 'display_order') + @Default(0)：映射后端排序权重 `display_order`。
     @JsonKey(name: 'display_order') @Default(0) int displayOrder,
@@ -164,12 +157,12 @@ abstract class ProjectDto with _$ProjectDto {
     required int id,
     required String slug,
     required String title,
-    // 【注解】@Default('')：副标题缺省兜底为空串。
+    // 【注解】@Default('')（来自 `package:freezed_annotation`）：当项目没有副标题或后端返回 `null` 时兜底为空字符串，让作品集列表和详情页都能直接安全展示。
     @Default('') String subtitle,
-    // 【注解】@Default('全栈架构')：分类标签缺省兜底为 `'全栈架构'`。
+    // 【注解】@Default('全栈架构')（来自 `package:freezed_annotation`）：当后端未指定项目所属分类时自动兜底为 `'全栈架构'`，保证分类标签不会空白。
     @Default('全栈架构') String category,
     required String summary,
-    // 【注解】@Default('')：项目深度详情正文缺省兜底为空串。
+    // 【注解】@Default('')（来自 `package:freezed_annotation`）：当项目暂未撰写深度详情正文或字段缺失时兜底为空字符串，确保详情页正文区域不会报空。
     @Default('') String content,
     // 【注解】@JsonKey(name: 'cover_url')：映射封面图 URL `cover_url` -> `coverUrl`。
     @JsonKey(name: 'cover_url') String? coverUrl,
@@ -221,7 +214,7 @@ abstract class VisitorMessageDto with _$VisitorMessageDto {
     // 【注解】@JsonKey(name: 'message_type') + @Default('GUESTBOOK')：映射消息类型（留言/面试邀约），缺省公开留言。
     @JsonKey(name: 'message_type') @Default('GUESTBOOK') String messageType,
     required String content,
-    // 【注解】@Default(true)：审核展示开关，缺省 true。
+    // 【注解】@Default(true)（来自 `package:freezed_annotation`）：控制这条留言是否已通过审核并公开展示，后端未显式传值时默认按已审核通过处理。
     @Default(true) bool approved,
     // 【注解】@JsonKey(name: 'created_at')：映射创建时间 `created_at` -> `DateTime? createdAt`。
     @JsonKey(name: 'created_at') DateTime? createdAt,

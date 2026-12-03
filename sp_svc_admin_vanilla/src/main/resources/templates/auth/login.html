@@ -1,0 +1,60 @@
+<!--/*
+  ==============================================================================
+  【L1 文件定位】管理员独立登录页（templates/auth/login.html，不继承后台导航母版）
+  ------------------------------------------------------------------------------
+  - 职责：渲染纯原生深色青橙主题的独立登录卡片，收集账号密码提交给 Spring Security 7 认证过滤链。
+  - 上下游引用：
+    * GET /admin/login 由 LoginController#loginPage 返回 "auth/login" 渲染；
+    * POST /admin/login 由 AdminSecurityConfig 中的 formLogin 过滤器自动拦截核验。
+  ==============================================================================
+*/-->
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>管理员登录 · flsp Admin (Vanilla)</title>
+    <th:block th:replace="~{common/head :: assets}"></th:block>
+</head>
+<body>
+<div class="login-shell">
+    <div class="card login-card">
+        <div class="brand" style="margin-bottom: 18px;">
+            <span class="brand-dot"></span>
+            <span>FLSP ADMIN CONSOLE</span>
+            <span class="badge badge-orange">Vanilla</span>
+        </div>
+
+        <h1 class="page-title" style="font-size: 20px;">后台管理登录</h1>
+        <p class="page-subtitle" style="margin-bottom: 20px;">
+            Spring Security 7 表单鉴权 · 纯原生模块化 CSS + ES JS 零框架路线
+        </p>
+
+        <div th:if="${param.error}" class="alert alert-error">
+            <span>用户名或密码错误，请重试。</span>
+        </div>
+
+        <div th:if="${param.logout}" class="alert alert-success">
+            <span>您已安全退出登录。</span>
+        </div>
+
+        <!--/* 使用 th:action 让 Thymeleaf 自动补齐隐藏域 _csrf 令牌以通过 Spring Security 7 防线 */-->
+        <form th:action="@{/admin/login}" method="post">
+            <div class="form-group">
+                <label for="username">管理员账号</label>
+                <input id="username" name="username" type="text" class="form-control"
+                       placeholder="admin" required autofocus>
+            </div>
+            <div class="form-group">
+                <label for="password">密码</label>
+                <input id="password" name="password" type="password" class="form-control"
+                       placeholder="请输入密码" required>
+            </div>
+            <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 8px;">
+                登录控制台
+            </button>
+        </form>
+    </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,46 @@
+<!--/*
+  ==============================================================================
+  【L1 文件定位】全局一次性 Flash 成功/错误提示横幅碎片（templates/common/alerts.html）
+  ------------------------------------------------------------------------------
+  - 职责：渲染各 Controller 通过 RedirectAttributes.addFlashAttribute(...) 或 Model 传递的
+    successMessage / errorMessage 反馈消息，并借助 Alpine.js 提供点击右上角按钮即时关闭的轻量交互。
+  - 上下游引用：
+    * 被 templates/common/layout.html 通过 `th:replace="~{common/alerts :: alerts}"` 嵌入主容器顶部；
+    * 依赖 templates/common/head.html 加载的本地 static/js/vendor/alpine.min.js。
+  ==============================================================================
+*/-->
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="alerts">
+    <!--/* Alpine.js 轻量交互：x-data 定义提示条本地显示状态，点击关闭按钮即时隐藏而无需任何后端通信 */-->
+    <div th:if="${successMessage}"
+         x-data="{ open: true }"
+         x-show="open"
+         x-transition
+         class="mb-4 flex items-center justify-between gap-4 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-3 text-sm text-emerald-200">
+        <span th:text="${successMessage}">操作成功</span>
+        <button type="button"
+                @click="open = false"
+                aria-label="关闭提示"
+                class="cursor-pointer rounded-md px-2 py-0.5 text-xs font-semibold text-emerald-200/80 transition hover:bg-emerald-500/20 hover:text-white">
+            关闭
+        </button>
+    </div>
+
+    <div th:if="${errorMessage}"
+         x-data="{ open: true }"
+         x-show="open"
+         x-transition
+         class="mb-4 flex items-center justify-between gap-4 rounded-xl border border-red-500/40 bg-red-500/15 px-4 py-3 text-sm text-red-200">
+        <span th:text="${errorMessage}">发生错误</span>
+        <button type="button"
+                @click="open = false"
+                aria-label="关闭错误提示"
+                class="cursor-pointer rounded-md px-2 py-0.5 text-xs font-semibold text-red-200/80 transition hover:bg-red-500/20 hover:text-white">
+            关闭
+        </button>
+    </div>
+</div>
+</body>
+</html>

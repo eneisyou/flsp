@@ -1,0 +1,42 @@
+/* ============================================================================
+ * 【L1 文件定位】现代 SSR 后台极薄自定义补充样式（static/css/admin-custom.css）
+ * ----------------------------------------------------------------------------
+ * - 职责：仅承载不适合硬写成超长原子类串的少量全局视觉效果，包括：
+ *   1) 与前台 Flutter 呼应的左上青光 + 右下橙光双径向渐变深空背景；
+ *   2) Alpine.js 初始化前的 `[x-cloak]` 防闪烁隐藏规则；
+ *   3) HTMX 局部替换（hx-swap）时的柔和淡出过渡与加载态透明度反馈。
+ * - 上下游引用：
+ *   * 在 templates/common/head.html 中紧随 vendor/tailwind.css 之后加载；
+ *   * 与 templates/projects/project-row.html、templates/visitors/visitor-row.html 中的 Alpine x-cloak 与 HTMX swap 联动。
+ * ============================================================================ */
+
+/* 深空流光双径向渐变底布，复用 Tailwind @theme 语义色彩营造电影感暗黑控制台 */
+.admin-ambient-bg {
+    background:
+        radial-gradient(circle at 12% 10%, rgba(6, 182, 212, 0.14), transparent 36%),
+        radial-gradient(circle at 88% 85%, rgba(249, 115, 22, 0.12), transparent 36%),
+        #080b12;
+}
+
+/* 品牌状态呼吸发光圆点 */
+.brand-glow-dot {
+    background: linear-gradient(135deg, #06b6d4, #f97316);
+    box-shadow: 0 0 12px rgba(6, 182, 212, 0.85);
+}
+
+/* Alpine.js 标准防闪烁保护：在 alpine.min.js 完成 DOM 接管前，隐藏带 x-cloak 的二次确认按钮组 */
+[x-cloak] {
+    display: none !important;
+}
+
+/* HTMX 发起局部替换或移除表格行时的平滑渐隐过渡（配合 hx-swap="outerHTML swap:200ms"） */
+tr.htmx-swapping {
+    opacity: 0;
+    transition: opacity 200ms ease-out;
+}
+
+/* HTMX 请求进行中时的按钮轻微降噪反馈 */
+.htmx-request {
+    opacity: 0.7;
+    pointer-events: none;
+}

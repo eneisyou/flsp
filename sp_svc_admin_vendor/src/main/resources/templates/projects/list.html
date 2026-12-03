@@ -1,0 +1,63 @@
+<!--/*
+  ==============================================================================
+  【L1 文件定位】精选作品集项目管理列表页（templates/projects/list.html）
+  ------------------------------------------------------------------------------
+  - 职责：展示来自 sp_svc_resume 的全部作品集项目，并将每一行的渲染与删除交互委托给
+    同业务域下的行级碎片 templates/projects/project-row.html（th:fragment="row(project)"）。
+  - 上下游引用：
+    * 由 ResumeAdminController#listProjects 返回视图名 "projects/list" 渲染；
+    * 通过 `th:replace="~{projects/project-row :: row(${p})}"` 渲染每条项目行。
+  ==============================================================================
+*/-->
+<!DOCTYPE html>
+<html lang="zh-CN"
+      xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{common/layout}">
+<head>
+    <title>作品集管理</title>
+</head>
+<body>
+<div layout:fragment="content">
+    <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-bold text-ink">作品集项目管理</h1>
+            <p class="mt-1 text-sm text-muted">
+                通过 Spring 7 @HttpExchange + @Retryable 读取项目，删除支持 Alpine 二次确认 + HTMX 局部移除
+            </p>
+        </div>
+        <a th:href="@{/admin/projects/new}"
+           class="inline-flex items-center rounded-lg bg-gradient-to-br from-orange-brand to-orange-600 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:brightness-110">
+            + 新建项目
+        </a>
+    </div>
+
+    <div class="overflow-hidden rounded-2xl border border-line bg-surface p-5 shadow-xl">
+        <div th:if="${#lists.isEmpty(projects)}" class="py-8 text-center text-sm text-muted">
+            暂无项目数据，可点击右上角「新建项目」添加。
+        </div>
+
+        <div th:if="${!#lists.isEmpty(projects)}" class="overflow-x-auto">
+            <table class="w-full border-collapse text-left text-sm">
+                <thead>
+                <tr class="border-b border-line text-xs font-semibold tracking-wider text-muted uppercase">
+                    <th class="px-3 py-3">排序</th>
+                    <th class="px-3 py-3">项目标题 / Slug</th>
+                    <th class="px-3 py-3">分类</th>
+                    <th class="px-3 py-3">技术栈</th>
+                    <th class="px-3 py-3">精选</th>
+                    <th class="px-3 py-3">操作</th>
+                </tr>
+                </thead>
+                <tbody class="divide-y divide-line">
+                <!--/* 委托同业务域碎片 projects/project-row.html 渲染每一行，保持列表主模板清爽可读 */-->
+                <th:block th:each="p : ${projects}">
+                    <tr th:replace="~{projects/project-row :: row(${p})}"></tr>
+                </th:block>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+</body>
+</html>

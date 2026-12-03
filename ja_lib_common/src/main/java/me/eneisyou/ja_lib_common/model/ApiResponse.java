@@ -17,10 +17,25 @@ import java.time.Instant;
  *     <li>前端镜像方：{@code da_pkg_common/lib/src/model/api_response.dart} 中的 {@code ApiResponse<T>} 与本类字段 1:1 映射；</li>
  *     <li>HTTP 客户端：{@code da_pkg_common/lib/src/client/flsp_api_client.dart} 统一拆包 {@code data} 字段。</li>
  *   </ul>
- * - 为什么使用 Java {@code record} 而非普通 {@code class} + Lombok {@code @Data}？
+ * - 为什么使用 Java {@code record} 而非普通 {@code class} + Lombok {@code @Data} / {@code @Value}？
  *   【原理】Java 16+ / 25 的 {@code record} 原生提供：全参构造器、不可变 final 字段、值语义 {@code equals/hashCode/toString}
  *   以及紧凑字节码，且 Jackson 3（Spring Boot 4 默认）对 Record 具备原生零反射障碍支持，完美契合 GraalVM Native Image！
  *   【性质】[Java 25 + Spring Boot 4 现代最佳实践]
+ * - 【Java 25 原生语法替代旧版 Lombok 注解一览】
+ *   <ul>
+ *     <li><b>{@code record} 替代 Lombok {@code @Value}</b>：
+ *         旧写法：{@code @Value public class ApiResponse<T> { int code; String message; ... }}；
+ *         Java 25 写法：{@code public record ApiResponse<T>(int code, String message, ...)}。
+ *         两者都能生成不可变的值对象，但 {@code record} 是语言原生特性，无需编译期字节码魔法，字段读取方法直接叫 {@code code()}、{@code data()}。</li>
+ *     <li><b>{@code final var} / {@code var} 替代 Lombok {@code val}</b>：
+ *         旧写法：{@code val resp = ApiResponse.ok("hello");}；
+ *         Java 25 写法：{@code final var resp = ApiResponse.ok("hello");}（需要重新赋值时写成 {@code var}）。
+ *         直接依赖 JDK 原生局部类型推断，所有工具链和代码审查工具都能无障碍识别。</li>
+ *     <li><b>{@code try-with-resources} 替代 Lombok {@code @Cleanup}</b>：
+ *         旧写法：{@code @Cleanup BufferedReader reader = Files.newBufferedReader(path);}；
+ *         Java 25 写法：{@code try (var reader = Files.newBufferedReader(path)) { ... }}。
+ *         代码块结束时 JVM 会自动调用 {@code close()} 释放文件句柄或网络连接，语义清晰且自带异常抑制保护。</li>
+ *   </ul>
  */
 // 【注解】@JsonInclude：Jackson 类级序列化过滤注解，配置 Include.NON_NULL 后自动忽略值为 null 的字段。
 // 【原理】Jackson 3 序列化器在写出每个 Record 组件前检测其值是否为 null，若为 null 则直接跳过该键（如错误响应省略 `"data": null`，未传链路 ID 省略 `"trace_id"`），缩小载荷体积。

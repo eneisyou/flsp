@@ -1,0 +1,85 @@
+<!--/*
+  ==============================================================================
+  【L1 文件定位】单个精选项目表格行碎片（templates/projects/project-row.html）
+  ------------------------------------------------------------------------------
+  - 职责：定义可复用的单行项目渲染碎片 `th:fragment="row(project)"`，并结合 Alpine.js 行内二次确认态
+    与 HTMX 无刷新删除（hx-post + hx-target="closest tr" + hx-swap="outerHTML swap:200ms"）。
+  - Java 25 Record 模板调用注意：
+    ProjectDto 是不可变 Java 25 Record，在 Thymeleaf SpEL 中统一使用带括号的访问器方法
+    （例如 `${project.title()}`、`${project.id()}`），确保在 JVM 与 GraalVM Native Image 下均稳定解析。
+  - 上下游引用：
+    * 被 templates/projects/list.html 通过 `th:replace="~{projects/project-row :: row(${p})}"` 调用；
+    * 删除请求命中 ResumeAdminController#deleteProjectHtmx（返回 200 空体移除整行）或回退传统 PRG 路由。
+  ==============================================================================
+*/-->
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<body>
+<table>
+    <tbody>
+    <tr th:fragment="row(project)"
+        th:id="'project-row-' + ${project.id()}"
+        class="align-top transition hover:bg-surface-elevated/40">
+        <td class="px-3 py-3.5 text-ink" th:text="${project.displayOrder()}">1</td>
+        <td class="px-3 py-3.5">
+            <strong class="font-semibold text-ink" th:text="${project.title()}">Title</strong>
+            <div class="mt-0.5 text-xs text-muted" th:text="${project.slug()}">slug</div>
+            <div class="mt-1 text-xs text-muted" th:text="${project.summary()}">summary</div>
+        </td>
+        <td class="px-3 py-3.5">
+            <span class="inline-flex items-center rounded-full border border-cyan-brand/35 bg-cyan-brand/15 px-2.5 py-0.5 text-xs font-semibold text-cyan-brand"
+                  th:text="${project.category()}">全栈</span>
+        </td>
+        <td class="px-3 py-3.5">
+            <div class="flex flex-wrap gap-1.5">
+                <span class="inline-flex items-center rounded-full border border-muted/25 bg-muted/15 px-2.5 py-0.5 text-xs font-medium text-muted"
+                      th:each="tech : ${project.techStack()}"
+                      th:text="${tech}">Java 25</span>
+            </div>
+        </td>
+        <td class="px-3 py-3.5">
+            <span th:if="${project.highlight()}"
+                  class="inline-flex items-center rounded-full border border-orange-brand/35 bg-orange-brand/15 px-2.5 py-0.5 text-xs font-semibold text-orange-brand">
+                精选
+            </span>
+            <span th:unless="${project.highlight()}"
+                  class="inline-flex items-center rounded-full border border-muted/25 bg-muted/15 px-2.5 py-0.5 text-xs font-medium text-muted">
+                普通
+            </span>
+        </td>
+        <td class="px-3 py-3.5">
+            <!--/* Alpine.js 声明式行内二次确认态：首次点击「删除」原地展开确认/取消按钮，无需丑陋的 window.confirm 弹窗 */-->
+            <div x-data="{ confirming: false }" class="flex flex-wrap items-center gap-1.5">
+                <button type="button"
+                        x-show="!confirming"
+                        @click="confirming = true"
+                        class="cursor-pointer rounded-lg border border-red-500/40 bg-red-500/15 px-3 py-1 text-xs font-semibold text-red-300 transition hover:bg-red-500/25">
+                    删除
+                </button>
+
+                <div x-show="confirming" x-cloak class="flex items-center gap-1.5">
+                    <!--/* 渐进增强表单：JS 可用时由 HTMX 携带 CSRF 发出局部删除并移除整行；无 JS 时退化为普通 POST + PRG */-->
+                    <form th:action="@{/admin/projects/{id}/delete(id=${project.id()})}"
+                          th:attr="hx-post=@{/admin/projects/{id}/delete(id=${project.id()})}"
+                          hx-target="closest tr"
+                          hx-swap="outerHTML swap:200ms"
+                          method="post"
+                          class="m-0">
+                        <button type="submit"
+                                class="cursor-pointer rounded-lg bg-red-600 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-red-500">
+                            确认删除
+                        </button>
+                    </form>
+                    <button type="button"
+                            @click="confirming = false"
+                            class="cursor-pointer rounded-lg border border-line bg-transparent px-2.5 py-1 text-xs font-semibold text-muted transition hover:bg-surface-elevated hover:text-ink">
+                        取消
+                    </button>
+                </div>
+            </div>
+        </td>
+    </tr>
+    </tbody>
+</table>
+</body>
+</html>

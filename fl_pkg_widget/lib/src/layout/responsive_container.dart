@@ -13,7 +13,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
-/// 【Widget】`ResponsiveContainer`（自定义最大阅读宽度居中容器）
+/// 【Widget】`ResponsiveContainer`（本包自定义最大阅读宽度居中容器）：按父容器实际宽度自动限制最大阅读宽度并调整左右留白。
 ///
 /// - 职责：在超宽显示器上封顶内容最大阅读宽度（默认 `1120px`）并自动居中，同时按容器实际宽度
 ///   阶梯式调整左右呼吸留白（`<520 -> 12px` / `<900 -> 20px` / `>=900 -> 28px`）。
@@ -38,10 +38,8 @@ class ResponsiveContainer extends StatelessWidget {
   // 【注解】@override：覆写 `StatelessWidget.build`，静态校验签名防止拼写或返回类型错误。
   @override
   Widget build(BuildContext context) {
-    // 【Widget】LayoutBuilder（官方布局期约束感知器）：
-    //   【作用/原理】在 Flutter Layout Phase（布局阶段）实时获取父节点下发的 `BoxConstraints`，
-    //               而非等到绘制期或盲目读取整屏 `MediaQuery`。
-    //   【对比取舍】相比 `MediaQuery.sizeOf`，`LayoutBuilder` 具备组件级封装性，无论放到全屏还是窄侧栏都能精确响应。[规范]
+    // 【Widget】LayoutBuilder（Flutter 官方布局期尺寸约束感知器）：在布局阶段实时拿到父容器传进来的真实可用宽度 `BoxConstraints`，
+    // 而不是盲目读取整张浏览器窗口的 `MediaQuery`，这样无论放在全屏还是窄侧栏里都能准确算出合适的左右留白。
     return LayoutBuilder(
       builder: (context, constraints) {
         final availableWidth = constraints.maxWidth;
@@ -51,27 +49,21 @@ class ResponsiveContainer extends StatelessWidget {
             ? 20.0
             : 28.0;
 
-        // 【Widget】Align（官方单子对齐定位组件）：
-        //   【作用/原理】将受 `maxWidth` 限制的内部盒子顶部居中对齐（`Alignment.topCenter`），
-        //               同时向子节点松弛（loosen）紧约束，避免父级紧约束强行拉爆 `ConstrainedBox`！
-        //   【对比取舍】相比 `Center`（水平+垂直居中），`Align(topCenter)` 保证流式内容从顶部自然排布。[强制]
+        // 【Widget】Align（Flutter 官方单子对齐定位组件）：把限宽后的内容区顶部居中摆放，同时放松父级可能传来的紧约束，
+        // 避免外层硬把内部的 `ConstrainedBox` 撑爆；相比会垂直居中的 `Center`，它能让内容从顶部自然往下排布。
         return Align(
           alignment: Alignment.topCenter,
-          // 【Widget】child（松弛约束下的受限内容柱）：交由 `ConstrainedBox` 封顶最大宽度。
-          // 【Widget】ConstrainedBox（官方额外尺寸约束施加器）：
-          //   【作用/原理】向子树叠加 `BoxConstraints(maxWidth: maxWidth)` 上限约束；
-          //   【对比取舍】比功能过重的 `Container` 更轻量，明确表达“只加约束、不做绘制”。[规范]
+          // 【Widget】child（放宽尺寸限制后居中放置的内容柱）：交给里面的 `ConstrainedBox` 把最大阅读宽度封顶在 `maxWidth`。
+          // 【Widget】ConstrainedBox（Flutter 官方额外尺寸约束施加器）：只负责给子组件加上最大宽度上限，不增加任何背景绘制负担，比 `Container` 更轻量。
           child: ConstrainedBox(
             constraints: BoxConstraints(maxWidth: maxWidth),
-            // 【Widget】child（宽度已封顶的内容柱）：继续向下施加呼吸内边距。
-            // 【Widget】Padding（官方留白容器）：
-            //   【作用/原理】从父级可用约束中扣除四周 `padding` 后再传给 `child`，零绘制开销（不创建 Paint 层）。
-            //   【对比取舍】仅需留白时优先用 `Padding` 而非 `Container`，减少一层无用 `DecoratedBox` 嵌套。[规范]
+            // 【Widget】child（宽度已经封顶的内容区）：继续往里套一层随容器宽度动态变化的左右呼吸留白。
+            // 【Widget】Padding（Flutter 官方轻量留白容器）：从父级可用宽度里扣掉四周内边距后再把剩余空间交给业务内容，只做留白不产生多余绘制层。
             child: Padding(
               padding:
                   padding ??
                   EdgeInsets.symmetric(horizontal: horizontalPadding),
-              // 【Widget】child（最终业务内容）：接收扣除 `padding` 后的精确可用宽度约束。
+              // 【Widget】child（外部传入的最终业务内容）：拿到扣除左右留白与最大宽度限制后的精确空间来自由排版。
               child: child,
             ),
           ),
@@ -81,7 +73,7 @@ class ResponsiveContainer extends StatelessWidget {
   }
 }
 
-/// 【Widget】`ResponsiveGrid`（自定义防溢出自适应多列流式栅格）
+/// 【Widget】`ResponsiveGrid`（本包自定义防溢出自适应多列流式栅格）：依据父级实时宽度自动计算列数并让每张卡片高度随内容自然伸缩。
 ///
 /// - 为什么在列表内部嵌套多列卡片时选用 `LayoutBuilder + Wrap`，而不是 `GridView.count(shrinkWrap: true)`？
 ///   【原理 / 性能与排版取舍】[取舍]
@@ -118,11 +110,10 @@ class ResponsiveGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (children.isEmpty) {
-      // 【Widget】SizedBox.shrink（官方零尺寸占位组件）：
-      //   【原理/性能】声明为 `const` 零宽高空盒子，避免空列表继续进入 `LayoutBuilder` 与 `Wrap` 测量阶段。[规范]
+      // 【Widget】SizedBox.shrink（Flutter 官方零尺寸空占位组件）：列表为空时直接返回一个编译期零宽高空盒子，避免无意义地进入 `LayoutBuilder` 与 `Wrap` 测量流程。
       return const SizedBox.shrink();
     }
-    // 【Widget】LayoutBuilder：监听父级实际宽度变化，动态重算列数与每个子项的精确像素宽度。
+    // 【Widget】LayoutBuilder（Flutter 官方布局期尺寸约束感知器）：监听父容器真实可用宽度的变化，动态重新计算当前能放几列以及每张卡片的精确像素宽度。
     return LayoutBuilder(
       builder: (context, constraints) {
         // 防御性判断 `isFinite`：若外层意外处于无界水平滚动容器内，则回退为单列 `minItemWidth` 防止 `NaN/Infinity` 崩溃
@@ -135,17 +126,15 @@ class ResponsiveGrid extends StatelessWidget {
         final columns = rawCols.clamp(1, maxColumns);
         final itemWidth = (maxWidth - spacing * (columns - 1)) / columns;
 
-        // 【Widget】Wrap（官方流式自动换行布局组件）：
-        //   【作用/原理】沿主轴（默认水平）依次排布 `children`，单行空间不足时自动折行（Run），
-        //               通过 `spacing` 控制列间距、`runSpacing` 控制行间距，天然支持不定高子卡片。
-        //   【对比取舍】相比 `Row`（单行不换行易溢出）与 `GridView`（固定宽高比），最适合多行文案卡片矩阵。[取舍]
+        // 【Widget】Wrap（Flutter 官方流式自动换行布局组件）：按行依次排布全部卡片并在单行放不下时自动折到下一行，
+        // 同时用 `spacing` 和 `runSpacing` 控制列间距与行间距，比固定宽高比的 `GridView` 更适合多行文字卡片，不会把高卡片切掉或报溢出。
         return Wrap(
           spacing: spacing,
           runSpacing: runSpacing,
-          // 【Widget】children（等宽不定高栅格项集合）：每个子项由定宽 `SizedBox` 锁定精确列宽、高度自由伸展。
+          // 【Widget】children（等宽但不限高的卡片列表）：把外部传入的每张卡片包进定宽 `SizedBox`，让宽度严格对齐列宽、高度按内容自然撑开。
           children: <Widget>[
             for (final child in children)
-              // 【Widget】SizedBox（官方定尺寸约束盒）：仅固定宽度为 `itemWidth`，`height` 留空以放行内容自然撑高。
+              // 【Widget】SizedBox（Flutter 官方固定尺寸约束盒）：只把宽度锁死在刚算出的 `itemWidth`，不限制高度，让内部文字和元素自由撑高。
               SizedBox(width: itemWidth, child: child),
           ],
         );

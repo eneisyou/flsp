@@ -1,0 +1,58 @@
+<!--/*
+  ==============================================================================
+  【L1 文件定位】访客留言与面试邀约审核列表页（templates/visitors/list.html）
+  ------------------------------------------------------------------------------
+  - 职责：展示来自 sp_svc_visitor 的全量留言记录，并将单条留言的展示、HTMX 无刷新审核通过
+    以及 Alpine 二次确认删除全部封装到同业务域碎片 templates/visitors/visitor-row.html 中。
+  - 上下游引用：
+    * 由 VisitorAdminController#listVisitors 返回视图名 "visitors/list" 渲染；
+    * 通过 `th:replace="~{visitors/visitor-row :: row(${m})}"` 渲染每条访客留言行。
+  ==============================================================================
+*/-->
+<!DOCTYPE html>
+<html lang="zh-CN"
+      xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{common/layout}">
+<head>
+    <title>访客留言审核</title>
+</head>
+<body>
+<div layout:fragment="content">
+    <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-bold text-ink">访客留言与面试邀约审核</h1>
+            <p class="mt-1 text-sm text-muted">
+                点击「审核通过」将由 HTMX 向服务端请求单行碎片原地刷新，零整页重载即可公开至前台作品集
+            </p>
+        </div>
+    </div>
+
+    <div class="overflow-hidden rounded-2xl border border-line bg-surface p-5 shadow-xl">
+        <div th:if="${#lists.isEmpty(messages)}" class="py-8 text-center text-sm text-muted">
+            暂无访客留言或邀约记录。
+        </div>
+
+        <div th:if="${!#lists.isEmpty(messages)}" class="overflow-x-auto">
+            <table class="w-full border-collapse text-left text-sm">
+                <thead>
+                <tr class="border-b border-line text-xs font-semibold tracking-wider text-muted uppercase">
+                    <th class="px-3 py-3">访客信息</th>
+                    <th class="px-3 py-3">类型</th>
+                    <th class="px-3 py-3">留言内容</th>
+                    <th class="px-3 py-3">状态</th>
+                    <th class="px-3 py-3">操作</th>
+                </tr>
+                </thead>
+                <tbody class="divide-y divide-line">
+                <!--/* 委托同业务域碎片 visitors/visitor-row.html 渲染单行，审核通过时 Controller 直接复用同一碎片局部返回 */-->
+                <th:block th:each="m : ${messages}">
+                    <tr th:replace="~{visitors/visitor-row :: row(${m})}"></tr>
+                </th:block>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+</body>
+</html>

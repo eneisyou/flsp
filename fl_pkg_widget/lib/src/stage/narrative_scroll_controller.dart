@@ -10,7 +10,7 @@
 //   4) **Stage 4 (`1.85 -> 3.20`)**：左 28% 常驻 3D 视窗 + 右 72% 杂志面板横滑推进（`panelProgress`：
 //      `01 项目 -> 02 技能 -> 03 邀约 -> 04 AI 分身`）。
 // - 上下游联动：
-//   * 宿主挂载：`fl_app_client/.../PortfolioShellPage` 在 `initState` 中调用 `attach(this)` 绑定 `TickerProvider`；
+//   * 宿主挂载：`fl_app_client/.../PortfolioShellPage` 在 `initState` 中调用 `attach(this)` 接入页面的 `TickerProvider` 帧同步源；
 //   * 监听驱动：外层用官方 `ListenableBuilder(listenable: _scrollController, ...)` 精准局部重绘 3D 舞台与横滑面板；
 //   * 防冲突锁：打开 `/projects/:slug` 详情页或鼠标悬停于内层可滚动列表时设置 `lockScroll = true` 屏蔽外层主轴。
 // =============================================================================
@@ -167,7 +167,7 @@ class NarrativeScrollController extends ChangeNotifier {
     return presets[index];
   }
 
-  /// 绑定宿主 `State` 提供的 `TickerProvider`（如 `SingleTickerProviderStateMixin`）并初始化按需帧循环。
+  /// 接入宿主 `State` 提供的 `TickerProvider`（如 `SingleTickerProviderStateMixin`）并初始化按需帧循环。
   void attach(TickerProvider vsync) {
     _ticker?.dispose();
     _lastTick = null;

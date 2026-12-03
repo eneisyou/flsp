@@ -20,6 +20,22 @@ import java.util.List;
  *   【原理】把同属简历展示域的 10 个紧凑 Record 收拢在一个契约命名空间下，既避免 10 个几行小文件爆炸，
  *   又方便前后端联调时在一个文件里核对所有 JSON 字段名（蛇形 {@code snake_case}）。
  *   【性质】[本项目架构取舍]
+ * - 【Java 25 替代旧版 Lombok 注解对照（大白话速查）】
+ *   <ul>
+ *     <li><b>Java 25 {@code record} 替代旧版 Lombok {@code @Value}</b>：
+ *         以前想写一个“创建后字段就不能再改”的数据对象，常要在普通类上贴 {@code @Value} 让 Lombok 在编译时帮忙生成
+ *         {@code private final} 字段、全参构造器、读取方法以及 {@code equals/hashCode/toString}；
+ *         现在直接写 {@code public record ProfileDto(Long id, String fullName, ...)}，Java 编译器原生就全部自带，
+ *         不依赖任何第三方注解处理器，也不再出现 IDE 插件版本不兼容的问题。</li>
+ *     <li><b>Java 原生 {@code var} / {@code final var} 替代旧版 Lombok {@code val}</b>：
+ *         以前写 {@code val list = List.of("a", "b");} 是靠 Lombok 把 {@code val} 偷偷改写成 {@code final List<String>}；
+ *         现在直接用 JDK 原生语法 {@code final var list = List.of("a", "b");}（或可变局部变量 {@code var}），
+ *         效果完全等价且不需要引入额外的 Lombok 导入语句。</li>
+ *     <li><b>Java 原生 {@code try-with-resources} 替代旧版 Lombok {@code @Cleanup}</b>：
+ *         以前在流或数据库连接前写 {@code @Cleanup InputStream in = ...} 是为了省去手写 {@code finally { in.close(); }}；
+ *         现在直接写 {@code try (var in = openStream()) { ... }}，只要离开大括号，JVM 就会自动把资源安全关掉，
+ *         遇到异常也不会吞掉主异常，比 {@code @Cleanup} 更直观、更标准。</li>
+ *   </ul>
  */
 public final class ResumeContracts {
 
@@ -39,7 +55,7 @@ public final class ResumeContracts {
     public record ProfileDto(
             // 数据库自增主键
             Long id,
-            // 【注解】@JsonProperty：Jackson 序列化/反序列化属性重命名注解，将 Java 驼峰成员 `fullName` 绑定为 JSON 蛇形键 `"full_name"`。
+            // 【注解】@JsonProperty：这是 Jackson 提供的 JSON 字段改名注解，用来告诉序列化引擎把 Java 里驼峰命名的 `fullName` 字段和对外传输 JSON 里的蛇形键名 `"full_name"` 一一对应起来。
             // 【原理】Jackson 3 读取 Record 规范构造器参数上的 @JsonProperty 元数据，在编解码 JSON 时绕开字段名差异，无需额外配置全局 NamingStrategy。
             // 【性质】[跨端契约规范] 与前端 Dart Freezed `@JsonKey(name: 'full_name')` 严格 1:1 对齐，保证多语言传输协议统一蛇形风格。
             @JsonProperty("full_name") String fullName,

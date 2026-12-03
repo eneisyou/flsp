@@ -1,0 +1,60 @@
+# ==============================================================================
+# 【L1 文件定位】sp_svc_admin_vendor 运行时主配置（Tailwind v4 + HTMX + Alpine 现代 SSR 后台）
+# ------------------------------------------------------------------------------
+# - 职责：配置服务监听端口（默认 8084）、平台线程池模型、Thymeleaf 模板缓存开关、
+#   管理员账号密码环境变量注入，以及下游简历服务与访客服务的 HTTP RPC 地址。
+# - 上下游引用：
+#   * 由 AdminSecurityConfig 读取 me.eneisyou.sp-svc-admin-vendor.username / password；
+#   * 由 AdminHttpClientConfig 读取 me.eneisyou.clients.resume-url / visitor-url；
+#   * 与 sp_svc_admin_vanilla（默认端口 8184）形成可同时启动对照的双后台配置。
+# - 安全铁律：[生产强制] 线上部署必须通过云端 Secret Manager 覆盖 ADMIN_PASSWORD，绝不沿用本地默认密码。
+# ==============================================================================
+
+server:
+  # 优先读取云平台注入的 PORT 环境变量来监听端口，本地开发未设置时默认监听 8084 端口（与 vanilla 版的 8184 端口错开以便同时启动对比）
+  port: ${PORT:8084}
+  # 收到容器 SIGTERM 停机信号时停止接收新请求，等待正在处理的表单提交和 HTMX 请求完成后再优雅退出
+  shutdown: graceful
+
+spring:
+  application:
+    # 微服务在日志、Actuator 与容器镜像中的统一逻辑标识名称
+    name: sp-svc-admin-vendor
+
+  # 【对照教学 · 线程模型方案 A：经典平台线程池】
+  # 管理后台属于极低并发的内部操作面板（通常仅有管理员本人使用），保留默认 Tomcat 平台线程池即可稳定运行，
+  # 与高并发外部流量入口 sp_svc_visitor / sp_svc_twin 开启 Java 25 虚拟线程形成清晰选型对照。
+  threads:
+    virtual:
+      enabled: false
+
+  # ----------------------------------------------------------------------------
+  # Thymeleaf 服务端模板渲染配置
+  # ----------------------------------------------------------------------------
+  thymeleaf:
+    # 本地开发默认设为 false，这样修改任意业务域模板碎片后刷新浏览器就能立即看到变化；
+    # 生产环境应通过环境变量 THYMELEAF_CACHE=true 启用解析缓存以减少重复编译开销。
+    cache: ${THYMELEAF_CACHE:false}
+
+# ------------------------------------------------------------------------------
+# 后台管理员凭据与下游微服务 RPC 目标地址
+# ------------------------------------------------------------------------------
+me:
+  eneisyou:
+    sp-svc-admin-vendor:
+      # 由 AdminSecurityConfig#userDetailsService 注入并在内存中经 BCrypt 哈希后托管
+      username: ${ADMIN_USERNAME:admin}
+      password: ${ADMIN_PASSWORD:admin2026}
+    clients:
+      # 由 AdminHttpClientConfig 注入到 ResumeAdminClient 与 VisitorAdminClient 声明式代理
+      resume-url: ${RESUME_SERVICE_URL:http://localhost:8081}
+      visitor-url: ${VISITOR_SERVICE_URL:http://localhost:8082}
+
+# ------------------------------------------------------------------------------
+# Spring Boot Actuator 健康探针（/actuator/health 已在 AdminSecurityConfig 中匿名放行）
+# ------------------------------------------------------------------------------
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics

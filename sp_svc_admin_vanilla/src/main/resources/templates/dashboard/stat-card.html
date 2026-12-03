@@ -1,0 +1,21 @@
+<!--/*
+  ==============================================================================
+  【L1 文件定位】仪表盘统计指标卡片碎片（templates/dashboard/stat-card.html）
+  ------------------------------------------------------------------------------
+  - 职责：封装可复用的单张 KPI 指标卡片碎片 `th:fragment="card(label, value, accent)"`，
+    支持科技青与流光橙两种强调色变体。
+  - 上下游引用：
+    * 被 templates/dashboard/index.html 通过 `th:replace="~{dashboard/stat-card :: card(...)}"` 复用 4 次。
+  ==============================================================================
+*/-->
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<body>
+<div th:fragment="card(label, value, accent)" class="card">
+    <div class="stat-label" th:text="${label}">指标名称</div>
+    <div class="stat-value"
+         th:classappend="${accent == 'orange'} ? ' accent-orange'"
+         th:text="${value}">0</div>
+</div>
+</body>
+</html>

@@ -31,7 +31,7 @@ rootProject.name = "flsp"
 //      产物本质都是标准 Maven JAR + POM（及插件 marker POM），完全原生支持发布到 GitHub Packages (Maven)！
 //    - 特别注意：Dart / Flutter 包（da_pkg_common、fl_pkg_widget）不能发到 GitHub Packages，
 //      因为 GitHub Packages 尚未支持 Dart Pub 协议；前端私有包采用「独立 GitHub 仓库 + Git Tag」，
-//      详见 fl_pkg_widget/pubspec.yaml 与 fl_app_client/pubspec.yaml 中的注释指南。
+//      详见 fl_pkg_widget/pubspec.yaml 与 fl_app_client_{bloc,cubit,riverpod}/pubspec.yaml 中的注释指南。
 // 2. 为什么需要为每个独立仓库分别写一个 `maven { ... }` 块？
 //    - GitHub Packages (Maven) 的仓库 URL 是按 GitHub 仓库维度隔离的：
 //      `https://maven.pkg.github.com/<OWNER>/<REPOSITORY>`。
@@ -166,15 +166,19 @@ dependencyResolutionManagement {
 // ==============================================================================
 // 【L2 阶段三：多模块目录纳管（Project Tree）】
 // ------------------------------------------------------------------------------
-// 【作用】注册平铺在根目录下的 6 个 Java/Spring 子模块（前缀规范：ja_=纯Java, sp_=Spring, lib_=类库, svc_=微服务）。
-// 【原理】不设中间父目录（如 backend/），保持模块路径极短（`:sp_svc_resume:bootRun`），且模块名与磁盘目录 1:1 映射。
+// 【作用】注册平铺在根目录下的 10 个 Java/Spring 子模块（前缀规范：ja_=纯Java, sp_=Spring, lib_=类库, svc_=微服务）。
+// 【原理】不设中间父目录（如 backend/），保持模块路径极短（`:sp_svc_resume_jpa:bootRun`），且模块名与磁盘目录 1:1 映射。
 // 【性质】[Gradle 强制] 只有被 include 的目录才会被 Gradle 识别为子工程并应用根 build.gradle.kts 规则。
 // ==============================================================================
 include(
-    "ja_lib_common",  // 纯 Java 25 公共契约（零 Spring 依赖，与 da_pkg_common 对称；未来可独立发 GitHub Packages Maven）
-    "sp_lib_config",  // Spring Boot 4 多 @AutoConfiguration 自动配置库（未来可独立发 GitHub Packages Maven）
-    "sp_svc_resume",  // 简历与作品集服务（JPA + MyBatis 双持久化对照 + 平台线程 + Spring Cache；构建 Native 容器镜像）
-    "sp_svc_visitor", // 访客互动服务（JPA + Java 25 虚拟线程/ScopedValue + Spring 7 @ConcurrencyLimit + RabbitMQ DLQ；构建 Native 镜像）
-    "sp_svc_twin",    // AI 数字分身服务（虚拟线程 + @HttpExchange + Resilience4j 熔断 + @RedisHash + Spring AI 2.0 @Tool；构建 Native 镜像）
-    "sp_svc_admin"    // 个人管理后台（平台线程 + Thymeleaf SSR + Spring Security 7 + Spring 7 @Retryable；构建 Native 镜像）
+    "ja_lib_common",          // 纯 Java 25 公共契约（零 Spring 依赖，与 da_pkg_common 对称；未来可独立发 GitHub Packages Maven）
+    "sp_lib_config",          // Spring Boot 4 多 @AutoConfiguration 自动配置库（未来可独立发 GitHub Packages Maven）
+    "sp_svc_resume_jpa",      // 简历与作品集服务 · 纯 Spring Data JPA 路线（端口 ${PORT:8081}，@Version 乐观锁 + JPQL 聚合 + Spring Cache）
+    "sp_svc_resume_mybatis",  // 简历与作品集服务 · 纯 MyBatis 4.0.1 路线（端口 ${PORT:8181}，手写 CAS SQL 乐观锁 + 动态 SQL + Spring Cache）
+    "sp_svc_visitor_jpa",     // 访客互动服务 · 纯 JPA + 虚拟线程 + 事务全景路线（端口 ${PORT:8082}，REQUIRES_NEW + AFTER_COMMIT + RabbitMQ DLQ）
+    "sp_svc_visitor_mybatis", // 访客互动服务 · 纯 MyBatis + 虚拟线程 + 事务全景路线（端口 ${PORT:8182}，原子点赞 SQL + REQUIRES_NEW + RabbitMQ DLQ）
+    "sp_svc_twin_r4j",        // AI 数字分身服务 · 传统稳健 Resilience4j 全家桶路线（端口 ${PORT:8083}，平台线程 + StringRedisTemplate + Spring AI 2.0）
+    "sp_svc_twin_vt",         // AI 数字分身服务 · Java 25 虚拟线程 + Spring 7 官方推荐路线（端口 ${PORT:8183}，ScopedValue + @Retryable/@ConcurrencyLimit + Resilience4j 熔断）
+    "sp_svc_admin_vendor",    // 个人管理后台 · Tailwind v4 CLI + 本地静态 HTMX/Alpine 路线（端口 ${PORT:8084}，业务域 Thymeleaf 碎片 + Spring Security 7）
+    "sp_svc_admin_vanilla"    // 个人管理后台 · 纯原生模块化 CSS + 原生 ES JS 路线（端口 ${PORT:8184}，业务域 Thymeleaf 碎片 + Spring Security 7）
 )

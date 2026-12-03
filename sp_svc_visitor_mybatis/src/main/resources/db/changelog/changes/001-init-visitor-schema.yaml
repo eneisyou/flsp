@@ -1,0 +1,56 @@
+# ==============================================================================
+# 【L1 文件定位】Liquibase 变更集 001：初始化访客留言表、项目互动统计表与联合索引
+# ------------------------------------------------------------------------------
+# - 表与 Java 实体对应关系：
+#   * t_visitor_message -> VisitorMessageEntity（纯 MyBatis POJO，存放留言与审核标志位）
+#   * t_project_stats   -> ProjectStatsEntity（纯 MyBatis POJO，存放项目点赞与浏览总数）
+# - 共享模式防冲突机制：本文件通过 logicalFilePath 固定变更集的逻辑路径标识，这样 MyBatis 版与
+#   JPA 版连接同一个 visitor 模式时，Liquibase 根据 (id + author + logicalFilePath)
+#   就能认出这是同一条已经跑过的建表记录，既不会重复建表也不会报校验和冲突。
+# ==============================================================================
+databaseChangeLog:
+  - changeSet:
+      id: 001-create-visitor-tables
+      author: eneisyou
+      logicalFilePath: db/changelog/changes/001-init-visitor-schema.yaml
+      comment: 初始化访客留言面试邀约表与项目互动统计表
+      # 前置条件守卫：如果目标库里已经存在 t_visitor_message 表，就把本变更直接标记为已执行而不是抛错中断启动。
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            tableExists:
+              tableName: t_visitor_message
+      changes:
+        # 1. 创建访客留言与面试邀约主表，approved 默认设为 false，保证必须先经过管理员审核才能在前台公开显示。
+        - createTable:
+            tableName: t_visitor_message
+            columns:
+              - column: { name: id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: visitor_name, type: VARCHAR(64), constraints: { nullable: false } }
+              - column: { name: company, type: VARCHAR(120) }
+              - column: { name: role, type: VARCHAR(80) }
+              - column: { name: contact, type: VARCHAR(120) }
+              - column: { name: message_type, type: VARCHAR(32), defaultValue: "GUESTBOOK", constraints: { nullable: false } }
+              - column: { name: content, type: TEXT, constraints: { nullable: false } }
+              - column: { name: approved, type: BOOLEAN, defaultValueBoolean: false, constraints: { nullable: false } }
+              - column: { name: created_at, type: TIMESTAMP, defaultValueComputed: CURRENT_TIMESTAMP }
+        # 2. 创建项目点赞与浏览统计表，通过 project_slug 唯一键与简历服务松耦合关联，高频点赞不会拖垮简历缓存。
+        - createTable:
+            tableName: t_project_stats
+            columns:
+              - column: { name: id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: project_slug, type: VARCHAR(80), constraints: { nullable: false, unique: true } }
+              - column: { name: like_count, type: BIGINT, defaultValueNumeric: 0, constraints: { nullable: false } }
+              - column: { name: view_count, type: BIGINT, defaultValueNumeric: 0, constraints: { nullable: false } }
+              - column: { name: updated_at, type: TIMESTAMP, defaultValueComputed: CURRENT_TIMESTAMP }
+        # 3. 为前台公开列表查询建立联合索引，让按审核状态过滤并按创建时间倒序排列时尽量走索引减少全表排序。
+        - createIndex:
+            indexName: idx_visitor_message_approved_created
+            tableName: t_visitor_message
+            columns:
+              - column: { name: approved }
+              - column: { name: created_at }
+      # 回滚步骤：按建表逆序安全删除两张业务表，确保版本回退干净利落。
+      rollback:
+        - dropTable: { tableName: t_project_stats }
+        - dropTable: { tableName: t_visitor_message }

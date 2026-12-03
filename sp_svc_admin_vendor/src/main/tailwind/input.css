@@ -1,0 +1,30 @@
+/* ============================================================================
+ * 【L1 文件定位】Tailwind CSS v4 编译入口文件（sp_svc_admin_vendor/src/main/tailwind/input.css）
+ * ----------------------------------------------------------------------------
+ * - 职责：向 Tailwind CSS v4 Standalone CLI 声明基础指令、模板扫描范围与全站黑·青·橙设计令牌，
+ *   经 CLI 编译压缩后产出 src/main/resources/static/css/vendor/tailwind.css。
+ * - 上下游引用：
+ *   * 被 sp_svc_admin_vendor/build.gradle.kts 中的 buildTailwindCss 任务作为 `-i` 输入文件读取；
+ *   * 通过 `@source "../resources/templates"` 精确告知 Tailwind v4 扫描所有业务域 Thymeleaf 模板；
+ *   * 编译后的 tailwind.css 由 templates/common/head.html 直接引入。
+ * - Tailwind v4 关键演进：
+ *   彻底告别旧版 tailwind.config.js，直接用 CSS 原生的 `@import "tailwindcss";`、
+ *   `@source` 扫描目录指令和 `@theme` 设计变量声明完成全部配置，实现零 Node.js 纯静态编译！
+ * ============================================================================ */
+
+@import "tailwindcss";
+
+/* 告知 Tailwind v4 Oxide 引擎只扫描本模块的 Thymeleaf 模板目录，按需抽出实际使用到的原子类 */
+@source "../resources/templates";
+
+/* 定义与前台 Flutter 深色青橙视觉语言完全一致的主题色板令牌（自动生成 bg-canvas、border-line、text-cyan-brand 等原子类） */
+@theme {
+  --color-canvas: #080b12;
+  --color-surface: #111827;
+  --color-surface-elevated: #172033;
+  --color-line: #24314a;
+  --color-ink: #e5edf8;
+  --color-muted: #8fa1bf;
+  --color-cyan-brand: #06b6d4;
+  --color-orange-brand: #f97316;
+}

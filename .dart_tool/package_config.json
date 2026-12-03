@@ -236,6 +236,12 @@
       "languageVersion": "3.13"
     },
     {
+      "name": "flutter_riverpod",
+      "rootUri": "file:///Users/eneisyou/.pub-cache/hosted/pub.dev/flutter_riverpod-3.5.0",
+      "packageUri": "lib/",
+      "languageVersion": "3.12"
+    },
+    {
       "name": "flutter_test",
       "rootUri": "file:///Users/eneisyou/Documents/flsp/flutter/packages/flutter_test",
       "packageUri": "lib/",
@@ -476,6 +482,30 @@
       "languageVersion": "2.12"
     },
     {
+      "name": "riverpod",
+      "rootUri": "file:///Users/eneisyou/.pub-cache/hosted/pub.dev/riverpod-3.5.0",
+      "packageUri": "lib/",
+      "languageVersion": "3.12"
+    },
+    {
+      "name": "riverpod_analyzer_utils",
+      "rootUri": "file:///Users/eneisyou/.pub-cache/hosted/pub.dev/riverpod_analyzer_utils-1.0.0",
+      "packageUri": "lib/",
+      "languageVersion": "3.12"
+    },
+    {
+      "name": "riverpod_annotation",
+      "rootUri": "file:///Users/eneisyou/.pub-cache/hosted/pub.dev/riverpod_annotation-4.0.8",
+      "packageUri": "lib/",
+      "languageVersion": "3.12"
+    },
+    {
+      "name": "riverpod_generator",
+      "rootUri": "file:///Users/eneisyou/.pub-cache/hosted/pub.dev/riverpod_generator-4.0.10",
+      "packageUri": "lib/",
+      "languageVersion": "3.12"
+    },
+    {
       "name": "shelf",
       "rootUri": "file:///Users/eneisyou/.pub-cache/hosted/pub.dev/shelf-1.4.3",
       "packageUri": "lib/",
@@ -542,6 +572,12 @@
       "languageVersion": "3.4"
     },
     {
+      "name": "state_notifier",
+      "rootUri": "file:///Users/eneisyou/.pub-cache/hosted/pub.dev/state_notifier-1.0.0",
+      "packageUri": "lib/",
+      "languageVersion": "2.12"
+    },
+    {
       "name": "stream_channel",
       "rootUri": "file:///Users/eneisyou/.pub-cache/hosted/pub.dev/stream_channel-2.1.4",
       "packageUri": "lib/",
@@ -588,6 +624,12 @@
       "rootUri": "file:///Users/eneisyou/.pub-cache/hosted/pub.dev/typed_data-1.4.0",
       "packageUri": "lib/",
       "languageVersion": "3.5"
+    },
+    {
+      "name": "uuid",
+      "rootUri": "file:///Users/eneisyou/.pub-cache/hosted/pub.dev/uuid-4.6.0",
+      "packageUri": "lib/",
+      "languageVersion": "3.0"
     },
     {
       "name": "vector_math",
@@ -662,8 +704,20 @@
       "languageVersion": "3.14"
     },
     {
-      "name": "fl_app_client",
-      "rootUri": "../fl_app_client",
+      "name": "fl_app_client_bloc",
+      "rootUri": "../fl_app_client_bloc",
+      "packageUri": "lib/",
+      "languageVersion": "3.14"
+    },
+    {
+      "name": "fl_app_client_cubit",
+      "rootUri": "../fl_app_client_cubit",
+      "packageUri": "lib/",
+      "languageVersion": "3.14"
+    },
+    {
+      "name": "fl_app_client_riverpod",
+      "rootUri": "../fl_app_client_riverpod",
       "packageUri": "lib/",
       "languageVersion": "3.14"
     }

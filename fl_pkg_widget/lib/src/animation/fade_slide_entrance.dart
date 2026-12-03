@@ -44,7 +44,7 @@ class FadeSlideEntrance extends StatefulWidget {
   /// 缓动曲线（默认 `Curves.easeOutCubic`，初速轻快、末段柔和刹车落定）。
   final Curve curve;
 
-  // 【注解】@override（覆写 `StatefulWidget.createState`）：绑定持有 `AnimationController` 的私有状态对象。
+  // 【注解】@override（覆写 `StatefulWidget.createState`）：创建专门管理 `AnimationController` 生命周期与延迟计时器的私有状态对象。
   @override
   State<FadeSlideEntrance> createState() => _FadeSlideEntranceState();
 }
@@ -107,11 +107,8 @@ class _FadeSlideEntranceState extends State<FadeSlideEntrance>
     //               `FadeTransition` 在显式控制器场景下性能最优。[规范]
     return FadeTransition(
       opacity: _opacity,
-      // 【Widget】child（受显式透明度图层包裹的子树）：直接承接位移变换层。
-      // 【Widget】SlideTransition（官方显式相对位移过渡组件，继承自 `AnimatedWidget`）：
-      //   【作用/原理】底层通过 `FractionalTranslation` 修改 GPU 绘制矩阵，完全不触发父子重新布局（Relayout）；
-      //               `position` 为相对自身宽高的比例偏移，天然适配任意尺寸卡片。
-      //   【对比取舍】相比修改 `Padding` / `Margin`（每帧触发昂贵 Layout），纯矩阵平移零布局抖动。[规范]
+      // 【Widget】child（淡入透明度图层内部包裹的子树）：把外层的透明度动画继续传递给里面的上浮位移变换层，让两种动画同步生效。
+      // 【Widget】SlideTransition（Flutter 官方显式相对位移过渡组件）：直接修改 GPU 绘制矩阵让组件从下方轻盈上浮落位，全程不触发父子重新布局。
       child: SlideTransition(
         position: _slide,
         // 【Widget】child（业务目标组件）：直接复用外部传入的 `widget.child` 实例，动画全程零次 rebuild。

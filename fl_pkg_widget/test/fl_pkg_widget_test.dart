@@ -11,6 +11,7 @@
 // - 执行命令：在 `fl_pkg_widget/` 目录下运行 `flutter test`。
 // =============================================================================
 
+import 'package:da_pkg_common/da_pkg_common.dart';
 import 'package:fl_pkg_widget/fl_pkg_widget.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -165,28 +166,28 @@ void main() {
     ) async {
       var tapped = false;
       await tester.pumpWidget(
-        // 【Widget】MaterialApp：挂载全站电影三色主题。
+        // 【Widget】MaterialApp（Flutter 测试根应用容器）：把全站的黑青橙电影主题挂到测试环境里，让子组件可以正常读取主题色。
         MaterialApp(
           theme: buildFlspTheme(),
-          // 【Widget】Scaffold：承载响应式设计系统组合测试树。
+          // 【Widget】Scaffold（Flutter 官方页面基础脚手架）：提供测试画布和 Material 交互环境，用来装载下方的设计系统组合组件。
           home: Scaffold(
-            // 【Widget】ResponsiveContainer：测试最大宽度约束与自适应边距。
+            // 【Widget】ResponsiveContainer（本包自定义响应式限宽容器）：验证外层容器能按屏幕宽度收窄内容并给出合理的左右留白。
             body: ResponsiveContainer(
-              // 【Widget】child（响应式容器内的多列流式栅格）：接收受限可用宽度。
-              // 【Widget】ResponsiveGrid：测试基于 `LayoutBuilder + Wrap` 的列宽计算。
+              // 【Widget】child（放入响应式容器里的内容子项）：把经过最大宽度限制后的可用空间直接交给里面的流式栅格去排版。
+              // 【Widget】ResponsiveGrid（本包自定义自适应多列栅格）：验证栅格可以根据父容器给出的可用宽度自动算好列宽并换行。
               child: ResponsiveGrid(
                 minItemWidth: 200,
-                // 【Widget】children（单张带显式交错入场动画的磨砂玻璃卡片）：端到端联调三组件。
+                // 【Widget】children（栅格里摆放的卡片列表）：放入一张包着入场动效的磨砂卡片，一次性验证三个设计系统组件联动正常。
                 children: <Widget>[
-                  // 【Widget】FadeSlideEntrance：测试 40ms 延迟后的显式 `AnimationController` 淡入上浮生命周期。
+                  // 【Widget】FadeSlideEntrance（本包自定义显式淡入上浮组件）：验证延迟 40 毫秒后启动动画、结束后正常释放定时器不泄漏。
                   FadeSlideEntrance(
                     delay: const Duration(milliseconds: 40),
-                    // 【Widget】child（受入场动效驱动的磨砂卡片）：验证点击回调无遮挡透传。
-                    // 【Widget】GlassCard：测试半透明深青玻璃渲染与 `onTap` 手势触发。
+                    // 【Widget】child（接受入场动画驱动的子卡片）：把磨砂玻璃卡片包在动画层里，验证动画结束后点击事件能顺利传到卡片回调。
+                    // 【Widget】GlassCard（本包自定义磨砂玻璃卡片）：验证半透明深青背景能正常渲染，并且点击后会触发传入的 `onTap` 回调把 `tapped` 置为真。
                     child: GlassCard(
                       onTap: () => tapped = true,
-                      // 【Widget】child（卡片内测试文本）：作为查找锚点与点击目标。
-                      // 【Widget】Text：`const` 卡片内容文本。
+                      // 【Widget】child（卡片内部放置的示例内容）：用一段清晰的文字作为测试里的查找标记和模拟点击的目标位置。
+                      // 【Widget】Text（Flutter 官方文本组件）：渲染编译期常量测试文案，供下方 `find.text` 查找并触发点击验证。
                       child: const Text('Java 25 + MyBatis'),
                     ),
                   ),
@@ -205,6 +206,111 @@ void main() {
       await tester.tap(find.text('Java 25 + MyBatis'));
       await tester.pump();
       expect(tapped, isTrue);
+    });
+  });
+
+  // ---------------------------------------------------------------------------
+  // 测试组 5：共享业务视图壳层 PortfolioShellView 组件冒烟测试（零状态管理依赖）
+  // ---------------------------------------------------------------------------
+  group('PortfolioShellView', () {
+    testWidgets('renders Stage 1 intro, floating navbar, and optional state architecture badge', (
+      WidgetTester tester,
+    ) async {
+      // 显式将无头测试视口设置为桌面宽屏 1440x900，确保完整展开顶栏章节并检验左下角架构徽章。
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        // 【Widget】MaterialApp（Flutter 测试根应用容器）：为共享壳层注入黑青橙电影主题与方向上下文。
+        MaterialApp(
+          theme: buildFlspTheme(),
+          // 【Widget】PortfolioShellView（被测零状态依赖全视口 3D 叙事外壳组件）：直接通过纯参数注入离线演示快照。
+          home: PortfolioShellView(
+            bundle: DemoResumeData.bundle,
+            analytics: DemoResumeData.analytics,
+            selectedCategory: null,
+            onCategorySelected: (_) {},
+            visitorMessages: DemoResumeData.visitorMessages,
+            projectStats: DemoResumeData.initialProjectStats,
+            likedSlugs: const <String>{},
+            onSubmitVisitorMessage: (_) {},
+            onLikeProject: (_) {},
+            twinMessages: const <TwinChatEntry>[TwinRepository.welcomeEntry],
+            suggestedQuestions: TwinRepository.defaultSuggestedQuestions,
+            onAskTwin: (_) {},
+            onResetTwin: () {},
+            onOpenProjectDetail: (_) {},
+            onCloseProjectDetail: () {},
+            stateBadgeLabel: 'Riverpod',
+          ),
+        ),
+      );
+
+      // 显式推进固定时长帧而非调用 pumpAndSettle，避免 3D 舞台无限循环呼吸动画导致测试超时。
+      await tester.pump(const Duration(milliseconds: 120));
+
+      expect(find.text('About Eneisyou'), findsOneWidget);
+      expect(find.text('eneisyou'), findsOneWidget);
+      expect(find.text('01 项目'), findsOneWidget);
+      expect(find.text('AI 分身'), findsOneWidget);
+      expect(find.text('STATE · Riverpod'), findsOneWidget);
+    });
+
+    testWidgets('renders ScopedProjectDetailView overlay and dispatches back/like callbacks', (
+      WidgetTester tester,
+    ) async {
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      String? likedSlug;
+      var closed = false;
+
+      await tester.pumpWidget(
+        // 【Widget】MaterialApp（Flutter 测试根应用容器）：提供电影主题与轻提示宿主环境。
+        MaterialApp(
+          theme: buildFlspTheme(),
+          // 【Widget】PortfolioShellView（被测共享叙事外壳）：传入 `activeProjectSlug` 模拟直链打开右侧局域详情。
+          home: PortfolioShellView(
+            bundle: DemoResumeData.bundle,
+            analytics: DemoResumeData.analytics,
+            selectedCategory: null,
+            onCategorySelected: (_) {},
+            visitorMessages: DemoResumeData.visitorMessages,
+            projectStats: DemoResumeData.initialProjectStats,
+            likedSlugs: const <String>{},
+            onSubmitVisitorMessage: (_) {},
+            onLikeProject: (slug) => likedSlug = slug,
+            twinMessages: const <TwinChatEntry>[TwinRepository.welcomeEntry],
+            suggestedQuestions: TwinRepository.defaultSuggestedQuestions,
+            onAskTwin: (_) {},
+            onResetTwin: () {},
+            activeProjectSlug: 'flsp-monorepo',
+            onOpenProjectDetail: (_) {},
+            onCloseProjectDetail: () => closed = true,
+            stateBadgeLabel: 'Bloc',
+          ),
+        ),
+      );
+
+      // 推进足够帧数以完成 ScopedProjectDetailView 内部的 340ms FadeSlideEntrance 入场过渡。
+      await tester.pump(const Duration(milliseconds: 420));
+
+      expect(find.text('返回 01 精选项目'), findsOneWidget);
+      expect(find.text('flsp 全栈 3D 叙事作品集平台'), findsOneWidget);
+      expect(find.text('128'), findsOneWidget);
+      expect(find.text('问问 AI 分身'), findsOneWidget);
+
+      await tester.tap(find.text('128'));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(likedSlug, 'flsp-monorepo');
+
+      await tester.tap(find.text('返回 01 精选项目'));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(closed, isTrue);
     });
   });
 }

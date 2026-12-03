@@ -1,0 +1,57 @@
+<!--/*
+  ==============================================================================
+  【L1 文件定位】精选作品集项目管理列表页（templates/projects/list.html）
+  ------------------------------------------------------------------------------
+  - 职责：展示来自 sp_svc_resume 的作品集项目列表，并将每行渲染委托给同业务域下的
+    templates/projects/project-row.html（th:fragment="row(project)"）。
+  - 上下游引用：
+    * 由 ResumeAdminController#listProjects 返回视图名 "projects/list" 渲染；
+    * 通过 `th:replace="~{projects/project-row :: row(${p})}"` 渲染每个项目行。
+  ==============================================================================
+*/-->
+<!DOCTYPE html>
+<html lang="zh-CN"
+      xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{common/layout}">
+<head>
+    <title>作品集管理</title>
+</head>
+<body>
+<div layout:fragment="content">
+    <div class="page-header">
+        <div>
+            <h1 class="page-title">作品集项目管理</h1>
+            <p class="page-subtitle">通过 Spring 7 @HttpExchange + @Retryable 读取项目，删除使用原生 &lt;dialog&gt; 确认与 fetch() 渐进增强</p>
+        </div>
+        <a th:href="@{/admin/projects/new}" class="btn btn-orange">+ 新建项目</a>
+    </div>
+
+    <div class="card">
+        <div th:if="${#lists.isEmpty(projects)}" class="empty-state">
+            暂无项目数据，可点击右上角「新建项目」添加。
+        </div>
+
+        <div th:if="${!#lists.isEmpty(projects)}" class="table-scroll">
+            <table>
+                <thead>
+                <tr>
+                    <th>排序</th>
+                    <th>项目标题 / Slug</th>
+                    <th>分类</th>
+                    <th>技术栈</th>
+                    <th>精选</th>
+                    <th>操作</th>
+                </tr>
+                </thead>
+                <tbody>
+                <th:block th:each="p : ${projects}">
+                    <tr th:replace="~{projects/project-row :: row(${p})}"></tr>
+                </th:block>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+</body>
+</html>

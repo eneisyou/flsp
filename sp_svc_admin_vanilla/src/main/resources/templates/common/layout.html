@@ -1,0 +1,46 @@
+<!--/*
+  ==============================================================================
+  【L1 文件定位】全站管理后台壳层母版（templates/common/layout.html）
+  ------------------------------------------------------------------------------
+  - 职责：组合 common/head、common/navbar 与 common/alerts 公共碎片，暴露 `layout:fragment="content"`
+    内容槽位，并内嵌供 static/js/confirm-dialog.js 驱动的浏览器原生 `<dialog>` 确认弹窗骨架。
+  - 上下游引用：
+    * 被 dashboard/index.html、projects/list.html、projects/form.html 与 visitors/list.html
+      通过 `layout:decorate="~{common/layout}"` 继承；
+    * 与 sp_svc_admin_vendor 采用完全对称的 5 个业务域模板目录结构。
+  ==============================================================================
+*/-->
+<!DOCTYPE html>
+<html lang="zh-CN"
+      xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!--/* 将子页面的 <title> 动态拼接至全局后缀前，例如「控制台总览 · flsp Admin (Vanilla)」 */-->
+    <title layout:title-pattern="$CONTENT_TITLE · flsp Admin (Vanilla)">flsp Admin (Vanilla)</title>
+    <!--/* 引入纯原生模块化 CSS、纯原生 ES JS 与 CSRF 元数据 */-->
+    <th:block th:replace="~{common/head :: assets}"></th:block>
+</head>
+<body>
+<header th:replace="~{common/navbar :: navbar}"></header>
+
+<main class="container">
+    <div th:replace="~{common/alerts :: alerts}"></div>
+    <div layout:fragment="content"></div>
+</main>
+
+<!--/* HTML5 原生 <dialog> 二次确认弹窗：由 static/js/confirm-dialog.js 调用 showModal() 唤起，零第三方弹窗库依赖 */-->
+<dialog id="flsp-confirm-dialog" class="confirm-dialog">
+    <form method="dialog" class="confirm-dialog-body">
+        <h3 class="confirm-dialog-title">确认执行危险操作</h3>
+        <p class="confirm-dialog-message" data-confirm-message>确定要执行此操作吗？</p>
+        <div class="confirm-dialog-actions">
+            <button type="submit" value="cancel" class="btn btn-ghost btn-sm">取消</button>
+            <button type="submit" value="confirm" class="btn btn-danger btn-sm">确认删除</button>
+        </div>
+    </form>
+</dialog>
+</body>
+</html>

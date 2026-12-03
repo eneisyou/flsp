@@ -1,0 +1,38 @@
+<!--/*
+  ==============================================================================
+  【L1 文件定位】全站管理后台壳层母版（templates/common/layout.html）
+  ------------------------------------------------------------------------------
+  - 职责：使用 Thymeleaf Layout Dialect 组合 common/head、common/navbar 与 common/alerts 三大公共碎片，
+    并对外暴露 `layout:fragment="content"` 内容插槽供所有业务页面继承复用。
+  - 上下游引用：
+    * 被 dashboard/index.html、projects/list.html、projects/form.html 与 visitors/list.html
+      通过 `layout:decorate="~{common/layout}"` 继承；
+    * 采用按业务域拆分目录设计（common / auth / dashboard / projects / visitors），彻底取代大杂烩式的 fragments/ 目录。
+  ==============================================================================
+*/-->
+<!DOCTYPE html>
+<html lang="zh-CN"
+      xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!--/* 将子页面的 <title> 动态拼接到全局站点标题后缀之前，例如「控制台总览 · flsp Admin (Vendor)」 */-->
+    <title layout:title-pattern="$CONTENT_TITLE · flsp Admin (Vendor)">flsp Admin (Vendor)</title>
+    <!--/* 引入集中管理的 CSRF 元数据、编译产出的 Tailwind CSS v4 与本地 Vendor 化 HTMX / Alpine.js */-->
+    <th:block th:replace="~{common/head :: assets}"></th:block>
+</head>
+<body class="admin-ambient-bg min-h-screen font-sans text-ink antialiased">
+    <!--/* 公共顶部吸顶导航碎片 */-->
+    <header th:replace="~{common/navbar :: navbar}"></header>
+
+    <main class="mx-auto max-w-6xl px-6 py-7 pb-14">
+        <!--/* 公共一次性 Flash 提示横幅碎片（支持 Alpine.js 一键关闭） */-->
+        <div th:replace="~{common/alerts :: alerts}"></div>
+
+        <!--/* 子业务页面主体内容插槽 */-->
+        <div layout:fragment="content"></div>
+    </main>
+</body>
+</html>

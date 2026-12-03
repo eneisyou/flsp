@@ -1,0 +1,22 @@
+# ==============================================================================
+# 【L1 文件定位】简历域 Liquibase 主编排清单（JPA 版与 MyBatis 版 100% 共享一致）
+# ------------------------------------------------------------------------------
+# - 职责：按严格编号顺序调度全部建表、种子数据与增量加列脚本，确保数据库结构演进可追溯且幂等。
+# - 双服务共享防冲突核心机制：
+#   sp_svc_resume_jpa 与 sp_svc_resume_mybatis 会同时连接同一个 PostgreSQL resume Schema。
+#   这里与每个子变更集都显式声明了完全相同的 logicalFilePath，让 Liquibase 写入 databasechangelog 表
+#   的脚本路径和 MD5 校验和在两个微服务之间 100% 一致，无论谁先启动、谁后启动都绝不会报校验和冲突！
+# - 上下游引用：由 application.yaml 中的 spring.liquibase.change-log 加载执行。
+# ==============================================================================
+databaseChangeLog:
+  # 显式锁定主编排文件的逻辑路径，避免因模块目录或打包路径差异造成数据库变更记录不一致
+  - logicalFilePath: db/changelog/db.changelog-master.yaml
+  # 第一步：初始化简历域 4 张核心业务表（t_profile / t_experience / t_skill / t_project）与排序索引
+  - include:
+      file: db/changelog/changes/001-init-resume-schema.yaml
+  # 第二步：仅在 contexts 包含 dev 时导入演示简历数据，上线生产传 prod 时自动跳过
+  - include:
+      file: db/changelog/changes/002-seed-dev-resume-data.yaml
+  # 第三步：演示不篡改历史脚本的增量演进，为 t_project 表追加乐观锁版本号列 version
+  - include:
+      file: db/changelog/changes/003-add-project-version-column.yaml

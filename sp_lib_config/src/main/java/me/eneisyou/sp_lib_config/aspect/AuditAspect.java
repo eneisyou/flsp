@@ -23,7 +23,7 @@ import org.aspectj.lang.annotation.Aspect;
  *   【性质】[Spring Boot 自动配置规范]
  */
 // 【注解】@Slf4j：Lombok 日志门面注入注解，编译期自动生成 `private static final Logger log = LoggerFactory.getLogger(AuditAspect.class);`。
-// 【原理】面向 SLF4J 门面而非具体日志实现（底层默认绑定 Logback），支持按级别过滤与异步落盘。
+// 【原理】业务代码只调用 SLF4J 统一日志接口，不直接写死具体日志框架（底层默认对接 Logback 实现），方便统一按级别过滤并异步写入文件。
 // 【性质】[生产规范] 严禁在服务端代码中使用 System.out.println（全局同步锁阻塞且无法分级采集）。
 @Slf4j
 // 【注解】@Aspect：AspectJ 切面声明注解，标识本类包含横切关注点的切点（Pointcut）与通知（Advice）。
@@ -40,15 +40,15 @@ public class AuditAspect {
 
     /**
      * 【作用】环绕通知（Around Advice）：在目标方法执行前记录起点、放行执行、执行后或抛异常时计算耗时并落盘日志。
-     * 【原理/注解参数绑定技巧】
+     * 【原理/直接接收注解对象的技巧】
      *   表达式 {@code @annotation(auditLog)} 中的 {@code auditLog} 精确匹配形参名 {@code AuditLog auditLog}，
      *   Spring AOP 会自动把目标方法上标注的 {@code @AuditLog} 实例注入进来，避免手写繁琐的反射 {@code Method.getAnnotation(...)}！
      * 【注意事项/高频踩坑】
      *   Spring AOP 基于代理实现，同一个类内部 {@code this.otherMethod()} 自调用不会经过代理，因此不会触发本切面。
      * 【性质】[AspectJ 语法规范] 环绕通知必须接收 {@link ProceedingJoinPoint} 并返回 {@code joinPoint.proceed()} 的结果。
      */
-    // 【注解】@Around：AspectJ 环绕通知注解，包裹匹配切点表达式 `@annotation(auditLog)` 的目标方法执行全周期。
-    // 【原理】通过方法参数名 `auditLog` 与切点表达式同名绑定，直接把业务方法上的 `@AuditLog` 注解实例注入到入参，省去手写反射查找。
+    // 【注解】@Around：AspectJ 环绕通知注解，用来在匹配 `@annotation(auditLog)` 的业务方法执行前后自动包一层统一计时和打日志的逻辑。
+    // 【原理】只要方法参数名 `auditLog` 和切点表达式里的名字保持一致，Spring AOP 就会直接把业务方法上贴着的 `@AuditLog` 注解实例传进这个参数里，省去手写反射去查注解的麻烦。
     // 【性质】[Spring AOP 最佳实践] 唯一能在同一处统一控制“前置计时 -> 放行执行 -> 正常返回日志 / 异常告警并原样重抛”的通知类型。
     @Around("@annotation(auditLog)")
     public Object logExecution(ProceedingJoinPoint joinPoint, AuditLog auditLog) throws Throwable {

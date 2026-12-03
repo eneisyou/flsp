@@ -1,0 +1,52 @@
+<!--/*
+  ==============================================================================
+  【L1 文件定位】单个精选项目表格行碎片（templates/projects/project-row.html）
+  ------------------------------------------------------------------------------
+  - 职责：封装单行项目展示与渐进增强删除表单 `th:fragment="row(project)"`。
+  - 渐进增强机制：
+    表单上附加了 `data-async-action="delete"` 与 `data-confirm="确定要永久删除该项目吗？"`；
+    浏览器开启 JS 时由 static/js/visitor-actions.js 与 confirm-dialog.js 通过原生 <dialog> 确认并发起带 CSRF 头的 fetch()；
+    若禁用 JS，标准 `<form th:action="..." method="post">` 依然能走传统 PRG 流程正常删除。
+  - 上下游引用：
+    * 被 templates/projects/list.html 通过 `th:replace="~{projects/project-row :: row(${p})}"` 调用。
+  ==============================================================================
+*/-->
+<!DOCTYPE html>
+<html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
+<body>
+<table>
+    <tbody>
+    <tr th:fragment="row(project)" th:id="'project-row-' + ${project.id()}">
+        <td th:text="${project.displayOrder()}">1</td>
+        <td>
+            <strong th:text="${project.title()}">Title</strong>
+            <div class="meta-subtext" th:text="${project.slug()}">slug</div>
+            <div class="meta-subtext" th:text="${project.summary()}">summary</div>
+        </td>
+        <td>
+            <span class="badge badge-cyan" th:text="${project.category()}">全栈</span>
+        </td>
+        <td>
+            <div class="inline-actions">
+                <span class="badge badge-muted" th:each="tech : ${project.techStack()}" th:text="${tech}">Java 25</span>
+            </div>
+        </td>
+        <td>
+            <span th:if="${project.highlight()}" class="badge badge-orange">精选</span>
+            <span th:unless="${project.highlight()}" class="badge badge-muted">普通</span>
+        </td>
+        <td>
+            <!--/* 安全删除表单：同时兼容原生 fetch() 无刷新删除与无 JS 传统 POST 表单提交 */-->
+            <form th:action="@{/admin/projects/{id}/delete(id=${project.id()})}"
+                  method="post"
+                  class="inline-form"
+                  data-async-action="delete"
+                  th:attr="data-confirm='确定要永久删除项目「' + ${project.title()} + '」吗？'">
+                <button type="submit" class="btn btn-danger btn-sm">删除</button>
+            </form>
+        </td>
+    </tr>
+    </tbody>
+</table>
+</body>
+</html>

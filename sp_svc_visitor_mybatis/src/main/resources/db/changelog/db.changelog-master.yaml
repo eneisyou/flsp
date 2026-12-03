@@ -1,0 +1,18 @@
+# ==============================================================================
+# 【L1 文件定位】Liquibase 主编排清单（sp_svc_visitor_mybatis 访客模式迁移总入口）
+# ------------------------------------------------------------------------------
+# - 职责：按严格递增的数字编号依次引入全部数据库建表、种子数据和增量演进脚本。
+# - 多服务共享防冲突说明：sp_svc_visitor_mybatis 与 sp_svc_visitor_jpa 都会连接同一个
+#   PostgreSQL visitor 模式，因此在下方每份子脚本的 changeSet 里都显式写死了完全相同的
+#   logicalFilePath，确保两套服务在 databasechangelog 表中查到同一份执行记录而绝不冲突。
+# ==============================================================================
+databaseChangeLog:
+  # 001：初始化访客留言表 t_visitor_message、项目统计表 t_project_stats 及公开列表联合索引。
+  - include:
+      file: db/changelog/changes/001-init-visitor-schema.yaml
+  # 002：仅在 context 为 dev 时写入演示用公开留言、待审核面试邀约和核心项目初始点赞数。
+  - include:
+      file: db/changelog/changes/002-seed-dev-visitor-data.yaml
+  # 003：新增访客独立事务审计表 t_visitor_audit_log，专门支撑 REQUIRES_NEW 独立子事务落库教学。
+  - include:
+      file: db/changelog/changes/003-add-visitor-audit-log.yaml
