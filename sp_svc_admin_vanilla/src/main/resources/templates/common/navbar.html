@@ -1,12 +1,18 @@
 <!--/*
   ==============================================================================
-  【L1 文件定位】顶部吸顶毛玻璃导航栏碎片（templates/common/navbar.html）
+  【文件定位】顶部吸顶毛玻璃导航栏片段（sp_svc_admin_vanilla/src/main/resources/templates/common/navbar.html）
   ------------------------------------------------------------------------------
-  - 职责：展示品牌标识、根据 activeNav 高亮当前业务路由的导航菜单、已认证管理员用户名，
-    以及携带 CSRF 隐藏域的 POST 安全退出表单。
-  - 上下游引用：
-    * 被 templates/common/layout.html 通过 `th:replace="~{common/navbar :: navbar}"` 引入；
-    * 与 AdminSecurityConfig 的退出端点 `/admin/logout` 和 Spring Security Thymeleaf 方言联动。
+  - 所属层级：Thymeleaf 服务端渲染视图层 -> 公共导航片段。
+  - 【作用与原理】
+    展示控制台品牌标志、基于控制器传入的 activeNav 变量高亮当前所在页面的导航链接、
+    通过 Thymeleaf Spring Security 方言（sec:authorize / sec:authentication）读取当前已登录管理员名称，
+    并提供使用 POST 提交的安全退出按钮表单。
+  - 【调用链路】
+    * 被 templates/common/layout.html 通过 th:replace="~{common/navbar :: navbar}" 嵌入所有受保护页面顶部；
+    * 点击「退出登录」后发送 POST /admin/logout，由 AdminSecurityConfig 的 logout 过滤器销毁 Session 并跳回 /admin/login?logout。
+  - 【避坑提醒】
+    退出登录必须写成 <form th:action="@{/admin/logout}" method="post"> 而不是普通的 <a href="/admin/logout"> 链接：
+    Spring Security 7 在启用 CSRF 防护时默认只允许携带合法 CSRF 令牌的 POST 退出请求，防止恶意第三方页面通过外链图片静默把管理员踢下线。
   ==============================================================================
 */-->
 <!DOCTYPE html>
@@ -21,7 +27,7 @@
         <span class="badge badge-orange">Vanilla SSR</span>
     </div>
 
-    <!--/* 仅已认证用户可见导航链接，配合 Controller 传入的 activeNav 动态追加 .active 样式 */-->
+    <!--/* 仅已认证管理员可见导航菜单；根据控制器放入 Model 的 activeNav 值动态追加 .active 高亮样式 */-->
     <nav class="nav-links" sec:authorize="isAuthenticated()">
         <a class="nav-link" th:href="@{/admin}"
            th:classappend="${activeNav == 'dashboard'} ? ' active'">控制台总览</a>
@@ -33,7 +39,7 @@
 
     <div class="user-bar" sec:authorize="isAuthenticated()">
         <span>管理员：<strong sec:authentication="name">admin</strong></span>
-        <!--/* 退出登录使用 POST + th:action，确保自动附带 CSRF 令牌防跨站强制登出 */-->
+        <!--/* 使用 POST + th:action 让 Thymeleaf 自动插入隐藏域 _csrf 令牌，防止跨站伪造退出请求 */-->
         <form th:action="@{/admin/logout}" method="post" class="inline-form">
             <button type="submit" class="btn btn-ghost btn-sm">退出登录</button>
         </form>

@@ -1,66 +1,70 @@
 // ==============================================================================
-// 【L1 文件定位】访客互动与统计微服务构建脚本（纯 Spring Data JPA 对照组，默认端口 8082）
-// ------------------------------------------------------------------------------
-// - 职责：本模块是原 sp_svc_visitor 拆分后的「纯 Spring Data JPA 对照组」，与端口 8182 的
-//   sp_svc_visitor_mybatis 对外暴露 100% 一致的 REST 接口、业务规则和数据库表结构，只把
-//   持久层实现控制为纯 JPA/Hibernate，方便读者横向对比两种持久层技术栈的真实差异。
-// - 核心教学主题：
-//   1) 纯 Spring Data JPA + Hibernate ORM 实体映射、原子 UPDATE 注解与 Lombok 实体防踩坑；
-//   2) Java 25 虚拟线程 + 正式转正的 ScopedValue 全链路追踪码传递（取代易泄漏的 ThreadLocal）；
-//   3) Spring Framework 7 原生零外部依赖的 @EnableResilientMethods + @ConcurrencyLimit(20)；
-//   4) Spring @Transactional 全景实战：只读查询优化、全异常回滚、独立 REQUIRES_NEW 审计子事务
-//      以及 AFTER_COMMIT + 虚拟线程异步事件解耦；
-//   5) RabbitMQ 主题交换机 + 死信交换机（DLX）与死信队列（DLQ）+ 无服务场景条件开关。
-// - 上下游引用：
-//   * 根 build.gradle.kts 按 sp_svc_* 命名约定自动注入 ja_lib_common、sp_lib_config、
-//     Actuator 健康检查和 GraalVM Native 插件，所以本文件无需重复声明这些公共依赖；
-//   * 供前端 fl_app_client（访客留言与点赞）、sp_svc_twin（代发邀约）和 sp_svc_admin（后台审核）调用。
+// 【文件定位】访客互动与统计微服务的 Gradle 构建脚本（sp_svc_visitor_jpa/build.gradle.kts）
+// - 所属层级：后端微服务构建配置层（纯 Spring Data JPA 对照组，默认监听 8082 端口）。
+// - 【作用与原理】
+//   本脚本只声明 sp_svc_visitor_jpa 模块独有的业务依赖，包括 Web MVC、参数校验、AOP 切面、
+//   Spring Data JPA、Liquibase 数据库迁移、RabbitMQ 客户端、OpenAPI 文档以及 H2 测试库。
+//   本模块刻意不引入 MyBatis，保持持久层完全基于纯 Spring Data JPA 与 Hibernate 运行。
+// - 【依赖来源】
+//   根目录 build.gradle.kts 会按 `sp_svc_*` 模块命名规则，自动为本模块注入 `ja_lib_common`、
+//   `sp_lib_config`、Spring Boot Actuator 以及 GraalVM 原生编译插件，因此这里不需要重复声明。
+//   所有 `libs.*` 依赖版本号统一来自根目录 `gradle/libs.versions.toml` 版本目录。
+// - 【调用链路】
+//   本模块构建产出物供 Flutter 前端 `fl_app_client`（留言墙与项目点赞）、数字分身服务 `sp_svc_twin`
+//   （代发面试邀约）以及管理后台 `sp_svc_admin`（审核与删除留言）通过 HTTP 接口调用。
+// - 【对比学习】
+//   与 8182 端口的 `sp_svc_visitor_mybatis/build.gradle.kts` 相比，两个服务对外提供完全一致的
+//   HTTP 接口、业务规则和数据库表结构，核心区别在于本脚本引入 `spring-boot-starter-data-jpa`
+//   与 `spring-boot-starter-data-jpa-test`，而 MyBatis 版引入 `mybatis-spring-boot-starter`。
 // ==============================================================================
 
 dependencies {
-    // --------------------------------------------------------------------------
-    // 1. Web 接口层、请求参数校验与横切面审计日志依赖
-    // --------------------------------------------------------------------------
-    // 引入 Spring Boot 4 模块化 Web MVC 启动器，用来提供内嵌 Tomcat 容器、请求分发器与 JSON 编解码能力。
+    // ==========================================================================
+    // 【分区】一、Web 接口层、请求参数校验与审计切面依赖
+    // ==========================================================================
+    // 【作用与原理】引入 Spring Boot 4 的 Web MVC 启动器，提供内嵌 Tomcat 容器、HTTP 路由分发与 JSON 序列化能力。
     implementation(libs.spring.boot.starter.webmvc)
-    // 引入 Jakarta 参数校验引擎，用来激活请求 DTO 上的 @NotBlank、@Size 以及控制器形参上的 @Valid。
+    // 【作用与原理】引入 Jakarta 参数校验引擎，让请求体 DTO 上的 `@NotBlank`、`@Size` 以及控制器上的 `@Valid` 真正生效。
     implementation(libs.spring.boot.starter.validation)
-    // 引入 AspectJ 切面支持，用来激活公共配置库 sp_lib_config 里的 @AuditLog 审计环绕拦截器。
+    // 【作用与原理】引入 AspectJ 切面支持，用来激活公共库 `sp_lib_config` 里的 `@AuditLog` 审计环绕拦截器。
+    // 【规则级别】[框架强制] 如果缺少 AspectJ 依赖，`@AuditLog` 切面将无法创建代理拦截目标方法。
     implementation(libs.spring.boot.starter.aspectj)
 
-    // --------------------------------------------------------------------------
-    // 2. 纯 Spring Data JPA 数据持久化与 Liquibase 数据库版本演进（刻意不引入 MyBatis）
-    // --------------------------------------------------------------------------
-    // 引入 Spring Data JPA 与 Hibernate ORM，负责把 visitor 模式下的三张业务表映射为实体对象并管理事务。
+    // ==========================================================================
+    // 【分区】二、纯 Spring Data JPA 持久层与 Liquibase 数据库迁移
+    // ==========================================================================
+    // 【作用与原理】引入 Spring Data JPA 与 Hibernate ORM，负责把 PostgreSQL `visitor` 模式下的三张业务表映射为实体对象并管理数据库事务。
     implementation(libs.spring.boot.starter.data.jpa)
-    // 引入 Liquibase 数据库迁移引擎，启动时按主清单顺序建表、建索引并导入开发环境种子数据，所有建表语句只归它管。
+    // 【作用与原理】引入 Liquibase 数据库版本迁移引擎，服务启动时按主清单顺序建表、建索引并写入开发环境示例数据。
+    // 【规则级别】[工程规范] 所有建表和改表语句统一由 Liquibase 管理，严禁依赖 Hibernate 自动修改生产表结构。
     implementation(libs.spring.boot.starter.liquibase)
 
-    // --------------------------------------------------------------------------
-    // 3. 异步消息队列（RabbitMQ AMQP 0-9-1 协议）
-    // --------------------------------------------------------------------------
-    // 引入经典 RabbitMQ 启动器（Spring Boot 4 已把经典协议拆分为 -rabbitmq），平时靠 MQ_ENABLED=false 优雅静默。
+    // ==========================================================================
+    // 【分区】三、异步消息队列（RabbitMQ AMQP 客户端）
+    // ==========================================================================
+    // 【作用与原理】引入 RabbitMQ 启动器（Spring Boot 4 已拆分为独立 `-rabbitmq` 模块），用于事务提交后异步发送访客邀约通知。
+    // 当配置项 `me.eneisyou.mq.enabled=false` 时，消费者不会启动连接，本地和无容器环境可以直接运行。
     implementation(libs.spring.boot.starter.rabbitmq)
 
-    // --------------------------------------------------------------------------
-    // 4. 在线接口文档（OpenAPI 3 与 Swagger UI）
-    // --------------------------------------------------------------------------
-    // 自动扫描控制器与注解生成在线接口调试页，本地启动后打开 http://localhost:8082/swagger-ui.html 即可联调。
+    // ==========================================================================
+    // 【分区】四、在线接口文档（OpenAPI 3 与 Swagger UI）
+    // ==========================================================================
+    // 【作用与原理】自动扫描控制器与接口注解生成在线调试文档，本地启动服务后访问 `http://localhost:8082/swagger-ui.html` 即可调试。
     implementation(libs.springdoc.openapi.webmvc)
 
-    // --------------------------------------------------------------------------
-    // 5. 数据库 JDBC 驱动（生产走 PostgreSQL，测试走 H2 内存库，互不干扰）
-    // --------------------------------------------------------------------------
-    // 仅在运行期加载 PostgreSQL 官方驱动，避免业务 Java 代码在编译期意外写死数据库厂商私有类。
+    // ==========================================================================
+    // 【分区】五、数据库 JDBC 驱动（生产用 PostgreSQL，测试用 H2 内存库）
+    // ==========================================================================
+    // 【作用与原理】仅在运行期加载 PostgreSQL 官方驱动，防止业务代码在编译期意外直接引用 PostgreSQL 私有类。
     runtimeOnly(libs.postgresql)
-    // 仅在测试运行期加载 H2 内存库驱动，配合 application-test.yaml 的 PostgreSQL 兼容模式实现零外部依赖快速单测。
+    // 【作用与原理】仅在测试运行期加载 H2 内存库驱动，配合 `application-test.yaml` 的 PostgreSQL 兼容模式实现无需外部数据库的快速测试。
     testRuntimeOnly(libs.h2)
 
-    // --------------------------------------------------------------------------
-    // 6. 自动化测试依赖（Spring Boot 4 按功能切片拆分的测试启动器）
-    // --------------------------------------------------------------------------
-    // 提供 MockMvc 等 Web 层测试基础设施，用来在不占真实端口的情况下端到端验证接口契约与全局异常处理。
+    // ==========================================================================
+    // 【分区】六、自动化测试依赖（Spring Boot 4 按功能拆分的测试启动器）
+    // ==========================================================================
+    // 【作用与原理】提供 `MockMvc` 等 Web 层测试工具，可以在不占用真实网络端口的情况下端到端验证 HTTP 接口与全局异常处理。
     testImplementation(libs.spring.boot.starter.webmvc.test)
-    // 提供 JPA 持久层测试支持，方便验证事务回滚、原子更新与仓储层查询行为。
+    // 【作用与原理】提供 JPA 持久层测试支持，用于验证数据库事务回滚、原子更新以及仓储层查询结果。
     testImplementation(libs.spring.boot.starter.data.jpa.test)
 }

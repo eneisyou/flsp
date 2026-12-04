@@ -1,12 +1,13 @@
 # ==============================================================================
-# 【L1 文件定位】Liquibase 变更集 001：初始化访客留言表、项目互动统计表与联合索引
-# ------------------------------------------------------------------------------
-# - 表与 Java 实体对应关系：
-#   * t_visitor_message -> VisitorMessageEntity（存放留言、面试邀约及审核标志位）
-#   * t_project_stats   -> ProjectStatsEntity（存放各个作品的点赞总数与浏览总数）
-# - 共享模式防冲突机制：本文件通过 logicalFilePath 固定变更集的逻辑路径标识，这样 JPA 版与
-#   MyBatis 版连接同一个 visitor 模式时，Liquibase 根据 (id + author + logicalFilePath)
-#   就能认出这是同一条已经跑过的建表记录，既不会重复建表也不会报校验和冲突。
+# 【文件定位】Liquibase 变更集 001：访客核心业务表与索引初始化（sp_svc_visitor_jpa/.../001-init-visitor-schema.yaml）
+# - 所属层级：微服务数据库结构迁移层。
+# - 【作用与原理】
+#   初始化访客服务的两张核心业务表及前台列表查询联合索引：
+#   1. `t_visitor_message` -> 对应 Java 实体 `VisitorMessageEntity`（保存访客留言、面试邀约及审核状态）；
+#   2. `t_project_stats` -> 对应 Java 实体 `ProjectStatsEntity`（保存各作品的累计点赞数和浏览数）。
+# - 【避坑提醒】
+#   显式固定 `logicalFilePath` 并配合 `preConditions` 的 `onFail: MARK_RAN`：当 JPA 版与 MyBatis 版共用同一个
+#   PostgreSQL `visitor` 模式时，Liquibase 通过 `(id + author + logicalFilePath)` 识别为同一条变更记录，避免重复建表或启动报错。
 # ==============================================================================
 databaseChangeLog:
   - changeSet:
@@ -14,14 +15,14 @@ databaseChangeLog:
       author: eneisyou
       logicalFilePath: db/changelog/changes/001-init-visitor-schema.yaml
       comment: 初始化访客留言面试邀约表与项目互动统计表
-      # 前置条件守卫：如果目标库里已经存在 t_visitor_message 表，就把本变更直接标记为已执行而不是抛错中断启动。
+      # 【作用与原理】前置条件守卫：如果目标数据库中已经存在 `t_visitor_message` 表，则直接标记本变更已执行，不抛出异常中断应用启动。
       preConditions:
         - onFail: MARK_RAN
         - not:
             tableExists:
               tableName: t_visitor_message
       changes:
-        # 1. 创建访客留言与面试邀约主表，approved 默认设为 false，保证必须先经过管理员审核才能在前台公开显示。
+        # 【分区】一、创建访客留言与面试邀约主表（approved 默认为 false，确保先审核后公开展示）
         - createTable:
             tableName: t_visitor_message
             columns:
@@ -34,7 +35,7 @@ databaseChangeLog:
               - column: { name: content, type: TEXT, constraints: { nullable: false } }
               - column: { name: approved, type: BOOLEAN, defaultValueBoolean: false, constraints: { nullable: false } }
               - column: { name: created_at, type: TIMESTAMP, defaultValueComputed: CURRENT_TIMESTAMP }
-        # 2. 创建项目点赞与浏览统计表，通过 project_slug 唯一键与简历服务松耦合关联，高频点赞不会拖垮简历缓存。
+        # 【分区】二、创建作品点赞与浏览统计表（通过唯一键 project_slug 与简历服务松耦合关联）
         - createTable:
             tableName: t_project_stats
             columns:
@@ -43,14 +44,14 @@ databaseChangeLog:
               - column: { name: like_count, type: BIGINT, defaultValueNumeric: 0, constraints: { nullable: false } }
               - column: { name: view_count, type: BIGINT, defaultValueNumeric: 0, constraints: { nullable: false } }
               - column: { name: updated_at, type: TIMESTAMP, defaultValueComputed: CURRENT_TIMESTAMP }
-        # 3. 为前台公开列表查询建立联合索引，让按审核状态过滤并按创建时间倒序排列时尽量走索引减少全表排序。
+        # 【分区】三、为前台公开留言查询建立联合索引（加速 WHERE approved = true ORDER BY created_at DESC 查询）
         - createIndex:
             indexName: idx_visitor_message_approved_created
             tableName: t_visitor_message
             columns:
               - column: { name: approved }
               - column: { name: created_at }
-      # 回滚步骤：按建表逆序安全删除两张业务表，确保版本回退干净利落。
+      # 【作用与原理】回滚脚本：按建表逆序删除两张业务表，保证数据库版本回退干净完整。
       rollback:
         - dropTable: { tableName: t_project_stats }
         - dropTable: { tableName: t_visitor_message }

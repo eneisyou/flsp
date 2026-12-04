@@ -1,98 +1,101 @@
 # ==============================================================================
-# 【L1 文件定位】纯 Spring Data JPA 版简历微服务运行期主配置（sp_svc_resume_jpa）
+# 【文件定位】纯 Spring Data JPA 版简历微服务运行期主配置（sp_svc_resume_jpa/src/main/resources/application.yaml）
 # ------------------------------------------------------------------------------
-# - 职责：集中配置默认监听端口（8081）、经典平台线程模型、PostgreSQL 数据源与 Liquibase 迁移、
-#   纯 Hibernate/JPA 行为规范、Spring Cache 缓存后端、RabbitMQ 事件发布开关以及 Actuator 健康探针。
-# - 控制变量说明：本服务彻底移除了 MyBatis 依赖，因此配置文件里不再出现 mybatis 配置块；
-#   与同级的 sp_svc_resume_mybatis（默认端口 8181）共用同一个 PostgreSQL resume Schema，
-#   并通过完全相同的 Liquibase logicalFilePath 保证两个服务同时启动时数据库校验和零冲突。
+# - 所属层级：微服务外部化运行配置层。
+# - 【作用与原理】
+#   集中配置默认监听端口（8081）、经典平台线程池、PostgreSQL 数据源、Liquibase 版本化迁移、
+#   Hibernate/JPA 运行选项、Spring Cache 缓存后端、RabbitMQ 事件开关和 Actuator 健康检查端点。
+# - 【对比学习】
+#   1. 本模块已彻底移除 MyBatis 依赖，因此这里不再出现 `mybatis` 配置项；
+#   2. 与同级的 `sp_svc_resume_mybatis`（默认端口 8181）共用同一个 PostgreSQL `resume` Schema，
+#      并靠完全相同的 Liquibase `logicalFilePath` 保证两个服务同时启动时数据库校验和不会冲突。
 # ==============================================================================
 
 # ------------------------------------------------------------------------------
-# 【L2 Web 容器与云原生优雅停机配置】
+# 【分区】Web 容器端口与优雅停机配置
 # ------------------------------------------------------------------------------
 server:
-  # 优先读取云平台注入的 PORT 环境变量，本地直接运行时默认监听 8081 端口
+  # 【作用与原理】优先读取云平台注入的 PORT 环境变量，本地直接启动时默认监听 8081 端口。
   port: ${PORT:8081}
-  # 收到停机信号时不再接收新请求，等待正在处理的请求平稳完成后再退出进程，防止缩容丢请求
+  # 【作用与原理】收到停机信号后停止接收新请求，等待已进入的处理中请求完成后再退出进程，防止缩容丢请求。
   shutdown: graceful
 
 spring:
   application:
-    # 使用中划线命名以对齐云原生容器镜像名与服务发现规范
+    # 【作用与原理】应用逻辑名称，使用中划线格式以对齐容器服务名与日志追踪规范。
     name: sp-svc-resume-jpa
 
   # ----------------------------------------------------------------------------
-  # 【L2 线程模型对照：保持经典的 Tomcat 平台线程池（关闭 Java 25 虚拟线程）】
-  # 原因：简历微服务以高频缓存命中和短事务数据库查询为主，刻意关闭虚拟线程，
-  #       与开启虚拟线程的访客服务及 AI 分身服务形成清晰的线程模型对照。
+  # 【分区】线程模型配置（关闭 Java 25 虚拟线程，使用经典 Tomcat 平台线程池）
+  # 【对比学习】简历服务以高频缓存命中和短事务查询为主，刻意保留平台线程池，
+  #   与开启虚拟线程的访客服务和 AI 数字分身服务形成线程模型对照。
   # ----------------------------------------------------------------------------
   threads:
     virtual:
       enabled: false
 
   # ----------------------------------------------------------------------------
-  # 【L2 PostgreSQL 数据源与 Liquibase 版本化建表迁移】
+  # 【分区】PostgreSQL 数据源与 Liquibase 数据库迁移
   # ----------------------------------------------------------------------------
   datasource:
-    # 通过 currentSchema=resume 连接到 PostgreSQL 中的简历独立 Schema，与 MyBatis 版服务共用同一库表
+    # 【作用与原理】通过 `currentSchema=resume` 连接到 PostgreSQL 的 `resume` Schema，与 MyBatis 版共用同一组表。
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/eneisyou_db?currentSchema=resume}
     username: ${SPRING_DATASOURCE_USERNAME:eneisyou}
     password: ${SPRING_DATASOURCE_PASSWORD:dev_password}
 
   liquibase:
-    # 指向本模块的 Liquibase 主编排清单，启动时按顺序检查并执行 001、002 与 003 变更集
+    # 【调用链路】指向本模块的 Liquibase 主入口清单，应用启动时按顺序检查并执行 001、002、003 变更集。
     change-log: classpath:db/changelog/db.changelog-master.yaml
-    # 本地开发默认启用 dev 写入演示简历数据；上线生产时传 LIQUIBASE_CONTEXTS=prod 自动跳过种子数据
+    # 【作用与原理】本地开发默认启用 `dev` 写入演示数据；上线生产时传 `LIQUIBASE_CONTEXTS=prod` 自动跳过演示种子数据。
     contexts: ${LIQUIBASE_CONTEXTS:dev}
 
   # ----------------------------------------------------------------------------
-  # 【L2 纯 Spring Data JPA / Hibernate 运行规范】
+  # 【分区】纯 Spring Data JPA / Hibernate 运行规则
   # ----------------------------------------------------------------------------
   jpa:
     hibernate:
-      # 生产环境绝不允许 Hibernate 自动修改表结构，固定设为 validate 仅在启动时核对实体与真实表是否一致
+      # 【规则级别】[工程规范] 生产环境绝不允许 Hibernate 自动修改表结构；设为 `validate` 仅在启动时核对实体与真实表是否一致。
       ddl-auto: validate
-    # 关闭 Open Session In View，确保数据库事务在 Service 返回时立刻归还连接，避免高并发下连接池耗尽
+    # 【避坑提醒】必须关闭 Open Session In View（`open-in-view: false`），让数据库连接在 Service 事务返回时立即归还连接池，避免视图或序列化阶段长期占着连接把连接池耗尽。
     open-in-view: false
 
   # ----------------------------------------------------------------------------
-  # 【L2 声明式缓存与外部中间件连接参数】
+  # 【分区】声明式缓存与外部中间件连接参数
   # ----------------------------------------------------------------------------
   cache:
-    # 默认使用进程内 simple 内存缓存实现零外部依赖启动；配置 SPRING_CACHE_TYPE=redis 即可切为分布式缓存
+    # 【作用与原理】默认使用进程内 `simple` 内存缓存，方便零外部中间件本地启动；设置 `SPRING_CACHE_TYPE=redis` 即可切换为分布式 Redis 缓存。
     type: ${SPRING_CACHE_TYPE:simple}
 
   data:
     redis:
-      # 当上方缓存类型切换为 redis 时，ResumeCacheManager 会把简历整包缓存写入这里的 Redis 实例
+      # 【调用链路】当上方缓存类型切换为 `redis` 时，`ResumeCacheManager` 会把 `resumeBundle` 缓存写入这里配置的 Redis 实例。
       host: ${SPRING_DATA_REDIS_HOST:localhost}
       port: ${SPRING_DATA_REDIS_PORT:6379}
 
   rabbitmq:
-    # 当下方 me.eneisyou.mq.enabled 开启为 true 时，ResumeEventPublisher 会连接此地址广播变更通知
+    # 【调用链路】当下方 `me.eneisyou.mq.enabled` 为 `true` 时，`ResumeEventPublisher` 会连接这里配置的 RabbitMQ 发送变更通知。
     host: ${RABBITMQ_HOST:localhost}
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USER:eneisyou}
     password: ${RABBITMQ_PASSWORD:dev_password}
 
 # ------------------------------------------------------------------------------
-# 【L2 组织级业务事件开关（与仓库名称解耦）】
+# 【分区】自定义业务事件开关
 # ------------------------------------------------------------------------------
 me:
   eneisyou:
     mq:
-      # Serverless 与本地单服务调试默认关闭 MQ 广播，需要联调消息队列时通过 MQ_ENABLED=true 开启
+      # 【作用与原理】本地单服务调试和无状态 Serverless 部署默认关闭 MQ 广播；需要联调消息队列时设置 `MQ_ENABLED=true`。
       enabled: ${MQ_ENABLED:false}
-      # 简历变更广播所使用的 RabbitMQ Topic 交换机名称，需要与下游监听服务保持一致
+      # 【作用与原理】简历变更消息发送到的 RabbitMQ Topic 交换机名称，需要与下游监听服务保持一致。
       exchange: me.eneisyou.events.exchange
 
 # ------------------------------------------------------------------------------
-# 【L2 Actuator 健康探针与基础运行指标暴露策略】
+# 【分区】Actuator 健康检查与基础指标暴露范围
 # ------------------------------------------------------------------------------
 management:
   endpoints:
     web:
       exposure:
-        # 仅对外开放健康检查、应用元信息与性能指标，严禁随意暴露 env 或 heapdump 等敏感端点
+        # 【避坑提醒】只对外开放 `health`、`info`、`metrics`，切勿随意放开 `env`、`heapdump` 等包含敏感配置或内存数据的端点。
         include: health,info,metrics

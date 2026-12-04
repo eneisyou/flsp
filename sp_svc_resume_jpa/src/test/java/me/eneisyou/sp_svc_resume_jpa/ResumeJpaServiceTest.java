@@ -22,34 +22,43 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * 【L1 文件定位】测试金字塔第一层 —— 纯 Spring Data JPA 业务闭环测试（Service 层全链路验证）
+ * 【文件定位】纯 Spring Data JPA 业务层全链路集成测试（sp_svc_resume_jpa/.../ResumeJpaServiceTest.java）
  * <p>
- * - 测试范围：激活 {@code test} 配置文件连接独立 H2 内存库并执行 Liquibase 001/002/003 脚本，
- *   一口气验证四张表的纯 JPA 聚合读取、项目作品 CRUD 与乐观锁冲突拦截、技能矩阵 JPQL 动态筛选与分类聚合报表，
- *   以及档案更新后驱动 {@code ResumeCacheManager} 清除旧缓存的数据一致性。
- * - 控制变量对照：本测试类验证的每一项业务场景，都在 {@code sp_svc_resume_mybatis} 的 {@code ResumeMybatisServiceTest} 中有 1:1 等价用例。
+ * - 所属层级：测试金字塔第一层 —— Service 层业务集成测试（基于独立 H2 内存库 + Liquibase 完整迁移）。
+ * - 【作用与原理】
+ *   通过 {@code @SpringBootTest} 与 {@code @ActiveProfiles("test")} 启动完整 Spring 容器并连接独立 H2 内存库，
+ *   依次验证：四张 JPA 表的聚合读取、项目作品 CRUD 与 {@code @Version} 乐观锁防并发覆盖、
+ *   技能矩阵 JPQL 动态筛选与分类统计报表，以及档案更新后驱动 {@code ResumeCacheManager} 清除旧缓存的数据一致性。
+ * - 【对比学习】
+ *   本测试类覆盖的每一项业务场景，在 {@code sp_svc_resume_mybatis} 的 {@code ResumeMybatisServiceTest} 中都有一一对应的等价用例，
+ *   用于验证两套持久层引擎的业务行为完全一致。
  */
-// 【注解】@SpringBootTest：启动完整的 Spring Boot 应用上下文，将全部 4 个 JPA 仓储、业务服务、声明式缓存管理器与 @AuditLog 审计切面一次性装配就绪。
+// 【注解】@SpringBootTest（来自 Spring Boot Test）：加载完整应用上下文，将 4 个 JPA 仓储、`ResumeJpaService`、
+//   `ResumeCacheManager`、`ResumeEventPublisher` 以及 `sp_lib_config` 的 `AuditAspect` 全部装配就绪。
 @SpringBootTest
-// 【注解】@ActiveProfiles：指定激活 src/test/resources/application-test.yaml，把数据库切换成带随机名称的 H2 内存库并关闭 RabbitMQ 广播。
+// 【注解】@ActiveProfiles("test")（来自 Spring Test）：激活 `src/test/resources/application-test.yaml`，
+//   使用带随机 UUID 的隔离 H2 内存库并关闭 RabbitMQ 广播。
 @ActiveProfiles("test")
 class ResumeJpaServiceTest {
 
     // =========================================================================
-    // 【L2 被测业务服务注入】
+    // 【分区】被测业务服务注入
     // =========================================================================
 
-    // 【注解】@Autowired：在 JUnit 5 测试类中注入由 Spring 事务与审计代理包裹的 ResumeJpaService 实例（测试类由框架无参构造，允许使用字段注入）。
+    // 【注解】@Autowired（来自 Spring Framework）：按类型把容器里被事务代理和审计切面包裹的 `ResumeJpaService` Bean 注入测试类字段。
+    // 【依赖来源】`ResumeJpaService` 定义在 `sp_svc_resume_jpa/.../service/ResumeJpaService.java`，
+    //   类上标注 `@Service`，由 `@SpringBootTest` 触发组件扫描并完成构造器注入（6 个底层依赖）后注册进测试容器。
+    // 【规则级别】[工程规范] 生产代码推荐构造器注入，JUnit 5 测试类由测试框架无参实例化，允许直接使用字段 `@Autowired`。
     @Autowired
     private ResumeJpaService resumeService;
 
     // =========================================================================
-    // 【L2 分区一：Liquibase dev 种子数据与四表聚合查询验证】
+    // 【分区】一、Liquibase dev 种子数据与四表聚合查询测试
     // =========================================================================
 
-    // 【注解】@Test：标记本方法为一个由 JUnit 5 测试引擎独立调度执行的自动化测试用例。
+    // 【注解】@Test（来自 JUnit 5）：标记这是一个独立运行的自动化测试用例。
     @Test
-    // 【注解】@DisplayName：在 Gradle 与 IDE 测试报告中展示清晰的中文业务测试说明，方便快速定位验证目标。
+    // 【注解】@DisplayName（来自 JUnit 5）：在 Gradle 和 IDE 测试报告中显示中文测试说明。
     @DisplayName("应正确加载 Liquibase dev 种子数据并通过纯 JPA 装配四表聚合包")
     void shouldLoadSeededResumeBundle() {
         ResumeBundleDto bundle = resumeService.getBundle();
@@ -63,12 +72,12 @@ class ResumeJpaServiceTest {
     }
 
     // =========================================================================
-    // 【L2 分区二：项目作品全套 JPA CRUD 与 @Version 乐观锁冲突防线验证】
+    // 【分区】二、项目作品全套 JPA CRUD 与 @Version 乐观锁冲突拦截测试
     // =========================================================================
 
-    // 【注解】@Test：标记本方法用于验证项目新增、重复 slug 拦截、乐观锁更新与冲突拦截以及删除闭环。
+    // 【注解】@Test（来自 JUnit 5）：标记验证项目创建、防重、乐观锁更新与冲突拦截以及删除完整流程的测试用例。
     @Test
-    // 【注解】@DisplayName：声明本用例验证纯 JPA 项目作品全生命周期和乐观锁并发保护。
+    // 【注解】@DisplayName（来自 JUnit 5）：描述本用例的测试范围与预期行为。
     @DisplayName("纯 JPA 项目全流程：应支持创建、防重、乐观锁更新/冲突拦截与删除")
     void shouldExecuteFullProjectCrudAndOptimisticLockViaJpa() {
         UpsertProjectRequest createReq = new UpsertProjectRequest(
@@ -86,18 +95,18 @@ class ResumeJpaServiceTest {
                 99
         );
 
-        // 1) 创建项目并确认自增主键生成以及技术栈 CSV 编解码往返一致
+        // 1. 新增项目，确认数据库自增主键回填以及技术栈 CSV 存取往返一致
         ProjectDto created = resumeService.createProject(createReq);
         assertThat(created.id()).isNotNull();
         assertThat(created.slug()).isEqualTo("jpa-sample-project");
         assertThat(created.techStack()).containsExactly("Java 25", "Spring Data JPA");
 
-        // 2) 使用相同 slug 再次创建，应被业务预检拦截并抛出 400 BusinessException
+        // 2. 用相同 slug 重复创建，应被业务预检拦截并抛出 BusinessException
         assertThatThrownBy(() -> resumeService.createProject(createReq))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("已存在");
 
-        // 3) 携带初始版本号 0 执行更新应成功，同时 Hibernate @Version 将数据库版本号推进至 1
+        // 3. 携带初始版本号 0 更新应成功，同时 Hibernate @Version 自动把数据库版本递增为 1
         UpsertProjectRequest updateReq = new UpsertProjectRequest(
                 "jpa-sample-project",
                 "JPA 示例项目（已更新）",
@@ -115,67 +124,67 @@ class ResumeJpaServiceTest {
         ProjectDto updated = resumeService.updateProject(created.id(), updateReq, 0L);
         assertThat(updated.title()).isEqualTo("JPA 示例项目（已更新）");
 
-        // 4) 模拟另一名管理员仍拿着过期的旧版本号 0 提交修改，必须触发 409 乐观锁冲突阻止覆盖
+        // 4. 模拟另一位编辑仍拿着过期旧版本号 0 提交，必须抛出状态码 409 的冲突异常阻止覆盖
         assertThatThrownBy(() -> resumeService.updateProject(created.id(), updateReq, 0L))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).getCode()).isEqualTo(409));
 
-        // 5) 删除项目后再次按 slug 查询应抛出 404 BusinessException
+        // 5. 删除项目后再按 slug 查询，应抛出 404 BusinessException
         resumeService.deleteProject(created.id());
         assertThatThrownBy(() -> resumeService.getProjectBySlug("jpa-sample-project"))
                 .isInstanceOf(BusinessException.class);
     }
 
     // =========================================================================
-    // 【L2 分区三：技能矩阵纯 JPA CRUD、JPQL 动态条件过滤与 GROUP BY 聚合报表验证】
+    // 【分区】三、技能矩阵纯 JPA CRUD、JPQL 动态筛选与 GROUP BY 聚合报表测试
     // =========================================================================
 
-    // 【注解】@Test：标记本方法用于验证纯 JPA 技能表增删改查、JPQL 动态条件检索与分类统计报表。
+    // 【注解】@Test（来自 JUnit 5）：标记验证纯 JPA 技能表增删改查、JPQL 动态条件查询与分类统计的测试用例。
     @Test
-    // 【注解】@DisplayName：声明本用例验证纯 JPA + JPQL 技能矩阵完整能力。
+    // 【注解】@DisplayName（来自 JUnit 5）：描述本用例验证纯 JPA + JPQL 技能矩阵完整功能。
     @DisplayName("纯 JPA 技能全流程：应支持新增、JPQL 动态筛选、脏检查更新、GROUP BY 聚合报表与删除")
     void shouldExecuteFullSkillCrudAndJpqlAnalyticsViaJpa() {
-        // 1) 新增技能并验证自增主键已由 JPA 返回
+        // 1. 新增技能并验证自增主键已由 JPA 返回
         SkillDto created = resumeService.createSkill(new UpsertSkillRequest(
                 "Database", "Hibernate & Spring Data JPA", 93, "JPQL 动态查询与接口投影统计", 99
         ));
         assertThat(created.id()).isNotNull();
         assertThat(created.name()).isEqualTo("Hibernate & Spring Data JPA");
 
-        // 2) 使用 JPQL 动态条件筛选（同时传分类与最低熟练度）验证能精准命中刚新增的记录
+        // 2. 用 JPQL 动态条件筛选（同时传分类和最低熟练度），验证能准确命中刚新增的记录
         List<SkillDto> filtered = resumeService.listSkills("Database", 90);
         assertThat(filtered).extracting(SkillDto::id).contains(created.id());
 
-        // 3) 修改技能条目并核对更新后的熟练度与名称已持久化
+        // 3. 更新技能条目，确认 Hibernate 脏检查已把新名称与熟练度写入数据库
         SkillDto updated = resumeService.updateSkill(created.id(), new UpsertSkillRequest(
                 "Database", "Spring Data JPA 4", 96, "面向实体对象与 @Version 乐观锁", 99
         ));
         assertThat(updated.proficiency()).isEqualTo(96);
         assertThat(resumeService.getSkillById(created.id()).name()).isEqualTo("Spring Data JPA 4");
 
-        // 4) 查询纯 JPQL GROUP BY 分类聚合报表并核对技能总数、项目总数与分类明细
+        // 4. 查询纯 JPQL GROUP BY 分类统计报表，核对技能总数、项目总数和分类明细
         ResumeAnalyticsDto analytics = resumeService.getAnalytics();
         assertThat(analytics.totalSkills()).isGreaterThanOrEqualTo(5);
         assertThat(analytics.totalProjects()).isGreaterThanOrEqualTo(3);
         assertThat(analytics.categoryStats()).isNotEmpty();
 
-        // 5) 删除技能后再次查询应抛出 404 业务异常
+        // 5. 删除技能后再按主键查询，应抛出 404 BusinessException
         resumeService.deleteSkill(created.id());
         assertThatThrownBy(() -> resumeService.getSkillById(created.id()))
                 .isInstanceOf(BusinessException.class);
     }
 
     // =========================================================================
-    // 【L2 分区四：写后清除声明式缓存一致性验证】
+    // 【分区】四、写后清除声明式缓存一致性测试
     // =========================================================================
 
-    // 【注解】@Test：标记本方法用于验证修改个人档案后会触发 ResumeCacheManager 清除整包缓存。
+    // 【注解】@Test（来自 JUnit 5）：标记验证更新个人档案后会触发 `ResumeCacheManager` 清空旧缓存的测试用例。
     @Test
-    // 【注解】@DisplayName：声明本用例验证个人档案更新与缓存清除联动生效。
+    // 【注解】@DisplayName（来自 JUnit 5）：描述本用例验证档案修改与缓存清除联动生效。
     @DisplayName("更新个人档案后应触发 ResumeCacheManager 清除旧缓存并返回最新内容")
     void shouldUpdateProfileAndEvictCache() {
         ProfileDto original = resumeService.getProfile();
-        // 先调用一次聚合查询把旧档案放进缓存，确保后续断言真正测到了缓存清除效果
+        // 先查一次完整简历包把旧档案写进缓存，确保后面的断言真正验证了缓存失效逻辑
         resumeService.getBundle();
 
         UpsertProfileRequest updateReq = new UpsertProfileRequest(
@@ -194,7 +203,7 @@ class ResumeJpaServiceTest {
         assertThat(resumeService.getBundle().profile().headline())
                 .isEqualTo("Staff Full-Stack Engineer · Pure JPA Edition");
 
-        // 测试收尾时还原种子档案，防止污染同测试类里的其他用例
+        // 用例结束前还原初始种子档案，避免影响同测试类里的其他用例
         resumeService.updateProfile(new UpsertProfileRequest(
                 original.fullName(),
                 original.headline(),

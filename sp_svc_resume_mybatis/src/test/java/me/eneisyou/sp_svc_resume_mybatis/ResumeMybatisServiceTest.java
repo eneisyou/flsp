@@ -24,33 +24,37 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * 【L1 文件定位】纯 MyBatis 4.0.1 版业务闭环测试（全套 CRUD、动态 SQL、聚合报表与手写 CAS 乐观锁冲突验证）
+ * 【文件定位】纯 MyBatis 4.0.1 版业务层集成测试（sp_svc_resume_mybatis/.../ResumeMybatisServiceTest.java）
  * <p>
- * - 控制变量对照：本测试类验证的全部业务能力与 {@code sp_svc_resume_jpa} 的 {@code ResumeJpaServiceTest} 一一对应，
- *   并重点验证 {@link ProjectMapper#updateWithOptimisticLock} 手写 CAS SQL 乐观锁——正常携带当前版本更新时数据库版本号加一，
- *   携带过期旧版本并发写入时因影响行数为 0 而立刻抛出 409 乐观锁冲突异常！
+ * - 所属层级：简历业务微服务（纯 MyBatis 实现） -> Service 层集成测试。
+ * - 【作用与原理】
+ *   启动完整的纯 MyBatis 上下文并连接独立 H2 内存库，依次验证 4 张表示例数据加载、项目增删改查、
+ *   手写 CAS 乐观锁版本号递增与 409 冲突拦截、技能动态 SQL 筛选、原生 {@code GROUP BY} 统计以及写后缓存清除一致性。
+ * - 【对比学习】
+ *   与 {@code sp_svc_resume_jpa} 的 {@code ResumeJpaServiceTest} 一一对应，重点验证
+ *   {@link ProjectMapper#updateWithOptimisticLock} 手写 {@code WHERE id = #{id} AND version = #{version}} 的并发防覆盖行为。
  */
-// 【注解】@SpringBootTest：启动完整的纯 MyBatis 版 Spring Boot 上下文，自动装配 4 个 MyBatis Mapper、事务管理器、缓存管理器与审计切面。
+// 【注解】@SpringBootTest（Spring Boot 测试注解）：启动完整的纯 MyBatis Spring Boot 上下文，真实加载 4 个 Mapper 动态代理、事务管理与缓存代理。
 @SpringBootTest
-// 【注解】@ActiveProfiles：激活 test 配置文件使用独立随机 H2 内存库并执行 Liquibase 001/002/003 脚本。
+// 【注解】@ActiveProfiles("test")（Spring Test 注解）：启用 `application-test.yaml`，使用独立随机 H2 内存库并执行 Liquibase 001/002/003 脚本。
 @ActiveProfiles("test")
 class ResumeMybatisServiceTest {
 
-    // 【注解】@Autowired：注入受 Spring JDBC 事务和审计切面包裹的 ResumeMybatisService 实例。
+    // 【注解】@Autowired（Spring 依赖注入注解）：注入受 JDBC 事务和 `@AuditLog` 切面包裹的 `ResumeMybatisService`。
     @Autowired
     private ResumeMybatisService resumeService;
 
-    // 【注解】@Autowired：注入 ProjectMapper 用于直接核对数据库底层版本号递增与关键词搜索 SQL。
+    // 【注解】@Autowired：注入 `ProjectMapper` 动态代理，用于直接核对底层 `version` 字段递增与关键词搜索 SQL。
     @Autowired
     private ProjectMapper projectMapper;
 
     // =========================================================================
-    // 【L2 分区一：Liquibase dev 种子数据与四张表纯 MyBatis 聚合查询验证】
+    // 【分区】一、Liquibase 示例数据加载与 4 张表聚合查询验证
     // =========================================================================
 
-    // 【注解】@Test：标记验证纯 MyBatis 四表聚合包读取与种子数据完整性的测试用例。
+    // 【注解】@Test（JUnit 5 注解）：验证 4 个 MyBatis Mapper 正确读取示例数据并组装完整简历数据包。
     @Test
-    // 【注解】@DisplayName：在测试报告中说明本用例验证四个 MyBatis Mapper 正确加载种子数据。
+    // 【注解】@DisplayName（JUnit 5 注解）：在测试报告中说明本用例验证示例数据加载结果。
     @DisplayName("应正确加载 Liquibase dev 种子数据并通过纯 MyBatis 装配四表聚合包")
     void shouldLoadSeededResumeBundle() {
         ResumeBundleDto bundle = resumeService.getBundle();
@@ -64,12 +68,12 @@ class ResumeMybatisServiceTest {
     }
 
     // =========================================================================
-    // 【L2 分区二：项目作品纯 MyBatis CRUD、关键词搜索与手写 CAS 乐观锁冲突验证】
+    // 【分区】二、项目增删改查、模糊搜索与手写 CAS 乐观锁冲突验证
     // =========================================================================
 
-    // 【注解】@Test：标记验证项目创建、防重、手写 CAS 乐观锁版本递增/冲突拦截以及删除的完整闭环用例。
+    // 【注解】@Test：验证项目新增主键回填、查重、手写 CAS 乐观锁版本递增与过期版本 409 冲突拦截。
     @Test
-    // 【注解】@DisplayName：说明本用例重点验证 ProjectMapper 手写 CAS SQL 乐观锁与冲突异常抛出。
+    // 【注解】@DisplayName：在测试报告中说明本用例验证项目全流程与手写 CAS 乐观锁。
     @DisplayName("纯 MyBatis 项目全流程：应支持创建、防重、手写 CAS 乐观锁递增与版本冲突拦截、搜索与删除")
     void shouldExecuteProjectCrudAndCasOptimisticLockViaMybatis() {
         UpsertProjectRequest createReq = new UpsertProjectRequest(
@@ -87,19 +91,19 @@ class ResumeMybatisServiceTest {
                 99
         );
 
-        // 1) 新增项目并验证 @Options(useGeneratedKeys = true) 已回填自增 ID，且初始版本号为 0
+        // 1. 新增项目并确认 `@Options(useGeneratedKeys = true)` 已回填自增主键，且初始版本号为 0
         ProjectDto created = resumeService.createProject(createReq);
         assertThat(created.id()).isNotNull();
         assertThat(created.slug()).isEqualTo("mybatis-cas-project");
         assertThat(created.techStack()).containsExactly("Java 25", "MyBatis 4.0.1");
         assertThat(resumeService.getProjectEntityById(created.id()).getVersion()).isEqualTo(0L);
 
-        // 2) 重复 slug 创建必须被 existsBySlug 预检拦截并抛出 400 业务异常
+        // 2. 重复 `slug` 创建必须被 `existsBySlug` 预检拦截并抛出 400 业务异常
         assertThatThrownBy(() -> resumeService.createProject(createReq))
                 .isInstanceOf(BusinessException.class)
                 .hasMessageContaining("已存在");
 
-        // 3) 首次携带正确旧版本号 0 执行手写 CAS 更新：影响行数为 1，数据库版本号原子递增为 1
+        // 3. 首次携带正确旧版本号 0 执行手写 CAS 更新：受影响行数为 1，数据库版本号原子递增为 1
         UpsertProjectRequest updateReq = new UpsertProjectRequest(
                 "mybatis-cas-project",
                 "MyBatis CAS 示例项目（版本 1）",
@@ -118,28 +122,28 @@ class ResumeMybatisServiceTest {
         assertThat(updated.title()).isEqualTo("MyBatis CAS 示例项目（版本 1）");
         assertThat(resumeService.getProjectEntityById(created.id()).getVersion()).isEqualTo(1L);
 
-        // 4) 模拟并发冲突：第二个请求仍携带过期版本号 0 执行 CAS 更新，SQL 返回影响行数 0 并抛出 409 冲突异常
+        // 4. 模拟并发冲突：第二个请求仍携带过期版本号 0 执行 CAS 更新，SQL 返回 0 行并抛出 409 冲突异常
         assertThatThrownBy(() -> resumeService.updateProject(created.id(), updateReq, 0L))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).getCode()).isEqualTo(409));
 
-        // 5) 验证关键词大小写不敏感检索 SQL 与 JPA 版本表现一致
+        // 5. 验证关键词大小写不敏感检索 SQL 与 JPA 版本行为一致
         List<ProjectEntity> searchHits = projectMapper.searchByKeyword("mybatis cas");
         assertThat(searchHits).extracting(ProjectEntity::getSlug).contains("mybatis-cas-project");
 
-        // 6) 按主键删除并确认再次按 slug 查询抛出 404 业务异常
+        // 6. 按主键删除并确认再次按 `slug` 查询会抛出 404 业务异常
         resumeService.deleteProject(created.id());
         assertThatThrownBy(() -> resumeService.getProjectBySlug("mybatis-cas-project"))
                 .isInstanceOf(BusinessException.class);
     }
 
     // =========================================================================
-    // 【L2 分区三：技能矩阵 MyBatis 动态 SQL 与原生 GROUP BY 聚合报表验证】
+    // 【分区】三、技能动态 SQL 筛选、动态更新与原生 GROUP BY 统计验证
     // =========================================================================
 
-    // 【注解】@Test：标记验证 MyBatis 技能增删改查、<where><if> 动态筛选与 GROUP BY 聚合报表的用例。
+    // 【注解】@Test：验证技能新增回填主键、`<where><if>` 动态筛选、`<set>` 动态更新、`GROUP BY` 统计与删除。
     @Test
-    // 【注解】@DisplayName：声明本用例验证纯 MyBatis 技能 CRUD、动态筛选与聚合统计闭环。
+    // 【注解】@DisplayName：在测试报告中说明本用例验证技能 CRUD 与分组聚合统计。
     @DisplayName("纯 MyBatis 技能全流程：应支持主键回填新增、动态筛选、<set> 更新、GROUP BY 聚合报表与删除")
     void shouldExecuteFullSkillCrudAndAnalyticsViaMybatis() {
         SkillDto created = resumeService.createSkill(new UpsertSkillRequest(
@@ -168,12 +172,12 @@ class ResumeMybatisServiceTest {
     }
 
     // =========================================================================
-    // 【L2 分区四：档案更新驱动声明式缓存清除一致性验证】
+    // 【分区】四、档案更新后自动清除缓存的一致性验证
     // =========================================================================
 
-    // 【注解】@Test：标记验证更新个人档案后 ResumeCacheManager 清除旧缓存并返回最新内容的用例。
+    // 【注解】@Test：验证先读缓存、再修改档案后 `ResumeCacheManager` 会清掉旧缓存并返回最新内容。
     @Test
-    // 【注解】@DisplayName：声明本用例验证 MyBatis 写库后缓存清除一致性。
+    // 【注解】@DisplayName：在测试报告中说明本用例验证写库后缓存清除一致性。
     @DisplayName("更新个人档案后应触发 ResumeCacheManager 清除旧缓存并返回最新内容")
     void shouldUpdateProfileAndEvictCache() {
         ProfileDto original = resumeService.getProfile();
@@ -195,7 +199,7 @@ class ResumeMybatisServiceTest {
         assertThat(resumeService.getBundle().profile().headline())
                 .isEqualTo("Staff Full-Stack Engineer · Pure MyBatis Edition");
 
-        // 还原种子档案数据，保持数据库状态干净
+        // 还原初始档案数据，避免影响其他测试用例
         resumeService.updateProfile(new UpsertProfileRequest(
                 original.fullName(),
                 original.headline(),

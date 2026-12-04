@@ -1,37 +1,39 @@
 // =============================================================================
-// 【L1 文件定位】黑·青·橙三色电影流光视觉 Design Tokens（`ThemeExtension` 实战，100% 内化 `vision.md`）
+// 【文件定位】黑·青·橙电影配色主题与视觉变量定义（fl_pkg_widget/lib/src/theme/flsp_theme.dart）
 // -----------------------------------------------------------------------------
-// - 视觉铁律（单一电影模式，刻意不设突兀的明暗主题切换开关）：
-//   * 主色板：**黑曜石深暗（Obsidian `#0A1115`）↔ 深海松石青（Teal/Cyan `#113C46` → `#2DD4BF`）
-//     ↔ 暖日落橙（Sunset Orange `#D97736` → `#FB923C`）**；
-//   * 严禁大面积纯死黑块或普通白底 SaaS 卡片；全站 3D 舞台背景、悬浮胶囊顶栏、右侧 72% 杂志面板
-//     均使用三色流光渐变彼此呼应，形成统一的电影级胶片氛围。
-// - 上下游联动：
-//   * 注册方：`buildFlspTheme()` 将 `FlspThemeTokens.cinematic` 挂载至 `ThemeData.extensions`；
-//   * 消费方：`fl_pkg_widget` 全部组件与 `fl_app_client` 全部页面通过 `context.flspTokens` 读取；
-//   * 断点联动：`FlspThemeContextX` 统一提供 `<768px` / `768~1120px` / `>=1120px` 三档视口判定。
+// - 所属层级：前端 UI 展示层 -> 视觉主题层（theme/）。
+// - 【作用与原理】
+//   本文件采用单一电影暗色模式（刻意不设突兀的明暗切换按钮），把全站统一的配色、渐变、字体工厂、
+//   圆角与模糊半径收进 Material 3 的 `ThemeExtension<FlspThemeTokens>` 中：
+//   主色板在黑曜石深暗（`#0A1115`）、深海松石青（`#113C46` 到 `#2DD4BF`）与暖日落橙（`#D97736` 到 `#FB923C`）
+//   之间平滑过渡，避免大面积死黑块或普通白底卡片，让 3D 舞台、悬浮顶栏和右侧杂志面板彼此呼应。
+// - 【依赖来源】
+//   * 注册方：三个前端应用在 `MaterialApp.router(theme: buildFlspTheme())` 时调用本文件的 `buildFlspTheme()`，
+//     把编译期常量 `FlspThemeTokens.cinematic` 放入 `ThemeData.extensions`；
+//   * 读取方：`fl_pkg_widget` 全部组件与三套前端应用页面均通过 `context.flspTokens` 读取配色，
+//     并通过 `FlspThemeContextX` 提供的断点属性判断移动端（`<768px`）、平板端（`768~1120px`）或桌面端（`>=1120px`）。
+// - 【调用链路】
+//   `MaterialApp(theme: buildFlspTheme())` ──▶ `Theme`（底层 `InheritedWidget`）──▶ 子树通过 `context.flspTokens` 就近读取。
 // =============================================================================
 
 import 'dart:ui';
 
 import 'package:material_ui/material_ui.dart';
 
-/// 【Widget】`ThemeExtension<FlspThemeTokens>`（自定义 Material 3 主题扩展基座）
+// 【分区】自定义 Material 3 主题扩展（配色、渐变、圆角与字体样式工厂）
+
+/// 全站统一的黑·青·橙电影配色主题扩展类，挂载到 `ThemeData.extensions` 供整棵组件树共享。
 ///
-/// - 为什么用官方 `ThemeExtension<T>` 而不是全局 `static const` 颜色常量类？
-///   【原理 / Material 3 企业规范】[规范]
-///   1) 深度融入 Flutter 的 `Theme`（底层 `InheritedWidget`）依赖树，子组件就近读取且支持局部子树覆写；
-///   2) 强制实现 `lerp(other, t)` 后，配合 `AnimatedTheme` 切换两套视觉主题时，渐变色、圆角与模糊半径
-///      可自动完成 60fps 逐帧平滑插值过渡；
-///   3) Widget 单元测试可在 `MaterialApp(theme: ...)` 中独立注入自定义 Token，零全局静态状态污染。
-// 【注解】@immutable（来自 `package:meta` / Flutter foundation）：
-//   【原理】强制本 ThemeExtension 及其所有子类字段全部为 `final` 不可变；
-//   【价值】保证 `FlspThemeTokens.cinematic` 可作为编译期 `const` 单例在整棵 Flutter Widget 树间零分配共享，
-//          且避免意外修改主题色板导致 `Theme` 依赖树不同步重绘。
-//   【性质】[Flutter ThemeExtension 强制规范]
+/// 【作用与原理】为什么选择继承官方 `ThemeExtension<FlspThemeTokens>`，而不是写一个普通的全局静态颜色常量类？
+/// 1. 它直接融入 Flutter 的 `Theme`（底层是 `InheritedWidget`）体系，子组件能就近读取，也支持在局部子树里单独覆盖主题；
+/// 2. 实现 `lerp(other, t)` 后，如果将来用 `AnimatedTheme` 在两套配色之间切换，颜色、渐变、圆角和模糊半径都能自动按帧平滑过渡；
+/// 3. 在 Widget 单元测试里可以直接通过 `MaterialApp(theme: ...)` 传入测试主题，不依赖全局可变状态。
+// 【注解】@immutable（来自 `package:meta` / Flutter foundation）：要求静态分析器检查本类及子类的全部字段都是 `final` 只读，
+//   保证 `FlspThemeTokens.cinematic` 可以作为编译期 `const` 单例被整棵组件树安全复用，不会中途被误改。
+// 【规则级别】[框架强制] 所有 `ThemeExtension` 实现类都应保持完全不可变。
 @immutable
 class FlspThemeTokens extends ThemeExtension<FlspThemeTokens> {
-  /// 构造不可变视觉 Design Tokens 实例（支持 `const` 编译期常量化）。
+  /// 创建一个不可变的配色主题配置实例，支持在编译期用 `const` 声明。
   const FlspThemeTokens({
     required this.obsidian,
     required this.deepTeal,
@@ -56,66 +58,66 @@ class FlspThemeTokens extends ThemeExtension<FlspThemeTokens> {
     required this.glassBlurSigma,
   });
 
-  // --- 五大基础电影调色锚点（黑曜石 -> 深海青 -> 流光青 -> 落日橙 -> 琥珀金） ---
+  // 【分区】五大基础电影色值（黑曜石深暗 -> 深海青 -> 流光青 -> 落日橙 -> 琥珀金）
   final Color obsidian;
   final Color deepTeal;
   final Color luminousCyan;
   final Color sunsetOrange;
   final Color amberGlow;
 
-  // --- 核心复合渐变 Token ---
-  /// Stage 1–3 全屏 3D 舞台背景渐变（左上黑曜石 -> 中段深海青 -> 右下暖橙背光）。
+  // 【分区】核心复合背景与描边渐变
+  /// Stage 1–3 全屏 3D 舞台背景渐变（左上黑曜石深暗 -> 中段深海青 -> 右下暖橙背光）。
   final LinearGradient stageGradient;
 
-  /// Stage 2 右侧无卡片时间线背板柔和暗青遮罩，确保暖白文字在 3D 背景上具备 WCAG AA+ 对比度。
+  /// Stage 2 右侧无卡片时间线的柔和暗青衬底遮罩，用来提高暖白文字在 3D 背景上的清晰度。
   final LinearGradient stageOverlayScrim;
 
-  /// 顶部悬浮胶囊横 Bar 半透明磨砂三色渐变压底（配合 `BackdropFilter` 透出背后流动色彩）。
+  /// 顶部悬浮胶囊导航栏的半透明磨砂三色渐变压底，配合 `BackdropFilter` 透出背后流动色彩。
   final LinearGradient topBarSurface;
 
-  /// 顶部悬浮胶囊横 Bar `1px` 极细青->橙流光外描边渐变。
+  /// 顶部悬浮胶囊导航栏的 `1px` 青到橙极细渐变外描边。
   final LinearGradient topBarBorder;
 
-  /// 顶栏右侧主 CTA 按钮（`AI 分身`）与导航激活光点的高饱和青->橙渐变。
+  /// 顶栏右侧主行动按钮（`AI 分身`）与导航激活圆点的高饱和青到橙渐变。
   final LinearGradient topBarCtaGradient;
 
-  /// Stage 4 右侧 72% 杂志面板主渐变背景（与左侧 28% 3D 舞台无缝光影衔接，绝非死黑硬切）。
+  /// Stage 4 右侧 72% 杂志面板的主渐变背景，与左侧 28% 3D 舞台自然过渡而不生硬硬切。
   final LinearGradient panelSurface;
 
-  // --- 局部玻璃卡片与极细分割线 ---
-  /// 半透明深青玻璃卡片底色（默认用于列表内卡片，免去高频 `BackdropFilter` 卷积开销）。
+  // 【分区】局部玻璃卡片与极细分割线
+  /// 半透明深青玻璃卡片底色，默认用于列表内卡片，免去大量卡片同时开启高斯模糊带来的性能开销。
   final Color panelCardSurface;
 
-  /// 玻璃卡片默认极细青色描边色。
+  /// 玻璃卡片默认的极细青色边框色。
   final Color panelCardBorder;
 
-  /// 专栏间 `1px` 竖向青->橙流光极细分割线渐变。
+  /// 专栏之间 `1px` 竖向青到橙极细分割线渐变。
   final LinearGradient panelDivider;
 
-  // --- 文字与语义强调色 ---
-  /// 暖米白主文字（`#F6F4EF`），比刺眼纯白 `#FFFFFF` 更贴合暖橙电影胶片氛围且久看不累眼。
+  // 【分区】文字与语义强调色
+  /// 暖米白主文字（`#F6F4EF`），比刺眼纯白 `#FFFFFF` 更贴合暖橙电影氛围，长时间阅读更舒适。
   final Color textPrimary;
 
-  /// 雾青灰辅助文字（`#9BB5BC`），用于副标题、日期区间与次要元信息。
+  /// 雾青灰辅助文字（`#9BB5BC`），用于副标题、日期区间和次要说明信息。
   final Color textSecondary;
 
-  /// 主荧光青强调色（`#2DD4BF`），用于链接高亮、图标激活与左缘轮廓光。
+  /// 荧光青强调色（`#2DD4BF`），用于链接高亮、图标激活状态以及 3D 舞台左缘轮廓光。
   final Color accentCyan;
 
-  /// 主暖日落橙强调色（`#FB923C`），用于悬停边框、分类标签、时间线激活光点与右缘轮廓光。
+  /// 暖日落橙强调色（`#FB923C`），用于悬停边框、分类标签、时间线激活圆点以及 3D 舞台右缘轮廓光。
   final Color accentOrange;
 
-  /// 深落日橙强调色（`#F97316`），用于高饱和按钮渐变端点。
+  /// 深落日橙强调色（`#F97316`），用于高饱和按钮渐变的暖色终点。
   final Color accentOrangeDeep;
 
-  // --- 形状与玻璃模糊度量 ---
+  // 【分区】形状与高斯模糊度量
   /// 全站标准卡片圆角半径（`16px`）。
   final double cardRadius;
 
-  /// 磨砂玻璃高斯模糊标准差（`sigmaX = sigmaY = 18.0`）。
+  /// 磨砂玻璃高斯模糊半径（`sigmaX = sigmaY = 18.0`）。
   final double glassBlurSigma;
 
-  /// 全站唯一的电影感黑·青·橙三色流光预设常量（编译期 `const`，整站共享同一块只读内存）。
+  /// 全站唯一的黑·青·橙电影配色编译期常量，整站直接共享同一块只读内存。
   static const FlspThemeTokens cinematic = FlspThemeTokens(
     obsidian: Color(0xFF0A1115),
     deepTeal: Color(0xFF113C46),
@@ -183,15 +185,15 @@ class FlspThemeTokens extends ThemeExtension<FlspThemeTokens> {
     glassBlurSigma: 18,
   );
 
-  /// 列表行间 `1px` 水平青->橙极细分割线派生渐变（复用 `panelDivider` 色标，仅旋转起止方向）。
+  /// 列表行间 `1px` 水平青到橙极细分割线渐变，直接复用 `panelDivider` 的颜色，只把方向改成从左到右。
   LinearGradient get horizontalDivider => LinearGradient(
     begin: Alignment.centerLeft,
     end: Alignment.centerRight,
     colors: panelDivider.colors,
   );
 
-  /// 杂志感斜体衬线主标题样式工厂（用于 Stage 1 `About Eneisyou` 与 Stage 2 `Résumé` 标题）。
-  /// 提供多级字体回退链（`Playfair Display -> Georgia -> Times New Roman -> serif`），确保离线无网络字体时优雅降级。
+  /// 杂志风斜体衬线主标题样式工厂，用于 Stage 1 `About Eneisyou` 与 Stage 2 `Résumé` 标题。
+  /// 内置多级字体回退列表（`Playfair Display -> Georgia -> Times New Roman -> serif`），离线环境下也能正常渲染衬线字形。
   TextStyle displaySerifStyle({
     double fontSize = 52,
     FontWeight fontWeight = FontWeight.w500,
@@ -209,7 +211,7 @@ class FlspThemeTokens extends ThemeExtension<FlspThemeTokens> {
     letterSpacing: -0.4,
   );
 
-  /// 等宽数字与技术索引样式工厂（用于专栏编号 `01`–`04`、年份区间与技术栈胶囊标签）。
+  /// 等宽数字与技术索引样式工厂，用于专栏编号 `01`–`04`、年份区间与技术栈胶囊标签。
   TextStyle monoStyle({
     double fontSize = 12,
     FontWeight fontWeight = FontWeight.w500,
@@ -224,9 +226,8 @@ class FlspThemeTokens extends ThemeExtension<FlspThemeTokens> {
     letterSpacing: letterSpacing,
   );
 
-  // 【注解】@override（覆写 `ThemeExtension.copyWith`）：
-  //   【原理】由 Dart 静态校验方法签名严格匹配基类契约，支持局部子树通过 `tokens.copyWith(...)` 派生微调主题。
-  //   【性质】[ThemeExtension 强制实现]
+  // 【注解】@override（Dart 内置注解）：覆写 `ThemeExtension.copyWith`，让局部页面可以通过 `tokens.copyWith(...)` 复制并微调部分主题参数。
+  // 【规则级别】[框架强制] 继承 `ThemeExtension` 时必须实现 `copyWith` 方法。
   @override
   FlspThemeTokens copyWith({
     Color? obsidian,
@@ -276,7 +277,9 @@ class FlspThemeTokens extends ThemeExtension<FlspThemeTokens> {
     );
   }
 
-  // 【注解】@override：覆写 `ThemeExtension.lerp`，在主题切换动画的 `t ∈ [0.0, 1.0]` 区间内对每个颜色、渐变与度量做线性插值。
+  // 【注解】@override（Dart 内置注解）：覆写 `ThemeExtension.lerp`，在主题过渡动画进度 `t` 从 0.0 到 1.0 变化时，
+  //   逐一计算每个颜色、渐变、圆角和模糊半径的中间插值结果。
+  // 【规则级别】[框架强制] 继承 `ThemeExtension` 时必须实现 `lerp` 方法。
   @override
   FlspThemeTokens lerp(ThemeExtension<FlspThemeTokens>? other, double t) {
     if (other is! FlspThemeTokens) return this;
@@ -318,36 +321,41 @@ class FlspThemeTokens extends ThemeExtension<FlspThemeTokens> {
   }
 }
 
-/// 【Dart 语法教学 · Extension Methods】为 `BuildContext` 扩展极简语法糖 `context.flspTokens` 与视口断点属性。
+// 【分区】BuildContext 便捷扩展（主题令牌读取与三档屏幕宽度判断）
+
+/// 为 `BuildContext` 增加快捷读取属性 `context.flspTokens` 以及移动端、平板、桌面端三档屏幕宽度判断。
 extension FlspThemeContextX on BuildContext {
-  /// 读取当前子树最近的黑·青·橙电影视觉 Token，未注册时安全回退至 [FlspThemeTokens.cinematic]。
-  // 【Widget】Theme（Flutter 官方主题查找器）：沿组件树向上找到最近的主题节点并取出自定义 `FlspThemeTokens` 配色令牌，
-  // 这样任意子组件都能直接通过 `context.flspTokens` 读取黑青橙主题色，而不用层层手动传参。
+  /// 读取当前组件树上方最近的黑·青·橙配色主题；如果外层忘了注册，则安全回退到 `FlspThemeTokens.cinematic`。
+  // 【Widget】Theme（Flutter 官方主题查找器）：沿组件树向上查找最近的 `Theme` 节点并取出 `FlspThemeTokens`，
+  // 这样任意子组件都能直接写 `context.flspTokens` 拿到配色，而不需要把颜色参数一层层往下传。
   FlspThemeTokens get flspTokens =>
       Theme.of(this).extension<FlspThemeTokens>() ?? FlspThemeTokens.cinematic;
 
-  /// 移动端断点（`< 768px`）：Stage 4 切换为「上 30% 3D 舞台 / 下 70% 内容抽屉」垂直双栏布局。
-  // 【Widget】MediaQuery（官方 `InheritedModel` 视口与设备度量提供者）：
-  //   【原理/性能铁律】[规范] 必须使用 `MediaQuery.sizeOf(this)` 而不是旧版 `MediaQuery.of(this).size`！
-  //   原因：`MediaQuery.of(this)` 会订阅所有字段（含软键盘高度 `viewInsets`、文字缩放、亮度），
-  //        移动端弹出输入框键盘时会误伤整页重绘；`sizeOf(this)` 依托 `InheritedModel` 仅订阅尺寸 aspect！
+  /// 判断当前视口是否处于移动端宽度（`< 768px`），此时 Stage 4 改为「上方 30% 3D 舞台 + 下方 70% 内容区」的上下分栏。
+  // 【Widget】MediaQuery.sizeOf（Flutter 官方细粒度视口尺寸读取）：只订阅屏幕宽高的变化。
+  // 【避坑提醒】不要写成旧版的 `MediaQuery.of(this).size`，因为 `MediaQuery.of` 会同时监听软键盘高度、文字缩放和亮度变化，
+  // 一旦手机弹出输入法键盘就会触发整个页面重绘；而 `sizeOf(this)` 依托 `InheritedModel` 只在窗口宽高变化时通知重建。
+  // 【规则级别】[工程规范] 读取屏幕尺寸时统一使用 `MediaQuery.sizeOf(this)`。
   bool get isMobileViewport => MediaQuery.sizeOf(this).width < 768;
 
-  /// 平板端断点（`768px <= width < 1120px`）：顶栏启用横向平滑滚动以防止胶囊导航项溢出。
+  /// 判断当前视口是否处于平板宽度（`768px <= width < 1120px`），此时顶部导航栏会开启横向滚动避免按钮挤出屏幕。
   bool get isTabletViewport {
-    // 【Widget】MediaQuery.sizeOf（Flutter 官方细粒度视口尺寸读取）：只监听屏幕宽高的变化来判断当前是否处于平板宽度区间，避免键盘弹出时引起无谓重绘。
+    // 【Widget】MediaQuery.sizeOf（Flutter 官方细粒度视口尺寸读取）：只监听窗口宽高的变化来判断是否处于平板区间，避免软键盘弹出引起多余重绘。
     final width = MediaQuery.sizeOf(this).width;
     return width >= 768 && width < 1120;
   }
 
-  /// 桌面宽屏断点（`>= 1120px`）：完整展示 28% 左 3D 舞台 + 72% 右多列杂志画廊。
+  /// 判断当前视口是否处于桌面宽屏（`>= 1120px`），完整展示左侧 28% 3D 舞台与右侧 72% 杂志画廊。
   bool get isDesktopViewport => MediaQuery.sizeOf(this).width >= 1120;
 }
 
-/// 构造全站统一的黑·青·橙电影质感 Material 3 [ThemeData]，供 `MaterialApp(theme: buildFlspTheme())` 挂载。
+// 【分区】全站 Material 3 ThemeData 组装入口
+
+/// 组装全站统一的黑·青·橙电影暗色 `ThemeData`，供三套前端应用的 `MaterialApp(theme: buildFlspTheme())` 使用。
 ThemeData buildFlspTheme() {
   const tokens = FlspThemeTokens.cinematic;
-  // 【Material 3 ColorScheme】以荧光青为主色（primary）、落日橙为副色（secondary）、琥珀金为第三强调色（tertiary）
+  // 【作用与原理】以荧光青作为主色（primary）、落日橙作为副色（secondary）、琥珀金作为第三强调色（tertiary），
+  // 让 Material 3 原生按钮、进度条和选中态自动契合全站电影视觉。
   const colorScheme = ColorScheme.dark(
     primary: Color(0xFF2DD4BF),
     onPrimary: Color(0xFF091114),
@@ -365,7 +373,7 @@ ThemeData buildFlspTheme() {
     brightness: Brightness.dark,
     colorScheme: colorScheme,
     scaffoldBackgroundColor: tokens.obsidian,
-    // 跨平台中文字体优雅回退链（macOS PingFang -> Linux/Web Noto Sans SC -> Inter -> 系统默认无衬线）
+    // 跨平台中文字体回退列表（macOS 优先苹方 -> Linux/Web 思源黑体 -> Inter -> 系统默认无衬线字体）。
     fontFamily: 'PingFang SC',
     fontFamilyFallback: const <String>[
       'Noto Sans SC',
@@ -417,7 +425,7 @@ ThemeData buildFlspTheme() {
         fontWeight: FontWeight.w600,
       ),
     ),
-    // 【全局表单质感统一】所有 `TextField` / `TextFormField` 默认采用深青玻璃底色，聚焦时边框点亮为暖日落橙
+    // 统一全站输入框外观：所有 `TextField` 与 `TextFormField` 默认使用深青半透明底色，获得焦点时边框点亮为暖日落橙。
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: tokens.panelCardSurface,
@@ -441,7 +449,7 @@ ThemeData buildFlspTheme() {
         borderSide: const BorderSide(color: Color(0xFFF87171), width: 1.4),
       ),
     ),
-    // 【核心挂载】将自定义 `ThemeExtension` 注入 `ThemeData.extensions`，使全站所有组件均可 `context.flspTokens` 读取
+    // 把自定义主题扩展放进 `ThemeData.extensions`，整棵应用组件树就可以通过 `context.flspTokens` 读取。
     extensions: const <ThemeExtension<dynamic>>[tokens],
   );
 }

@@ -4,29 +4,35 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 /**
- * 【L1 文件定位】访客互动与统计微服务启动入口（纯 Spring Data JPA 对照组，默认监听 8082 端口）
+ * 【文件定位】访客互动与统计微服务启动入口类（sp_svc_visitor_jpa/.../VisitorJpaApplication.java）
  * <p>
- * - 核心定位：本服务是原 {@code sp_svc_visitor} 拆分后的纯 JPA 版本，与 {@code sp_svc_visitor_mybatis}
- *   （8182 端口）对外提供完全一致的 HTTP 接口契约和业务能力，只把数据库访问层控制为纯 Spring Data JPA。
- * - 本模块重点教学主题：
- *   1) 纯 Spring Data JPA + Hibernate 实体映射、原子 UPDATE 防高并发丢赞以及 Lombok 实体防踩坑；
- *   2) Java 25 虚拟线程搭配正式转正的 {@code ScopedValue} 传递全链路追踪码（见 {@code VisitorTraceContext}）；
- *   3) Spring Framework 7 原生零外部依赖的并发保护 {@code @ConcurrencyLimit(20)}（见 {@code VisitorResilienceConfig}）；
- *   4) Spring {@code @Transactional} 全景实战：只读查询优化、全异常回滚、独立 {@code REQUIRES_NEW} 审计子事务
- *      （见 {@code VisitorAuditManager}），以及事务提交后异步发事件（见 {@code VisitorEventPublisher}）；
- *   5) RabbitMQ 主题交换机配合死信队列 DLQ 兜底（见 {@code VisitorEventConsumer}）。
- * - 为什么不在主启动类上直接堆砌 {@code @EnableAsync} 和 {@code @EnableResilientMethods}？
- *   因为保持主启动类干净只做应用引导，未来编写只加载数据库层的 {@code @DataJpaTest} 或只加载接口层的
- *   {@code @WebMvcTest} 切片测试时，才不会被这些全局代理开关误伤拖慢甚至报错。
+ * - 所属层级：后端微服务启动引导层（纯 Spring Data JPA 对照组，默认监听 8082 端口）。
+ * - 【作用与原理】
+ *   负责引导创建 Spring Boot 4 应用容器并启动内嵌 Tomcat 服务器。本模块围绕访客留言墙、面试邀约与作品点赞统计，
+ *   完整落地了五项核心工程实践：
+ *   1. 纯 Spring Data JPA + Hibernate 实体映射、数据库级原子 UPDATE 防止并发丢赞，以及 JPA 实体避开 Lombok {@code @Data}；
+ *   2. Java 25 虚拟线程配合正式特性 {@code ScopedValue} 传递请求追踪编号（见 {@code VisitorTraceContext}）；
+ *   3. Spring Framework 7 原生自带的并发上限控制 {@code @ConcurrencyLimit(20)}（见 {@code VisitorResilienceConfig}）；
+ *   4. Spring {@code @Transactional} 完整事务策略：只读查询优化、全异常回滚、独立 Bean 的 {@code REQUIRES_NEW} 审计子事务
+ *      （见 {@code VisitorAuditManager}），以及事务提交后再切到虚拟线程发送消息（见 {@code VisitorEventPublisher}）；
+ *   5. RabbitMQ 主题交换机配合死信交换机（DLX）和死信队列（DLQ）兜底异常消息（见 {@code VisitorEventConsumer}）。
+ * - 【对比学习】
+ *   与 {@code sp_svc_visitor_mybatis}（监听 8182 端口）对外提供完全一致的 HTTP 接口路径、请求参数和响应数据结构，
+ *   只在持久层把 MyBatis SQL 映射替换为纯 Spring Data JPA，方便横向对比两种数据库访问框架的真实差异。
+ * - 【避坑提醒】
+ *   不要把 {@code @EnableAsync} 和 {@code @EnableResilientMethods} 直接堆在主启动类上，而是单独放到 {@code VisitorResilienceConfig} 中。
+ *   如果把全局功能开关写在启动类上，以后编写只加载数据库的 {@code @DataJpaTest} 或只加载控制器的 {@code @WebMvcTest} 切片测试时，
+ *   测试容器也会被迫扫描并开启这些代理增强，容易引发额外依赖缺失或测试变慢。
  */
-// 【注解】@SpringBootApplication：这是 Spring Boot 最顶层的组合启动注解，相当于把配置类声明、自动装配开关和包扫描合三为一。
-//   程序从下方的 main 方法启动后，Spring 会以 me.eneisyou.sp_svc_visitor_jpa 为根包扫描全部控制器、业务层和仓储接口，
-//   并按类路径下的自动配置清单依次装配虚拟线程版 Tomcat、Hibernate JPA、Liquibase 迁移引擎与 RabbitMQ 客户端。
+// 【注解】@SpringBootApplication（来自 Spring Boot）：组合了配置类声明、自动配置开关与组件扫描三项能力。
+// 【作用与原理】程序从下方 main 方法启动后，Spring 会以 `me.eneisyou.sp_svc_visitor_jpa` 为根包扫描所有控制器、业务层、
+//   管理器、仓储接口和消息组件，并按类路径下的自动配置清单依次装配虚拟线程版 Tomcat、Hibernate JPA、Liquibase 与 RabbitMQ 客户端。
+// 【规则级别】[框架强制] Spring Boot 应用必须有一个标有 `@SpringBootApplication` 的启动引导类位于根包下。
 @SpringBootApplication
 public class VisitorJpaApplication {
 
     /**
-     * 程序从操作系统命令行或容器镜像启动时的唯一入口，负责创建 Spring 容器并拉起内嵌 Web 服务器（默认监听 8082 端口）。
+     * 【作用与原理】Java 进程从命令行或容器启动时的唯一入口方法，负责初始化 Spring 容器并监听 8082 端口对外提供 HTTP 服务。
      */
     public static void main(String[] args) {
         SpringApplication.run(VisitorJpaApplication.class, args);

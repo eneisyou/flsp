@@ -1,37 +1,45 @@
 // =============================================================================
-// 【L1 文件定位】全端统一 REST JSON 响应信封（1:1 镜像后端 `ja_lib_common/.../ApiResponse<T>`）
+// 【文件定位】后端接口统一外层返回格式模型（da_pkg_common/lib/src/model/api_response.dart）
 // -----------------------------------------------------------------------------
-// - 职责：定义所有微服务 REST 接口通用的外层信封结构（`code` / `message` / `data` / `trace_id` / `timestamp`），
-//   并通过泛型参数 `T` 安全承载任意内层业务 DTO 或列表。
-// - 上下游联动：
-//   * 后端生产方：Java 25 Record `ApiResponse<T>`（Jackson 序列化输出蛇形字段 `trace_id` 与 UTC `Instant`）；
-//   * 前端消费方：`FlspApiClient._request` 统一反序列化外层信封、校验 `isSuccess` 并提取 `data`；
-//   * 代码生成产物：同目录自动生成的 `api_response.g.dart`（由 `build_runner` + `json_serializable` 产出）。
+// - 所属层级：前端 Data 层 -> 数据模型（model/）。
+// - 【作用与原理】
+//   本项目的后端微服务返回的所有 REST JSON，最外层都不是直接裸露业务数据，而是统一包了一层固定格式：
+//   `{ "code": 200, "message": "OK", "data": ..., "trace_id": "...", "timestamp": "..." }`。
+//   本类 `ApiResponse<T>` 就是用来在前端接收这层统一包装的，泛型参数 `T` 代表里面真正的业务数据（比如单个项目或列表）。
+// - 【数据流向】
+//   后端 `ja_lib_common/.../ApiResponse.java` 经 Jackson 序列化输出 JSON
+//   ──▶ 前端 `FlspApiClient._request` 收到 HTTP 响应体后调用 `ApiResponse<T>.fromJson(...)`
+//   ──▶ 检查 `isSuccess` 是否为 `true`（即 `code == 200`）
+//   ──▶ 成功则把里面的 `data` 取出来交给调用方，失败则拿出 `code`/`message`/`traceId` 抛成 `ApiException`。
+// - 【调用链路】
+//   * 对应后端类：`ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/model/ApiResponse.java`；
+//   * 前端调用方：`da_pkg_common/lib/src/client/flsp_api_client.dart` 中的 `_request<T>` 方法；
+//   * 同源生成文件：同目录自动生成的 `api_response.g.dart`（由 `build_runner` 运行 `json_serializable` 生成）。
 // =============================================================================
 
 import 'package:json_annotation/json_annotation.dart';
 import 'package:meta/meta.dart';
 
-// =============================================================================
-// 【L4 代码生成产物边界说明 · 为什么 Web/Wasm 下绝不用反射而用 `part '*.g.dart'`？】
-// - 原理：Dart 在 Flutter AOT（移动端）与 Web/Wasm 环境中全面禁用了 `dart:mirrors` 运行期反射，
-//   因为反射会阻断编译器的 Tree-Shaking（摇树优化），导致包体积暴涨数十 MB；
-// - 机制：`part 'api_response.g.dart';` 将 `dart run build_runner build` 生成的同源源码纳入当前编译单元，
-//   共享私有函数 `_$ApiResponseFromJson` 与 `_$ApiResponseToJson`，实现编译期静态类型检查 + 零反射开销！
-// - 维护红线：[json_serializable 强制] 严禁手动编辑 `api_response.g.dart`；增删字段后重跑 build_runner 即可。
-// =============================================================================
+// 【分区】编译期代码生成产物声明
+// 【作用与原理】为什么 Flutter / Dart 不像 Java 那样在运行期用反射自动把 JSON 转对象，而是要多写一句 `part '*.g.dart'`？
+//   因为 Flutter 在打包手机 App 或 Web/Wasm 时为了把体积压到最小，全面禁用了 `dart:mirrors` 运行期反射；
+//   改由 `dart run build_runner build` 在编译前自动生成纯手写风格的 `_$ApiResponseFromJson` 函数并拼进当前文件，
+//   既能在编译期就检查出类型错误，又不会拖慢运行速度或撑大打包体积。
+// 【规则级别】[框架强制] 使用 `json_serializable` 必须写这行 `part` 指令，且严禁手动修改生成的 `api_response.g.dart`。
 part 'api_response.g.dart';
 
-/// 全端统一 REST JSON 响应信封模型（泛型容器 `ApiResponse<T>`）。
-// 【注解】@immutable（来自 `package:meta`）：要求所有响应信封字段都为只读 `final` 并支持 `const` 构造，
-// 确保反序列化出来的接口响应快照在向下游传递的过程中不会被随意改写。
+/// 后端接口统一外层返回格式模型（泛型 `T` 表示具体接口的业务数据类型）。
+// 【注解】@immutable（来自 `package:meta`）：确保本类的所有字段全部为只读 `final`，
+//   保证刚从 JSON 解析出来的接口返回快照在后续传递过程中不会被意外改动。
 @immutable
-// 【注解】@JsonSerializable(genericArgumentFactories: true)（来自 `package:json_annotation`）：让代码生成器在编译期产出零反射的 JSON 编解码函数，
-// 因为 Dart 运行期无法直接调用泛型参数 `T` 的静态构造方法，开启此开关后会额外生成 `fromJsonT` 和 `toJsonT` 回调，
-// 让外层的 `FlspApiClient` 可以把具体 DTO 的解析函数传进来完成强类型解码。
+// 【注解】@JsonSerializable(genericArgumentFactories: true)（来自 `package:json_annotation`）：
+//   告诉代码生成器为本类生成零反射的 JSON 解析函数和序列化函数。
+//   为什么必须额外打开 `genericArgumentFactories: true`？因为 Dart 在运行期拿不到泛型参数 `T` 的真实构造器，
+//   打开这个开关后，生成的 `_$ApiResponseFromJson` 会多接收一个 `fromJsonT` 函数参数，
+//   由外部调用方（`FlspApiClient`）把具体业务模型的解析函数传进来，从而安全解析任意类型的 `data`。
 @JsonSerializable(genericArgumentFactories: true)
 class ApiResponse<T> {
-  /// 构造不可变响应信封实例。
+  /// 创建一个不可变的接口返回结果实例。
   const ApiResponse({
     required this.code,
     required this.message,
@@ -40,37 +48,37 @@ class ApiResponse<T> {
     this.timestamp,
   });
 
-  /// 业务状态码（约定 `200` 代表成功，其余对齐后端 `ErrorCode` 如 `400`/`404`/`429`/`500`）。
+  /// 业务状态码：`200` 表示本次业务处理成功，其他数值对应后端 `ErrorCode`（如 `400`、`404`、`409`、`429`、`500`）。
   final int code;
 
-  /// 业务结果描述（成功通常为 `"OK"`，失败为后端给出的可读中文错误原因）。
+  /// 结果说明文字：成功时后端一般返回 `"OK"`，失败时会给出可以直接展示给用户的中文错误原因。
   final String message;
 
-  /// 泛型业务载荷（业务失败或无返回值接口可能为 `null`）。
+  /// 真正的业务数据内容（由泛型 `T` 决定具体类型）；当接口报错或删除操作无返回内容时，这个字段可能为 `null`。
   final T? data;
 
-  /// 后端透传的全链路追踪 ID，用于关联分布式微服务日志。
-  // 【注解】@JsonKey(name: 'trace_id')（来自 `package:json_annotation`）：把后端 JSON 里的蛇形键名 `trace_id`
-  // 精确对应到 Dart 的驼峰字段 `traceId`，与 Java 后端 `ApiResponse` 的 `@JsonProperty("trace_id")` 保持完全一致。
+  /// 后端在本次请求里记录的链路追踪编号，前后端排查线上问题时靠它把同一条请求日志串起来。
+  // 【注解】@JsonKey(name: 'trace_id')（来自 `package:json_annotation`）：
+  //   后端 Java 的 `ApiResponse` 用 `@JsonProperty("trace_id")` 输出了蛇形命名字段 `trace_id`，
+  //   这里告诉代码生成器把 JSON 里的 `trace_id` 读取到 Dart 驼峰命名的 `traceId` 属性里。
   @JsonKey(name: 'trace_id')
   final String? traceId;
 
-  /// 服务端响应生成时间戳（`json_serializable` 内置支持 `DateTime.parse`，自动解析后端
-  /// Java `@JsonFormat(shape = STRING) Instant` 输出的标准 ISO-8601 UTC 字符串）。
+  /// 后端生成这条响应时的 UTC 时间；`json_serializable` 会自动调用 `DateTime.parse` 解析后端输出的 ISO-8601 时间字符串。
   final DateTime? timestamp;
 
-  /// 语义化判断本次业务调用是否成功（收敛 `code == 200` 魔术数字，避免调用方四处硬编码）。
+  /// 用一个好读的布尔属性判断本次请求是否成功，避免调用方到处散落 `response.code == 200` 这种硬编码数字。
   bool get isSuccess => code == 200;
 
-  /// 委托给编译期生成的 `_$ApiResponseFromJson` 完成零反射泛型反序列化。
+  /// 把原始 JSON Map 转换成强类型的 `ApiResponse<T>` 对象，实际解析工作交给编译期生成的 `_$ApiResponseFromJson`。
   ///
-  /// 参数 [fromJsonT] 负责将 `json['data']` 原始动态节点解码为具体的强类型 `T`。
+  /// 参数 [fromJsonT] 由调用方传入，负责把 `json['data']` 转换成具体的业务类型 `T`（例如 `ProjectDto.fromJson`）。
   factory ApiResponse.fromJson(
     Map<String, dynamic> json,
     T Function(Object? json) fromJsonT,
   ) => _$ApiResponseFromJson(json, fromJsonT);
 
-  /// 委托给编译期生成的 `_$ApiResponseToJson` 将信封与内层载荷序列化为 JSON Map。
+  /// 把当前 `ApiResponse<T>` 对象重新转成 JSON Map，实际转换工作交给编译期生成的 `_$ApiResponseToJson`。
   Map<String, dynamic> toJson(Object? Function(T value) toJsonT) =>
       _$ApiResponseToJson(this, toJsonT);
 }

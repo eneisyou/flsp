@@ -14,6 +14,11 @@ import 'package:da_pkg_common/da_pkg_common.dart' as _i385;
 import 'package:get_it/get_it.dart' as _i174;
 import 'package:injectable/injectable.dart' as _i526;
 
+import '../domain/usecases/ask_digital_twin_use_case.dart' as _i1048;
+import '../domain/usecases/filter_skills_by_category_use_case.dart' as _i961;
+import '../domain/usecases/load_resume_overview_use_case.dart' as _i879;
+import '../domain/usecases/submit_visitor_inquiry_use_case.dart' as _i940;
+import '../domain/usecases/toggle_project_like_use_case.dart' as _i409;
 import '../features/resume/bloc/resume_bloc.dart' as _i1044;
 import '../features/twin/bloc/twin_chat_bloc.dart' as _i527;
 import '../features/visitor/bloc/visitor_bloc.dart' as _i665;
@@ -30,6 +35,9 @@ extension GetItInjectableX on _i174.GetIt {
   }) {
     final gh = _i526.GetItHelper(this, environment, environmentFilter);
     final dataDependencyModule = _$DataDependencyModule();
+    gh.factory<_i961.FilterSkillsByCategoryUseCase>(
+      () => const _i961.FilterSkillsByCategoryUseCase(),
+    );
     gh.factory<String>(
       () => dataDependencyModule.devResumeBaseUrl,
       instanceName: 'resumeBaseUrl',
@@ -76,14 +84,33 @@ extension GetItInjectableX on _i174.GetIt {
     gh.lazySingleton<_i385.TwinRepository>(
       () => dataDependencyModule.twinRepository(gh<_i385.FlspApiClient>()),
     );
-    gh.factory<_i527.TwinChatBloc>(
-      () => _i527.TwinChatBloc(gh<_i385.TwinRepository>()),
+    gh.factory<_i1048.AskDigitalTwinUseCase>(
+      () => _i1048.AskDigitalTwinUseCase(gh<_i385.TwinRepository>()),
+    );
+    gh.factory<_i940.SubmitVisitorInquiryUseCase>(
+      () => _i940.SubmitVisitorInquiryUseCase(gh<_i385.VisitorRepository>()),
+    );
+    gh.factory<_i409.ToggleProjectLikeUseCase>(
+      () => _i409.ToggleProjectLikeUseCase(gh<_i385.VisitorRepository>()),
     );
     gh.factory<_i665.VisitorBloc>(
-      () => _i665.VisitorBloc(gh<_i385.VisitorRepository>()),
+      () => _i665.VisitorBloc(
+        gh<_i385.VisitorRepository>(),
+        gh<_i940.SubmitVisitorInquiryUseCase>(),
+        gh<_i409.ToggleProjectLikeUseCase>(),
+      ),
+    );
+    gh.factory<_i527.TwinChatBloc>(
+      () => _i527.TwinChatBloc(gh<_i1048.AskDigitalTwinUseCase>()),
+    );
+    gh.factory<_i879.LoadResumeOverviewUseCase>(
+      () => _i879.LoadResumeOverviewUseCase(gh<_i385.ResumeRepository>()),
     );
     gh.factory<_i1044.ResumeBloc>(
-      () => _i1044.ResumeBloc(gh<_i385.ResumeRepository>()),
+      () => _i1044.ResumeBloc(
+        gh<_i879.LoadResumeOverviewUseCase>(),
+        gh<_i961.FilterSkillsByCategoryUseCase>(),
+      ),
     );
     return this;
   }

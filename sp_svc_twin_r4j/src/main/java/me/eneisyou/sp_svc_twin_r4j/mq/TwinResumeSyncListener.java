@@ -12,37 +12,52 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /**
- * 【L1 文件定位】跨微服务缓存最终一致性订阅监听器（RabbitMQ Topic 消费端）
+ * 【文件定位】跨微服务缓存同步 RabbitMQ 消费者（sp_svc_twin_r4j/.../mq/TwinResumeSyncListener.java）
  * <p>
- * - 职责：订阅下游简历微服务在修改个人档案、项目作品或技能清单后广播的 {@code resume.updated} 领域事件，
- *   第一时间通知 {@link TwinKnowledgeService#evictCache()} 清理进程内保留的最近简历快照，避免数字分身继续回答过期信息。
- * - Serverless 零中间件兼容设计：通过 {@code @ConditionalOnProperty} 让本监听器受 {@code me.eneisyou.mq.enabled}
- *   开关控制；在无常驻 RabbitMQ 的本地单测或免费云托管环境中不会创建本 Bean，也绝不会发起多余的 Broker 长连接。
- * - 上下游引用：
- *   * 上游事件发布方：简历微服务向公共交换机 {@code me.eneisyou.events.exchange} 投递路由键为 {@code resume.updated} 的消息；
- *   * 下游缓存执行方：{@link TwinKnowledgeService#evictCache()}。
+ * - 所属层级：后端异步消息消费层（mq/）。
+ * - 【作用与原理】
+ *   当管理员通过后台或接口修改了简历、技能或项目数据后，简历微服务会向 RabbitMQ 公共 Topic 交换机发送一条
+ *   路由键为 {@code resume.updated} 的广播消息；本监听器收到消息后，立即调用 {@link TwinKnowledgeService#evictCache()}
+ *   清空数字分身内存里保存的旧简历快照，确保下一次访客提问时拉到最新数据。
+ * - 【依赖来源】
+ *   构造器注入的 {@code knowledgeService} 类型定义在 {@code service/TwinKnowledgeService.java}，
+ *   由 Spring 扫描 {@code @Service} 创建并注入。本类自身受 {@code @ConditionalOnProperty} 控制，
+ *   只有配置了 {@code me.eneisyou.mq.enabled=true} 时才会注册进 Spring 容器并建立 RabbitMQ 连接。
+ * - 【数据流向】
+ *   简历微服务写库提交 → 向 {@code me.eneisyou.events.exchange} 发送 {@code resume.updated} 消息 →
+ *   RabbitMQ 投递到本服务专属队列 {@code me.eneisyou.sp-svc-twin-r4j.resume-sync.queue} →
+ *   本类 {@link #onResumeUpdated(String)} 触发 → 清空 {@code TwinKnowledgeService#lastKnownBundle}。
  */
-// 【注解】@Slf4j：Lombok 日志注解，编译期注入 Logger 用于输出收到的简历更新事件原因，便于核查跨服务缓存同步延迟。
+// 【注解】@Slf4j（来自 Lombok）：编译期生成日志对象 `log`，打印收到的简历变更原因，方便排查跨服务缓存刷新时间。
 @Slf4j
-// 【注解】@Component：将本消息监听器注册为 Spring 容器管理的组件（受下方 @ConditionalOnProperty 条件控制按需装配）。
+// 【注解】@Component（来自 Spring Framework）：把本监听器声明为 Spring 容器组件（是否真正创建取决于下方条件注解）。
 @Component
-// 【注解】@RequiredArgsConstructor：Lombok 自动为 final 字段生成构造器，注入负责管理内存简历快照的 TwinKnowledgeService。
+// 【注解】@RequiredArgsConstructor（来自 Lombok）：为 `final` 字段生成构造器，由 Spring 自动注入 `TwinKnowledgeService`。
 @RequiredArgsConstructor
-// 【注解】@ConditionalOnProperty：条件装配开关注解，只有当配置项 me.eneisyou.mq.enabled 显式等于 "true" 时才初始化本消费者，避免无 MQ 环境启动时报连接拒绝异常。
+// 【注解】@ConditionalOnProperty（来自 Spring Boot）：只有配置项 `me.eneisyou.mq.enabled` 明确等于 `"true"` 时才创建本 Bean；
+//   本地测试或无常驻消息队列的 Serverless 云托管环境中默认关闭，避免服务启动时因连不上 RabbitMQ 而报错。
 @ConditionalOnProperty(prefix = "me.eneisyou.mq", name = "enabled", havingValue = "true")
 public class TwinResumeSyncListener {
 
+    // 【依赖来源】简历知识源服务 Bean（定义在 `service/TwinKnowledgeService.java`，由 `@Service` 注册）
     private final TwinKnowledgeService knowledgeService;
 
+    // =========================================================================
+    // 【分区】RabbitMQ 主题订阅回调方法
+    // =========================================================================
+
     /**
-     * 【作用】消费简历更新广播消息并立即驱逐数字分身内存中的陈旧简历快照，实现多微服务间的缓存最终一致性。
+     * 【作用与原理】收到简历更新广播消息后，立即清理本地缓存的旧简历快照，保证多服务间的数据最终一致。
+     * 【避坑提醒】这里为 {@code sp_svc_twin_r4j} 使用了独立队列名 {@code me.eneisyou.sp-svc-twin-r4j.resume-sync.queue}，
+     * 与姐妹服务 {@code sp_svc_twin_vt} 的队列彻底分开；如果两个服务共用同一个队列名，RabbitMQ 会把同一条广播消息轮询只发给其中一台，
+     * 另一台服务就会漏掉清理缓存的通知！
      */
-    // 【注解】@RabbitListener：Spring AMQP 声明式消息消费注解，由监听容器自动订阅指定队列并将收到的消息体派发给本回调方法处理。
-    // 【注解】@QueueBinding：声明式 RabbitMQ 路由配置注解，服务启动连上 RabbitMQ 时会自动幂等创建队列、Topic 交换机以及两者的路由连接关系，省去人工登录控制台手工建队列的麻烦。
+    // 【注解】@RabbitListener（来自 Spring AMQP）：声明这是一个消息监听方法，Spring 会自动启动后台监听容器拉取并派发消息。
+    // 【注解】@QueueBinding（来自 Spring AMQP）：服务连上 RabbitMQ 时自动声明队列、Topic 交换机以及两者的路由规则，省去手动去控制台建队列。
     @RabbitListener(bindings = @QueueBinding(
-            // 【注解】@Queue：为传统 Resilience4j 路线服务声明专属持久化队列，避免与姐妹服务 sp_svc_twin_vt 抢占同一队列导致其中一方漏收缓存失效通知。
+            // 【注解】@Queue（来自 Spring AMQP）：声明持久化专属队列（`durable = "true"` 表示 RabbitMQ 重启后队列不丢失）。
             value = @Queue(value = "me.eneisyou.sp-svc-twin-r4j.resume-sync.queue", durable = "true"),
-            // 【注解】@Exchange：指定跨微服务公共 Topic 交换机（默认 me.eneisyou.events.exchange），让队列从这个交换机接收广播，使所有订阅该主题的数字分身实例都能同时收到通知。
+            // 【注解】@Exchange（来自 Spring AMQP）：连接跨微服务公共 Topic 交换机（默认 `me.eneisyou.events.exchange`），支持按主题路由键广播。
             exchange = @Exchange(value = "${me.eneisyou.mq.exchange:me.eneisyou.events.exchange}", type = ExchangeTypes.TOPIC),
             key = "resume.updated"
     ))

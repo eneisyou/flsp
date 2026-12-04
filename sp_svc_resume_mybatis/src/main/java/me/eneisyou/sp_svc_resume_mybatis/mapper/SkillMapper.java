@@ -14,27 +14,31 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * 【L1 文件定位】技能矩阵 MyBatis 4.0.1 数据访问 Mapper 接口（展示动态 SQL 与原生 GROUP BY 报表直出 Record）
+ * 【文件定位】技能条目 MyBatis 4.0.1 数据访问接口（sp_svc_resume_mybatis/.../mapper/SkillMapper.java）
  * <p>
- * - 控制变量对照核心文件：
- *   本接口与 {@code sp_svc_resume_jpa} 中的 {@code SkillRepository} 完成完全一致的业务功能，却集中体现了 MyBatis 最具代表性的三大优势：
- *   1) {@link #searchByCondition} 使用 {@code <script><where><if>} 动态裁剪可选查询条件，不需要把空参数传进数据库里做恒真判断；
- *   2) {@link #updateDynamic} 使用 {@code <script><set><if>} 直接发一条定向 {@code UPDATE}，根据影响行数判断是否存在，比 JPA 少一次前置查询；
- *   3) {@link #aggregateByCategory} 执行原生 {@code GROUP BY} 分组聚合 SQL 并直接通过规范构造器映射为只读 Java 25 Record {@link SkillCategoryStatDto}！
- * - 上下游引用：操作纯 POJO {@link SkillEntity}，由 {@code ResumeMybatisService} 调用，支撑 {@code /api/v1/resume/skills} 与 {@code /analytics}。
+ * - 所属层级：简历业务微服务（纯 MyBatis 实现） -> 数据访问（Mapper）层（操作表 {@code t_skill}）。
+ * - 【作用与原理】
+ *   负责技能列表的有序读取、动态条件筛选、新增主键回填、动态字段更新、删除以及按分类聚合统计。
+ * - 【依赖来源】
+ *   应用启动时，{@code mybatis-spring-boot-starter} 扫描本接口上的 {@code @Mapper}，通过 {@code MapperFactoryBean}
+ *   创建 JDK 动态代理 Bean 注册进 Spring 容器，再经构造器注入到 {@code ResumeMybatisService} 中调用。
+ * - 【对比学习】本接口与 {@code sp_svc_resume_jpa} 的 {@code SkillRepository} 完成完全相同的需求，集中展示 MyBatis 的 3 项优势：
+ *   1. {@link #searchByCondition} 使用 {@code <script><where><if>} 动态裁剪未传入的可选过滤条件；
+ *   2. {@link #updateDynamic} 使用 {@code <script><set><if>} 直接发一条更新 SQL，通过受影响行数判断是否存在，比 JPA 少一次前置查询；
+ *   3. {@link #aggregateByCategory} 执行原生 {@code GROUP BY} 分组聚合 SQL，并直接按规范构造器生成只读 Java 25 {@code record} {@link SkillCategoryStatDto}。
  */
-// 【注解】@Mapper：声明本接口为 MyBatis 数据访问代理，由 mybatis-spring-boot-starter 在启动期自动注册到 Spring 容器。
+// 【注解】@Mapper（MyBatis 核心注解）：通知 `mybatis-spring-boot-starter` 通过 `MapperFactoryBean` 创建动态代理 Bean 并注册进 Spring 容器。
 @Mapper
 public interface SkillMapper {
 
     // =========================================================================
-    // 【L2 分区一：有序全量查询、单条查询与 <script><where><if> 动态条件筛选】
+    // 【分区】一、全量有序查询、单条查询与 <script><where><if> 动态条件筛选
     // =========================================================================
 
     /**
-     * 【作用】按展示权重升序、主键升序查询全部技能条目，用于组装首屏全量简历数据包。
+     * 【作用与原理】按展示权重升序、主键升序查询全部技能条目，用于组装完整简历数据包。
      */
-    // 【注解】@Select：使用 Java 文本块编写整洁的多行标准 SQL 查询全表技能列表，蛇形列名 display_order 自动映射为驼峰属性 displayOrder。
+    // 【注解】@Select（MyBatis 查询注解）：查询全表技能列表，`display_order` 等蛇形列名由全局配置自动填入 `SkillEntity` 驼峰属性。
     @Select("""
             SELECT id, category, name, proficiency, summary, display_order
             FROM t_skill
@@ -43,22 +47,24 @@ public interface SkillMapper {
     List<SkillEntity> findAllOrdered();
 
     /**
-     * 【作用】按主键查询单条技能条目，查无记录时自动返回 {@code Optional.empty()}。
+     * 【作用与原理】按主键查询单条技能记录，不存在时直接返回 {@code Optional.empty()}。
      */
-    // 【注解】@Select：按主键精准查询单条技能记录，使用 #{id} 预编译占位符确保零 SQL 注入风险。
+    // 【注解】@Select（MyBatis 查询注解）：按主键查询单条技能记录，使用 `#{id}` 预编译占位符防止 SQL 注入。
     @Select("""
             SELECT id, category, name, proficiency, summary, display_order
             FROM t_skill
             WHERE id = #{id}
             """)
-    // 【注解】@Param：显式把查询主键形参命名为 "id" 供上方 SQL 中的 #{id} 占位符精准读取。
+    // 【注解】@Param("id")（MyBatis 参数命名注解）：显式命名主键形参为 `"id"` 供 SQL 中的 `#{id}` 引用。
     Optional<SkillEntity> findById(@Param("id") Long id);
 
     /**
-     * 【作用】利用 MyBatis 招牌的 {@code <script><where><if>} 引擎按可选分类和可选最低熟练度动态拼接 WHERE 子句；
-     *         当两个条件都未传时 {@code <where>} 会自动省掉 WHERE 关键字，当只有第二个条件成立时会自动去掉开头的 AND！
+     * 【作用与原理】使用 MyBatis 的 {@code <script><where><if>} 动态拼接查询条件：当两个条件都未传时自动省略 {@code WHERE}，
+     * 当只有第二个条件生效时自动去掉开头多余的 {@code AND}。
+     * 【避坑提醒】在 {@code <script>} XML 语法中，大于等于符号 {@code >=} 必须转义写成 {@code &gt;=}，否则 XML 解析器会报语法错误；
+     * 同时所有条件值必须写成 {@code #{...}} 预编译占位符，严禁写成直接拼接的 {@code ${...}}。
      */
-    // 【注解】@Select：用 <script> 标签开启 MyBatis 动态 SQL 解析能力，注意 XML 语法下大于等于符号必须转义写作 &gt;= 以防解析报错。
+    // 【注解】@Select（MyBatis 查询注解）：配合 `<script>` 标签启用动态 SQL 解析，根据入参是否为空裁剪筛选条件。
     @Select("""
             <script>
             SELECT id, category, name, proficiency, summary, display_order
@@ -75,33 +81,33 @@ public interface SkillMapper {
             </script>
             """)
     List<SkillEntity> searchByCondition(
-            // 【注解】@Param：将可选分类条件显式命名为 "category"，供上方动态 <if test="category != null ..."> 与 #{category} 共同引用。
+            // 【注解】@Param("category")（MyBatis 参数命名注解）：命名可选分类条件，供 `<if test="category != null ...">` 和 `#{category}` 共用。
             @Param("category") String category,
-            // 【注解】@Param：将可选最低熟练度阈值显式命名为 "minProficiency"，为 null 时 MyBatis 会把该过滤分支整段裁剪掉。
+            // 【注解】@Param("minProficiency")（MyBatis 参数命名注解）：命名可选最低熟练度条件，为 null 时该过滤分支会被整段跳过。
             @Param("minProficiency") Integer minProficiency
     );
 
     // =========================================================================
-    // 【L2 分区二：写操作 CRUD（INSERT 主键回填 / 动态 <set> UPDATE / DELETE）】
+    // 【分区】二、写操作（新增主键回填 / 动态 <set> 更新 / 按主键删除）
     // =========================================================================
 
     /**
-     * 【作用】向 {@code t_skill} 插入一条新技能记录，并通过 JDBC 自动把数据库生成的自增主键写回到入参对象 {@code entity.id}。
+     * 【作用与原理】向 {@code t_skill} 插入一条新技能记录，并把数据库自增生成的主键自动回填到入参 {@code entity.id}。
      */
-    // 【注解】@Insert：声明向 t_skill 表插入单条技能记录的预编译 SQL 语句，返回受影响行数（正常插入成功应为 1）。
+    // 【注解】@Insert（MyBatis 插入注解）：声明插入单条技能记录的预编译 SQL，返回受影响行数（成功应为 1）。
     @Insert("""
             INSERT INTO t_skill (category, name, proficiency, summary, display_order)
             VALUES (#{category}, #{name}, #{proficiency}, #{summary}, #{displayOrder})
             """)
-    // 【注解】@Options：开启数据库自增主键回填功能，将新生成的主键值自动写回到入参 SkillEntity 的 id 字段中。
+    // 【注解】@Options（MyBatis 执行选项注解）：开启 `useGeneratedKeys = true`，插入完成后自动调用 `setId` 把新主键写回入参对象。
     @Options(useGeneratedKeys = true, keyProperty = "id", keyColumn = "id")
     int insert(SkillEntity entity);
 
     /**
-     * 【作用】使用 {@code <script><set>} 执行动态选择性更新，自动剔除末尾多余逗号；
-     *         直接返回受影响行数（若为 0 说明主键不存在），省去 JPA 更新前先查一次数据库的额外网络往返。
+     * 【作用与原理】使用 {@code <script><set>} 动态拼装更新列并自动清除末尾多余逗号；
+     * 直接根据受影响行数（{@code 0} 表示主键不存在）决定是否抛出 404，比 JPA 更新前先查一次数据库少一次网络往返。
      */
-    // 【注解】@Update：结合 <script><set> 动态组装 UPDATE 语句，仅更新非空文本字段及最新熟练度与排序权重，返回实际更新的行数。
+    // 【注解】@Update（MyBatis 更新注解）：结合 `<script><set>` 动态更新非空文本字段以及熟练度与排序权重，返回受影响行数。
     @Update("""
             <script>
             UPDATE t_skill
@@ -118,31 +124,31 @@ public interface SkillMapper {
     int updateDynamic(SkillEntity entity);
 
     /**
-     * 【作用】按主键删除单条技能记录，返回受影响行数供 Service 层判断是否需要抛出 404 业务异常。
+     * 【作用与原理】按主键删除单条技能记录，返回受影响行数供 Service 判断目标是否存在。
      */
-    // 【注解】@Delete：按主键精准删除 t_skill 表中的单条记录并返回受影响行数。
+    // 【注解】@Delete（MyBatis 删除注解）：按主键精准删除 `t_skill` 中的单条记录。
     @Delete("DELETE FROM t_skill WHERE id = #{id}")
-    // 【注解】@Param：显式命名待删除技能主键为 "id"，供 SQL 占位符 #{id} 读取。
+    // 【注解】@Param("id")（MyBatis 参数命名注解）：显式命名待删除技能主键为 `"id"` 供 `#{id}` 使用。
     int deleteById(@Param("id") Long id);
 
     // =========================================================================
-    // 【L2 分区三：统计与分组聚合报表（原生 SQL GROUP BY 直接构造 Java Record）】
+    // 【分区】三、统计与分组聚合报表（原生 GROUP BY 直接构造 Java Record）
     // =========================================================================
 
     /**
-     * 【作用】统计当前数据库里的技能总条目数，供 {@code ResumeMybatisService#getAnalytics} 汇总使用。
+     * 【作用与原理】统计当前技能表的总条目数，供 {@code ResumeMybatisService#getAnalytics} 汇总返回。
      */
-    // 【注解】@Select：统计 t_skill 全表技能总条数，返回 long 类型结果。
+    // 【注解】@Select（MyBatis 查询注解）：执行 `COUNT(*)` 统计全表技能总条数。
     @Select("SELECT COUNT(*) FROM t_skill")
     long countAll();
 
     /**
-     * 【作用】使用原生 SQL 按技能分类分组统计技能条数、平均熟练度（保留 1 位小数）与最高熟练度，并按平均熟练度降序输出。
-     * 【数据库兼容关键细节】PostgreSQL 17 严格要求带小数位参数的 {@code ROUND(x, 1)} 必须接收 {@code NUMERIC} 类型（传入 {@code DOUBLE PRECISION} 会报错），
-     *   因此显式写成 {@code ROUND(CAST(AVG(proficiency) AS NUMERIC), 1)}，同时 100% 兼容真实 PostgreSQL 17 与 H2（PostgreSQL 模式）！
-     * 【MyBatis 特性】查询列的顺序和类型与不可变 Java 25 Record {@link SkillCategoryStatDto} 规范构造器一一对齐，MyBatis 直接产出只读 DTO 零中间转换。
+     * 【作用与原理】使用原生 SQL 按技能分类分组统计条数、平均熟练度（保留 1 位小数）和最高熟练度，并按平均熟练度降序输出；
+     * 查询列顺序与不可变 Java 25 {@code record} {@link SkillCategoryStatDto} 的规范构造器参数一一对应，MyBatis 可以直接构造只读结果列表，无需额外转换代码。
+     * 【避坑提醒】PostgreSQL 17 中带小数位参数的 {@code ROUND(x, 1)} 只接受 {@code NUMERIC} 类型（直接传 {@code DOUBLE PRECISION} 会报函数不存在），
+     * 因此必须写成 {@code ROUND(CAST(AVG(proficiency) AS NUMERIC), 1)}，这样在 PostgreSQL 17 和 H2（PostgreSQL 模式）上都能稳定运行。
      */
-    // 【注解】@Select：执行原生 GROUP BY 分类聚合查询并直接映射为不可变 Java Record 列表 List<SkillCategoryStatDto>，与 JPA 接口投影方式形成对照。
+    // 【注解】@Select（MyBatis 查询注解）：执行原生 `GROUP BY` 聚合查询并直接映射为 `List<SkillCategoryStatDto>`，与 JPA 接口投影形成对照。
     @Select("""
             SELECT category,
                    COUNT(*) AS skill_count,

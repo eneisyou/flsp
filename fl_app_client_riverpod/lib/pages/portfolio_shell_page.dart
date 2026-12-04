@@ -1,21 +1,33 @@
 // =============================================================================
-// 【L1 文件定位】纯 Riverpod 极薄页面胶水层（fl_app_client_riverpod/lib/pages/portfolio_shell_page.dart）
+// 【文件定位】纯 Riverpod 页面组装与状态订阅文件（fl_app_client_riverpod/lib/pages/portfolio_shell_page.dart）
 // -----------------------------------------------------------------------------
-// - 职责：继承 `ConsumerWidget`，用极度扁平、无多层 Widget 嵌套金字塔的现代 Riverpod 写法，
-//   把全部状态订阅、一次性副作用监听与单字段切片监听集中连接至 `fl_pkg_widget` 共享视图
-//   `PortfolioShellView`，与 Bloc/Cubit 版本形成最直观的代码可读性对照。
-// - 四大 Riverpod 消费原语与 Bloc 对照：
-//   1) `ref.listen(resumeSnapshotProvider, ...)` & `ref.listen(visitorProvider, ...)`：
-//      对标 `BlocListener` / `BlocConsumer.listener`，只负责离线提示与留言提交 `SnackBar`；
-//   2) `ref.watch(resumeSnapshotProvider)` / `ref.watch(visitorProvider)`：
-//      对标 `BlocBuilder`，自动建立响应式订阅，数据变更时精准触发当前组件重绘；
-//   3) `ref.watch(twinChatProvider.select((s) => s.isThinking))`：
-//      对标 `BlocSelector`，用一行表达式仅抽取 `isThinking` 单个布尔值驱动 3D 思考光环；
-//   4) `ref.read(...notifier)`：
-//      对标 `context.read<...>()`, 在按钮与表单回调中触发业务动作而不建立额外重建订阅。
-// - 上下游联动：
-//   * 上游挂载方：`lib/router/app_router.dart` 中的 `ShellRoute.builder`；
+// - 所属层级：前端 Presentation 层 -> 页面层（pages/），把 Riverpod 状态与回调接到共享展示组件 `PortfolioShellView`。
+// - 【作用与原理】
+//   本文件包含两个轻量的 `ConsumerWidget`：
+//   1. `PortfolioShellPage`：监听简历、访客、数字分身三个模块的状态，把一次性提示条交给 `ref.listen`，
+//      把数据字段交给 `ref.watch`，把用户点击事件交给 `ref.read(...notifier)`，再传进共享组件 `PortfolioShellView`；
+//   2. `ProjectDetailRouteOverlay`：在 `/projects/:slug` 路径下直接订阅带参 Family Provider
+//      `projectBySlugProvider(slug)`，按路径参数取出对应项目并传给共享组件 `ScopedProjectDetailView`。
+// - 【依赖来源】
+//   * `resumeSnapshotProvider`（返回 `AsyncValue<ResumeOverviewResult>`）：由 `lib/features/resume/provider/resume_providers.dart`
+//     里的 `ResumeSnapshotNotifier` 创建并常驻缓存，底层调用 `loadResumeOverviewUseCaseProvider`；
+//   * `selectedSkillCategoryProvider`：由 `resume_providers.dart` 里的 `SelectedSkillCategoryNotifier` 创建并常驻缓存；
+//   * `projectBySlugProvider(slug)`：由 `resume_providers.dart` 里的 `projectBySlug(Ref ref, String slug)` 按参数缓存；
+//   * `visitorProvider`：由 `lib/features/visitor/provider/visitor_provider.dart` 里的 `VisitorNotifier` 创建并常驻缓存；
+//   * `twinChatProvider`：由 `lib/features/twin/provider/twin_chat_provider.dart` 里的 `TwinChatNotifier` 创建并常驻缓存。
+// - 【调用链路】
+//   * 上游挂载方：`lib/router/app_router.dart` 中的 `ShellRoute.builder` 和 `/projects/:slug` 子路由；
 //   * 下游展示层：`fl_pkg_widget` 中的 `PortfolioShellView` 与 `ScopedProjectDetailView`。
+// - 【数据流向】
+//   各个 Riverpod Provider 产出最新状态快照
+//   ──▶ `PortfolioShellPage` 通过 `ref.watch` / `ref.listen` 读取状态并响应提示条
+//   ──▶ 以普通只读参数和回调函数的形式传给 `PortfolioShellView` / `ScopedProjectDetailView`
+//   ──▶ 用户点击按钮时回调再通过 `ref.read(...notifier)` 触发对应 Notifier 的方法更新状态。
+// - 【对比学习】
+//   * `ref.listen(...)` 对应 `flutter_bloc` 的 `BlocListener` / `BlocConsumer.listener`；
+//   * `ref.watch(...)` 对应 `BlocBuilder`；
+//   * `ref.watch(twinChatProvider.select((s) => s.isThinking))` 对应 `BlocSelector`；
+//   * `ref.read(...notifier)` 对应 `context.read<...>()`，只在回调里触发动作而不订阅重建。
 // =============================================================================
 
 import 'package:da_pkg_common/da_pkg_common.dart';
@@ -24,13 +36,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../domain/usecases/load_resume_overview_use_case.dart';
 import '../features/resume/provider/resume_providers.dart';
 import '../features/twin/provider/twin_chat_provider.dart';
 import '../features/visitor/provider/visitor_provider.dart';
 
-/// 纯 Riverpod 对照应用的持久化外壳胶水页面，直接以 `ConsumerWidget` 扁平消费全部状态 Provider。
+// 【分区】一、主画布常驻外壳页面
+
+/// 纯 Riverpod 应用的主外壳页面，继承 `ConsumerWidget` 以扁平写法订阅全部模块状态并连接共享视图。
 class PortfolioShellPage extends ConsumerWidget {
-  /// 构造外壳胶水页面，接收当前激活的项目详情路由标识与可选子路由覆盖层。
+  /// 创建主外壳页面，接收当前激活的项目详情 `slug`、右侧详情子页面以及可选的 3D 舞台渲染策略。
   const PortfolioShellPage({
     super.key,
     this.activeProjectSlug,
@@ -38,21 +53,21 @@ class PortfolioShellPage extends ConsumerWidget {
     this.stageRenderer,
   });
 
-  /// 当前浏览器路径处于 `/projects/:slug` 时的项目唯一标识，主画布 `/` 下为 `null`。
+  /// 当前浏览器处于 `/projects/:slug` 路径时的项目路由标识；位于首页 `/` 时为 `null`。
   final String? activeProjectSlug;
 
-  /// 由 `ShellRoute` 注入的右侧项目详情子路由组件，非空时在右侧面板内原地替换四专栏视图。
+  /// 由 `ShellRoute` 传入的右侧项目详情子路由组件；非空时会在右侧面板原地替换四专栏视图。
   final Widget? detailChild;
 
-  /// 可选的自定义 3D 舞台渲染策略，便于测试或扩展真实 3D 渲染引擎。
+  /// 可选的自定义 3D 舞台渲染器，方便测试替换或日后接入其他 3D 渲染方案。
   final AvatarStageRenderer? stageRenderer;
 
-  // 【注解】`@override`（Dart 核心内置注解）：准确覆写 `ConsumerWidget.build`，借助 `WidgetRef ref`
-  // 以零嵌套扁平写法完成副作用监听、状态订阅与共享外壳视图装配。
+  // 【注解】@override（Dart 内置注解）：覆写 `ConsumerWidget.build`，使用 `WidgetRef ref` 订阅状态并装配共享外壳组件。
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // 副作用监听 1（对标 `BlocListener`）：捕获首屏简历快照首次切入离线演示模式时输出日志并提示。
-    ref.listen<AsyncValue<ResumeLoadResult>>(resumeSnapshotProvider, (
+    // 一次性提示监听 1：当 `resumeSnapshotProvider` 首次切入离线演示模式时打印日志并弹出底部提示条。
+    // 【依赖来源】订阅 `resume_providers.dart` 中的 `resumeSnapshotProvider`（由 `ResumeSnapshotNotifier` 驱动）。
+    ref.listen<AsyncValue<ResumeOverviewResult>>(resumeSnapshotProvider, (
       previous,
       next,
     ) {
@@ -65,10 +80,10 @@ class PortfolioShellPage extends ConsumerWidget {
         debugPrint('[flsp·Riverpod] ${currentResult.notice}');
         final messenger = ScaffoldMessenger.maybeOf(context);
         if (messenger != null) {
-          // 【Widget】SnackBar（Flutter 官方底部悬浮轻提示条组件）：告知访客当前已平滑切入离线演示模式。
+          // 【Widget】SnackBar（Flutter 官方底部悬浮提示条）：告诉访客当前已自动切换为本地离线演示数据。
           messenger.showSnackBar(
             SnackBar(
-              // 【Widget】Text（Flutter 官方文本渲染组件）：展示由简历仓储提供的降级提示文案。
+              // 【Widget】Text（Flutter 官方文本组件）：展示来自 `ResumeRepository` 的离线切换说明。
               content: Text(currentResult.notice!),
               behavior: SnackBarBehavior.floating,
             ),
@@ -77,41 +92,45 @@ class PortfolioShellPage extends ConsumerWidget {
       }
     });
 
-    // 副作用监听 2（对标 `BlocConsumer.listener`）：访客留言提交产生新回执时弹出悬浮提示条并立即清零。
+    // 一次性提示监听 2：当 `visitorProvider` 产生新的提交结果或校验失败文案时弹出提示条，随后立即清空。
+    // 【依赖来源】订阅 `visitor_provider.dart` 中的 `visitorProvider`（由 `VisitorNotifier` 驱动）。
     ref.listen<VisitorState>(visitorProvider, (previous, next) {
       final message = next.feedbackMessage;
       if (message == null || message == previous?.feedbackMessage) return;
       final messenger = ScaffoldMessenger.maybeOf(context);
       if (messenger != null) {
-        // 【Widget】SnackBar（Flutter 官方底部悬浮轻提示条组件）：向访客反馈留言提交已入库或演示收录。
+        // 【Widget】SnackBar（Flutter 官方底部悬浮提示条）：向访客展示表单校验提醒、成功保存或离线收录提示。
         messenger.showSnackBar(
           SnackBar(
-            // 【Widget】Text（Flutter 官方文本渲染组件）：展示访客仓储返回的统一中文回执文案。
+            // 【Widget】Text（Flutter 官方文本组件）：显示 `SubmitVisitorInquiryOutcome.feedbackMessage`。
             content: Text(message),
             behavior: SnackBarBehavior.floating,
           ),
         );
       }
+      // 弹窗安排完成后立刻清空 `feedbackMessage`，避免后续组件刷新时重复弹出同一条提示。
       ref.read(visitorProvider.notifier).clearFeedback();
     });
 
-    // 订阅异步简历快照（`AsyncValue` 自动承载 loading / data / error 三态，加载期以本地演示数据铺底防白屏）。
+    // 订阅异步简历总览快照；在首屏数据尚未返回前先用本地演示数据垫底，防止页面闪白。
+    // 【依赖来源】`resumeSnapshotProvider` 来自 `resume_providers.dart`，底层由 `loadResumeOverviewUseCaseProvider` 整理数据。
     final resumeAsync = ref.watch(resumeSnapshotProvider);
     final resumeResult = resumeAsync.value;
     final bundle = resumeResult?.bundle ?? DemoResumeData.bundle;
     final analytics = resumeResult?.analytics ?? DemoResumeData.analytics;
 
-    // 订阅当前选中的技能分类过滤值、访客互动状态与数字分身对话状态。
+    // 订阅当前选中的技能分类、访客模块状态与数字分身对话状态。
+    // 【依赖来源】分别来自 `selectedSkillCategoryProvider`、`visitorProvider` 与 `twinChatProvider`。
     final selectedCategory = ref.watch(selectedSkillCategoryProvider);
     final visitorState = ref.watch(visitorProvider);
-    // 精准单字段切片订阅（对标 `BlocSelector`）：仅抽取 `isThinking` 驱动左侧 3D 人物思考光环。
+    // 仅订阅 `isThinking` 这一个布尔值来控制左侧 3D 人物的思考光环，示范 Riverpod 的 `select` 精细订阅用法。
     final isTwinThinking = ref.watch(
       twinChatProvider.select((state) => state.isThinking),
     );
     final twinState = ref.watch(twinChatProvider);
 
-    // 【Widget】PortfolioShellView（fl_pkg_widget 共享 3D 叙事外壳组件）：
-    // 与 Bloc、Cubit 两个对照应用 100% 复用同一套界面，仅左下角徽章标识为 `STATE · Riverpod`。
+    // 【Widget】PortfolioShellView（`fl_pkg_widget` 共享 3D 滚轮叙事外壳视图）：
+    // Bloc、Cubit、Riverpod 三套前端应用共用这同一个界面组件，仅左下角徽章文字区分当前状态管理方案。
     return PortfolioShellView(
       bundle: bundle,
       analytics: analytics,
@@ -144,30 +163,32 @@ class PortfolioShellPage extends ConsumerWidget {
   }
 }
 
-/// 局域项目详情路由覆盖层胶水组件：示范使用 Riverpod Family 带参 Provider 按 `slug` 精准检索项目。
+// 【分区】二、右侧局域项目详情覆盖层页面
+
+/// 右侧项目详情路由页面，示范通过带参 Family Provider `projectBySlugProvider(slug)` 按路径参数查找项目。
 ///
-/// 当浏览器进入 `/projects/:slug` 时，本组件直接订阅 `projectBySlugProvider(slug)` 与 `visitorProvider`，
-/// 若地址栏输入了不存在的 `slug`，则平滑兜底至演示项目列表首项避免详情页报错空白。
+/// 【作用与原理】浏览器进入 `/projects/:slug` 时，本组件只订阅对应 `slug` 的项目资料与访客点赞状态；
+/// 如果用户手工输入了不存在的 `slug`，则回退到演示项目列表的首项，防止详情面板空白或报错。
 class ProjectDetailRouteOverlay extends ConsumerWidget {
-  /// 构造项目详情路由胶水组件，接收地址栏解析出的项目唯一业务标识 `slug`。
+  /// 创建右侧项目详情页面，接收路由路径参数里的项目唯一标识 `slug`。
   const ProjectDetailRouteOverlay({super.key, required this.slug});
 
   /// 从 `/projects/:slug` 路径参数解析出的项目唯一标识。
   final String slug;
 
-  // 【注解】`@override`（Dart 核心内置注解）：准确覆写 `ConsumerWidget.build`，使用 Family Provider
-  // 获取项目详情并交由共享组件 `ScopedProjectDetailView` 完成纯展示渲染。
+  // 【注解】@override（Dart 内置注解）：覆写 `ConsumerWidget.build`，读取对应项目详情并交给共享视图展示。
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // 直接消费带参 Family Provider `projectBySlugProvider(slug)`，按路径标识精准定位单个项目。
+    // 【依赖来源】`projectBySlugProvider(slug)` 定义于 `resume_providers.dart`，内部订阅 `resumeSnapshotProvider`
+    // 并按 `slug` 缓存查找结果；`visitorProvider` 来自 `visitor_provider.dart`，提供最新点赞统计与已赞集合。
     final matchedProject = ref.watch(projectBySlugProvider(slug));
     final project =
         matchedProject ??
         ScopedProjectDetailView.resolveProject(slug, DemoResumeData.projects);
     final visitorState = ref.watch(visitorProvider);
 
-    // 【Widget】ScopedProjectDetailView（fl_pkg_widget 共享局域项目详情视图组件）：
-    // 纯展示渲染单个项目的架构高亮展板、工程决策正文及点赞和 AI 追问按钮。
+    // 【Widget】ScopedProjectDetailView（`fl_pkg_widget` 共享右侧项目详情组件）：
+    // 纯展示渲染单个项目的架构展板、工程正文、点赞按钮以及一键跳转问 AI 分身按钮。
     return ScopedProjectDetailView(
       project: project,
       stats: visitorState.projectStats[project.slug],

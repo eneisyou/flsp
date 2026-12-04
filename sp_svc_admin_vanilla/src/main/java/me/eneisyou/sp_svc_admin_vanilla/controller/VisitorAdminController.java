@@ -20,32 +20,54 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import java.util.List;
 
 /**
- * 【L1 文件定位】访客留言与面试邀约审核控制器（原生 {@code fetch()} JSON + 传统 PRG 渐进增强双路径）
+ * 【文件定位】访客留言与面试邀约审核控制器（sp_svc_admin_vanilla/.../controller/VisitorAdminController.java）
  * <p>
- * - 职责：展示全量访客留言并支持审核通过与删除操作。
- * - 与 {@code sp_svc_admin_vendor} 的架构路线直觉对比：
- *   * 在 {@code sp_svc_admin_vendor} 中，HTMX 路线让服务端直接返回一段新渲染好的 HTML 碎片替换整行；
- *   * 在本模块（Vanilla 路线）中，浏览器原生 {@code static/js/visitor-actions.js} 使用 {@code fetch()} 附带
- *     {@code X-Requested-With: fetch} 与 CSRF 请求头调用本控制器，拿到结构化 JSON 后由前端原生 DOM API 原地更新徽章状态或移除行；
- *     同时底层的标准 HTML {@code <form>} 依然 100% 保留，无 JS 时自动回退到 PRG 整页重定向！
+ * - 所属层级：后端 Web 控制层（controller/） -> 访客审核业务域。
+ * - 【作用与原理】
+ *   展示来自 {@code sp_svc_visitor}（8082）的全量访客留言与面试邀约记录，并为“审核通过”和“删除留言”两项操作
+ *   同时提供原生 {@code fetch()} JSON 渐进增强分支与无 JS 传统表单 PRG 重定向分支。
+ * - 【依赖来源】
+ *   <ul>
+ *     <li>{@link AdminGatewayService}：由 {@code @Service} 注册并叠加 Spring 7 {@code @Retryable} 重试代理，用于查询全量留言；</li>
+ *     <li>{@link VisitorAdminClient}：由 {@link me.eneisyou.sp_svc_admin_vanilla.config.AdminHttpClientConfig#visitorAdminClient(String)} 创建并配备 {@code JdkClientHttpRequestFactory} 的声明式 HTTP 代理，用于发送 {@code PATCH} 审核与 {@code DELETE} 删除请求。</li>
+ *   </ul>
+ * - 【调用链路】
+ *   <ul>
+ *     <li>列表页：{@code GET /admin/visitors} → {@code AdminGatewayService#fetchAllMessages} → Thymeleaf 渲染 {@code visitors/list.html} 与 {@code visitors/visitor-row.html}；</li>
+ *     <li>原生 {@code fetch()} 审核/删除：{@code static/js/visitor-actions.js} 拦截带 {@code data-async-action} 的表单提交 → 删除操作先经 {@code confirm-dialog.js} 唤起原生 {@code <dialog>} 确认 → 通过 {@code admin-csrf.js} 附上 CSRF 请求头和 {@code X-Requested-With: fetch} → 命中下方带 {@code @ResponseBody} 的方法返回 200 JSON → 前端原生 DOM API 原地切换徽章为「已公开」或淡出移除整行；</li>
+ *     <li>无 JS 回退路径：浏览器禁用脚本时，同一份标准 HTML {@code <form method="post">} 自动提交隐藏域 {@code _csrf} → 命中下方无请求头条件的普通方法 → PRG 302 跳转回列表页。</li>
+ *   </ul>
+ * - 【对比学习】
+ *   对比 {@code sp_svc_admin_vendor}（端口 8084）：
+ *   Vendor 版采用 HTMX，点击审核后服务端重新渲染一段 {@code visitors/visitor-row :: row} HTML 碎片直接覆盖整行，前端几乎不写 DOM 代码；
+ *   Vanilla 版（本模块）零第三方框架，控制器返回轻量级 JSON（{@code ApiResponse<VisitorMessageDto>}），由 {@code static/js/visitor-actions.js} 使用浏览器原生 DOM API 精确修改状态单元格和按钮，网络传输更小、运行过程完全透明。
+ * - 【避坑提醒】
+ *   本类必须保持为普通 {@code @Controller}（只在异步 JSON 分支上加 {@code @ResponseBody}），这样 {@code sp_lib_config} 的
+ *   {@code GlobalExceptionHandler}（限定 {@code annotations = RestController.class}）就不会接管本控制器的网页渲染路径；
+ *   同时，浏览器发出异步请求时必须在请求头中带上 {@code X-Requested-With: fetch} 和 CSRF 令牌，缺 CSRF 会被 Spring Security 返回 403，缺 {@code X-Requested-With} 则会落入 302 重定向分支。
  */
-// 【注解】@Slf4j：Lombok 日志注解，记录访客留言读取、审核或删除时的下游异常告警。
+// 【注解】@Slf4j（来自 Lombok）：编译期自动生成日志对象 log，用于在访客服务不可达或审核删除报错时打印告警日志。
 @Slf4j
-// 【注解】@Controller：Spring MVC 视图控制器，负责渲染 visitors 业务域模板并提供原生 fetch 渐进增强分支。
+// 【注解】@Controller（来自 Spring MVC）：声明本类为服务端渲染页面控制器，支持返回 Thymeleaf 视图并在指定方法上返回 JSON。
 @Controller
-// 【注解】@RequestMapping：为访客审核模块下的所有控制器方法统一加上 "/admin/visitors" 网址前缀，避免在每个处理方法上重复写路径开头。
+// 【注解】@RequestMapping("/admin/visitors")（来自 Spring MVC）：把访客审核相关接口统一挂载到 "/admin/visitors" 根路径下。
 @RequestMapping("/admin/visitors")
-// 【注解】@RequiredArgsConstructor：Lombok 自动生成构造器注入读网关 AdminGatewayService 与写客户端 VisitorAdminClient。
+// 【注解】@RequiredArgsConstructor（来自 Lombok）：编译期生成全参构造器，由 Spring 自动注入 AdminGatewayService 与 VisitorAdminClient。
 @RequiredArgsConstructor
 public class VisitorAdminController {
 
     private final AdminGatewayService gatewayService;
     private final VisitorAdminClient visitorAdminClient;
 
+    // =========================================================================
+    // 【分区】一、访客留言全量列表渲染
+    // =========================================================================
+
     /**
-     * 【作用】加载全量访客留言并渲染 {@code templates/visitors/list.html}（单条留言委托 {@code visitors/visitor-row.html}）。
+     * 【作用与原理】调用带自动重试的只读网关拉取全量访客留言（含待审核与已公开），渲染 {@code templates/visitors/list.html}
+     * （每一条记录委托给同目录的 {@code visitors/visitor-row.html}）。
      */
-    // 【注解】@GetMapping：映射 HTTP GET /admin/visitors，加载全量留言数据并渲染访客审核页。
+    // 【注解】@GetMapping（来自 Spring MVC）：映射 HTTP GET /admin/visitors 请求。
     @GetMapping
     public String listVisitors(Model model) {
         model.addAttribute("activeNav", "visitors");
@@ -65,16 +87,21 @@ public class VisitorAdminController {
         return "visitors/list";
     }
 
+    // =========================================================================
+    // 【分区】二、访客留言审核通过（原生 fetch() JSON 与无 JS 表单 PRG 双路径）
+    // =========================================================================
+
     /**
-     * 【作用】原生 {@code fetch()} 渐进增强审核分支：调用下游 PATCH 接口并返回更新后的留言 JSON，
-     * 由 {@code static/js/visitor-actions.js} 原地将状态徽章切换为「已公开」并隐藏审核按钮。
+     * 【作用与原理】原生 {@code fetch()} 异步审核分支：向下游发送 HTTP {@code PATCH} 将留言置为公开状态，
+     * 并返回更新后的 {@link VisitorMessageDto} JSON，供 {@code static/js/visitor-actions.js} 原地把徽章改为「已公开」并移除审核按钮。
      */
-    // 【注解】@PostMapping：通过 headers = "X-Requested-With=fetch" 专门匹配原生 ES JS 发起的审核请求。
+    // 【注解】@PostMapping(value = "/{id}/approve", headers = "X-Requested-With=fetch")（来自 Spring MVC）：
+    //   专门匹配携带 X-Requested-With: fetch 请求头的原生 JS 异步审核请求。
     @PostMapping(value = "/{id}/approve", headers = "X-Requested-With=fetch")
-    // 【注解】@ResponseBody：直接返回统一 ApiResponse JSON 响应，供前端原生 fetch() 解析。
+    // 【注解】@ResponseBody（来自 Spring MVC）：直接把 ApiResponse 序列化为 JSON 响应体返回给 fetch() 脚本，不走视图解析器。
     @ResponseBody
     public ResponseEntity<ApiResponse<VisitorMessageDto>> approveMessageFetch(
-            // 【注解】@PathVariable：告诉 Spring MVC 从异步请求网址 `/admin/visitors/{id}/approve` 的占位符里抠出待审核访客留言的主键 ID 传入方法。
+            // 【注解】@PathVariable（来自 Spring MVC）：从路径 /admin/visitors/{id}/approve 提取待审核留言的主键编号。
             @PathVariable Long id
     ) {
         try {
@@ -91,12 +118,12 @@ public class VisitorAdminController {
     }
 
     /**
-     * 【作用】传统无 JS 表单审核回退分支：审核完成后写入 Flash 提示并 PRG 重定向回访客留言列表页。
+     * 【作用与原理】无 JS 环境下的传统表单审核回退分支：调用下游审核完成后写入一次性 Flash 提示，并按 PRG 模式 302 重定向回列表页。
      */
-    // 【注解】@PostMapping：专门接收未带 X-Requested-With 请求头的普通 HTML 表单审核提交，调完下游接口后通过重定向刷新列表页。
+    // 【注解】@PostMapping("/{id}/approve")（来自 Spring MVC）：接收普通 HTML 表单提交（不带 X-Requested-With=fetch）的审核请求。
     @PostMapping("/{id}/approve")
     public String approveMessage(
-            // 【注解】@PathVariable：让 Spring MVC 从普通表单提交网址 `/admin/visitors/{id}/approve` 中提取待审核访客留言的数字主键并传入方法。
+            // 【注解】@PathVariable（来自 Spring MVC）：从普通表单提交路径 /admin/visitors/{id}/approve 中提取留言主键。
             @PathVariable Long id,
             RedirectAttributes redirectAttributes
     ) {
@@ -110,15 +137,20 @@ public class VisitorAdminController {
         return "redirect:/admin/visitors";
     }
 
+    // =========================================================================
+    // 【分区】三、访客留言删除（原生 fetch() JSON 与无 JS 表单 PRG 双路径）
+    // =========================================================================
+
     /**
-     * 【作用】原生 {@code fetch()} 渐进增强删除分支：删除成功后返回 200 JSON，由前端原生 JS 平滑移除该表格行。
+     * 【作用与原理】原生 {@code fetch()} 异步删除分支：调用下游删除接口成功后返回 200 JSON，由前端脚本执行行渐隐并从 DOM 移除。
      */
-    // 【注解】@PostMapping：匹配携带 X-Requested-With=fetch 请求头的原生异步删除请求，避免和下面的普通表单删除分支产生路由冲突。
+    // 【注解】@PostMapping(value = "/{id}/delete", headers = "X-Requested-With=fetch")（来自 Spring MVC）：
+    //   通过请求头精准匹配原生 fetch() 发起的异步删除请求，避免与下方普通表单路由冲突。
     @PostMapping(value = "/{id}/delete", headers = "X-Requested-With=fetch")
-    // 【注解】@ResponseBody：告诉 Spring MVC 直接把返回值序列化成 JSON 响应体发回给浏览器的 fetch() 脚本，不要走 Thymeleaf 页面渲染。
+    // 【注解】@ResponseBody（来自 Spring MVC）：直接输出 JSON 响应体，供浏览器 fetch() 判断成败。
     @ResponseBody
     public ResponseEntity<ApiResponse<Void>> deleteMessageFetch(
-            // 【注解】@PathVariable：让 Spring MVC 从异步请求网址 `/admin/visitors/{id}/delete` 中抠出待删除访客留言的数字主键并传入方法。
+            // 【注解】@PathVariable（来自 Spring MVC）：从异步请求路径 /admin/visitors/{id}/delete 中提取待删除留言主键。
             @PathVariable Long id
     ) {
         try {
@@ -132,12 +164,12 @@ public class VisitorAdminController {
     }
 
     /**
-     * 【作用】传统无 JS 表单删除回退分支：删除留言后按 PRG 模式重定向回访客审核列表页。
+     * 【作用与原理】无 JS 环境下的传统表单删除回退分支：删除完成后写入 Flash 提示并 302 重定向回列表页，确保禁用脚本时功能不降级。
      */
-    // 【注解】@PostMapping：专门接收普通 HTML 表单提交的删除留言请求，保证浏览器禁用 JavaScript 时删除功能照样可以通过重定向完成。
+    // 【注解】@PostMapping("/{id}/delete")（来自 Spring MVC）：接收普通 HTML 表单提交的删除留言请求。
     @PostMapping("/{id}/delete")
     public String deleteMessage(
-            // 【注解】@PathVariable：告诉 Spring MVC 从普通表单提交路径 `/admin/visitors/{id}/delete` 的占位符里提取待删除访客留言的主键 ID。
+            // 【注解】@PathVariable（来自 Spring MVC）：从普通表单提交路径 /admin/visitors/{id}/delete 中提取留言主键。
             @PathVariable Long id,
             RedirectAttributes redirectAttributes
     ) {

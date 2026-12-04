@@ -17,35 +17,43 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * 【L1 文件定位】{@code sp_svc_visitor_jpa} Web 接口层 MockMvc 集成测试
+ * 【文件定位】{@code sp_svc_visitor_jpa} Web 接口层 MockMvc 集成测试（sp_svc_visitor_jpa/.../VisitorControllerTest.java）
  * <p>
- * - 职责：在不占用真实网络端口的前提下，把模拟 HTTP 请求直接送进 Spring MVC 完整调度链，端到端校验：
- *   URL 路由匹配、蛇形 JSON 字段反序列化与响应输出、{@code X-Trace-Id} 透传、{@code @Valid} 参数校验拦截（400）、
- *   {@code GlobalExceptionHandler} 不存在资源报错包装（404），以及点赞浏览接口的完整返回契约。
- * - 对照意义：本测试类里的全部断言路径和 JSON 结构与 {@code sp_svc_visitor_mybatis} 的控制器测试 100% 镜像一致，
- *   用自动化手段锁死「纯 JPA 与纯 MyBatis 两套服务对外 REST 契约零差异」。
+ * - 所属层级：微服务 Web 接入层自动化集成测试。
+ * - 【作用与原理】
+ *   在不占用真实 8082 网络端口的情况下，通过 {@link MockMvc} 将模拟 HTTP 请求送入完整的 Spring MVC 处理链，
+ *   端到端验证 URL 路由、蛇形 JSON 字段反序列化与输出、{@code X-Trace-Id} 原样传递、{@code @Valid} 参数校验拦截（400）、
+ *   {@code GlobalExceptionHandler} 不存在资源错误包装（404），以及点赞浏览接口的完整返回格式。
+ * - 【依赖来源】
+ *   {@link MockMvc} 由类顶部的 {@code @AutoConfigureMockMvc}（Spring Boot 4 位于 {@code org.springframework.boot.webmvc.test.autoconfigure} 包下）
+ *   自动装配进测试 Spring 容器，再由 {@code @Autowired} 注入本测试类。
+ * - 【对比学习】
+ *   本测试类中的全部请求路径、状态码和 JSON 字段断言与 {@code sp_svc_visitor_mybatis} 的控制器测试保持完全一致，
+ *   用自动化测试保证纯 JPA 版与纯 MyBatis 版对外 HTTP 接口行为零差异。
  */
-// 【注解】@SpringBootTest：加载完整的 Spring Boot 测试上下文，串联控制器、业务层、JPA 仓储、全局异常处理器和 H2 测试库。
-//   默认采用内存模拟 Web 环境，无需真实占用 8082 端口即可完整走通 HTTP 请求解析与 JSON 响应拼装。
+// 【注解】@SpringBootTest（来自 Spring Boot Test）：启动完整的 `sp_svc_visitor_jpa` 应用上下文，串联控制器、业务层、
+//   JPA 仓储、公共库 `GlobalExceptionHandler` 以及 H2 内存测试库。
 @SpringBootTest
-// 【注解】@AutoConfigureMockMvc：自动装配并向测试上下文注入 MockMvc 客户端（注意 Spring Boot 4 已将其迁到 webmvc 模块包下）。
-//   借助它可以精准模拟 GET、POST、PATCH、DELETE 请求头与请求体，并对返回的 HTTP 状态码和 JSON 字段逐一断言。
+// 【注解】@AutoConfigureMockMvc（来自 Spring Boot 4 WebMvc Test）：向测试容器自动注册 `MockMvc` Bean，
+//   支持模拟 GET/POST/PATCH/DELETE 请求并逐项断言 HTTP 状态码与 JSONPath 字段。
 @AutoConfigureMockMvc
-// 【注解】@ActiveProfiles：激活 test 测试配置档，把数据库切换为随机独立 H2 内存库并关闭外部 RabbitMQ 依赖。
-//   确保测试类在任意本地机器或持续集成流水线里都能零配置直接通过。
+// 【注解】@ActiveProfiles("test")（来自 Spring Test）：激活 `src/test/resources/application-test.yaml`，
+//   将数据源切换为随机隔离的 H2 内存库并关闭外部 RabbitMQ 连接。
 @ActiveProfiles("test")
 class VisitorControllerTest {
 
-    // 【注解】@Autowired：由测试框架注入自动装配好的 MockMvc 实例，供下方各个接口契约测试方法发起模拟 HTTP 调用。
-    //   每次 perform 都会完整经过字符编码、参数校验、控制器逻辑和统一响应信封包装。
+    // 【注解】@Autowired（来自 Spring Framework）：从测试容器按类型注入由 `@AutoConfigureMockMvc` 自动创建的 `MockMvc` 实例。
+    // 【规则级别】[工程规范] 生产代码坚持构造器注入，而 JUnit 5 测试类允许使用字段注入以简化测试代码结构。
     @Autowired
     private MockMvc mockMvc;
 
-    // 【注解】@Test：标记本用例验证公开留言列表端点是否按预期返回 HTTP 200、统一成功状态码和蛇形字段名的种子数据。
-    //   同时核对返回结构为 JSON 数组，确保前端 Flutter 页面可以直接反序列化渲染。
+    // =========================================================================
+    // 【分区】一、留言墙与管理后台审核接口测试（公开列表、创建审核删除全流程、400 与 404 校验）
+    // =========================================================================
+
+    // 【注解】@Test（来自 JUnit 5）：标记本方法为独立自动化测试用例。
     @Test
-    // 【注解】@DisplayName：在测试报告中说明本用例验证公开留言查询接口的蛇形 JSON 响应契约。
-    //   只有已审核通过的种子留言 Alex Chen 会出现在公开列表里。
+    // 【注解】@DisplayName（来自 JUnit 5）：在测试报告中显示清晰的中文测试场景说明。
     @DisplayName("GET /api/v1/visitor/messages 应返回已审核公开留言的蛇形 JSON 列表")
     void shouldReturnApprovedMessages() throws Exception {
         mockMvc.perform(get("/api/v1/visitor/messages"))
@@ -56,12 +64,10 @@ class VisitorControllerTest {
                 .andExpect(jsonPath("$.data[0].approved").value(true));
     }
 
-    // 【注解】@Test：标记本用例走通完整的 HTTP 留言创建、审核通过和删除三步闭环，并验证前端蛇形字段与 X-Trace-Id 透传。
-    //   测试结束后立即通过 DELETE 清理刚建的测试数据，确保不会污染同测试类其他用例。
+    // 【注解】@Test（来自 JUnit 5）：端到端验证 POST 创建留言（携带 X-Trace-Id）-> PATCH 审核通过 -> DELETE 删除留言的完整流程。
     @Test
-    // 【注解】@DisplayName：描述本用例端到端验证 POST 创建（带 X-Trace-Id）-> PATCH 审核 -> DELETE 删除的完整接口闭环。
-    //   响应中回传的 trace_id 与请求头一致，证明 Java 25 ScopedValue 链路贯穿了整个请求处理。
-    @DisplayName("接口闭环：POST 提交（透传 X-Trace-Id）-> PATCH 审核通过 -> DELETE 删除留言")
+    // 【注解】@DisplayName（来自 JUnit 5）：在测试报告中说明本用例检验留言创建、审核与删除全流程及追踪编号回传。
+    @DisplayName("接口全流程：POST 提交（传递 X-Trace-Id）-> PATCH 审核通过 -> DELETE 删除留言")
     void shouldSubmitApproveAndDeleteViaHttpApi() throws Exception {
         String payload = """
                 {
@@ -70,7 +76,7 @@ class VisitorControllerTest {
                   "role": "Hiring Manager",
                   "contact": "haruto@sakuracloud.jp",
                   "message_type": "INTERVIEW_INVITE",
-                  "content": "通过 MockMvc 验证 JPA 版访客留言完整 HTTP 接口闭环"
+                  "content": "通过 MockMvc 验证 JPA 版访客留言完整 HTTP 接口流程"
                 }
                 """;
 
@@ -101,12 +107,10 @@ class VisitorControllerTest {
                 .andExpect(jsonPath("$.code").value(200));
     }
 
-    // 【注解】@Test：标记本用例检验 @Valid 参数校验拦截与 GlobalExceptionHandler 统一 400 错误信封包装是否生效。
-    //   特意提交空姓名和空正文，确认异常被控制层直接挡回而不会流入数据库层。
+    // 【注解】@Test（来自 JUnit 5）：验证提交空白姓名和空白正文时，`@Valid` 与 `GlobalExceptionHandler` 是否返回标准 400 错误响应。
     @Test
-    // 【注解】@DisplayName：清晰说明当留言请求体缺少必填字段时，接口应返回标准 HTTP 400 和 code=400 错误信封。
-    //   这一行为由公共配置库 sp_lib_config 统一提供，确保全仓微服务错误格式一致。
-    @DisplayName("POST /api/v1/visitor/messages 传入空白必填字段应返回 400 统一错误信封")
+    // 【注解】@DisplayName（来自 JUnit 5）：说明本用例验证必填参数校验失败时的 400 统一错误返回格式。
+    @DisplayName("POST /api/v1/visitor/messages 传入空白必填字段应返回 400 统一错误响应")
     void shouldRejectInvalidMessagePayload() throws Exception {
         String invalidBody = """
                 {
@@ -122,23 +126,23 @@ class VisitorControllerTest {
                 .andExpect(jsonPath("$.code").value(400));
     }
 
-    // 【注解】@Test：标记本用例检验审核不存在的留言编号时，是否按约定返回标准 HTTP 404 和 code=404 错误响应。
-    //   用于验证业务层抛出 BusinessException(ErrorCode.NOT_FOUND) 与全局异常处理器的联动。
+    // 【注解】@Test（来自 JUnit 5）：验证审核不存在的留言主键时，业务层 404 异常是否被全局异常处理器包装成标准 404 JSON。
     @Test
-    // 【注解】@DisplayName：在测试报告里说明审核不存在的留言 ID 时应收到 404 统一错误信封。
-    //   使用极大的虚构编号 999999 确保在测试库中绝对不会命中真实记录。
-    @DisplayName("PATCH /api/v1/visitor/messages/{id}/approve 对不存在留言应返回 404 统一错误信封")
+    // 【注解】@DisplayName（来自 JUnit 5）：说明本用例检验审核未知主键返回 404 统一错误响应的行为。
+    @DisplayName("PATCH /api/v1/visitor/messages/{id}/approve 对不存在留言应返回 404 统一错误响应")
     void shouldReturn404WhenApprovingUnknownMessage() throws Exception {
         mockMvc.perform(patch("/api/v1/visitor/messages/999999/approve"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value(404));
     }
 
-    // 【注解】@Test：标记本用例检验项目点赞、浏览和统计榜单三个 HTTP 端点的连贯交互与蛇形 JSON 输出格式。
-    //   使用专属测试 slug 避免与种子数据互相影响，断言点赞和浏览计数都按顺序准确累加。
+    // =========================================================================
+    // 【分区】二、作品点赞、浏览递增与统计榜单接口测试
+    // =========================================================================
+
+    // 【注解】@Test（来自 JUnit 5）：端到端验证项目点赞、浏览递增与榜单查询三个接口的返回值与蛇形 JSON 字段名。
     @Test
-    // 【注解】@DisplayName：说明本用例端到端验证项目点赞、浏览累加与统计榜单查询接口。
-    //   校验响应中的 project_slug、like_count 与 view_count 严格遵守跨端蛇形命名协议。
+    // 【注解】@DisplayName（来自 JUnit 5）：说明本用例校验作品点赞、浏览累加与统计榜单接口的返回结构。
     @DisplayName("项目互动统计接口：POST 点赞与浏览递增 + GET 查询统计榜单")
     void shouldLikeViewAndListStatsViaHttpApi() throws Exception {
         mockMvc.perform(post("/api/v1/visitor/stats/mvc-jpa-project/like"))

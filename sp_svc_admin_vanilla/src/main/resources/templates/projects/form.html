@@ -1,12 +1,16 @@
 <!--/*
   ==============================================================================
-  【L1 文件定位】新建/编辑作品集项目 SSR 表单页（templates/projects/form.html）
+  【文件定位】新建作品集项目表单页面模板（sp_svc_admin_vanilla/src/main/resources/templates/projects/form.html）
   ------------------------------------------------------------------------------
-  - 职责：提供作品集项目表单的双向读写回显与 Jakarta Bean Validation 字段级红字错误提示，
-    校验通过后按 PRG 模式重定向防 F5 重复提交。
-  - 上下游引用：
-    * GET /admin/projects/new 由 ResumeAdminController#newProjectForm 渲染；
-    * POST /admin/projects 由 ResumeAdminController#createProject 处理。
+  - 所属层级：Thymeleaf 服务端渲染视图层 -> 作品集管理业务域。
+  - 【作用与原理】
+    继承公共母版 common/layout.html，渲染新建作品集项目的完整表单；
+    借助 Thymeleaf 的 th:object="${projectForm}"、th:field="*{...}" 与 #fields.hasErrors / th:errors，
+    在后端 Jakarta Bean Validation 校验失败时原样回显已填写字段，并在对应输入框下方输出红色校验错误文案。
+  - 【调用链路】
+    * 打开页面：GET /admin/projects/new -> ResumeAdminController#newProjectForm 准备空 ProjectForm 并渲染本页；
+    * 提交保存：POST /admin/projects（自动携带隐藏域 _csrf）-> ResumeAdminController#createProject 校验 ->
+      失败原地回显本页；成功写入 Flash 提示并 302 重定向到 /admin/projects（PRG 模式防止刷新重复创建）。
   ==============================================================================
 */-->
 <!DOCTYPE html>

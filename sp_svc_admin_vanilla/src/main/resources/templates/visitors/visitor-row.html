@@ -1,15 +1,21 @@
 <!--/*
   ==============================================================================
-  【L1 文件定位】单条访客留言表格行碎片（templates/visitors/visitor-row.html）
+  【文件定位】单条访客留言表格行片段（sp_svc_admin_vanilla/src/main/resources/templates/visitors/visitor-row.html）
   ------------------------------------------------------------------------------
-  - 职责：封装单条留言展示、审核通过与删除操作碎片 `th:fragment="row(msg)"`。
-  - 渐进增强设计：
-    * 审核表单标注 `data-async-action="approve"`，状态单元格标注 `data-visitor-status`；
-      JS 启用时由 static/js/visitor-actions.js 发出带 CSRF 头的原生 `fetch()` 并直接把该格徽章更新为「已公开」；
-    * 删除表单标注 `data-async-action="delete"` 与 `data-confirm`，确认后由原生 `fetch()` 删除并渐隐移除本行；
-    * JS 禁用时两份表单均保留标准 `th:action` + `method="post"`，无缝回退至服务端 PRG 重定向！
-  - 上下游引用：
-    * 被 templates/visitors/list.html 通过 `th:replace="~{visitors/visitor-row :: row(${m})}"` 调用。
+  - 所属层级：Thymeleaf 服务端渲染视图层 -> 访客审核业务域单行片段。
+  - 【作用与原理】
+    封装单条访客留言的访客身份、消息类型徽章、正文、审核状态徽章以及“审核通过 / 删除”两个操作表单（th:fragment="row(msg)"）。
+    状态单元格标注了 data-visitor-status，审核表单标注了 data-async-action="approve"，删除表单标注了 data-async-action="delete" 与 data-confirm，
+    为纯原生渐进增强脚本提供清晰、无样式耦合的 DOM 钩子。
+  - 【调用链路】
+    * 页面渲染：被 templates/visitors/list.html 通过 th:replace="~{visitors/visitor-row :: row(${m})}" 引入；
+    * 有 JS 审核：static/js/visitor-actions.js 发出带 CSRF 与 X-Requested-With: fetch 的原生 fetch() -> 命中 VisitorAdminController#approveMessageFetch ->
+      收到 200 JSON 后直接定位 [data-visitor-status] 改为绿色「已公开」徽章并移除审核表单；
+    * 有 JS 删除：先由 confirm-dialog.js 唤起原生 <dialog> 确认 -> 发出 fetch() 命中 VisitorAdminController#deleteMessageFetch -> 渐隐移除整行；
+    * 无 JS 回退：两份标准 <form th:action="..." method="post"> 均保留隐藏域 _csrf，自动走传统 PRG 重定向完成操作。
+  - 【对比学习】
+    对比 sp_svc_admin_vendor 的同名片段：Vendor 版通过 hx-post 与 hx-swap="outerHTML" 让服务端重新渲染整段 <tr> 回来替换，
+    而本片段不写任何 HTMX 或 Alpine 指令，仅保留标准表单和轻量的 data-* 属性。
   ==============================================================================
 */-->
 <!DOCTYPE html>
@@ -31,7 +37,7 @@
                   th:text="${msg.messageType()}">GUESTBOOK</span>
         </td>
         <td th:text="${msg.content()}">Content</td>
-        <!--/* data-visitor-status 供 static/js/visitor-actions.js 在原生 fetch() 审核成功后精准定位并刷新徽章 */-->
+        <!--/* data-visitor-status 供 static/js/visitor-actions.js 在原生 fetch() 审核成功后精确定位状态单元格并切换为「已公开」徽章 */-->
         <td data-visitor-status>
             <span th:if="${msg.approved()}" class="badge badge-success">已公开</span>
             <span th:unless="${msg.approved()}" class="badge badge-orange">待审核</span>

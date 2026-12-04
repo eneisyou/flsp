@@ -1,39 +1,59 @@
 # ==============================================================================
-# 【L1 文件定位】纯 Dart 公共契约包清单（da_pkg_common，与后端 ja_lib_common 严格对称）
+# 【文件定位】纯 Dart 数据层共享包清单（da_pkg_common/pubspec.yaml）
 # ------------------------------------------------------------------------------
-# - 职责：集中封装与后端 Java 25 Record 1:1 镜像的不可变 DTO、统一响应信封、异常处理、
-#   Dio HTTP 客户端以及后端离线演示兜底数据。
-# - 架构红线：[本项目架构取舍] 严禁引入 `flutter: sdk: flutter`！
-#   保持 100% 纯 Dart，确保本包既能给 Flutter Web/iOS/Android 使用，也能直接被纯 Dart CLI、
-#   服务端脚本或毫秒级 `dart test` 独立运行！
-# - 上下游联动：
-#   * 向上归属根目录 pubspec.yaml（通过 `resolution: workspace` 接入 Dart Pub Workspaces）；
-#   * 向下被 fl_pkg_widget 与 fl_app_client 依赖；
-#   * 跨端契约 1:1 对齐后端 ja_lib_common/.../ResumeContracts.java 与 ApiResponse.java。
+# - 所属层级：前端 Data 层（数据层），专门提供数据模型（model/）、远程 HTTP 请求（client/）、
+#   本地演示数据（local/）以及数据仓储（repository/）。
+# - 为什么绝不能在这里依赖 Flutter？
+#   【规则级别】[架构取舍] 本包刻意不引入 `flutter: sdk: flutter`，保持 100% 纯 Dart。
+#   这样做有两个明显好处：第一，不管将来增加手机 App、桌面端还是命令行工具，都可以直接复用本包；
+#   第二，执行 `dart test` 时不需要启动笨重的 Flutter 图形引擎，几百毫秒就能跑完全部单元测试。
+# - 【调用链路】
+#   * 向上归属：根目录 pubspec.yaml 通过 workspace 列表统一管理本包；
+#   * 向下被谁依赖：被共享界面包 fl_pkg_widget 以及 3 个前端应用
+#     （fl_app_client_bloc、fl_app_client_cubit、fl_app_client_riverpod）直接引入；
+#   * 与后端的对应关系：model/ 中的各个 DTO 字段结构，与后端 ja_lib_common 中
+#     ResumeContracts.java、ApiResponse.java 输出的 JSON 一一对应。
 # ==============================================================================
 
 name: da_pkg_common
-description: Pure Dart shared contracts, DTOs, and REST client for flsp (zero Flutter dependency).
+description: Pure Dart data models, REST client, local fallback data, and repositories for flsp (zero Flutter dependency).
 version: 0.1.0
+# 【作用与原理】明确声明本包不发布到公开的 pub.dev 仓库，防止误执行发布命令把内部学习项目传到公网。
+# 【规则级别】[工程规范] 私有项目或学习用多包仓库都应当显式写上 `publish_to: none`。
 publish_to: none
 
 environment:
+  # 【作用与原理】要求本机 Dart SDK 至少为 3.14.0，才能正常使用 Dart 3 的 Record 并发等待、
+  # 空安全集合语法以及根目录 Pub Workspaces 功能。
+  # 【规则级别】[框架强制] 所有子包的 sdk 版本范围必须与根目录 pubspec.yaml 保持兼容。
   sdk: ^3.14.0
 
-# 【作用】声明加入根目录 Dart 3.14 Pub Workspaces，共享根 pubspec.lock 与统一依赖解析图。
-# 【性质】[Dart Pub Workspaces 强制] 必须与根目录 pubspec.yaml 的 `workspace:` 列表双向呼应。
+# 【作用与原理】声明本包加入根目录 pubspec.yaml 的 Dart Pub Workspaces 工作区。
+# 加入后，整个前端 5 个包共用根目录同一份 pubspec.lock，避免不同子包解析出互相冲突的依赖版本。
+# 【规则级别】[框架强制] 必须与根目录 pubspec.yaml 的 `workspace:` 列表同时配置才会生效。
+# 【避坑提醒】如果以后把 da_pkg_common 拆成独立 GitHub 仓库，拆出去后必须删除这一行，否则执行 pub get 会报找不到父工作区。
 resolution: workspace
 
+# 【分区】运行时依赖区（这些包会被真正编译打包进前端 Web / App 产物中）
 dependencies:
-  dio: ^5.8.0               # 企业级 HTTP 客户端（拦截器、超时控制、统一异常分类）
-  freezed_annotation: ^3.0.0 # Freezed 3.0 编译期不可变数据类注解（仅运行时注解标记，体积微小）
-  json_annotation: ^4.12.0  # JSON 蛇形/驼峰映射注解（@JsonSerializable / @JsonKey）
-  meta: ^1.16.0             # Dart 官方静态分析契约注解（@immutable / @useResult / @visibleForTesting）
+  # 成熟的纯 Dart HTTP 客户端，负责向后端 8081/8082/8083 微服务发请求、控制超时并捕获网络异常
+  dio: ^5.8.0
+  # Freezed 3.x 的纯注解标记包（体积极小），给数据模型打上 @freezed 和 @Default 标记
+  freezed_annotation: ^3.0.0
+  # json_serializable 的纯注解标记包，提供 @JsonSerializable 和 @JsonKey 用于 JSON 字段名映射
+  json_annotation: ^4.12.0
+  # Dart 官方提供的静态检查注解包，提供 @immutable、@useResult、@visibleForTesting 帮助提前发现低级错误
+  meta: ^1.16.0
 
+# 【分区】开发与编译期依赖区（只在写代码、生成代码和跑测试时生效，不会打包进上线产物）
 dev_dependencies:
-  # 【原理】以下为编译期代码生成工具与静态检查，绝不打入最终前端发布包
-  build_runner: any         # 统一代码生成调度器（执行 `dart run build_runner build`）
-  freezed: any              # 生成 *.freezed.dart（copyWith / == / hashCode / toString）
-  json_serializable: any    # 生成 *.g.dart（零反射高性能 fromJson / toJson，兼容 Web/Wasm 树摇）
-  lints: ^6.0.0             # Dart 3.14 配套严格代码规范（与 flutter_lints ^6.0.0 兼容对齐）
-  test: any                 # 纯 Dart 单元测试框架（秒级跑 `dart test`，无需起 Flutter 引擎）
+  # 统一调度代码生成器的命令行工具，在本包目录执行 `dart run build_runner build` 即可生成辅助文件
+  build_runner: any
+  # 读取 @freezed 注解，自动生成 *.freezed.dart（包含不可变实现类、copyWith、相等比较和 toString）
+  freezed: any
+  # 读取 @JsonSerializable 和 @JsonKey，自动生成 *.g.dart（无反射的 fromJson/toJson，兼容 Web/Wasm 体积优化）
+  json_serializable: any
+  # Dart 官方推荐的纯 Dart 代码规范检查规则，供同目录 analysis_options.yaml 引入
+  lints: ^6.0.0
+  # 纯 Dart 单元测试框架，支持直接在本包运行 `dart test` 快速验证数据模型、JSON 转换与仓储逻辑
+  test: any

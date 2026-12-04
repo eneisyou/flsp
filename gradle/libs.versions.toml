@@ -1,57 +1,54 @@
 # ==============================================================================
-# 【L1 文件定位】Gradle 9 统一版本目录（Version Catalog）
+# 【文件定位】Gradle 9 全后端统一版本目录（gradle/libs.versions.toml）
 # ------------------------------------------------------------------------------
-# - 职责：集中声明全仓 6 个后端模块（ja_lib_common / sp_lib_config / 4 个微服务）
-#   的所有依赖坐标、版本号与插件版本，彻底杜绝多模块版本号各自为政。
-# - 上下游引用：
-#   * 被根 build.gradle.kts 与各子模块 build.gradle.kts 通过类型安全变量 `libs.xxx` 引用；
-#   * Gradle 会自动将本文件中的中划线 `-` 转为 Kotlin DSL 属性点号 `.`
-#     （例：spring-boot-starter-webmvc -> libs.spring.boot.starter.webmvc）。
-# - 性质：[生产规范/Gradle 7+ 官方推荐标准]（文件固定路径 gradle/libs.versions.toml
-#   会被 Gradle 自动发现，无需在 settings.gradle.kts 手动注册）。
+# - 所属层级：仓库根目录 -> 后端 10 个模块的唯一依赖版本清单。
+# - 【作用与原理】
+#   集中记录全部 10 个后端模块（2 个公共库 + 8 个微服务）用到的所有第三方库坐标、版本号和 Gradle 插件版本，
+#   防止不同微服务各自写版本号导致依赖冲突。
+# - 【调用链路】
+#   * Gradle 会自动识别固定路径 `gradle/libs.versions.toml`，无需在 `settings.gradle.kts` 手动登记；
+#   * 根目录与各个子模块的 `build.gradle.kts` 都通过类型安全的 `libs.xxx` 访问器引用这里定义的条目，
+#     Gradle 会把键名里的中划线 `-` 自动转换成点号 `.`（例如 `spring-boot-starter-webmvc` → `libs.spring.boot.starter.webmvc`）。
+# - 【规则级别】[工程规范] Gradle 7+ 官方推荐的多模块版本管理标准方案。
 # ==============================================================================
 
+# ==============================================================================
+# 【分区】一、集中版本号常量（[versions]）
+# 【作用与原理】把版本号抽到顶部集中管理，日后升级框架版本只需修改对应一行。
+# ==============================================================================
 [versions]
-# 【作用】声明可复用的版本号常量，供下方 [libraries] 和 [plugins] 通过 version.ref 引用
-# 【性质】[生产规范] 避免同一版本号散落在多处，升级框架时只需改这一行
-java = "25"                  # Java 25 LTS（包含虚拟线程、正式转正的 ScopedValue、Record 模式匹配）
-springBoot = "4.2.0"         # Spring Boot 4.2（基于 Spring Framework 7、Jakarta EE 11、Jackson 3）
-graalvmNative = "0.11.1"     # GraalVM Native Build Tools 插件（驱动 AOT 与本地可执行镜像编译）
-lombok = "1.18.40"           # 编译期代码生成器（需支持 JDK 25 字节码）
-jacksonAnnotations = "2.20"  # 纯注解包，仅供 ja_lib_common 标注 @JsonProperty / @JsonInclude（零 Spring 依赖）
-jakartaValidation = "3.1.1"  # Jakarta Bean Validation 3.1 规范 API（仅接口与注解，不含实现）
-springdoc = "3.0.0"          # OpenAPI 3 / Swagger UI（3.x 起原生适配 Spring Boot 4 / Spring Framework 7）
-thymeleafLayout = "3.4.0"    # Thymeleaf 模板布局方言（支持 layout:decorate 页面继承，用于 sp_svc_admin_vendor / sp_svc_admin_vanilla）
-mybatisSpringBoot = "4.0.1"  # MyBatis Spring Boot 4 官方适配版（用于 sp_svc_resume_mybatis 与 sp_svc_visitor_mybatis 纯 MyBatis 路线）
-resilience4j = "2.4.0"       # Resilience4j Spring Boot 4 原生 Starter（sp_svc_twin_r4j 全家桶 + sp_svc_twin_vt 官方推荐熔断补位）
-springAi = "2.0.3"           # Spring AI 2.0 正式版 BOM（原生适配 Spring Boot 4 + Jackson 3，用于 sp_svc_twin_r4j / sp_svc_twin_vt 的 @Tool）
+java = "25"                  # Java 25 LTS（虚拟线程、正式转正的 ScopedValue、Record 与 switch 模式匹配）
+springBoot = "4.2.0"         # Spring Boot 4.2（基于 Spring Framework 7、Jakarta EE 11 与 Jackson 3）
+graalvmNative = "0.11.1"     # GraalVM Native Build Tools 插件（驱动 Spring AOT 预处理与原生可执行编译）
+lombok = "1.18.40"           # 编译期代码生成器（已完整支持 JDK 25 字节码）
+jacksonAnnotations = "2.20"  # 纯注解定义包，专供 ja_lib_common 贴 @JsonProperty / @JsonInclude（不带 Spring 依赖）
+jakartaValidation = "3.1.1"  # Jakarta 参数校验规范 API（只含 @Min/@Max/@NotBlank 等注解，不含具体校验实现）
+springdoc = "3.0.0"          # OpenAPI 3 / Swagger UI（3.x 起原生适配 Spring Boot 4 与 Spring Framework 7）
+thymeleafLayout = "3.4.0"    # Thymeleaf 页面布局继承方言（供 sp_svc_admin_vendor / sp_svc_admin_vanilla 使用）
+mybatisSpringBoot = "4.0.1"  # MyBatis Spring Boot 4 官方适配版（供 sp_svc_resume_mybatis 与 sp_svc_visitor_mybatis 使用）
+resilience4j = "2.4.0"       # Resilience4j Spring Boot 4 原生 Starter（供 sp_svc_twin_r4j 四件套与 sp_svc_twin_vt 熔断使用）
+springAi = "2.0.3"           # Spring AI 2.0 正式版版本清单（原生适配 Spring Boot 4 + Jackson 3，供双数字分身 @Tool 使用）
 
+# ==============================================================================
+# 【分区】二、第三方依赖坐标清单（[libraries]）
+# ==============================================================================
 [libraries]
-# ------------------------------------------------------------------------------
-# 1. 平台 BOM（Bill of Materials）
-# 【作用】BOM 本身不是可运行 Jar，只负责仲裁旗下数百个官方库的兼容版本。
-# 【原理】在 build.gradle.kts 中以 `platform(libs.spring.boot.bom)` 引入后，
-#         下方所有 Spring Starter 均可省略 version，杜绝版本冲突（Dependency Hell）。
-# ------------------------------------------------------------------------------
+# --- 1. 平台版本清单（BOM）---
+# 【作用与原理】BOM 本身不是可运行 Jar，而是官方维护的“兼容版本对照表”；
+#   引入 `platform(libs.spring.boot.bom)` 后，下方所有 Spring 起步依赖都不需要手写版本号。
 spring-boot-bom = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "springBoot" }
 spring-ai-bom = { module = "org.springframework.ai:spring-ai-bom", version.ref = "springAi" }
 
-# ------------------------------------------------------------------------------
-# 2. 纯 Java 公共契约依赖（ja_lib_common 专用，严禁引入任何 Spring 包）
-# 【性质】[本项目架构取舍] 保证 ja_lib_common 与前端 da_pkg_common 架构对称：纯语言、零框架侵入
-# ------------------------------------------------------------------------------
+# --- 2. 纯 Java 公共库专用轻量注解包（ja_lib_common 专用，不依赖 Spring）---
 jackson-annotations = { module = "com.fasterxml.jackson.core:jackson-annotations", version.ref = "jacksonAnnotations" }
 jakarta-validation-api = { module = "jakarta.validation:jakarta.validation-api", version.ref = "jakartaValidation" }
 
-# ------------------------------------------------------------------------------
-# 3. Spring Boot 4.2 模块化 Starters（版本号全部由上方 spring-boot-bom 托管）
-# 【原理/Spring Boot 4 关键变化】
-#   Spring Boot 4 将旧版庞大 Starter 全面模块化拆包，减小 GraalVM Native 镜像体积与编译扫描面：
-#   - 旧 `spring-boot-starter-web`       -> 新 `spring-boot-starter-webmvc`
-#   - 旧 `spring-boot-starter-aop`       -> 新 `spring-boot-starter-aspectj`
-#   - 旧 `spring-boot-starter-amqp`（在 Boot 4 中仅含 AMQP 1.0）-> 经典 RabbitMQ 需 `spring-boot-starter-rabbitmq`
-#   - Liquibase 独立为 `spring-boot-starter-liquibase`
-# ------------------------------------------------------------------------------
+# --- 3. Spring Boot 4.2 模块化起步依赖（版本号全部由 spring-boot-bom 自动锁定）---
+# 【避坑提醒】Spring Boot 4 把老版本里的大包拆成了更细的模块化 Starter，以减小原生镜像体积：
+#   - 旧 `spring-boot-starter-web`  → 新 `spring-boot-starter-webmvc`
+#   - 旧 `spring-boot-starter-aop`  → 新 `spring-boot-starter-aspectj`
+#   - 旧 `spring-boot-starter-amqp` → 经典 RabbitMQ 协议改为 `spring-boot-starter-rabbitmq`
+#   - Liquibase 独立成 `spring-boot-starter-liquibase`
 spring-boot-starter-webmvc = { module = "org.springframework.boot:spring-boot-starter-webmvc" }
 spring-boot-starter-validation = { module = "org.springframework.boot:spring-boot-starter-validation" }
 spring-boot-starter-aspectj = { module = "org.springframework.boot:spring-boot-starter-aspectj" }
@@ -66,38 +63,37 @@ spring-boot-starter-rabbitmq = { module = "org.springframework.boot:spring-boot-
 spring-boot-autoconfigure = { module = "org.springframework.boot:spring-boot-autoconfigure" }
 spring-session-data-redis = { module = "org.springframework.session:spring-session-data-redis" }
 
-# ------------------------------------------------------------------------------
-# 4. 企业级第三方核心库
-# ------------------------------------------------------------------------------
-postgresql = { module = "org.postgresql:postgresql" }                         # 生产环境 PostgreSQL 17 JDBC 驱动（版本由 BOM 托管）
-h2 = { module = "com.h2database:h2" }                                         # 单元测试/切片测试用内存数据库（启用 MODE=PostgreSQL）
-lombok = { module = "org.projectlombok:lombok", version.ref = "lombok" }      # 仅在编译期生成 Getter/Slf4j/构造器，运行时零开销
+# --- 4. 数据库驱动、模板方言、MyBatis、Resilience4j 与 Spring AI ---
+postgresql = { module = "org.postgresql:postgresql" }                         # 生产环境 PostgreSQL 17 数据库驱动
+h2 = { module = "com.h2database:h2" }                                         # 单元测试与切片测试用内存数据库（开启 PostgreSQL 兼容模式）
+lombok = { module = "org.projectlombok:lombok", version.ref = "lombok" }      # 编译期样板代码生成器（运行期零开销）
 springdoc-openapi-webmvc = { module = "org.springdoc:springdoc-openapi-starter-webmvc-ui", version.ref = "springdoc" }
 thymeleaf-layout-dialect = { module = "nz.net.ultraq.thymeleaf:thymeleaf-layout-dialect", version.ref = "thymeleafLayout" }
 thymeleaf-extras-springsecurity = { module = "org.thymeleaf.extras:thymeleaf-extras-springsecurity6" }
-# 【对照教学】MyBatis 4.0.1：用于 sp_svc_resume_mybatis 与 sp_svc_visitor_mybatis，与 JPA 版模块做 1:1 控制变量对照
+# 【对比学习】MyBatis 4.0.1：专供 `sp_svc_resume_mybatis` 与 `sp_svc_visitor_mybatis`，与对应 JPA 版模块 1:1 对照
 mybatis-spring-boot-starter = { module = "org.mybatis.spring.boot:mybatis-spring-boot-starter", version.ref = "mybatisSpringBoot" }
-# 【对照教学】Resilience4j 2.4.0（Boot 4 原生 Starter）：sp_svc_twin_r4j 使用全家桶四件套，sp_svc_twin_vt 叠加官方推荐 @CircuitBreaker
+# 【对比学习】Resilience4j 2.4.0：`sp_svc_twin_r4j` 使用完整四件套，`sp_svc_twin_vt` 使用其中的 `@CircuitBreaker` 补齐熔断器
 resilience4j-spring-boot4 = { module = "io.github.resilience4j:resilience4j-spring-boot4", version.ref = "resilience4j" }
-# 【AI 能力】Spring AI 2.0 核心模型/工具调用契约（版本号由 spring-ai-bom 托管，含 @Tool / @ToolParam / ChatClient）
+# Spring AI 2.0 对话与工具调用核心 API（版本号由 spring-ai-bom 托管，含 @Tool / @ToolParam / ChatClient）
 spring-ai-client-chat = { module = "org.springframework.ai:spring-ai-client-chat" }
-# Micrometer 统一观测 API（指标 + 链路追踪，供 sp_lib_config 审计切面扩展使用）
+# Micrometer 统一观测 API（供 sp_lib_config 审计与监控扩展使用）
 micrometer-observation = { module = "io.micrometer:micrometer-observation" }
 
-# ------------------------------------------------------------------------------
-# 5. 自动化测试金字塔（Spring Boot 4 同样按切片拆包，加速测试编译）
-# ------------------------------------------------------------------------------
+# --- 5. 四层自动化测试依赖（Spring Boot 4 同样按分层拆包，加快测试编译速度）---
 spring-boot-starter-test = { module = "org.springframework.boot:spring-boot-starter-test" }
 spring-boot-starter-webmvc-test = { module = "org.springframework.boot:spring-boot-starter-webmvc-test" }
 spring-boot-starter-data-jpa-test = { module = "org.springframework.boot:spring-boot-starter-data-jpa-test" }
-spring-boot-testcontainers = { module = "org.springframework.boot:spring-boot-testcontainers" } # 提供 @ServiceConnection 自动注入容器连接
-testcontainers-junit-jupiter = { module = "org.testcontainers:testcontainers-junit-jupiter" }  # 提供 @Testcontainers(disabledWithoutDocker=true)
+spring-boot-testcontainers = { module = "org.springframework.boot:spring-boot-testcontainers" } # 提供 @ServiceConnection 自动注入测试容器数据源
+testcontainers-junit-jupiter = { module = "org.testcontainers:testcontainers-junit-jupiter" }  # 提供 @Testcontainers(disabledWithoutDocker = true)
 testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgresql" }        # 提供真实 PostgreSQL 17 测试容器
 spring-security-test = { module = "org.springframework.security:spring-security-test" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 
+# ==============================================================================
+# 【分区】三、Gradle 外部插件版本清单（[plugins]）
+# 【作用与原理】供根目录 `build.gradle.kts` 中的 `plugins { alias(libs.plugins.xxx) apply false }` 引用。
+# ==============================================================================
 [plugins]
-# 【作用】统一管理 Gradle 插件版本，在根 build.gradle.kts 中通过 `alias(libs.plugins.xxx) apply false` 声明
 spring-boot = { id = "org.springframework.boot", version.ref = "springBoot" }
 graalvm-native = { id = "org.graalvm.buildtools.native", version.ref = "graalvmNative" }

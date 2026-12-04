@@ -1,12 +1,15 @@
 <!--/*
   ==============================================================================
-  【L1 文件定位】精选作品集项目管理列表页（templates/projects/list.html）
+  【文件定位】作品集项目管理列表页面模板（sp_svc_admin_vanilla/src/main/resources/templates/projects/list.html）
   ------------------------------------------------------------------------------
-  - 职责：展示来自 sp_svc_resume 的作品集项目列表，并将每行渲染委托给同业务域下的
-    templates/projects/project-row.html（th:fragment="row(project)"）。
-  - 上下游引用：
-    * 由 ResumeAdminController#listProjects 返回视图名 "projects/list" 渲染；
-    * 通过 `th:replace="~{projects/project-row :: row(${p})}"` 渲染每个项目行。
+  - 所属层级：Thymeleaf 服务端渲染视图层 -> 作品集管理业务域。
+  - 【作用与原理】
+    继承公共母版 common/layout.html，展示从下游 sp_svc_resume 拉取的作品集项目表格；
+    列表为空时渲染友好空状态提示，有数据时在 <tbody> 中循环调用同目录的
+    templates/projects/project-row.html（th:fragment="row(project)"）渲染每一行。
+  - 【调用链路】
+    浏览器 GET /admin/projects -> ResumeAdminController#listProjects 通过 AdminGatewayService（含 @Retryable）查出项目 ->
+    返回 "projects/list" -> Thymeleaf 循环执行 th:replace="~{projects/project-row :: row(${p})}" 拼出完整表格。
   ==============================================================================
 */-->
 <!DOCTYPE html>

@@ -1,17 +1,25 @@
 // =============================================================================
-// 【L1 文件定位】全栈统一 REST API 客户端（基于纯 Dart Dio 5，零 Flutter 依赖）
+// 【文件定位】前端统一远程 HTTP 请求客户端（da_pkg_common/lib/src/client/flsp_api_client.dart）
 // -----------------------------------------------------------------------------
-// - 职责：作为前端唯一的 HTTP 通信出口，集中封装对后端 3 个对外 REST 微服务的全部调用、
-//   统一外层信封解包（`ApiResponse<T>`）以及语义化错误翻译（`ApiException`）：
-//   1) `sp_svc_resume`（默认 `http://localhost:8081`）：首屏简历聚合包、JPA 项目列表/详情、
-//      MyBatis 动态技能筛选与 `GROUP BY` 聚合报表；
-//   2) `sp_svc_visitor`（默认 `http://localhost:8082`）：公开访客留言、提交面试邀约、项目点赞与浏览量；
-//   3) `sp_svc_twin`（默认 `http://localhost:8083`）：Spring AI 2.0 数字分身对话与推荐提问引导。
-// - 上下游联动：
-//   * 依赖注入：在 `fl_app_client/lib/di/injection.dart` 通过 `@lazySingleton` 注册为全局单例，
-//     并读取 `--dart-define` 注入的云端各微服务 HTTPS 域名；
-//   * 业务消费方：`ResumeBloc`、`VisitorCubit`、`TwinChatBloc`；
-//   * 后端 CORS 放行：由 `sp_lib_config/.../WebCommonAutoConfiguration` 统一放开 `/api/**` 跨域请求。
+// - 所属层级：前端 Data 层 -> 远程请求层（client/），与本地离线数据源 `local/` 相对。
+// - 【作用与原理】
+//   本类基于纯 Dart 的 Dio 5 封装了前端对全部 3 组后端微服务的 HTTP 请求，同时集中完成：
+//   1. 拼接正确的服务地址与接口路径；
+//   2. 统一解包后端最外层的 `ApiResponse<T>` 返回格式并核对 `code == 200`；
+//   3. 把所有网络超时、断网、HTTP 4xx/5xx 统一翻译成强类型的 `ApiException` 抛给上层仓储。
+//   注意：本类只管“老老实实发请求和报错误”，绝不在里面掺杂断网假数据逻辑（那属于 `repository/` 的职责）。
+// - 【依赖来源】
+//   本类自身定义在纯 Dart 包 `da_pkg_common` 里，它的全局唯一实例分别由 3 个前端应用创建并注入给三大仓储：
+//   * 在 `fl_app_client_bloc/lib/di/injection.dart` 中由 `NetworkModule.apiClient(...)` 创建并注册为 `@lazySingleton`；
+//   * 在 `fl_app_client_cubit/lib/di/injection.dart` 中由 `NetworkModule.apiClient(...)` 创建并注册为 `@lazySingleton`；
+//   * 在 `fl_app_client_riverpod/lib/providers/data_providers.dart` 中由 `flspApiClientProvider` 创建并常驻缓存。
+// - 【调用链路】
+//   * 上游调用方：`ResumeRepository`、`VisitorRepository`、`TwinRepository`；
+//   * 下游目标后端：
+//     - 简历服务：`sp_svc_resume_jpa`（8081）或 `sp_svc_resume_mybatis`（8181）；
+//     - 访客服务：`sp_svc_visitor_jpa`（8082）或 `sp_svc_visitor_mybatis`（8182）；
+//     - 数字分身：`sp_svc_twin_r4j`（8083）或 `sp_svc_twin_vt`（8183）。
+//   * 浏览器跨域放行由后端公共库 `sp_lib_config/.../WebCommonAutoConfiguration.java` 统一配置。
 // =============================================================================
 
 import 'package:dio/dio.dart';
@@ -20,27 +28,29 @@ import '../model/api_exception.dart';
 import '../model/api_response.dart';
 import '../model/resume_models.dart';
 
-/// 全栈统一 REST API 客户端（门面模式 + 泛型模板方法管道）。
+/// 全栈统一远程 HTTP 请求客户端。
 ///
-/// - 为什么不直接在 Bloc/Cubit 里零散调用 `Dio.get(...)`？
-///   [架构规范] 集中收敛 URL 拼接、超时策略、蛇形 JSON 解码、统一信封校验与异常翻译后，
-///   上层状态管理只面向强类型 `Future<XxxDto>` 编程，且单元测试只需注入 Mock `Dio` 即可覆盖全链路！
+/// 【作用与原理】为什么不直接在状态层或页面里到处写 `Dio().get(...)`？
+/// 【规则级别】[工程规范] 把超时时间、公共请求头、路径编码、统一结果解包和异常翻译全部集中在本类里后，
+/// 上层 `Repository` 只需要面对强类型的 `Future<ProjectDto>` 编程；同时在单元测试里，
+/// 只要通过构造器参数传入一个带自定义拦截器的 `Dio`，就能不连真实网络毫秒级测完所有接口解析逻辑。
 class FlspApiClient {
-  /// 构造 API 客户端；本地联调默认指向 8081/8082/8083，云端发布时由 DI 覆盖为真实 HTTPS 域名。
+  /// 创建远程 HTTP 客户端；本地开发默认连接 8081 / 8082 / 8083，上线时由各前端应用的依赖注入配置替换为云端 HTTPS 域名。
   FlspApiClient({
     this.resumeBaseUrl = 'http://localhost:8081',
     this.visitorBaseUrl = 'http://localhost:8082',
     this.twinBaseUrl = 'http://localhost:8083',
-    // 【可测试性设计 · 依赖倒置】允许单元测试注入自定义或 Mock `Dio` 实例；未传时创建生产默认配置。
+    // 【依赖来源】可选传入自定义 `Dio` 实例：生产代码不传，使用下面默认配置的新 `Dio`；
+    // 单元测试（`da_pkg_common_test.dart`）会传入挂了 `_StubHttpClientAdapter` 的 `Dio` 来模拟各种返回和断网。
     Dio? dio,
   }) : _dio =
            dio ??
            Dio(
              BaseOptions(
-               // 【前端健壮性规范 · 快速失败与降级】
-               // 连接超时设为 4 秒、接收超时设为 12 秒（兼顾 AI 分身流式思考耗时）：
-               // 若后端离线或 Serverless 冷启动不可达，前端能在 4 秒内捕获连接错误并无缝切入
-               // `DemoResumeData` 离线演示模式，绝不让访客面对无限 Loading 白屏！
+               // 【作用与原理】把连接超时设短为 4 秒、读取响应超时设为 12 秒（照顾 AI 数字分身生成回复需要几秒）：
+               // 如果用户只打开了纯前端网页而没有启动本地后端，4 秒内就会快速失败并被仓储层自动切到本地演示数据，
+               // 避免访客对着白屏一直转圈等待几十秒。
+               // 【规则级别】[工程规范]
                connectTimeout: const Duration(seconds: 4),
                receiveTimeout: const Duration(seconds: 12),
                headers: const {
@@ -50,23 +60,21 @@ class FlspApiClient {
              ),
            );
 
-  /// 简历与作品集微服务基地址（对应后端 `sp_svc_resume`）。
+  /// 简历微服务的基础地址（本地默认 `http://localhost:8081`，可按需改为 `8181` 连接 MyBatis 版本）。
   final String resumeBaseUrl;
 
-  /// 访客留言与点赞统计微服务基地址（对应后端 `sp_svc_visitor`）。
+  /// 访客互动微服务的基础地址（本地默认 `http://localhost:8082`，可按需改为 `8182` 连接 MyBatis 版本）。
   final String visitorBaseUrl;
 
-  /// AI 数字分身微服务基地址（对应后端 `sp_svc_twin`）。
+  /// AI 数字分身微服务的基础地址（本地默认 `http://localhost:8083`，可按需改为 `8183` 连接虚拟线程版本）。
   final String twinBaseUrl;
 
-  /// 底层复用的 Dio HTTP 客户端实例（持有连接池与默认超时配置）。
+  /// 内部复用的 Dio 实例，负责维护底层网络连接池与默认超时配置。
   final Dio _dio;
 
-  // ---------------------------------------------------------------------------
-  // 1. sp_svc_resume (8081) —— JPA（档案/项目）+ MyBatis（技能/聚合报表）
-  // ---------------------------------------------------------------------------
+  // 【分区】一、简历与作品集服务接口（对接 `sp_svc_resume_jpa` 8081 / `sp_svc_resume_mybatis` 8181）
 
-  /// 拉取首屏全量简历聚合包（单次 RTT 获取名片+履历+技能+项目，后端命中 `ResumeCacheManager` Redis/内存缓存）。
+  /// 一次性拉取首屏完整简历数据（名片 + 履历 + 技能 + 项目），由 `ResumeRepository.loadResumeSnapshot` 调用。
   Future<ResumeBundleDto> fetchResumeBundle() async {
     return _request(
       () => _dio.get<Map<String, dynamic>>(
@@ -76,7 +84,7 @@ class FlspApiClient {
     );
   }
 
-  /// 单独拉取个人名片信息（对应 `GET /api/v1/resume/profile`）。
+  /// 单独拉取个人名片资料（对应后端 `GET /api/v1/resume/profile`）。
   Future<ProfileDto> fetchProfile() async {
     return _request(
       () => _dio.get<Map<String, dynamic>>(
@@ -86,31 +94,31 @@ class FlspApiClient {
     );
   }
 
-  /// 查询全部项目作品列表（后端由 Spring Data JPA `ProjectRepository` 驱动，按 `display_order` 升序返回）。
+  /// 查询全部精选作品列表（对应后端 `GET /api/v1/resume/projects`，按 `display_order` 从小到大排序）。
   Future<List<ProjectDto>> fetchProjects() async {
     return _request(
       () => _dio.get<Map<String, dynamic>>(
         '${_trim(resumeBaseUrl)}/api/v1/resume/projects',
       ),
-      // 【性能与不可变细节】`toList(growable: false)` 生成定长列表，减少 Dart 堆内存碎片并契合不可变状态树。
+      // 【作用与原理】传 `growable: false` 创建固定长度列表，既能节省少量内存，也能防止外部不小心调用 `.add()` 改动返回结果。
       (raw) => (raw as List<dynamic>)
           .map((e) => ProjectDto.fromJson(e as Map<String, dynamic>))
           .toList(growable: false),
     );
   }
 
-  /// 按 URL 唯一标识查询单个项目详情（用于前端右侧面板局域路由 `/projects/:slug` 直接刷新深链落地）。
+  /// 按项目的 URL 唯一标识 `slug` 查询单个项目详情（对应后端 `GET /api/v1/resume/projects/{slug}`）。
   Future<ProjectDto> fetchProjectBySlug(String slug) async {
     return _request(
       () => _dio.get<Map<String, dynamic>>(
-        // 【安全规范】路径参数必须经 `Uri.encodeComponent` 编码，防止特殊字符（如 `/`, `?`, `#`）造成路径注入。
+        // 【避坑提醒】拼进 URL 路径的变量一定要经过 `Uri.encodeComponent` 转义，防止参数里万一带有 `/`、`?`、`#` 破坏路由路径。
         '${_trim(resumeBaseUrl)}/api/v1/resume/projects/${Uri.encodeComponent(slug)}',
       ),
       (raw) => ProjectDto.fromJson(raw as Map<String, dynamic>),
     );
   }
 
-  /// 按可选条件动态查询技能列表（后端由 MyBatis 4.0.1 `SkillMapper` XML `<where>/<if>` 动态 SQL 驱动）。
+  /// 按可选的分类名和最低熟练度查询技能列表（对应后端 `GET /api/v1/resume/skills` 动态条件查询）。
   Future<List<SkillDto>> fetchSkills({
     String? category,
     int? minProficiency,
@@ -119,9 +127,9 @@ class FlspApiClient {
       () => _dio.get<Map<String, dynamic>>(
         '${_trim(resumeBaseUrl)}/api/v1/resume/skills',
         queryParameters: <String, dynamic>{
-          // 【Dart Collection-if 语法】仅当分类非空字符串时才附加查询参数，避免发 `?category=` 干扰后端动态 SQL。
+          // 只有分类非空字符串时才放进查询参数，避免发一个空的 `?category=` 干扰后端动态条件判断。
           if (category != null && category.isNotEmpty) 'category': category,
-          // 【Dart 3.8+ 现代语法 · Null-Aware Map Element】`?minProficiency` 在值为 null 时自动省略整个键值对，比 `if (x != null)` 更精炼！
+          // 【作用与原理】这是 Dart 3.8+ 引入的空感知 Map 写法：当 `minProficiency` 为 `null` 时会自动跳过整个键值对。
           'minProficiency': ?minProficiency,
         },
       ),
@@ -131,7 +139,7 @@ class FlspApiClient {
     );
   }
 
-  /// 获取简历技能分类聚合与项目统计报表（对接后端 MyBatis `GROUP BY` + JPA 联合聚合接口 `/analytics`）。
+  /// 拉取简历的技能分类统计和项目计数报表（对应后端 `GET /api/v1/resume/analytics`），由 `ResumeRepository.loadResumeSnapshot` 并发调用。
   Future<ResumeAnalyticsDto> fetchResumeAnalytics() async {
     return _request(
       () => _dio.get<Map<String, dynamic>>(
@@ -141,11 +149,9 @@ class FlspApiClient {
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // 2. sp_svc_visitor (8082) —— 访客留言 / 面试邀约 / 项目点赞与浏览计数
-  // ---------------------------------------------------------------------------
+  // 【分区】二、访客留言与项目互动统计接口（对接 `sp_svc_visitor_jpa` 8082 / `sp_svc_visitor_mybatis` 8182）
 
-  /// 拉取已审核公开的访客留言墙列表（对应 `GET /api/v1/visitor/messages`）。
+  /// 拉取所有已审核通过的公开访客留言（对应后端 `GET /api/v1/visitor/messages`），由 `VisitorRepository.loadInitialData` 调用。
   Future<List<VisitorMessageDto>> fetchVisitorMessages() async {
     return _request(
       () => _dio.get<Map<String, dynamic>>(
@@ -157,7 +163,7 @@ class FlspApiClient {
     );
   }
 
-  /// 提交访客留言或面试邀约（对应 `POST /api/v1/visitor/messages`，后端同步入库并通过 RabbitMQ 异步通知）。
+  /// 向后端提交一条新的访客留言或面试邀约（对应后端 `POST /api/v1/visitor/messages`），由 `VisitorRepository.submitMessageDetailed` 调用。
   Future<VisitorMessageDto> submitVisitorMessage(
     SubmitVisitorMessageRequest request,
   ) async {
@@ -170,7 +176,7 @@ class FlspApiClient {
     );
   }
 
-  /// 批量拉取全部项目的实时点赞数与浏览量（用于 `01` 作品集列表初始化徽标计数）。
+  /// 拉取全部项目的累计点赞数与浏览量（对应后端 `GET /api/v1/visitor/stats`），由 `VisitorRepository.loadInitialData` 调用。
   Future<List<ProjectLikeStatsDto>> fetchProjectStats() async {
     return _request(
       () => _dio.get<Map<String, dynamic>>(
@@ -182,7 +188,7 @@ class FlspApiClient {
     );
   }
 
-  /// 为指定项目点赞 +1（后端经 Redis 原子自增与限流校验后返回最新计数值）。
+  /// 为指定项目点赞加一（对应后端 `POST /api/v1/visitor/stats/{slug}/like`，后端用原子 UPDATE SQL 防止并发丢赞），由 `VisitorRepository.likeProject` 调用。
   Future<ProjectLikeStatsDto> likeProject(String slug) async {
     return _request(
       () => _dio.post<Map<String, dynamic>>(
@@ -192,7 +198,7 @@ class FlspApiClient {
     );
   }
 
-  /// 记录一次项目详情浏览 +1（前端进入 `/projects/:slug` 局域详情视图时静默上报）。
+  /// 为指定项目记录一次浏览量加一（对应后端 `POST /api/v1/visitor/stats/{slug}/view`）。
   Future<ProjectLikeStatsDto> recordProjectView(String slug) async {
     return _request(
       () => _dio.post<Map<String, dynamic>>(
@@ -202,11 +208,9 @@ class FlspApiClient {
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // 3. sp_svc_twin (8083) —— AI 数字分身（Resilience4j 熔断 + @RedisHash 会话 + Spring AI 2.0）
-  // ---------------------------------------------------------------------------
+  // 【分区】三、AI 数字分身接口（对接 `sp_svc_twin_r4j` 8083 / `sp_svc_twin_vt` 8183）
 
-  /// 向 AI 数字分身提问（后端自动调用 Spring AI Tool Calling 实时查简历，支持代发面试邀约）。
+  /// 向后端 AI 数字分身发送一条问题并等待回复（对应后端 `POST /api/v1/twin/chat`），由 `TwinRepository.ask` 调用。
   Future<TwinChatResponseDto> askDigitalTwin({
     required String question,
     String? visitorName,
@@ -216,8 +220,7 @@ class FlspApiClient {
     return _request(
       () => _dio.post<Map<String, dynamic>>(
         '${_trim(twinBaseUrl)}/api/v1/twin/chat',
-        // 【Dart 语法技巧 · Collection-if 条件键值】仅当访客主动填写了可选联系信息时才写入 JSON Body，
-        // 避免向后端传输大量 `null` 或空字符串字段，保持 HTTP 请求载荷整洁且契合 Jakarta Validation。
+        // 只在访客真的填写了姓名、公司或联系方式时才写进请求体 JSON，不发无用的空字段。
         data: <String, dynamic>{
           'question': question,
           if (visitorName != null && visitorName.isNotEmpty)
@@ -230,7 +233,7 @@ class FlspApiClient {
     );
   }
 
-  /// 拉取推荐提问引导词列表（渲染在 `04 AI 数字分身` 聊天框上方供面试官一键点击发问）。
+  /// 拉取后端推荐的面试官快捷提问列表（对应后端 `GET /api/v1/twin/suggestions`），由 `TwinRepository.loadSuggestedQuestions` 调用。
   Future<List<String>> fetchTwinSuggestions() async {
     return _request(
       () => _dio.get<Map<String, dynamic>>(
@@ -242,17 +245,15 @@ class FlspApiClient {
     );
   }
 
-  // ---------------------------------------------------------------------------
-  // 4. 统一响应信封拆包与异常翻译中心（消除全文件重复 try-catch 样板）
-  // ---------------------------------------------------------------------------
+  // 【分区】四、统一响应解包与异常翻译管道（所有公开请求方法都共用这一段逻辑）
 
-  /// 统一泛型请求执行管道（模板方法模式）。
+  /// 通用请求执行与解包方法。
   ///
-  /// 【四步执行流程】
-  /// 1) 执行传入的 Dio 请求闭包 `call()` 并校验响应体非空；
-  /// 2) 通过 `ApiResponse<T>.fromJson(body, fromJsonT)` 反序列化外层信封与内层业务泛型 `T`；
-  /// 3) 若业务码非 `200` 或 `data` 为 `null`，立即抛出携带 `traceId` 的强类型 [ApiException]；
-  /// 4) 捕获底层 [DioException] 并委托 [_mapDioException] 翻译，捕获意外解码错误兜底为 `code: -1`。
+  /// 【数据流向】
+  /// 第 1 步：执行传入的 Dio 请求 `call()` 拿到 HTTP 响应体；
+  /// 第 2 步：把响应体交给 `ApiResponse<T>.fromJson(body, fromJsonT)`，同时解开外层状态信息和内层业务数据；
+  /// 第 3 步：确认 `code == 200` 且 `data != null`，否则立刻抛出带错误码和追踪号的 `ApiException`；
+  /// 第 4 步：捕获底层 `DioException` 或字段类型不匹配错误，全部转成统一的 `ApiException` 抛给上层仓储处理。
   Future<T> _request<T>(
     Future<Response<Map<String, dynamic>>> Function() call,
     T Function(Object? json) fromJsonT,
@@ -260,7 +261,7 @@ class FlspApiClient {
     try {
       final response = await call();
       final body = response.data;
-      // 【防御性校验】部分代理网关（如 502/204）可能返回空响应体，提前拦截给出明确中文诊断
+      // 如果网关报错或返回了空响应体，直接提前拦截并给出明确的中文提示。
       if (body == null) {
         throw ApiException(
           code: response.statusCode ?? 500,
@@ -269,7 +270,7 @@ class FlspApiClient {
         );
       }
 
-      // 【关键】借助 `@JsonSerializable(genericArgumentFactories: true)` 零反射解码外层信封 + 内层 T
+      // 借助 `ApiResponse.fromJson` 和调用方传进来的 `fromJsonT` 函数，一次性完成外层和内层强类型解析。
       final envelope = ApiResponse<T>.fromJson(body, fromJsonT);
       if (!envelope.isSuccess || envelope.data == null) {
         throw ApiException(
@@ -279,25 +280,23 @@ class FlspApiClient {
           statusCode: response.statusCode,
         );
       }
-      // 经过上方 `envelope.data == null` 守卫后，此处强转为非空泛型 `T` 100% 安全
+      // 上面已经检查过 `envelope.data == null`，这里强转为非空 `T` 是安全的。
       return envelope.data as T;
     } on ApiException {
-      // 【异常透传规范】已构造好的业务异常直接 `rethrow` 保留原始调用栈，不重复包装
+      // 已经是标准的 `ApiException` 就直接继续往上抛，保留原始堆栈，不要重复再包一层。
       rethrow;
     } on DioException catch (e) {
       throw _mapDioException(e);
     } catch (e) {
-      // 兜底捕获 JSON 字段类型不匹配等未知异常，防止未捕获 TypeError 击穿 UI
+      // 兜底捕获 JSON 字段类型不匹配等解析异常，防止未捕获的 TypeError 直接让界面崩溃。
       throw ApiException(code: -1, message: '数据解析异常: $e');
     }
   }
 
-  /// 将底层 [DioException] 翻译为面向业务层的强类型 [ApiException]。
+  /// 把 Dio 抛出的底层网络异常翻译成可读的 `ApiException`。
   ///
-  /// 【优先级策略】
-  /// 1) 若服务端已返回结构化 JSON（即后端 `GlobalExceptionHandler` 输出的 `ApiResponse.error`，
-  ///    如 400 参数校验提示、429 限流提示），优先提取其 `code` / `message` / `trace_id`；
-  /// 2) 若服务端不可达（断网、DNS 失败、超时、主动取消），使用 Dart 3 `switch` 表达式给出可读中文提示。
+  /// 【作用与原理】如果服务器已经返回了标准错误 JSON（例如 400 参数校验失败或 429 请求过频），
+  /// 优先直接把服务器写的中文原因和 `trace_id` 提取出来；如果是根本连不上服务器或超时，再用 Dart 3 `switch` 表达式给出友好提示。
   ApiException _mapDioException(DioException e) {
     final statusCode = e.response?.statusCode;
     final data = e.response?.data;
@@ -317,8 +316,7 @@ class FlspApiClient {
       );
     }
 
-    // 【Dart 3 现代语法 · Switch 表达式 + 逻辑或模式匹配 (`||`)】
-    // 相比传统 `switch-case-break`，表达式直接返回值且由编译器保证穷尽性，彻底杜绝漏写 break 的隐患。
+    // 用 Dart 3 的 switch 表达式直接返回匹配到的中文文案，编译器会自动保证所有分支都有返回值且不会漏写 break。
     final friendlyMessage = switch (e.type) {
       DioExceptionType.connectionTimeout ||
       DioExceptionType.sendTimeout ||
@@ -335,7 +333,7 @@ class FlspApiClient {
     );
   }
 
-  /// 规范化服务基地址：剥离末尾多余斜杠 `/`，避免拼接路径时出现 `//api/v1/...` 双斜杠异常。
+  /// 去掉服务地址末尾可能多写的斜杠 `/`，防止和后面的 `/api/v1/...` 拼在一起变成双斜杠 `//api/v1/...`。
   String _trim(String baseUrl) => baseUrl.endsWith('/')
       ? baseUrl.substring(0, baseUrl.length - 1)
       : baseUrl;

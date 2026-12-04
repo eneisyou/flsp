@@ -10,74 +10,88 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * 【L1 文件定位】Thymeleaf 新建作品集项目表单数据模型（对应 {@code templates/projects/form.html}）
+ * 【文件定位】新建作品集项目表单数据模型（sp_svc_admin_vanilla/.../dto/ProjectForm.java）
  * <p>
- * - 职责：接收新建项目页面的表单提交数据、执行 Jakarta Bean Validation 约束校验并在失败时原地回显。
- * - 视图与契约解耦技巧：管理员在单行文本框中输入英文逗号分隔的技术栈 {@code techStackText}，
- *   表单提交校验通过后由 {@link #toPayload()} 清洗拆分为标准 {@code List<String>} 装入不可变 Record 发往下游简历服务。
+ * - 所属层级：后端 Web 视图表单对象层（dto/）。
+ * - 【作用与原理】
+ *   专门用于接收 {@code templates/projects/form.html} 页面提交的新建项目表单数据、执行 Jakarta Bean Validation 字段校验，
+ *   并在校验不通过时原样回显用户输入和字段级红字错误。
+ *   同时负责把页面友好的输入形式转换成下游接口需要的结构化格式：管理员只需在单个文本框里输入英文逗号分隔的技术栈字符串
+ *   （{@code techStackText}），校验通过后由 {@link #toPayload()} 拆分成去空白后的 {@code List<String>} 装入 {@link ProjectCreatePayload}。
+ * - 【数据流向】
+ *   浏览器填写 {@code projects/form.html} 并提交 {@code POST /admin/projects} → Spring MVC 填充 {@code ProjectForm} 并执行 {@code @Valid} 校验 →
+ *   若有错则退回表单页原地标红；若无错则经 {@link #toPayload()} 构造 {@link ProjectCreatePayload} 发往 {@code ResumeAdminClient#createProject}。
  */
-// 【注解】@Getter：Lombok 编译期自动生成所有字段的 getter 方法，供 Thymeleaf 模板在渲染表单或回显错误时读取用户输入的值。
+// 【注解】@Getter（来自 Lombok）：编译期自动生成全部字段的 getter 方法，供 Thymeleaf 模板渲染空白输入框以及校验失败时回显已填内容。
 @Getter
-// 【注解】@Setter：Lombok 编译期自动生成所有字段的 setter 方法，让 Spring MVC 收到表单 POST 请求时能把各项输入值逐个写进本对象。
+// 【注解】@Setter（来自 Lombok）：编译期自动生成全部字段的 setter 方法，供 Spring MVC 把浏览器提交的表单参数逐项写入对应属性。
 @Setter
 public class ProjectForm {
 
-    // 【注解】@NotBlank：确保项目唯一标识 slug 不能为空白，失败时由 form.html 原地红字回显。
+    // =========================================================================
+    // 【分区】一、表单字段与 Jakarta Bean Validation 校验规则
+    // =========================================================================
+
+    // 【注解】@NotBlank（来自 Jakarta Validation）：确保项目唯一标识 slug 去掉首尾空白后不为空，失败时在 form.html 原地标红提示。
     @NotBlank(message = "项目标识 slug 不能为空")
-    // 【注解】@Pattern：强制 slug 仅含小写字母、数字与连字符，保障前台 URL 安全规范。
+    // 【注解】@Pattern（来自 Jakarta Validation）：限制 slug 只能包含小写字母、数字和连字符，确保拼接到前台路由 URL 时安全规范。
     @Pattern(regexp = "^[a-z0-9-]+$", message = "slug 仅支持小写字母、数字与连字符")
-    // 【注解】@Size：限制项目路由唯一标识 slug 最长不超过 80 个字符，确保和下游简历表以及访客点赞表的字段宽度保持一致。
+    // 【注解】@Size（来自 Jakarta Validation）：限制 slug 最长不超过 80 个字符，与下游简历表和访客点赞表的字段宽度保持一致。
     @Size(max = 80)
     private String slug;
 
-    // 【注解】@NotBlank：告诉校验框架在提交新建项目表单时必须检查项目主标题，去掉首尾空格后不能为空，不通过就退回表单标红提示。
+    // 【注解】@NotBlank（来自 Jakarta Validation）：要求项目主标题不能为空白，校验失败时阻止提交并退回表单页提示。
     @NotBlank(message = "项目标题不能为空")
-    // 【注解】@Size：限制项目主标题长度最多不超过 120 个字符，防止超长标题发往下游简历服务入库时超出数据库列宽限制。
+    // 【注解】@Size（来自 Jakarta Validation）：限制项目主标题最长不超过 120 个字符，避免传给下游简历服务保存时超出数据库列宽。
     @Size(max = 120)
     private String title;
 
-    // 【注解】@Size：限制可选填写的项目副标题最长不超过 180 个字符（留空允许通过），避免过长文字破坏前端卡片排版或超出列宽。
+    // 【注解】@Size（来自 Jakarta Validation）：限制可选副标题最长不超过 180 个字符（允许留空），防止文字过长破坏卡片排版或超出列宽。
     @Size(max = 180)
     private String subtitle;
 
-    // 【注解】@NotBlank：告诉校验框架项目所属分类为必填项，管理员必须填写如“全栈架构”等分类名，留空时将拦截提交并提示修改。
+    // 【注解】@NotBlank（来自 Jakarta Validation）：要求项目所属分类为必填项（如“全栈架构”或“云原生”），留空时拦截并提示修改。
     @NotBlank(message = "分类不能为空")
-    // 【注解】@Size：限制项目所属分类名称最长不超过 60 个字符，避免表单里误输入整段说明文本导致下游简历服务保存失败。
+    // 【注解】@Size（来自 Jakarta Validation）：限制项目分类名称最长不超过 60 个字符，防止误填入长段文字导致下游保存报错。
     @Size(max = 60)
     private String category;
 
-    // 【注解】@NotBlank：告诉校验框架必须填写用于作品集卡片展示的一句话核心简介，去掉首尾空白后不能为空，否则退回页面修改。
+    // 【注解】@NotBlank（来自 Jakarta Validation）：要求必须填写用于列表卡片展示的一句话核心简介，去掉首尾空格后不能为空。
     @NotBlank(message = "项目简介不能为空")
-    // 【注解】@Size：限制一句话核心简介长度最长不超过 400 个字符，既保证列表卡片展示精炼又和下游数据库表的字段宽度保持对齐。
+    // 【注解】@Size（来自 Jakarta Validation）：限制一句话简介最长不超过 400 个字符，既保证卡片展示简洁，也与下游表结构长度对齐。
     @Size(max = 400)
     private String summary;
 
-    // 项目详情页长文本正文（选填）
+    // 项目详情页长文本正文或 Markdown 说明（选填）
     private String content;
 
-    // 【注解】@Size：限制管理员填写的项目封面图链接最长不超过 255 个字符，防止超长地址传给下游简历微服务入库时触发列宽报错。
+    // 【注解】@Size（来自 Jakarta Validation）：限制封面图链接最长不超过 255 个字符，避免超长地址发往下游简历服务保存时报错。
     @Size(max = 255)
     private String coverUrl;
 
-    // 面向后台文本输入框的逗号分隔技术栈文本
+    // 面向后台单行输入框的英文逗号分隔技术栈文本（例如 "Java 25, Spring Boot 4, Vanilla CSS"）
     private String techStackText;
 
-    // 【注解】@Size：限制项目源码仓库链接地址最长不超过 255 个字符，确保数据在提交到下游简历服务保存时符合数据库表约束。
+    // 【注解】@Size（来自 Jakarta Validation）：限制源码仓库地址最长不超过 255 个字符，与下游数据库表字段宽度约束一致。
     @Size(max = 255)
     private String repoUrl;
 
-    // 【注解】@Size：限制项目在线演示链接地址最长不超过 255 个字符，防止误粘贴过长字符串导致下游简历服务入库失败。
+    // 【注解】@Size（来自 Jakarta Validation）：限制在线演示链接地址最长不超过 255 个字符，防止误粘贴超长字符串引发下游保存失败。
     @Size(max = 255)
     private String demoUrl;
 
-    // 是否置顶标记为首页精选项目
+    // 是否置顶标记为首页精选项目，默认不勾选
     private boolean highlight = false;
 
-    // 排序权重，数值越小越靠前
+    // 展示排序权重，数值越小显示越靠前，新建时默认设为 10
     private int displayOrder = 10;
 
+    // =========================================================================
+    // 【分区】二、转换为发往下游简历服务的不可变请求载荷
+    // =========================================================================
+
     /**
-     * 【作用】将逗号分隔技术栈清洗为 {@code List<String>}，并转为发往 {@code sp_svc_resume} 的不可变 Record 载荷。
+     * 【作用与原理】把单行逗号分隔的技术栈文本清洗、去空白、过滤空串后转为 {@code List<String>}，再打包成不可变的 {@link ProjectCreatePayload}。
      */
     public ProjectCreatePayload toPayload() {
         List<String> techStack = (techStackText == null || techStackText.isBlank())

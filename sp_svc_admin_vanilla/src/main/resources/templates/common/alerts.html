@@ -1,12 +1,15 @@
 <!--/*
   ==============================================================================
-  【L1 文件定位】全局一次性 Flash 提示与动态反馈横幅碎片（templates/common/alerts.html）
+  【文件定位】全局 Flash 提示与动态操作反馈横幅片段（sp_svc_admin_vanilla/src/main/resources/templates/common/alerts.html）
   ------------------------------------------------------------------------------
-  - 职责：展示服务端 RedirectAttributes / Model 传入的 successMessage 与 errorMessage，
-    同时预留 `#vanilla-alert-region` 容器供 static/js/visitor-actions.js 在原生 fetch() 完成后动态插入反馈条。
-  - 上下游引用：
-    * 被 templates/common/layout.html 通过 `th:replace="~{common/alerts :: alerts}"` 嵌入；
-    * 关闭按钮 `[data-dismiss-alert]` 由 static/js/admin-csrf.js 统一监听点击事件并移除对应提示条。
+  - 所属层级：Thymeleaf 服务端渲染视图层 -> 公共界面片段。
+  - 【作用与原理】
+    统一渲染后端控制器通过 RedirectAttributes（Flash 属性）或 Model 传入的 successMessage 和 errorMessage；
+    同时在最外层容器固定保留 id="vanilla-alert-region"，方便 static/js/visitor-actions.js 在原生 fetch() 异步操作完成后，
+    用相同的样式向该区域动态插入成功或失败提示横幅，实现同步表单提交与异步 fetch() 反馈视觉完全统一。
+  - 【调用链路】
+    * 被 templates/common/layout.html 通过 th:replace="~{common/alerts :: alerts}" 引入主内容区顶部；
+    * 关闭按钮上的 data-dismiss-alert 属性由 static/js/admin-csrf.js 通过文档级 click 事件委托监听并移除对应 .alert 元素。
   ==============================================================================
 */-->
 <!DOCTYPE html>

@@ -1,19 +1,24 @@
 <!--/*
   ==============================================================================
-  【L1 文件定位】全局一次性 Flash 成功/错误提示横幅碎片（templates/common/alerts.html）
+  【文件定位】全局一次性 Flash 成功与错误提示横幅碎片（templates/common/alerts.html）
   ------------------------------------------------------------------------------
-  - 职责：渲染各 Controller 通过 RedirectAttributes.addFlashAttribute(...) 或 Model 传递的
-    successMessage / errorMessage 反馈消息，并借助 Alpine.js 提供点击右上角按钮即时关闭的轻量交互。
-  - 上下游引用：
-    * 被 templates/common/layout.html 通过 `th:replace="~{common/alerts :: alerts}"` 嵌入主容器顶部；
-    * 依赖 templates/common/head.html 加载的本地 static/js/vendor/alpine.min.js。
+  - 所属层级：前端 Thymeleaf 公共组件模板层（common/）。
+  - 【作用与原理】
+    展示各控制器通过 RedirectAttributes.addFlashAttribute(...) 或 Model 传入的 successMessage 与 errorMessage，
+    并借助 Alpine.js 提供点击「关闭」按钮即可原地隐藏横幅的轻量前端交互，不需要再发请求给后端。
+  - 【调用链路】
+    1. 控制器在 PRG 重定向前写入 Flash 提示消息 -> 目标页面加载时由 templates/common/layout.html 通过
+       th:replace="~{common/alerts :: alerts}" 引入本碎片；
+    2. 浏览器加载 templates/common/head.html 引入的本地 static/js/vendor/alpine.min.js 后，激活 x-data / x-show / @click。
+  - 【对比学习】
+    在 sp_svc_admin_vanilla 中，同样的关闭提示条效果需要单独写原生 JS 事件监听；而这里只需几条声明式 Alpine 属性即可完成。
   ==============================================================================
 */-->
 <!DOCTYPE html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
 <body>
 <div th:fragment="alerts">
-    <!--/* Alpine.js 轻量交互：x-data 定义提示条本地显示状态，点击关闭按钮即时隐藏而无需任何后端通信 */-->
+    <!--/* Alpine.js 本地交互：x-data 维护提示条开关状态，点击按钮把 open 设为 false 即可带过渡动画收起提示 */-->
     <div th:if="${successMessage}"
          x-data="{ open: true }"
          x-show="open"

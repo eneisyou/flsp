@@ -8,67 +8,70 @@ import lombok.NoArgsConstructor;
 import java.time.Instant;
 
 /**
- * 【L1 文件定位】精选项目作品纯 MyBatis POJO 持久化实体（映射数据库表 {@code resume.t_project}，承载手写 CAS 乐观锁版本号）
+ * 【文件定位】精选项目作品 MyBatis 实体类（sp_svc_resume_mybatis/.../entity/ProjectEntity.java）
  * <p>
- * - 控制变量对照核心焦点：
- *   1) 与 JPA 版本中 {@code ProjectEntity} 的 {@code @Version private Long version} 相比，这里的 {@code version} 只是一个普通 Java 字段，
- *      没有任何自动魔法注解；它的并发防覆盖威力来自 {@link me.eneisyou.sp_svc_resume_mybatis.mapper.ProjectMapper#updateWithOptimisticLock}
- *      里亲手写下的 SQL 条件 {@code SET ..., version = version + 1 WHERE id = #{id} AND version = #{version}}！
- *   2) 同时作为纯 MyBatis POJO，本类脱离 Hibernate 代理与一级缓存管理，完全没有懒加载递归或集合哈希错乱的隐患，
- *      因此可以安全使用 {@code @Data} + {@code @Builder} + {@code @NoArgsConstructor} + {@code @AllArgsConstructor}，
- *      并且保留可变 {@code setId(Long)} 以支撑 {@code @Insert + @Options(useGeneratedKeys = true)} 自动回填数据库自增主键。
- * - 上下游引用：由 {@code ProjectMapper} 负责全套 SQL 读写与手写乐观锁更新，经 {@code ResumeMybatisService} 转换成对外 {@code ProjectDto}。
+ * - 所属层级：简历业务微服务（纯 MyBatis 实现） -> 数据库持久化实体层（对应表 {@code resume.t_project}）。
+ * - 【作用与原理】
+ *   映射 {@code t_project} 表的全部字段，包括用于并发防覆盖的乐观锁版本号 {@code version}。
+ *   执行 {@code ProjectMapper#insert} 时需要通过 {@code setId(Long)} 原地回填自增主键，因此必须是可变类而不是 {@code record}。
+ * - 【调用链路】
+ *   由 {@link me.eneisyou.sp_svc_resume_mybatis.mapper.ProjectMapper} 负责 SQL 读写与带版本号条件的更新，
+ *   再由 {@code ResumeMybatisService} 把逗号分隔的技术栈字符串拆成列表，转成对外 {@code ResumeContracts.ProjectDto}。
+ * - 【对比学习】
+ *   在 {@code sp_svc_resume_jpa} 中，{@code ProjectEntity} 的 {@code version} 字段贴有 {@code @Version}，由 Hibernate 自动拼装条件并递增；
+ *   在本模块中，{@code version} 只是一个普通 {@code Long} 字段，乐观锁检查完全依靠
+ *   {@code ProjectMapper#updateWithOptimisticLock} 手写的 {@code SET ..., version = version + 1 WHERE id = #{id} AND version = #{version}} 来完成。
  */
-// 【注解】@Data：Lombok 组合注解，一次性生成全部字段的读取、赋值、判等与字符串输出方法；纯 MyBatis POJO 没有任何 ORM 懒加载关联或代理子类，使用 @Data 既干净又安全。
+// 【注解】@Data（Lombok 组合注解）：自动生成全部字段的 getter、setter、`equals`、`hashCode` 和 `toString`。
 @Data
-// 【注解】@Builder：Lombok 建造者注解，让 ResumeMybatisService 在新增和更新项目时能按字段名清晰地构造实体对象，大幅降低十几个字段传错顺序的风险。
+// 【注解】@Builder（Lombok 建造者注解）：让 Service 在字段较多的情况下按字段名链式创建实例，避免位置传错。
 @Builder
-// 【注解】@NoArgsConstructor：Lombok 无参构造器注解，供 MyBatis 结果集解析器在读取 t_project 查询结果时通过反射实例化空对象再逐列赋值。
+// 【注解】@NoArgsConstructor（Lombok 无参构造器注解）：供 MyBatis 解析查询结果集时反射创建空对象再逐列赋值。
 @NoArgsConstructor
-// 【注解】@AllArgsConstructor：Lombok 全参构造器注解，供 @Builder 内部 build() 方法直接一次性构造完整的 ProjectEntity 实例。
+// 【注解】@AllArgsConstructor（Lombok 全参构造器注解）：配合 `@Builder` 内部 `build()` 方法一次性构造完整对象。
 @AllArgsConstructor
 public class ProjectEntity {
 
     // =========================================================================
-    // 【L2 数据库表 t_project 核心字段（蛇形列名由 MyBatis 自动映射为驼峰属性）】
+    // 【分区】一、数据库表 t_project 核心业务字段（自动蛇形转驼峰）
     // =========================================================================
 
-    /** 数据库自增主键（新增插入时为 null，执行 ProjectMapper#insert 后自动回填生成的 ID） */
+    /** 数据库自增主键（新增插入前为 {@code null}，执行 {@code ProjectMapper#insert} 后自动回填） */
     private Long id;
-    /** URL 友好唯一标识，对应前端详情页路径 /projects/:slug（对应列 slug） */
+    /** URL 友好唯一标识，对应前端详情页路径 {@code /projects/:slug}（对应列 {@code slug}） */
     private String slug;
-    /** 项目主标题（对应列 title） */
+    /** 项目主标题（对应列 {@code title}） */
     private String title;
-    /** 项目副标题（对应列 subtitle） */
+    /** 项目副标题（对应列 {@code subtitle}） */
     private String subtitle;
-    /** 项目技术分类（对应列 category） */
+    /** 项目技术分类（对应列 {@code category}） */
     private String category;
-    /** 项目卡片简介摘要（对应列 summary） */
+    /** 项目卡片简介摘要（对应列 {@code summary}） */
     private String summary;
-    /** 项目详情页完整正文（对应列 content） */
+    /** 项目详情页完整正文（对应列 {@code content}） */
     private String content;
-    /** 封面图片链接地址（对应列 cover_url） */
+    /** 封面图片链接地址（对应列 {@code cover_url}） */
     private String coverUrl;
-    /** 以逗号拼接的技术栈标签文本（对应列 tech_stack_csv），返回前端前会拆回字符串数组 */
+    /** 以逗号拼接的技术栈标签文本（对应列 {@code tech_stack_csv}），返回前端前会拆回字符串列表 */
     private String techStackCsv;
-    /** 开源代码仓库链接（对应列 repo_url） */
+    /** 开源代码仓库链接（对应列 {@code repo_url}） */
     private String repoUrl;
-    /** 在线演示站点链接（对应列 demo_url） */
+    /** 在线演示站点链接（对应列 {@code demo_url}） */
     private String demoUrl;
-    /** 是否为精选高亮作品（对应列 highlight） */
+    /** 是否为精选高亮作品（对应列 {@code highlight}） */
     private boolean highlight;
-    /** 展示排序权重，数值越小越靠前（对应列 display_order） */
+    /** 展示排序权重，数值越小越靠前（对应列 {@code display_order}） */
     private int displayOrder;
-    /** 项目创建 UTC 时间戳（对应列 created_at） */
+    /** 项目创建 UTC 时间戳（对应列 {@code created_at}） */
     private Instant createdAt;
 
     // =========================================================================
-    // 【L2 手写 CAS 乐观锁版本号字段（对齐 Liquibase 003 增量演进列 version）】
+    // 【分区】二、手写 CAS 乐观锁版本号字段（对应 Liquibase 003 新增列 version）
     // =========================================================================
 
     /**
-     * 手写 CAS 乐观锁版本号：新建项目时初始化为 0，每次调用 {@code ProjectMapper#updateWithOptimisticLock} 时
-     * 都作为 WHERE 条件比对当前数据库里的旧版本，匹配成功时数据库会把该值原子加 1，匹配失败则返回影响行数 0 触发 409 冲突异常！
+     * 【作用与原理】手写 CAS 乐观锁版本号：新建项目时初始值为 {@code 0L}，每次更新时把它放进 {@code WHERE} 条件比对数据库当前版本；
+     * 若版本一致，数据库会把该列原子加 1 并返回受影响行数 1；若已被并发修改，受影响行数为 0，Service 会抛出 409 冲突异常。
      */
     private Long version;
 }

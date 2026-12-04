@@ -1,9 +1,12 @@
 # ==============================================================================
-# 【L1 文件定位】Liquibase 变更集 002：开发环境隔离种子数据（仅 context=dev 生效）
+# 【文件定位】Liquibase 变更集 002：开发环境演示种子数据（sp_svc_resume_jpa/.../002-seed-dev-resume-data.yaml）
 # ------------------------------------------------------------------------------
-# - 职责：在本地开发和测试环境启动时自动写入一套完整演示数据（1 条档案、3 段履历、4 项技能、3 个项目），
-#   让服务拉下来就能立刻跑通全部接口和自动化测试；线上生产传 LIQUIBASE_CONTEXTS=prod 时自动跳过。
-# - 共享 Schema 幂等保障：显式锁定 logicalFilePath，确保 JPA 版与 MyBatis 版共享同一库时不会重复写入。
+# - 所属层级：数据库版本迁移脚本层（仅当 `context: dev` 时生效）。
+# - 【作用与原理】
+#   本地开发与自动化测试启动时自动写入一套完整演示数据（1 条个人档案、3 段履历、4 项技能、3 个项目），
+#   让服务拉取下来就能直接体验全部接口并跑通全部测试；上线生产传入 `LIQUIBASE_CONTEXTS=prod` 时自动跳过。
+# - 【避坑提醒】
+#   显式固定 `logicalFilePath` 并与 `sp_svc_resume_mybatis` 保持完全一致，确保两套服务共用同一库时不会重复插入种子数据。
 # ==============================================================================
 databaseChangeLog:
   - logicalFilePath: db/changelog/changes/002-seed-dev-resume-data.yaml
@@ -15,7 +18,7 @@ databaseChangeLog:
       comment: 仅在 dev 环境写入示例简历数据（上线生产库时通过 contexts=prod 自动跳过）
       changes:
         # ----------------------------------------------------------------------
-        # 【L2 种子分组 1：个人档案主记录（t_profile）】
+        # 【分区】种子分组一：个人档案主记录（t_profile）
         # ----------------------------------------------------------------------
         - insert:
             tableName: t_profile
@@ -29,7 +32,7 @@ databaseChangeLog:
               - column: { name: avatar_model_url, value: "assets/models/avatar.glb" }
               - column: { name: open_to_work, valueBoolean: true }
         # ----------------------------------------------------------------------
-        # 【L2 种子分组 2：3 段履历时间线（t_experience）】
+        # 【分区】种子分组二：3 段履历时间线（t_experience）
         # ----------------------------------------------------------------------
         - insert:
             tableName: t_experience
@@ -62,7 +65,7 @@ databaseChangeLog:
               - column: { name: camera_preset, value: "closeup_upward" }
               - column: { name: display_order, valueNumeric: 3 }
         # ----------------------------------------------------------------------
-        # 【L2 种子分组 3：4 项跨领域技能条目（t_skill）】
+        # 【分区】种子分组三：4 项跨领域技能条目（t_skill）
         # ----------------------------------------------------------------------
         - insert:
             tableName: t_skill
@@ -97,7 +100,7 @@ databaseChangeLog:
               - column: { name: summary, value: "Buildpacks 原生镜像、GitHub Actions CI/CD、Cloud Run/FC 无状态架构与 Tool Calling" }
               - column: { name: display_order, valueNumeric: 4 }
         # ----------------------------------------------------------------------
-        # 【L2 种子分组 4：3 个精选项目作品（t_project）】
+        # 【分区】种子分组四：3 个精选项目作品（t_project）
         # ----------------------------------------------------------------------
         - insert:
             tableName: t_project
@@ -140,7 +143,7 @@ databaseChangeLog:
               - column: { name: highlight, valueBoolean: false }
               - column: { name: display_order, valueNumeric: 3 }
       # ------------------------------------------------------------------------
-      # 【L2 种子数据回滚策略】
+      # 【分区】种子数据回滚策略（按逆序清空演示记录）
       # ------------------------------------------------------------------------
       rollback:
         - delete: { tableName: t_project }

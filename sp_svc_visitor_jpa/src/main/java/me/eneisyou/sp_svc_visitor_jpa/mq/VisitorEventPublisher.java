@@ -10,40 +10,50 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 /**
- * 【L1 文件定位】事务提交后虚拟线程异步事件发布器（JPA 版：{@code @TransactionalEventListener(AFTER_COMMIT)} + {@code @Async}）
+ * 【文件定位】事务提交后虚拟线程异步事件发布器（sp_svc_visitor_jpa/.../mq/VisitorEventPublisher.java）
  * <p>
- * - 职责：专门负责在访客留言数据库事务<b>确确实实提交成功之后</b>，再切到 Java 25 虚拟线程里去往 RabbitMQ 投递通知
- *   （当 {@code MQ_ENABLED=false} 时，则自动降级为虚拟线程本地结构化日志，确保零外部依赖也能跑通全链路）。
- * - 【事务教学重点：为什么绝不能在 {@code VisitorService#submitMessage} 里顺手直接调 {@code rabbitTemplate.convertAndSend}？】
- *   <ol>
- *     <li><b>杜绝事务回滚幽灵消息</b>：如果在事务提交前就把 MQ 消息发了出去，紧接着数据库因为唯一约束或网络闪断回滚了，
- *         留言压根没存进库，可下游消费者已经收到了一条根本不存在的“幽灵留言”！换成 {@code TransactionPhase.AFTER_COMMIT}
- *         后，只要外层事务发生回滚，Spring 就会自动丢弃这条待发事件，一条幽灵消息都不会漏出去。</li>
- *     <li><b>绝不让网络 I/O 拖着数据库连接一起干等</b>：把跨网络发 MQ 的耗时操作放进 {@code @Async} 虚拟线程里异步跑，
- *         主请求的数据库事务和连接池连接能够立刻释放，HTTP 接口响应速度也大幅提升。</li>
- *   </ol>
- * - 上下游引用：上游事件来自 {@code VisitorService#submitMessage}；当开启 MQ 时，发往主题交换机的消息会被 {@link VisitorEventConsumer} 订阅消费。
+ * - 所属层级：微服务事务后置事件与异步消息发布层（JPA 版）。
+ * - 【作用与原理】
+ *   监听由 {@code VisitorService#submitMessage} 在数据库写事务中发出的 {@link VisitorMessageSubmittedEvent}，
+ *   但通过 {@code @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)} 强制推迟到数据库主事务
+ *   <b>真正提交成功之后</b>，再由 {@code @Async} 切入 Java 25 虚拟线程发送 RabbitMQ 通知
+ *   （当 {@code me.eneisyou.mq.enabled=false} 时自动降级为虚拟线程本地结构化日志）。
+ * - 【依赖来源】
+ *   <ul>
+ *     <li>{@code rabbitTemplateProvider}：通过 Spring 的 {@link ObjectProvider} 延迟按需获取 {@link RabbitTemplate}
+ *         （由 {@code spring-boot-starter-rabbitmq} 的 {@code RabbitAutoConfiguration} 自动注册为 Bean），
+ *         即使在未装配 RabbitMQ 的极简测试环境中也不会因缺少 Bean 启动失败；</li>
+ *     <li>{@code mqEnabled} / {@code exchange}：通过 {@code @Value} 从 {@code application.yaml} 或环境变量读取。</li>
+ *   </ul>
+ * - 【调用链路】
+ *   {@code VisitorService#submitMessage} 调用 {@code ApplicationEventPublisher#publishEvent}
+ *   -> Spring 将本监听回调注册到当前线程的 {@code TransactionSynchronizationManager}
+ *   -> 若外层事务回滚，事件直接丢弃；若外层事务提交成功，Spring 通过 {@code VisitorResilienceConfig} 的 {@code @EnableAsync}
+ *      将 {@link #onVisitorMessageSubmitted} 交给 Java 25 虚拟线程执行
+ *   -> 发送至 RabbitMQ 交换机 {@code me.eneisyou.events.exchange}（由 {@link VisitorEventConsumer} 消费）。
+ * - 【避坑提醒】为什么不能在 {@code VisitorService#submitMessage} 里直接调用 {@code rabbitTemplate.convertAndSend(...)}？
+ *   1. 防止事务回滚发出幽灵消息：如果数据库事务还没提交就把消息发往 RabbitMQ，随后数据库因唯一约束、连接闪断或后续代码抛异常而回滚，
+ *      留言并没有保存进数据库，下游消费者却已经收到了一条根本不存在的“幽灵留言”。改为 {@code AFTER_COMMIT} 后，只要外层事务回滚，
+ *      待发事件会被自动丢弃；
+ *   2. 避免网络 I/O 长时间占住数据库连接：将跨网络发送 MQ 消息移到 {@code @Async} 虚拟线程里异步执行，
+ *      外层事务在数据库提交后即可立刻归还数据库连接池连接，同时大幅缩短主 HTTP 请求的响应耗时。
  */
-// 【注解】@Slf4j：Lombok 编译期日志注解，为本类注入 SLF4J 日志记录器，用来在异步回调时打印当前虚拟线程名字和投递状态。
-//   读者在本地或测试日志里看到 VirtualThread 字样时，就能亲眼确认 @Async 确实跑在 Java 25 虚拟线程上。
+// 【注解】@Slf4j（来自 Lombok）：生成 SLF4J 日志记录器，用于在虚拟线程回调里输出线程名称、追踪编号与消息投递结果。
 @Slf4j
-// 【注解】@Component：将本发布器注册为 Spring 容器单例 Bean，让 Spring 事件监听器处理器在启动时自动扫描并挂载下方的事务事件回调方法。
-//   本类本身不依赖具体的 JPA 或 MyBatis，完全只面向领域事件工作，保持消息通知与持久层彻底解耦。
+// 【注解】@Component（来自 Spring Framework）：将本类注册为 Spring 单例 Bean，使 Spring 事件监听处理器能够自动扫描并注册下方的事务监听方法。
 @Component
 public class VisitorEventPublisher {
 
-    // 刻意通过 ObjectProvider 延迟获取 RabbitTemplate，这样在没连 RabbitMQ 的测试或无服务精简环境下也不会启动报错。
+    // 【依赖来源】包装 `RabbitTemplate`（由 `RabbitAutoConfiguration` 自动配置注册）的延迟获取容器，在无 MQ 环境下可安全返回 `null`。
     private final ObjectProvider<RabbitTemplate> rabbitTemplateProvider;
     private final boolean mqEnabled;
     private final String exchange;
 
     public VisitorEventPublisher(
             ObjectProvider<RabbitTemplate> rabbitTemplateProvider,
-            // 【注解】@Value：从 application.yaml 或环境变量读取 me.eneisyou.mq.enabled 开关，找不到配置时安全回退为 false。
-            //   当开关关闭时本发布器不尝试连 RabbitMQ，而是走虚拟线程本地日志分支，保证本地单测与云端缩容环境零报错。
+            // 【注解】@Value（来自 Spring Framework）：从 `application.yaml` 或环境变量读取 `me.eneisyou.mq.enabled`，未配置时默认回退为 `false`。
             @Value("${me.eneisyou.mq.enabled:false}") boolean mqEnabled,
-            // 【注解】@Value：从配置中心或环境变量读取目标 RabbitMQ 主题交换机名称，默认值为 me.eneisyou.events.exchange。
-            //   发送消息时路由键固定为 visitor.invite.created，恰好能被消费端的通配符路由键 visitor.invite.# 精准匹配。
+            // 【注解】@Value（来自 Spring Framework）：读取目标 RabbitMQ 主题交换机名称，未配置时默认使用 `me.eneisyou.events.exchange`。
             @Value("${me.eneisyou.mq.exchange:me.eneisyou.events.exchange}") String exchange
     ) {
         this.rabbitTemplateProvider = rabbitTemplateProvider;
@@ -52,14 +62,16 @@ public class VisitorEventPublisher {
     }
 
     /**
-     * 只有当发布事件的数据库主事务成功提交后，Spring 才会把本方法提交给异步虚拟线程执行器去跑。
-     * 如果外层事务因为限流或其他异常发生回滚，本方法根本不会被触发，从而彻底杜绝幽灵通知。
+     * 【作用与原理】仅在外层数据库主事务确认提交成功后，由异步虚拟线程执行消息推送；
+     * 若外层事务因限流 429 或其他异常发生回滚，Spring 不会触发本方法，从根源杜绝幽灵通知。
      */
-    // 【注解】@Async：声明本回调方法由 Spring 异步执行器放到后台独立线程执行，绝不卡住主 HTTP 请求的响应返回。
-    //   因为 VisitorResilienceConfig 开启了 @EnableAsync 且配置打开了虚拟线程，每次回调都会由轻量的 Java 25 虚拟线程来跑。
+    // 【注解】@Async（来自 Spring Framework）：将本方法交由 Spring 异步执行器在后台线程运行，不阻塞主 HTTP 请求返回。
+    // 【依赖来源】由 `VisitorResilienceConfig` 上的 `@EnableAsync` 激活；结合 `application.yaml` 中的 `spring.threads.virtual.enabled=true`，
+    //   Spring Boot 4 会自动将异步任务调度到 Java 25 虚拟线程执行。
     @Async
-    // 【注解】@TransactionalEventListener：把事件监听挂钩到事务同步回调的 AFTER_COMMIT 阶段，确保数据真落盘后才触发通知。
-    //   底层借助 TransactionSynchronizationManager 登记回调：外层事务提交就放行进入虚拟线程，外层事务回滚就直接丢弃事件。
+    // 【注解】@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)（来自 Spring Framework）：
+    //   将本监听方法挂载到当前数据库事务的提交后同步回调阶段；只有主事务提交成功才触发，回滚则直接丢弃。
+    // 【规则级别】[工程规范] 跨系统的消息队列发送、邮件通知等外部副作用，都应放在 `AFTER_COMMIT` 之后执行。
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onVisitorMessageSubmitted(VisitorMessageSubmittedEvent event) {
         String payload = "[%s] service=jpa traceId=%s id=%d visitor=%s company=%s".formatted(
@@ -80,10 +92,12 @@ public class VisitorEventPublisher {
         }
 
         try {
+            // 【作用与原理】路由键 `visitor.invite.created` 会被消费端 `VisitorEventConsumer` 上的通配符 `visitor.invite.#` 精准匹配。
             template.convertAndSend(exchange, "visitor.invite.created", payload);
             log.info("[VisitorEvent][JPA] 已投递 RabbitMQ exchange={} routingKey=visitor.invite.created payload={}",
                     exchange, payload);
         } catch (Exception ex) {
+            // 【作用与原理】消息通知属于主流程之外的非核心副链路，RabbitMQ 临时不可用时只记录告警日志，绝不影响主业务数据一致性。
             log.warn("[VisitorEvent][JPA] RabbitMQ 投递失败已安全降级忽略 payload={} err={}", payload, ex.getMessage());
         }
     }

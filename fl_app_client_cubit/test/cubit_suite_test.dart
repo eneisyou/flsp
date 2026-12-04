@@ -1,34 +1,49 @@
 // =============================================================================
-// 【L1 文件定位】纯 Cubit 三域完整单元测试套件（fl_app_client_cubit/test/cubit_suite_test.dart）
+// 【文件定位】纯 Cubit 三域完整单元测试套件（fl_app_client_cubit/test/cubit_suite_test.dart）
 // -----------------------------------------------------------------------------
-// - 职责：使用 `bloc_test` 与 `mocktail` 完整覆盖 `ResumeCubit`、`VisitorCubit` 与
-//   `TwinChatCubit` 的核心方法调用与不可变状态流转；与 `fl_app_client_bloc/test/bloc_suite_test.dart`
-//   形成一对一镜像，直观展示 `act: (cubit) => cubit.load()` 相比 `bloc.add(Event)` 的轻量写法。
-// - 上下游联动：
-//   * 被测源码：`ResumeCubit`、`VisitorCubit`、`TwinChatCubit`；
-//   * 替身依赖：`da_pkg_common` 中的 `ResumeRepository`、`VisitorRepository` 与 `TwinRepository`。
+// - 所属层级：前端单元测试层（test/），使用 `bloc_test` 与 `mocktail` 验证三大 Cubit 的完整状态流转。
+// - 【作用与原理】
+//   在测试中通过真实业务用例包装模拟数据仓储，重点验证：
+//   1. `ResumeCubit`：首屏在线/离线加载、技能排序与分类提取、以及切换分类更新 `filteredSkills`；
+//   2. `VisitorCubit`：首屏加载、空白提交被用例拦截不改列表、有效提交插入首位并清空提示、两阶段乐观点赞；
+//   3. `TwinChatCubit`：提问时先开 `isThinking` 再追加 AI 回复，以及重置对话回到初始状态。
+// - 【调用链路】
+//   * 被测源码：`ResumeCubit`、`VisitorCubit`、`TwinChatCubit` 及 5 个真实领域用例；
+//   * 模拟依赖：`da_pkg_common` 中的 `ResumeRepository`、`VisitorRepository`、`TwinRepository`。
+// - 【对比学习】
+//   与 `fl_app_client_bloc/test/bloc_suite_test.dart` 逐项对应，直观展示 Cubit 测试中
+//   `act: (cubit) => cubit.load()` 相比 `bloc.add(const ResumeEvent.started())` 的简洁写法。
 // =============================================================================
 
 import 'package:bloc_test/bloc_test.dart';
 import 'package:da_pkg_common/da_pkg_common.dart';
+import 'package:fl_app_client_cubit/domain/usecases/ask_digital_twin_use_case.dart';
+import 'package:fl_app_client_cubit/domain/usecases/filter_skills_by_category_use_case.dart';
+import 'package:fl_app_client_cubit/domain/usecases/load_resume_overview_use_case.dart';
+import 'package:fl_app_client_cubit/domain/usecases/submit_visitor_inquiry_use_case.dart';
+import 'package:fl_app_client_cubit/domain/usecases/toggle_project_like_use_case.dart';
 import 'package:fl_app_client_cubit/features/resume/cubit/resume_cubit.dart';
 import 'package:fl_app_client_cubit/features/twin/cubit/twin_chat_cubit.dart';
 import 'package:fl_app_client_cubit/features/visitor/cubit/visitor_cubit.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
-/// 简历数据仓储的 Mock 替身类，隔离真实网络请求并按需返回在线或离线结果。
+// 【分区】数据仓储模拟替身声明
+
+/// 简历数据仓储的模拟替身类，隔离真实网络请求并按需返回在线或离线结果。
 class MockResumeRepository extends Mock implements ResumeRepository {}
 
-/// 访客互动数据仓储的 Mock 替身类，模拟首屏数据合并、留言提交与点赞计数同步。
+/// 访客互动数据仓储的模拟替身类，模拟首屏数据合并、留言提交与点赞计数同步。
 class MockVisitorRepository extends Mock implements VisitorRepository {}
 
-/// AI 数字分身数据仓储的 Mock 替身类，模拟问答响应并消除离线演示等待延迟。
+/// AI 数字分身数据仓储的模拟替身类，模拟问答回复并跳过离线等待时间。
 class MockTwinRepository extends Mock implements TwinRepository {}
+
+// 【分区】三大 Cubit 状态流转测试套件
 
 void main() {
   setUpAll(() {
-    // 注册自定义值对象兜底样例，让 `mocktail` 的 `any()` 匹配器能够正常校验强类型参数。
+    // 为强类型自定义参数注册默认值样例，供 `mocktail` 的 `any()` 参数匹配器使用。
     registerFallbackValue(
       const ProjectLikeStatsDto(projectSlug: 'fallback-project'),
     );
@@ -44,6 +59,20 @@ void main() {
   late MockVisitorRepository visitorRepository;
   late MockTwinRepository twinRepository;
 
+  ResumeCubit createResumeCubit() => ResumeCubit(
+    LoadResumeOverviewUseCase(resumeRepository),
+    const FilterSkillsByCategoryUseCase(),
+  );
+
+  VisitorCubit createVisitorCubit() => VisitorCubit(
+    visitorRepository,
+    SubmitVisitorInquiryUseCase(visitorRepository),
+    ToggleProjectLikeUseCase(visitorRepository),
+  );
+
+  TwinChatCubit createTwinChatCubit() =>
+      TwinChatCubit(AskDigitalTwinUseCase(twinRepository));
+
   setUp(() {
     resumeRepository = MockResumeRepository();
     visitorRepository = MockVisitorRepository();
@@ -52,7 +81,7 @@ void main() {
 
   group('ResumeCubit', () {
     blocTest<ResumeCubit, ResumeState>(
-      'emits [loading, loaded] with online snapshot when load() succeeds',
+      'emits [loading, loaded] with sorted skills and categories when load() succeeds',
       build: () {
         when(() => resumeRepository.loadResumeSnapshot()).thenAnswer(
           (_) async => const ResumeLoadResult(
@@ -61,7 +90,7 @@ void main() {
             isDemoMode: false,
           ),
         );
-        return ResumeCubit(resumeRepository);
+        return createResumeCubit();
       },
       act: (cubit) => cubit.load(),
       expect: () => <dynamic>[
@@ -73,6 +102,12 @@ void main() {
               'totalSkills',
               DemoResumeData.analytics.totalSkills,
             )
+            .having(
+              (s) => s.filteredSkills.length,
+              'filteredSkills.length',
+              DemoResumeData.skills.length,
+            )
+            .having((s) => s.skillCategories.first, 'first category', '全部')
             .having((s) => s.usingDemoFallback, 'usingDemoFallback', isFalse),
       ],
     );
@@ -88,7 +123,7 @@ void main() {
             notice: ResumeRepository.demoFallbackNotice,
           ),
         );
-        return ResumeCubit(resumeRepository);
+        return createResumeCubit();
       },
       act: (cubit) => cubit.load(),
       expect: () => <dynamic>[
@@ -104,7 +139,7 @@ void main() {
     );
 
     blocTest<ResumeCubit, ResumeState>(
-      'updates selectedCategory directly when selectCategory() is called',
+      'updates selectedCategory and recalculates filteredSkills when selectCategory() is called',
       build: () {
         when(() => resumeRepository.loadResumeSnapshot()).thenAnswer(
           (_) async => const ResumeLoadResult(
@@ -113,7 +148,7 @@ void main() {
             isDemoMode: false,
           ),
         );
-        return ResumeCubit(resumeRepository);
+        return createResumeCubit();
       },
       act: (cubit) async {
         await cubit.load();
@@ -126,11 +161,19 @@ void main() {
           'selectedCategory',
           isNull,
         ),
-        isA<ResumeLoaded>().having(
-          (s) => s.selectedCategory,
-          'selectedCategory',
-          'Flutter / Dart',
-        ),
+        isA<ResumeLoaded>()
+            .having(
+              (s) => s.selectedCategory,
+              'selectedCategory',
+              'Flutter / Dart',
+            )
+            .having(
+              (s) => s.filteredSkills.every(
+                (skill) => skill.category == 'Flutter / Dart',
+              ),
+              'all filtered skills match category',
+              isTrue,
+            ),
       ],
     );
   });
@@ -146,7 +189,7 @@ void main() {
             isDemoMode: false,
           ),
         );
-        return VisitorCubit(visitorRepository);
+        return createVisitorCubit();
       },
       act: (cubit) => cubit.loadInitial(),
       expect: () => <dynamic>[
@@ -167,6 +210,35 @@ void main() {
     );
 
     blocTest<VisitorCubit, VisitorState>(
+      'emits validation feedback without appending message when inquiry is invalid',
+      build: createVisitorCubit,
+      act: (cubit) => cubit.submitMessage(
+        const SubmitVisitorMessageRequest(
+          visitorName: '   ',
+          content: '测试无效留言',
+        ),
+      ),
+      expect: () => <dynamic>[
+        isA<VisitorState>().having(
+          (s) => s.isSubmitting,
+          'isSubmitting',
+          isTrue,
+        ),
+        isA<VisitorState>()
+            .having((s) => s.isSubmitting, 'isSubmitting', isFalse)
+            .having((s) => s.messages, 'messages unchanged', isEmpty)
+            .having(
+              (s) => s.feedbackMessage,
+              'validation feedback',
+              SubmitVisitorInquiryUseCase.emptyVisitorNameFeedback,
+            ),
+      ],
+      verify: (_) {
+        verifyNever(() => visitorRepository.submitMessageDetailed(any()));
+      },
+    );
+
+    blocTest<VisitorCubit, VisitorState>(
       'prepends submitted message and clears feedbackMessage via clearFeedback()',
       build: () {
         final created = VisitorMessageDto(
@@ -184,7 +256,7 @@ void main() {
             feedbackMessage: VisitorRepository.remoteSubmitFeedback,
           ),
         );
-        return VisitorCubit(visitorRepository);
+        return createVisitorCubit();
       },
       act: (cubit) async {
         await cubit.submitMessage(
@@ -233,7 +305,7 @@ void main() {
             viewCount: 160,
           ),
         );
-        return VisitorCubit(visitorRepository);
+        return createVisitorCubit();
       },
       act: (cubit) => cubit.likeProject('flsp-monorepo'),
       expect: () => <dynamic>[
@@ -272,7 +344,7 @@ void main() {
             toolsUsed: <String>['querySkillsMatrix'],
           ),
         );
-        return TwinChatCubit(twinRepository);
+        return createTwinChatCubit();
       },
       act: (cubit) => cubit.askQuestion('你在 Java 25 有哪些实践？'),
       expect: () => <dynamic>[
@@ -308,7 +380,7 @@ void main() {
             isDemoMode: true,
           ),
         );
-        return TwinChatCubit(twinRepository);
+        return createTwinChatCubit();
       },
       act: (cubit) async {
         await cubit.askQuestion('测试重置');

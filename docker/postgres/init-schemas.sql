@@ -1,17 +1,19 @@
 -- =============================================================================
--- 【L1 文件定位】PostgreSQL 17 首次初始化 Schema 隔离脚本
+-- 【文件定位】PostgreSQL 17 首次初始化命名空间（Schema）脚本（docker/postgres/init-schemas.sql）
 -- -----------------------------------------------------------------------------
--- - 职责：在单个 PostgreSQL 实例内按微服务领域创建独立 Schema，避免多微服务表名冲突，
---   同时让每个微服务各自维护一套独立的 Liquibase DATABASECHANGELOG 迁移历史表。
--- - 上下游引用：
---   * 被 docker-compose.yml 挂载到 /docker-entrypoint-initdb.d/01-init-schemas.sql；
---   * `resume` Schema 由 sp_svc_resume_jpa 与 sp_svc_resume_mybatis 共享（两者使用完全一致的 Liquibase logicalFilePath）；
---   * `visitor` Schema 由 sp_svc_visitor_jpa 与 sp_svc_visitor_mybatis 共享（两者同样使用一致的 logicalFilePath）；
---   * `twin` Schema 预留给 sp_svc_twin_r4j / sp_svc_twin_vt 后续扩展持久化知识向量或会话审计表。
--- - 性质：[微服务数据隔离最佳实践] 生产中可按需拆分为独立物理实例，代码零修改（仅改 JDBC URL）。
+-- - 所属层级：仓库根目录 -> 本地数据库初始化脚本。
+-- - 【作用与原理】
+--   在同一个 PostgreSQL 数据库实例里，按业务领域建出 3 个独立的 Schema（命名空间），
+--   防止不同微服务的表名互相冲突，同时让每组服务各自独立维护自己的 Liquibase 建表历史记录表（`DATABASECHANGELOG`）。
+-- - 【调用链路】
+--   * 被根目录 `docker-compose.yaml` 只读挂载到 `/docker-entrypoint-initdb.d/01-init-schemas.sql`，首次建库时自动执行；
+--   * `resume` Schema：由 `sp_svc_resume_jpa`（8081）和 `sp_svc_resume_mybatis`（8181）共享（两者的 Liquibase 变更集使用完全相同的 `logicalFilePath`）；
+--   * `visitor` Schema：由 `sp_svc_visitor_jpa`（8082）和 `sp_svc_visitor_mybatis`（8182）共享（同样使用一致的 `logicalFilePath`）；
+--   * `twin` Schema：预留给 `sp_svc_twin_r4j`（8083）和 `sp_svc_twin_vt`（8183）未来扩展向量知识库或审计表。
+-- - 【规则级别】[架构取舍] 开发期单实例按 Schema 逻辑隔离、节省资源；生产环境需要物理隔离时只需修改各自 JDBC 连接地址，业务代码一行不用改。
 -- =============================================================================
 
--- 【作用】幂等创建各服务独立命名空间（`IF NOT EXISTS` 确保重复执行不报错）
+-- 【作用与原理】使用 `IF NOT EXISTS` 保证脚本即使被重复执行也不会报错。
 CREATE SCHEMA IF NOT EXISTS resume;
 CREATE SCHEMA IF NOT EXISTS visitor;
 CREATE SCHEMA IF NOT EXISTS twin;

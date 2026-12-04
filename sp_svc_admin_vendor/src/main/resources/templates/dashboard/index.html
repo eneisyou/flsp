@@ -1,11 +1,14 @@
 <!--/*
   ==============================================================================
-  【L1 文件定位】管理后台控制台总览首页（templates/dashboard/index.html）
+  【文件定位】管理后台控制台总览首页（templates/dashboard/index.html）
   ------------------------------------------------------------------------------
-  - 职责：继承全站母版 common/layout.html，展示下游 sp_svc_resume / sp_svc_visitor 在线状态徽章，
-    并按业务域组合渲染 4 张 dashboard/stat-card.html 卡片与 dashboard/profile-form.html 表单碎片。
-  - 上下游引用：
-    * 由 AdminDashboardController#dashboard 返回视图名 "dashboard/index" 渲染。
+  - 所属层级：前端 Thymeleaf 业务页面模板层（dashboard/）。
+  - 【作用与原理】
+    继承全站母版 common/layout.html，顶部展示下游 sp_svc_resume 与 sp_svc_visitor 的实时在线状态徽章，
+    中部复用 4 次 dashboard/stat-card.html 展示核心统计数字，底部嵌入 dashboard/profile-form.html 个人档案编辑表单。
+  - 【调用链路】
+    浏览器请求 GET /admin -> AdminDashboardController#dashboard 聚合下游数据放入 Model 并返回 "dashboard/index" ->
+    Thymeleaf 组合 common/layout、stat-card 与 profile-form 碎片生成完整 HTML 页面。
   ==============================================================================
 */-->
 <!DOCTYPE html>
@@ -37,7 +40,7 @@
         </div>
     </div>
 
-    <!--/* 通过业务域碎片 dashboard/stat-card 渲染 4 项核心 KPI 指标 */-->
+    <!--/* 复用 dashboard/stat-card 碎片渲染 4 张统计指标卡片 */-->
     <div class="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div th:replace="~{dashboard/stat-card :: card('精选项目总数', ${projectCount}, 'cyan')}"></div>
         <div th:replace="~{dashboard/stat-card :: card('经历 / 技能条目', ${experienceCount} + ' / ' + ${skillCount}, 'cyan')}"></div>
@@ -45,7 +48,7 @@
         <div th:replace="~{dashboard/stat-card :: card('作品累计获赞', ${totalLikes}, 'cyan')}"></div>
     </div>
 
-    <!--/* 嵌入个人档案快捷编辑业务域碎片 */-->
+    <!--/* 嵌入个人档案快捷编辑碎片 */-->
     <section th:replace="~{dashboard/profile-form :: form}"></section>
 </div>
 </body>

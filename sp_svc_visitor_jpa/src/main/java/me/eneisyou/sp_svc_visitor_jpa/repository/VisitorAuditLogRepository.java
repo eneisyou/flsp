@@ -6,27 +6,30 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.List;
 
 /**
- * 【L1 文件定位】访客独立事务审计流水纯 JPA 仓储接口（对应表 {@code visitor.t_visitor_audit_log}）
+ * 【文件定位】访客独立子事务审计流水 JPA 仓储接口（sp_svc_visitor_jpa/.../repository/VisitorAuditLogRepository.java）
  * <p>
- * - 职责：专门配合 {@code VisitorAuditManager} 的 {@code Propagation.REQUIRES_NEW} 独立子事务，把风控拦截和
- *   正常提交的审计流水持久化到 {@code t_visitor_audit_log}，并提供按追踪码、客户端标识与结果状态的检索能力。
- * - 上下游引用：写入口由 {@code VisitorAuditManager#recordAudit} 调用；查询方法在集成测试和后台排查中被用来验证
- *   「外层主事务因 429 限流或异常回滚，但内层独立事务审计记录依然完整落库」这一核心行为。
+ * - 所属层级：微服务数据访问层（映射表 {@code visitor.t_visitor_audit_log}）。
+ * - 【作用与原理】
+ *   继承 {@link JpaRepository}，由 Spring Data JPA 在应用启动时自动生成动态代理实现并注册为 Spring Bean，
+ *   为独立子事务管理器 {@code VisitorAuditManager} 提供审计记录写入以及按追踪编号、客户端来源和结果状态的检索能力。
+ * - 【调用链路】
+ *   写入口由 {@code VisitorAuditManager#recordAudit} 在 {@code Propagation.REQUIRES_NEW} 独立子事务中调用 {@code saveAndFlush}；
+ *   查询方法由 {@code VisitorAuditManager} 和集成测试 {@code VisitorServiceTest} 调用，用来验证外层事务回滚后审计记录仍保留在数据库中。
  */
 public interface VisitorAuditLogRepository extends JpaRepository<VisitorAuditLogEntity, Long> {
 
     /**
-     * 按全链路追踪码反查所有相关审计流水（按时间倒序排列），用于验证某次带 {@code ScopedValue} 追踪码的请求是否留下审计证据。
+     * 【作用与原理】按请求追踪编号倒序查询关联的审计流水列表，命中联合索引 {@code idx_visitor_audit_log_trace_created}。
      */
     List<VisitorAuditLogEntity> findByTraceIdOrderByCreatedAtDescIdDesc(String traceId);
 
     /**
-     * 按客户端来源标识查询该访客的全部审计轨迹，方便在测试或运维排查中核对被 429 拦截的历史记录。
+     * 【作用与原理】按客户端来源标识倒序查询全部审计记录，便于排查某个来源反复触发 429 限流的历史轨迹。
      */
     List<VisitorAuditLogEntity> findByClientKeyOrderByCreatedAtDescIdDesc(String clientKey);
 
     /**
-     * 按结果状态码（例如 {@code ACCEPTED} 或 {@code REJECTED_RATE_LIMIT}）统计审计流水条数，便于监控异常拦截总量。
+     * 【作用与原理】按处理结果代码（如 {@code ACCEPTED} 或 {@code REJECTED_RATE_LIMIT}）统计审计流水条数，便于观察拦截总量。
      */
     long countByOutcome(String outcome);
 }

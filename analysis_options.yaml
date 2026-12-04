@@ -1,36 +1,31 @@
-# This file configures the analyzer, which statically analyzes Dart code to
-# check for errors, warnings, and lints.
-#
-# The issues identified by the analyzer are surfaced in the UI of Dart-enabled
-# IDEs (https://dart.dev/tools#ides-and-editors). The analyzer can also be
-# invoked from the command line by running `flutter analyze`.
+# ==============================================================================
+# 【文件定位】仓库根目录 Dart / Flutter 静态代码分析配置（analysis_options.yaml）
+# ------------------------------------------------------------------------------
+# - 所属层级：仓库根目录 -> 前端代码质量检查兜底配置。
+# - 【作用与原理】
+#   启用 Flutter 官方推荐的 `flutter_lints` 检查规则集，并把构建产物目录和原生平台外壳目录排除在扫描之外，
+#   确保在仓库根目录或任意 IDE 中打开前端文件时都能获得及时、准确的代码规范提示。
+# - 【调用链路】
+#   * 5 个前端子包各自还配有更细致的 `analysis_options.yaml`（如排除 `*.freezed.dart`、`*.g.dart` 等生成文件）；
+#   * 运行 `dart analyze da_pkg_common fl_pkg_widget fl_app_client_bloc fl_app_client_cubit fl_app_client_riverpod`
+#     时，各子包优先遵循自己目录内的配置。
+# ==============================================================================
 
-# The following line activates a set of recommended lints for Flutter apps,
-# packages, and plugins designed to encourage good coding practices.
+# 【作用与原理】继承 Flutter 官方维护的标准规则集合，自动检查空安全隐患、多余导入、未使用的变量以及常见性能问题。
 include: package:flutter_lints/flutter.yaml
 
+# 【分区】分析器排除目录配置
 analyzer:
   exclude:
+    # 排除编译输出目录和平台目录，避免分析器浪费时间扫描编译生成物
     - build/**
     - android/**
     - ios/**
     - web/**
     - macos/**
 
+# 【分区】额外自定义规则开关区（保持精简，必要时可在此按规则名开启或关闭）
 linter:
-  # The lint rules applied to this project can be customized in the
-  # section below to disable rules from the `package:flutter_lints/flutter.yaml`
-  # included above or to enable additional rules. A list of all available lints
-  # and their documentation is published at https://dart.dev/lints.
-  #
-  # Instead of disabling a lint rule for the entire project in the
-  # section below, it can also be suppressed for a single line of code
-  # or a specific dart file by using the `// ignore: name_of_lint` and
-  # `// ignore_for_file: name_of_lint` syntax on the line or in the file
-  # producing the lint.
   rules:
-    # avoid_print: false  # Uncomment to disable the `avoid_print` rule
-    # prefer_single_quotes: true  # Uncomment to enable the `prefer_single_quotes` rule
-
-# Additional information about this file can be found at
-# https://dart.dev/guides/language/analysis-options
+    # 如需在全仓强制单引号风格，可取消下面这行注释：
+    # prefer_single_quotes: true

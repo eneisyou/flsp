@@ -1,12 +1,18 @@
 // =============================================================================
-// 【L1 文件定位】纯 Riverpod 对照应用端到端冒烟测试（fl_app_client_riverpod/test/widget_test.dart）
+// 【文件定位】纯 Riverpod 对照应用界面冒烟测试（fl_app_client_riverpod/test/widget_test.dart）
 // -----------------------------------------------------------------------------
-// - 职责：在 `1440×900` 桌面逻辑视口下使用 `ProviderScope(overrides: [...])` 包裹完整
-//   `FlspApp`，无需在 `FlspApp` 构造函数添加任何测试专有参数，直接覆写三个仓储 Provider，
-//   验证首屏零崩溃渲染、悬浮胶囊导航栏以及左下角 `STATE · Riverpod` 状态管理路线角标。
-// - 上下游联动：
+// - 所属层级：前端测试层 -> 完整 Widget 渲染冒烟测试（test/）。
+// - 【作用与原理】
+//   在 `1440×900` 桌面逻辑视口下，使用 `ProviderScope(overrides: [...])` 包裹完整的 `FlspApp` 并启动渲染，
+//   验证首屏能够正常打开而不报错，且顶部悬浮胶囊导航栏、开场标题以及左下角的 `STATE · Riverpod` 徽章
+//   都能正确出现在界面上。
+// - 【依赖来源】
+//   通过 `ProviderScope.overrides` 直接替换 `lib/providers/data_providers.dart` 中的三个底层仓储 Provider；
+//   五个业务用例和三个状态 Notifier 全部走生产真实代码，且 `FlspApp` 无需额外添加测试专有构造参数。
+// - 【调用链路】
 //   * 被测根入口：`lib/main.dart` 中的 `FlspApp`；
-//   * 依赖覆写点：`lib/providers/data_providers.dart` 中的三个仓储 Provider。
+//   * 依赖替换点：`lib/providers/data_providers.dart` 中的 `resumeRepositoryProvider`、
+//     `visitorRepositoryProvider` 与 `twinRepositoryProvider`。
 // =============================================================================
 
 import 'package:da_pkg_common/da_pkg_common.dart';
@@ -17,17 +23,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 
+// 【分区】仓储测试替身类
+
 class _MockResumeRepository extends Mock implements ResumeRepository {}
 
 class _MockVisitorRepository extends Mock implements VisitorRepository {}
 
 class _MockTwinRepository extends Mock implements TwinRepository {}
 
+// 【分区】桌面端首屏渲染冒烟测试
+
 void main() {
   testWidgets(
     'FlspApp (Riverpod) renders 3D portfolio shell, navbar, intro title, and Riverpod badge',
     (WidgetTester tester) async {
-      // 显式指定桌面宽屏逻辑尺寸以确保顶部胶囊导航完整展开，并在用例结束时还原默认窗口配置。
+      // 指定桌面宽屏尺寸让顶部悬浮导航栏完整展开，并在测试结束后恢复默认测试视口配置。
       tester.view.physicalSize = const Size(1440, 900);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -52,8 +62,8 @@ void main() {
         ),
       );
 
-      // 【Widget】ProviderScope（flutter_riverpod 根级依赖作用域容器）：直接通过 `overrides` 注入三个
-      // Mock 仓储，`FlspApp` 保持与生产启动 100% 相同的零参数调用方式。
+      // 【Widget】ProviderScope（`flutter_riverpod` 根级状态容器）：通过 `overrides` 替换三个底层仓储，
+      // `FlspApp` 与线上生产启动方式完全一致，不添加任何测试专用参数。
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
@@ -64,7 +74,7 @@ void main() {
           child: const FlspApp(),
         ),
       );
-      // 3D 舞台背景呼吸动画是无限循环播放的，这里显式推进固定 100 毫秒帧而不是调用会超时的 `pumpAndSettle()`。
+      // 【避坑提醒】3D 舞台背景呼吸动画是无限循环播放的，这里显式推进 100 毫秒渲染帧，不能调用 `pumpAndSettle()`，否则会一直等到超时。
       await tester.pump(const Duration(milliseconds: 100));
 
       expect(find.text('eneisyou'), findsOneWidget);

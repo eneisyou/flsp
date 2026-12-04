@@ -1,14 +1,18 @@
 # ==============================================================================
-# 【L1 文件定位】纯 Cubit 方法驱动对照前端应用依赖清单（fl_app_client_cubit/pubspec.yaml）
+# 【文件定位】纯 Cubit 对照前端应用依赖清单（fl_app_client_cubit/pubspec.yaml）
 # ------------------------------------------------------------------------------
-# - 职责：作为三套前端状态管理对照实验中的「路线 B：纯 Cubit 方法驱动 + get_it/injectable」
-#   可运行 Web 应用，全部三个业务域（简历、访客留言点赞、AI 数字分身）均采用零 Event 样板的
-#   轻量 `Cubit`，并与另外两套应用共享完全一致的 `da_pkg_common` 仓储层与 `fl_pkg_widget` 视图层。
-# - 控制变量设计：
-#   本应用保留完全相同的 `get_it/injectable` 依赖注入与 `go_router` 外壳结构，方便读者把
-#   `fl_app_client_bloc` 与本应用并排对比，直观感受「事件驱动 Bloc」与「方法驱动 Cubit」的代码差异。
-# - 部署形态：
-#   执行 `flutter build web --release` 后产出纯静态 Web 资源，可直接推送到 CDN 托管运行。
+# - 所属层级：前端应用包配置层（pubspec.yaml），声明运行期依赖、测试依赖与 Flutter 资源开关。
+# - 【作用与原理】
+#   本应用是三套前端状态管理对照实验中的「路线 B：纯 Cubit 方法驱动 + get_it/injectable」可运行 Web 应用。
+#   简历、访客留言点赞、AI 数字分身三个业务模块都采用无需定义 Event 类的轻量 `Cubit`，并完整引入
+#   5 个独立业务用例（`lib/domain/usecases/`），同时与另外两套前端共享同一套 `da_pkg_common` 数据仓储和
+#   `fl_pkg_widget` 界面组件。
+# - 【对比学习】
+#   本应用保留和 `fl_app_client_bloc` 完全一致的 `get_it/injectable` 依赖注入与 `go_router` 路由结构，
+#   方便读者直接对比「事件驱动 Bloc」与「方法驱动 Cubit」在代码量和调用方式上的差异。
+# - 【调用链路】
+#   * 上游工作区：通过 `resolution: workspace` 接入仓库根目录 `pubspec.yaml` 统一解析依赖；
+#   * 下游产物：运行 `flutter build web --release` 后生成纯静态网页资源，可直接部署到静态站点托管平台。
 # ==============================================================================
 
 name: fl_app_client_cubit
@@ -19,33 +23,33 @@ version: 1.0.0+1
 environment:
   sdk: ^3.14.0
 
-# 【作用】接入根目录 pubspec.yaml 的 Dart Pub Workspaces，统一共享依赖解析图并本地链接兄弟包。
-# 【拆仓提示】若未来将本应用拆分到独立仓库，需移除本行 `resolution: workspace` 并改用下方 Git Tag 依赖。
+# 【作用与原理】接入根目录 `pubspec.yaml` 管理的 Dart Pub Workspaces，全仓共用同一份依赖解析图并直接链接本地兄弟包。
+# 【避坑提醒】如果以后把本应用拆分到独立 Git 仓库，需要删除下面这行 `resolution: workspace`，并改用下方注释里的 Git Tag 依赖写法。
 resolution: workspace
 
 dependencies:
   flutter:
     sdk: flutter
-  # 【作用】提供 usePathUrlStrategy()，去掉浏览器地址栏默认的 `/#/` 井号前缀，支持直链访问 `/projects/:slug`
+  # 【作用与原理】提供 `usePathUrlStrategy()`，去掉浏览器地址栏默认的 `/#/` 前缀，让 `/projects/:slug` 路径与普通网站一致。
   flutter_web_plugins:
     sdk: flutter
   material_ui: ^1.1.0        # Flutter 解耦版 Material 3 组件库
   cupertino_icons: ^1.0.8    # 通用矢量图标字体包
-  flutter_bloc: ^9.1.0       # 提供轻量化 Cubit 基类以及与 Bloc 相同的四大 UI 消费组件
-  go_router: ^15.1.1         # 官方声明式路由库，支持浏览器前进后退与 ShellRoute 外壳保活
-  get_it: ^9.0.0             # 编译期友好的服务定位器，负责管理全应用依赖实例
-  injectable: ^3.0.0         # 编译期依赖注入注解库，配合生成器自动产出容器注册代码
-  freezed_annotation: ^3.0.0 # 不可变 State 类声明注解（纯 Cubit 路线无需任何 Event 类）
+  flutter_bloc: ^9.1.0       # 提供轻量化 `Cubit` 基类以及与 Bloc 共用的四大界面订阅组件
+  go_router: ^15.1.1         # 官方声明式路由库，支持浏览器前进后退与 `ShellRoute` 常驻外框
+  get_it: ^9.0.0             # 服务定位器容器，负责管理客户端、仓储、业务用例和 Cubit 实例
+  injectable: ^3.0.0         # 编译期依赖注入注解库，配合代码生成器自动产出容器注册代码
+  freezed_annotation: ^3.0.0 # 不可变状态类声明注解（纯 Cubit 路线不需要定义任何 Event 类）
 
-  # 【当前 Monorepo 模式】通过根工作区直接本地链接公共数据层与共享视图组件库
+  # 【分区】当前 Monorepo 工作区本地依赖（直接链接同仓库内的共享数据包与界面组件包）
   da_pkg_common: ^0.1.0
   fl_pkg_widget: ^0.1.0
 
   # ============================================================================
-  # 【教学专栏：独立 GitHub 仓库 + Git Tag 私有包依赖模板（未来拆仓时启用）】
+  # 【分区】未来拆仓时的独立 Git 仓库 Tag 依赖参考模板
   # ----------------------------------------------------------------------------
-  # 如果将来把公共契约包与组件库拆分到各自独立的 Git 仓库，可删除上方 `resolution: workspace`
-  # 以及同仓版本声明，改为下面这种基于不可变 Git Tag 的远程依赖写法：
+  # 如果未来将 `da_pkg_common` 和 `fl_pkg_widget` 拆到各自独立的 Git 仓库，
+  # 可以删除上面的 `resolution: workspace` 与本地版本声明，改为下面基于固定 Git Tag 的写法：
   # ============================================================================
   # da_pkg_common:
   #   git:
@@ -59,13 +63,13 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^6.0.0        # 官方静态代码风格与规范检查集
+  flutter_lints: ^6.0.0        # 官方静态代码风格与规范检查规则集
   bloc_test: ^10.0.0           # 专用于断言 Cubit 状态序列流转的官方测试辅助库
-  mocktail: ^1.0.4             # 零代码生成的空安全 Mock 替身测试库
-  build_runner: any            # 编译期代码生成总调度工具
-  freezed: any                 # 根据 @freezed 注解自动生成 *.freezed.dart
-  injectable_generator: ^3.0.0 # 扫描依赖注入注解自动生成 lib/di/injection.config.dart
+  mocktail: ^1.0.4             # 无需代码生成的空安全模拟对象测试库
+  build_runner: any            # 编译期代码生成命令行驱动工具
+  freezed: any                 # 扫描 `@freezed` 注解自动生成 `*.freezed.dart`
+  injectable_generator: ^3.0.0 # 扫描 `@injectable` / `@module` 注解自动生成 `lib/di/injection.config.dart`
 
 flutter:
-  # 【作用】开启 Material Icons 图标字体支持，Web 构建时会自动裁剪未使用的图标以减小包体
+  # 【作用与原理】启用 Material Icons 图标字体支持，发布构建时会自动裁剪未使用的图标以减小网页体积。
   uses-material-design: true

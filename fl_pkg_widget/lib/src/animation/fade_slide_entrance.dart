@@ -1,24 +1,31 @@
 // =============================================================================
-// 【L1 文件定位】显式交错浮现入场动效组件（**显式动画教学标杆**）
+// 【文件定位】显式交错浮现入场动画包装组件（fl_pkg_widget/lib/src/animation/fade_slide_entrance.dart）
 // -----------------------------------------------------------------------------
-// - 动画双范式体系对照（与同库 `GlassCard` 的隐式动画形成核心教材对比）：
-//   * 为什么这里不用 `AnimatedOpacity` / `AnimatedSlide` 隐式动画，而手写 `AnimationController` 显式动画？
-//     【原理】[取舍] 隐式动画依赖外部 `build` 传入的新旧属性值差（二次状态变化）才会触发过渡；
-//     而“组件首次挂载后延迟 `delay` 毫秒，随即同步执行淡入（Opacity 0->1）+ 上浮（Slide Y 0.08->0）”，
-//     属于自驱动时间轴编排，必须用 `AnimationController` + `CurvedAnimation` + `FadeTransition` / `SlideTransition` 显式掌控！
-// - 渲染性能亮点：`FadeTransition` 与 `SlideTransition` 直接操作 RenderObject / GPU 合成层矩阵，
-//   整段入场动画期间**零次触发 `widget.child` 的 `build()` 重建**，稳锁 60/120fps！
-// - 上下游联动：被 `fl_app_client` 的杂志专栏标题与精选作品/技能卡片用于瀑布流交错浮现节奏。
+// - 所属层级：前端 UI 展示层 -> 动效组件（animation/）。
+// - 【作用与原理】
+//   本文件提供 `FadeSlideEntrance`，让任意子组件在首次出现到屏幕上之后，等待指定的延迟时长 `delay`，
+//   再同时平滑地淡入（透明度 `0 -> 1`）并轻微上浮落位（纵轴位移 `8% -> 0`）。
+//   它把 `FadeTransition` 和 `SlideTransition` 直接接到 `AnimationController` 上，动画播放期间直接由
+//   底层渲染图层更新透明度和绘制矩阵，全程不会重复调用 `widget.child` 的 `build()` 方法，能稳定保持 60/120fps。
+// - 【对比学习】
+//   同包的 `GlassCard` 展示的是「隐式动画」（只改布尔状态 `_hovered`，由 `AnimatedContainer` 自动补间）；
+//   本文件展示的是「显式动画」：为什么这里不用 `AnimatedOpacity` 或 `AnimatedSlide`？
+//   因为隐式动画必须等到外部传入的新旧属性值发生变化才会启动，而“首次挂载后先等待延迟、再自动播完一次入场动画”
+//   属于组件自己控制时间轴的场景，需要用 `AnimationController` 与 `CurvedAnimation` 显式驱动。
+// - 【调用链路】
+//   被 `SkillsSectionView` 与 `VisitorSectionView` 用来给卡片列表添加波浪式交错入场节奏。
 // =============================================================================
 
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
-/// 【Widget】`FadeSlideEntrance`（自定义显式入场淡入上浮包装器）
+// 【分区】显式入场淡入上浮包装组件
+
+/// 为任意子组件附加「首次出现后延迟 `delay` 再平滑淡入并轻微上浮」的入场动画。
 ///
-/// - 职责：将任意子组件包装为“首次挂载即延迟 `delay` 后平滑淡入并轻盈上浮落定”的入场动效节点。
-/// - 选型：需要持有生命周期受控的 `AnimationController` 与 `Timer`，故采用 `StatefulWidget`。
+/// 【作用与原理】因为本组件需要自己创建并释放 `AnimationController` 与延迟计时器 `Timer`，
+/// 所以必须采用 `StatefulWidget` 来管理完整生命周期。
 class FadeSlideEntrance extends StatefulWidget {
   const FadeSlideEntrance({
     super.key,
@@ -29,31 +36,30 @@ class FadeSlideEntrance extends StatefulWidget {
     this.curve = Curves.easeOutCubic,
   });
 
-  /// 被施加入场动效的目标子树（动画过程中不会反复重建）。
+  /// 需要附加入场动画的目标子组件，在动画播放期间不会重复构建。
   final Widget child;
 
-  /// 交错延迟时长（例如列表第 `i` 项传入 `Duration(milliseconds: i * 60)` 即可呈现波浪式逐个浮现）。
+  /// 入场前的等待延迟；列表第 `i` 项传入 `Duration(milliseconds: i * 60)` 即可实现逐个浮现的波浪节奏。
   final Duration delay;
 
-  /// 单次入场动画持续时长（默认 420ms，兼顾沉稳电影节奏与响应速度）。
+  /// 单次入场动画的持续时间（默认 420 毫秒）。
   final Duration duration;
 
-  /// 初始相对偏移比例（`SlideTransition` 以自身宽高为 1.0 基准，`Offset(0, 0.08)` 即向下偏移自身高度的 8%）。
+  /// 起始相对位移比例（`SlideTransition` 以自身宽高为 `1.0` 基准，`Offset(0, 0.08)` 表示先往下偏 8% 自身高度）。
   final Offset beginOffset;
 
-  /// 缓动曲线（默认 `Curves.easeOutCubic`，初速轻快、末段柔和刹车落定）。
+  /// 动画缓动曲线（默认 `Curves.easeOutCubic`，初段轻快、末尾平稳刹住）。
   final Curve curve;
 
-  // 【注解】@override（覆写 `StatefulWidget.createState`）：创建专门管理 `AnimationController` 生命周期与延迟计时器的私有状态对象。
+  // 【注解】@override（Dart 内置注解）：覆写 `StatefulWidget.createState`，创建负责管理动画控制器和延迟计时器的状态对象。
   @override
   State<FadeSlideEntrance> createState() => _FadeSlideEntranceState();
 }
 
-// 【官方 Mixin 解析 · SingleTickerProviderStateMixin】
-// 【作用】为单个 `AnimationController` 提供屏幕垂直同步信号（vsync / `Ticker`）。
-// 【原理】当页面被路由遮挡或浏览器标签页切到后台时，`Ticker` 自动暂停派发帧回调，杜绝后台空转白耗 CPU/电量；
-//         若同一个 `State` 内需要创建 2 个及以上 `AnimationController`，则必须改用 `TickerProviderStateMixin`。
-// 【性质】[Flutter 显式动画强制规范]
+// 【作用与原理】混入 Flutter 官方的 `SingleTickerProviderStateMixin`，为单个 `AnimationController` 提供屏幕刷新节拍（vsync / `Ticker`）。
+// 当页面切到后台或被其他路由完全盖住时，`Ticker` 会自动暂停回调，避免后台白白消耗 CPU 和电量。
+// 【避坑提醒】如果同一个 `State` 里需要同时创建两个或更多 `AnimationController`，必须改用 `TickerProviderStateMixin`。
+// 【规则级别】[框架强制] 在 `State` 中构造 `AnimationController(vsync: this)` 必须混入对应的 TickerProvider。
 class _FadeSlideEntranceState extends State<FadeSlideEntrance>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
@@ -61,13 +67,13 @@ class _FadeSlideEntranceState extends State<FadeSlideEntrance>
   late final Animation<Offset> _slide;
   Timer? _delayTimer;
 
-  // 【注解】@override：覆写 `State.initState`，初始化动画控制器、缓动曲线并启动或预约延迟入场。
+  // 【注解】@override（Dart 内置注解）：覆写 `State.initState`，初始化动画控制器、缓动曲线，并按需立即启动或预约延迟播放。
   @override
   void initState() {
     super.initState();
     _controller = AnimationController(vsync: this, duration: widget.duration);
 
-    // 【原理】`CurvedAnimation` 将线性进度 `0.0..1.0` 非线性映射为缓出曲线，赋予电影级“先快后稳”物理惯性
+    // 用 `CurvedAnimation` 把线性时间进度 `0.0..1.0` 转换成先快后稳的缓出进度，再同时供给透明度和位移两个动画。
     final curved = CurvedAnimation(parent: _controller, curve: widget.curve);
     _opacity = curved;
     _slide = Tween<Offset>(
@@ -78,8 +84,8 @@ class _FadeSlideEntranceState extends State<FadeSlideEntrance>
     if (widget.delay == Duration.zero) {
       _controller.forward();
     } else {
-      // 【生命周期健壮性红线】[强制] 异步 Timer 回调触发前必须校验 `mounted`，
-      // 防止用户在 delay 等待期间切走页面导致操作已 `dispose` 的 Controller 抛出 `FlutterError`！
+      // 【避坑提醒】延迟计时器回调真正执行前必须先检查 `mounted`，防止用户在等待期间离开页面导致操作已释放的控制器而抛出异常。
+      // 【规则级别】[框架强制] 异步回调里操作 `State` 或控制器前必须先判断 `mounted`。
       _delayTimer = Timer(widget.delay, () {
         if (mounted) {
           _controller.forward();
@@ -88,30 +94,26 @@ class _FadeSlideEntranceState extends State<FadeSlideEntrance>
     }
   }
 
-  // 【注解】@override：覆写 `State.dispose`，严格按“取消定时 -> 释放控制器 -> `super.dispose()`”顺序清理资源。
+  // 【注解】@override（Dart 内置注解）：覆写 `State.dispose`，按「取消计时器 -> 释放动画控制器 -> 调用父类 `dispose`」的顺序回收资源。
   @override
   void dispose() {
-    // 【性质】[Flutter 强制防内存泄漏] 必须先取消挂起的 Timer、再释放 Ticker 驱动的 Controller！
+    // 【规则级别】[框架强制] 必须先取消未触发的 `Timer` 再释放 `AnimationController`，避免页面退出后触发泄漏或断言报错。
     _delayTimer?.cancel();
     _controller.dispose();
     super.dispose();
   }
 
-  // 【注解】@override：覆写 `State.build`，将只读动画句柄直连到底层过渡组件。
+  // 【注解】@override（Dart 内置注解）：覆写 `State.build`，把动画句柄直接交给底层过渡组件。
   @override
   Widget build(BuildContext context) {
-    // 【Widget】FadeTransition（官方显式透明度过渡组件，继承自 `AnimatedWidget`）：
-    //   【作用/原理】直接把 `Animation<double>` 驱动的透明度同步给底层 `RenderAnimatedOpacity` 合成器图层，
-    //               跳过 Widget 重建与 Layout，实现零重建成本 60fps 淡入。
-    //   【对比取舍】相比 `Opacity`（配合 `AnimatedBuilder` 每帧 rebuild）与 `AnimatedOpacity`（隐式），
-    //               `FadeTransition` 在显式控制器场景下性能最优。[规范]
+    // 【Widget】FadeTransition（Flutter 官方显式透明度过渡组件）：直接把 `_opacity` 动画传给底层合成器图层完成淡入，
+    // 跳过 `build()` 和布局重算；相比在 `AnimatedBuilder` 里反复套普通 `Opacity`，性能开销更低。
     return FadeTransition(
       opacity: _opacity,
-      // 【Widget】child（淡入透明度图层内部包裹的子树）：把外层的透明度动画继续传递给里面的上浮位移变换层，让两种动画同步生效。
-      // 【Widget】SlideTransition（Flutter 官方显式相对位移过渡组件）：直接修改 GPU 绘制矩阵让组件从下方轻盈上浮落位，全程不触发父子重新布局。
+      // 【Widget】SlideTransition（Flutter 官方显式相对位移过渡组件）：只在绘制阶段修改平移矩阵，让 `widget.child` 从下方轻盈上浮到位，
+      // 不改变组件原本的布局占用空间，也不会导致父子重新布局或重建 `widget.child`。
       child: SlideTransition(
         position: _slide,
-        // 【Widget】child（业务目标组件）：直接复用外部传入的 `widget.child` 实例，动画全程零次 rebuild。
         child: widget.child,
       ),
     );

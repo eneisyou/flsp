@@ -24,49 +24,61 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * 【L1 文件定位】{@code sp_svc_visitor_mybatis} 核心业务、纯 JDBC 事务全景与 Java 25 {@code ScopedValue} 集成测试套件
+ * 【文件定位】访客互动微服务核心业务、纯 JDBC 事务与 {@code ScopedValue} 集成测试（sp_svc_visitor_mybatis/.../VisitorServiceTest.java）
  * <p>
- * - 验证重点：
- *   1) 在 100% 无 JPA/Hibernate 依赖的前提下，Liquibase 三份脚本与 MyBatis 4.0.1 注解映射全线跑通；
- *   2) Java 25 {@code ScopedValue} 作用域内传递追踪码、出块后自动回收不泄漏，完整覆盖留言提交、审核、删除与隐私脱敏；
- *   3) 滑动窗口第 4 次提交精准抛 429 业务异常回滚外层事务，同时真实断言 {@code VisitorAuditManager} 通过
- *      {@code Propagation.REQUIRES_NEW} 在纯 JDBC 事务下写入的 {@code REJECTED_RATE_LIMIT} 审计流水依然稳稳落库；
- *   4) 显式构造「外层 JDBC 事务插库留言后抛异常回滚 + 内层 REQUIRES_NEW 写审计日志」对照实验，铁证验证事务隔离；
- *   5) MyBatis 原子 {@code @Update} 点赞与浏览递增（同时验证已有种子作品与全新动态初始化作品）。
+ * - 所属层级：访客互动微服务（纯 MyBatis 版）-> 业务与事务集成测试层。
+ * - 【作用与原理】
+ *   在完全不含 JPA/Hibernate 的测试容器中，逐项验证以下 5 大核心能力：
+ *   <ol>
+ *     <li>Liquibase 001/002/003 迁移脚本建表、演示数据写入及 MyBatis 蛇形转驼峰基础查询；</li>
+ *     <li>Java 25 {@code ScopedValue} 作用域内传递追踪编号、退出作用域自动释放不泄漏，以及隐私字段脱敏、留言审核与删除流程；</li>
+ *     <li>MyBatis 数据库原子 {@code @Update} 点赞与浏览递增（同时覆盖已有演示作品与首次建行的新作品）；</li>
+ *     <li>滑动窗口第 4 次提交精准抛出 429 业务异常回滚外层事务，同时证实 {@code VisitorAuditManager} 通过 {@code REQUIRES_NEW}
+ *         独立子事务写入的 {@code REJECTED_RATE_LIMIT} 审计记录依然完好保存在数据库中；</li>
+ *     <li>通过 {@link TransactionTemplate} 显式构造“外层 JDBC 事务插库后抛异常回滚 + 内层 {@code REQUIRES_NEW} 写审计”对照实验，
+ *         验证纯 MyBatis 下的独立子事务隔离效果。</li>
+ *   </ol>
+ * - 【依赖来源】
+ *   测试类通过 {@code @SpringBootTest} 与 {@code @ActiveProfiles("test")} 启动完整 Spring 容器，直接注入经代理增强的
+ *   {@link VisitorService}、{@link VisitorAuditManager}、MyBatis 代理 {@link VisitorMessageMapper}
+ *   以及 Spring Boot 自动基于 {@code DataSourceTransactionManager} 注册的 {@link TransactionTemplate}。
+ * - 【对比学习】
+ *   与 {@code sp_svc_visitor_jpa} 中的同名测试套件测试用例一一对称，用来证实纯 MyBatis + Spring JDBC 事务管理器
+ *   能够提供与 JPA 版本完全等价的业务行为与事务传播保证。
  */
-// 【注解】@SpringBootTest：启动完整的 sp_svc_visitor_mybatis 应用上下文，验证 MyBatis 映射器、Spring JDBC 事务管理器、Liquibase 与 AOP 切面协同工作。
-//   由于测试环境使用随机 UUID 命名的 H2 内存库并关闭了外部 RabbitMQ，整个测试套件不依赖 Docker 即可毫秒级执行。
+// 【注解】@SpringBootTest（Spring Boot Test）：启动完整的纯 MyBatis 应用上下文，验证映射器、JDBC 事务管理器、Liquibase 与切面协同工作。
 @SpringBootTest
-// 【注解】@ActiveProfiles：激活 test 配置档，自动加载 src/test/resources/application-test.yaml 里的 H2 数据源和 3 次/分钟限流阈值。
-//   确保测试数据与本地 PostgreSQL 彻底隔离，并能用 4 次提交精准测出 429 防刷拦截与独立子事务留存。
+// 【注解】@ActiveProfiles("test")（Spring Test）：加载 src/test/resources/application-test.yaml，切换至随机 H2 内存库并将限流上限设为 3 次/分钟。
 @ActiveProfiles("test")
 class VisitorServiceTest {
 
-    // 【注解】@Autowired：注入受 Spring 事务与并发保护代理包装的 VisitorService，端到端验证纯 MyBatis 业务层全部能力。
-    //   测试类字段注入简洁明了，与生产代码坚持构造器注入的规范互不冲突。
+    // 【注解】@Autowired（Spring Framework）：注入受事务、并发限制与审计切面代理包装的 VisitorService Bean。
+    // 【依赖来源】定义在 service/VisitorService.java（@Service）。
     @Autowired
     private VisitorService visitorService;
 
-    // 【注解】@Autowired：注入独立子事务审计管理器 VisitorAuditManager，用于在断言阶段反查 t_visitor_audit_log 核验 REQUIRES_NEW 落库结果。
-    //   同时也在下方的回滚对照实验中由外层事务跨 Bean 调用它，确保代理拦截链真实走通。
+    // 【注解】@Autowired（Spring Framework）：注入独立子事务审计管理器，用于核验 REQUIRES_NEW 独立提交结果及开展回滚对照实验。
+    // 【依赖来源】定义在 manager/VisitorAuditManager.java（@Component）。
     @Autowired
     private VisitorAuditManager visitorAuditManager;
 
-    // 【注解】@Autowired：注入纯 MyBatis 留言映射器，用来在回滚实验里执行真实 INSERT 与 COUNT(*) 查库，拿到最直接的持久化证据。
-    //   直接查库能彻底验证外层 JDBC 事务回滚确实撤销了主表写入。
+    // 【注解】@Autowired（Spring Framework）：注入纯 MyBatis 留言映射器，用于在回滚对照实验里直接插库与统计表行数。
+    // 【依赖来源】定义在 mapper/VisitorMessageMapper.java，由 MyBatis 自动生成动态代理 Bean 注册。
     @Autowired
     private VisitorMessageMapper visitorMessageMapper;
 
-    // 【注解】@Autowired：注入基于 DataSourceTransactionManager 的 Spring 编程式事务模板，用来制造「外层插库后抛异常回滚」的精确对照实验。
-    //   借助它可以在同一个测试方法里把外层回滚与内层 REQUIRES_NEW 独立提交的对比效果展现得清清楚楚。
+    // 【注解】@Autowired（Spring Framework）：注入编程式事务模板，用来在测试里构造“外层先插库、再抛异常回滚”的精准场景。
+    // 【依赖来源】由 Spring Boot 的 TransactionAutoConfiguration 基于 DataSourceTransactionManager 自动注册。
     @Autowired
     private TransactionTemplate transactionTemplate;
 
-    // 【注解】@Test：标记本用例检验 Liquibase 001/002/003 脚本是否成功建表并灌入演示数据，以及 MyBatis 蛇形转驼峰映射是否准确。
-    //   验证已审核留言列表与全量留言列表的数量关系，并核对作品统计种子记录已就位。
+    // =========================================================================
+    // 【分区】一、Liquibase 演示数据加载与基础查询测试
+    // =========================================================================
+
+    // 【注解】@Test（JUnit 5）：检验 Liquibase 001/002/003 脚本建表与写入开发演示数据，以及 MyBatis 蛇形转驼峰映射。
     @Test
-    // 【注解】@DisplayName：在测试报告中直观展示本用例验证 Liquibase 演示种子与 MyBatis 基础查询能力。
-    //   这同时也是验证纯 MyBatis 启动与数据库迁移零冲突的第一道关口。
+    // 【注解】@DisplayName（JUnit 5）：在测试报告中说明本用例验证演示留言与作品统计加载。
     @DisplayName("应加载 Liquibase dev 种子留言（含已审核与待审核）及项目统计")
     void shouldLoadSeededData() {
         List<VisitorMessageDto> approved = visitorService.listApprovedMessages();
@@ -79,11 +91,13 @@ class VisitorServiceTest {
                 .contains("flsp-monorepo", "digital-twin-engine");
     }
 
-    // 【注解】@Test：标记本用例覆盖 Java 25 ScopedValue 作用域隔离、MyBatis 主键自动回填、实体隐私脱敏、受理审计记录以及审核删除闭环。
-    //   退出作用域块后立即检查追踪码是否恢复默认，证明不存在老式 ThreadLocal 遗忘清理的泄漏隐患。
+    // =========================================================================
+    // 【分区】二、Java 25 ScopedValue、主键回填、隐私脱敏与留言全流程测试
+    // =========================================================================
+
+    // 【注解】@Test（JUnit 5）：验证 ScopedValue 作用域隔离与自动释放、主键自动回填、@ToString 脱敏、受理审计记录及审核删除流程。
     @Test
-    // 【注解】@DisplayName：说明本用例端到端验证 ScopedValue 自动释放、主键回填、隐私脱敏与留言审核删除全流程。
-    //   测试结尾顺手清理新建留言，保持内存库状态整洁。
+    // 【注解】@DisplayName（JUnit 5）：说明本用例端到端验证 ScopedValue 与留言生命周期全流程。
     @DisplayName("应支持在 JDK 25 ScopedValue 作用域内提交留言、审核通过、写审计并删除，出块自动清理")
     void shouldSubmitApproveAndDeleteMessageWithScopedValue() {
         CreateVisitorMessageRequest request = new CreateVisitorMessageRequest(
@@ -102,18 +116,18 @@ class VisitorServiceTest {
                     return visitorService.submitMessage(request, "client-mybatis-lifecycle");
                 });
 
-        // 退出 ScopedValue 代码块后自动恢复默认追踪码，零泄漏风险。
+        // 退出 ScopedValue 代码块后自动恢复默认占位值，不存在 ThreadLocal 忘记清理引起的线程串号问题。
         assertThat(VisitorTraceContext.currentTraceId()).isEqualTo("local-test");
 
         assertThat(created.id()).isNotNull();
         assertThat(created.approved()).isFalse();
         assertThat(created.messageType()).isEqualTo("INTERVIEW_INVITE");
 
-        // 验证纯 MyBatis POJO 上叠加的 @ToString(exclude = "contact") 生效，隐私邮箱不会被拼进日志字符串。
+        // 验证纯 MyBatis 实体上的 @ToString(exclude = "contact") 生效，访客隐私邮箱不会出现在字符串输出中。
         VisitorMessageEntity persisted = visitorMessageMapper.findById(created.id()).orElseThrow();
         assertThat(persisted.toString()).doesNotContain("secret-kenji@kumo.jp");
 
-        // 验证正常提交同步写入了带相同 traceId 的 ACCEPTED 审计流水。
+        // 验证正常提交已同步写入携带相同 traceId 的 ACCEPTED 审计记录。
         List<VisitorAuditLogEntity> audits = visitorAuditManager.findByTraceId(traceId);
         assertThat(audits)
                 .anySatisfy(audit -> {
@@ -134,11 +148,13 @@ class VisitorServiceTest {
                 .doesNotContain(created.id());
     }
 
-    // 【注解】@Test：标记本用例检验 MyBatis 原子 @Update 点赞与浏览递增，分别覆盖已有种子作品与全新作品首次建行两种分支。
-    //   同时传入大小写不同的同一 slug，确认业务层规范化后命中同一行并连续原子加一。
+    // =========================================================================
+    // 【分区】三、MyBatis 数据库原子 SQL 点赞与浏览递增测试
+    // =========================================================================
+
+    // 【注解】@Test（JUnit 5）：检验已有演示作品（含大小写归一化）与全新首次建行作品的原子点赞与浏览递增。
     @Test
-    // 【注解】@DisplayName：在测试报告中说明本用例验证已有项目与全新项目的 MyBatis 原子点赞和浏览递增。
-    //   确保每一次原子更新都能立刻被后续查询读到最新结果。
+    // 【注解】@DisplayName（JUnit 5）：说明本用例验证已有项目与新项目的原子点赞与浏览递增。
     @DisplayName("应支持已有项目与全新项目的 MyBatis 原子点赞与浏览递增")
     void shouldIncrementProjectLikesAndViewsAtomically() {
         long beforeLike = visitorService.listProjectStats().stream()
@@ -162,12 +178,14 @@ class VisitorServiceTest {
         assertThat(viewedNew.viewCount()).isEqualTo(1L);
     }
 
-    // 【注解】@Test：标记本用例验证第 4 次超限提交精准抛出 429 业务异常回滚外层事务，同时真实断言 REQUIRES_NEW 审计流水照常落库。
-    //   这证明即便完全脱离 JPA/Hibernate，仅靠纯 MyBatis 与 Spring JDBC 事务管理器同样能完美运行独立子事务隔离。
+    // =========================================================================
+    // 【分区】四、防刷限流 429 与 REQUIRES_NEW 独立子事务隔离验证测试
+    // =========================================================================
+
+    // 【注解】@Test（JUnit 5）：检验第 4 次超限提交抛 429 回滚外层事务的同时，REQUIRES_NEW 审计记录依然成功提交保存。
     @Test
-    // 【注解】@DisplayName：用大白话清楚展示本用例验证「429 限流导致外层事务回滚 + REQUIRES_NEW 审计记录依然提交落库」。
-    //   用例收尾后会删除前 3 条成功留言，避免影响其他统计断言。
-    @DisplayName("同一客户端 1 分钟超限提交（>3 次）应抛 429 回滚外层事务，但 REQUIRES_NEW 审计日志必须成功落库")
+    // 【注解】@DisplayName（JUnit 5）：说明本用例验证超限 429 外层回滚与 REQUIRES_NEW 独立审计留存。
+    @DisplayName("同一客户端 1 分钟超限提交（>3 次）应抛 429 回滚外层事务，但 REQUIRES_NEW 审计日志必须成功写入数据库")
     void shouldEnforceRateLimitAndCommitRequiresNewAuditLogOnRollback() {
         CreateVisitorMessageRequest request = new CreateVisitorMessageRequest(
                 "Rate Tester",
@@ -192,10 +210,10 @@ class VisitorServiceTest {
                 .extracting("code")
                 .isEqualTo(429);
 
-        // 断言外层主事务因 429 异常回滚，留言表总数维持不变。
+        // 断言外层主事务因 429 异常回滚，留言表总数保持不变。
         assertThat(visitorMessageMapper.countAll()).isEqualTo(messageCountBeforeReject);
 
-        // 核心断言：VisitorAuditManager 通过 REQUIRES_NEW 独立子事务提交的拦截审计记录必须稳稳留在 t_visitor_audit_log 中！
+        // 断言 VisitorAuditManager 通过 REQUIRES_NEW 独立子事务提交的拦截记录稳稳保存在 t_visitor_audit_log 中。
         List<VisitorAuditLogEntity> rejectedAudits = visitorAuditManager.findByTraceId(rejectedTraceId);
         assertThat(rejectedAudits)
                 .hasSize(1)
@@ -212,18 +230,16 @@ class VisitorServiceTest {
         visitorService.deleteMessage(m3.id());
     }
 
-    // 【注解】@Test：标记本用例以最直观的数据库写入对照实验验证纯 MyBatis 下的 REQUIRES_NEW：外层真插一条留言再抛异常回滚，审计日志依然留存。
-    //   两条断言分别核对主表回滚撤销与审计表提交留存，零水分证实独立子事务行为。
+    // 【注解】@Test（JUnit 5）：直接构造“外层 JDBC 事务真实插库后抛异常回滚 + 内层 REQUIRES_NEW 写审计”对照实验，验证事务彻底隔离。
     @Test
-    // 【注解】@DisplayName：在测试报告中明确标注本用例验证纯 JDBC 外层写库回滚时，内层 REQUIRES_NEW 审计日志仍独立提交。
-    //   与 JPA 版同名用例完全对称，方便直接对照两套持久层的事务一致性。
-    @DisplayName("外层事务已插入留言但随后抛异常回滚时，内层 REQUIRES_NEW 审计日志仍应独立提交落库")
+    // 【注解】@DisplayName（JUnit 5）：说明本用例验证外层插库回滚时，内层 REQUIRES_NEW 审计日志仍独立提交。
+    @DisplayName("外层事务已插入留言但随后抛异常回滚时，内层 REQUIRES_NEW 审计日志仍应独立提交写入数据库")
     void shouldKeepRequiresNewAuditLogWhenOuterDatabaseWriteRollsBack() {
         long countBefore = visitorMessageMapper.countAll();
         String survivalTraceId = "trace-mybatis-rollback-survival";
 
         assertThatThrownBy(() -> transactionTemplate.executeWithoutResult(status -> {
-            // 1. 在外层 JDBC 事务中用 MyBatis 真实插入一条留言记录。
+            // 1. 在外层 JDBC 事务中通过 MyBatis 真实插入一条留言记录。
             VisitorMessageEntity doomed = VisitorMessageEntity.builder()
                     .visitorName("Rollback Victim")
                     .messageType("GUESTBOOK")
@@ -233,7 +249,7 @@ class VisitorServiceTest {
                     .build();
             visitorMessageMapper.insert(doomed);
 
-            // 2. 跨 Bean 调用 VisitorAuditManager，在独立 REQUIRES_NEW 子事务里把审计记录写死落盘。
+            // 2. 跨 Bean 调用 VisitorAuditManager，在独立的 REQUIRES_NEW 子事务中写入审计记录并立即提交。
             visitorAuditManager.recordAudit(
                     "SUBMIT_MESSAGE",
                     "ROLLBACK_SURVIVAL_CHECK",
@@ -242,14 +258,14 @@ class VisitorServiceTest {
                     "外层 MyBatis 写库即将回滚，验证内层独立事务审计记录依然留存"
             );
 
-            // 3. 故意抛出运行时异常，让 Spring JDBC 事务管理器把外层刚插入的 doomed 留言彻底回滚掉。
+            // 3. 故意抛出运行时异常，让 Spring JDBC 事务管理器把外层刚插入的留言记录彻底回滚撤销。
             throw new IllegalStateException("模拟外层主事务中途失败触发回滚");
         })).isInstanceOf(IllegalStateException.class);
 
-        // 断言 1：外层留言插入已随回滚撤销，t_visitor_message 行数没有增加。
+        // 断言 1：外层留言插入已随回滚撤销，t_visitor_message 总行数没有增加。
         assertThat(visitorMessageMapper.countAll()).isEqualTo(countBefore);
 
-        // 断言 2：内层 REQUIRES_NEW 独立子事务已经提前提交，t_visitor_audit_log 中能够稳稳查回该审计记录。
+        // 断言 2：内层 REQUIRES_NEW 独立子事务已提前提交，t_visitor_audit_log 中能够准确查回该条审计记录。
         List<VisitorAuditLogEntity> survived = visitorAuditManager.findByTraceId(survivalTraceId);
         assertThat(survived)
                 .hasSize(1)

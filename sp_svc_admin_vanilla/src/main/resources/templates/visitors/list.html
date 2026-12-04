@@ -1,12 +1,15 @@
 <!--/*
   ==============================================================================
-  【L1 文件定位】访客留言与面试邀约审核列表页（templates/visitors/list.html）
+  【文件定位】访客留言与面试邀约审核列表页面模板（sp_svc_admin_vanilla/src/main/resources/templates/visitors/list.html）
   ------------------------------------------------------------------------------
-  - 职责：展示来自 sp_svc_visitor 的全量访客留言，并将每条记录的展示、审核与删除交互
-    委托给同业务域下的 templates/visitors/visitor-row.html（th:fragment="row(msg)"）。
-  - 上下游引用：
-    * 由 VisitorAdminController#listVisitors 返回视图名 "visitors/list" 渲染；
-    * 搭配 static/js/visitor-actions.js 与 confirm-dialog.js 实现零框架原生 fetch() 局部 DOM 更新。
+  - 所属层级：Thymeleaf 服务端渲染视图层 -> 访客审核业务域。
+  - 【作用与原理】
+    继承公共母版 common/layout.html，展示从下游 sp_svc_visitor（8082）读取的全部访客留言与面试邀约；
+    每一条留言的渲染、审核按钮与删除确认表单均委托给同目录的 templates/visitors/visitor-row.html（th:fragment="row(msg)"）。
+  - 【调用链路】
+    浏览器 GET /admin/visitors -> VisitorAdminController#listVisitors 经 AdminGatewayService（含 @Retryable）拉取留言 ->
+    返回 "visitors/list" -> 循环执行 th:replace="~{visitors/visitor-row :: row(${m})}" 渲染全部记录，
+    页面加载后由 static/js/visitor-actions.js 与 confirm-dialog.js 接管异步审核与删除交互。
   ==============================================================================
 */-->
 <!DOCTYPE html>

@@ -1,37 +1,38 @@
 # ==============================================================================
-# 【L1 文件定位】sp_svc_twin_r4j 运行时主配置（经典平台线程 + Resilience4j 四件套 + StringRedisTemplate）
+# 【文件定位】传统 Resilience4j 路线数字分身主配置文件（sp_svc_twin_r4j/src/main/resources/application.yaml）
 # ------------------------------------------------------------------------------
-# - 职责：集中管理本微服务的监听端口、经典平台线程开关、Redis/RabbitMQ 连接参数、下游跨服务地址、
-#   Resilience4j 2.4.0 完整四件套（断路器、重试、限流器、信号量舱壁）运行阈值以及 Actuator 监控端点。
-# - 架构对照说明：
-#   * 本配置服务于 sp_svc_twin_r4j（默认端口 8083），代表日本与全球存量 Spring 项目的传统高稳定生产路线；
-#   * 姐妹模块 sp_svc_twin_vt（默认端口 8183）对外提供完全一致的接口路径，但切换为 Java 25 虚拟线程与
-#     Spring 7 原生韧性混搭 Resilience4j 熔断的 2026 新一代路线。
+# - 所属层级：后端微服务运行期外部配置。
+# - 【作用与原理】
+#   集中配置本微服务的监听端口（默认 8083）、平台线程开关、Redis/RabbitMQ 连接参数、下游服务根地址、
+#   Resilience4j 2.4.0 容错四件套阈值与切面顺序，以及 Spring Boot Actuator 监控端点。
+# - 【对比学习】
+#   本文件服务于 `sp_svc_twin_r4j`（端口 8083，经典平台线程 + Resilience4j 四件套），
+#   与 `sp_svc_twin_vt/src/main/resources/application.yaml`（端口 8183，Java 25 虚拟线程 + Spring 7 重试/并发限制 + Resilience4j 熔断）形成对照。
 # ==============================================================================
 
 server:
-  # 读取云平台动态注入的 PORT 环境变量以适配 Serverless 托管，本地开发未设置时默认监听 8083 端口
+  # 优先读取云平台注入的 PORT 环境变量，本地开发默认监听 8083 端口
   port: ${PORT:8083}
-  # 开启优雅停机机制，当容器收到停机信号时会先拒绝新流量并等待正在执行的 HTTP 与大模型对话请求安全完成
+  # 开启优雅停机：收到关闭信号时先停止接收新请求，等待已在处理中的对话和外部调用正常结束再退出
   shutdown: graceful
 
 spring:
   application:
-    # 微服务逻辑名称采用中划线风格，与容器镜像名、Kubernetes 服务名及日志追踪系统保持完全一致
+    # 微服务逻辑名统一采用中划线风格，与容器镜像名和监控大盘展示名称保持一致
     name: sp-svc-twin-r4j
 
   # ----------------------------------------------------------------------------
-  # 【线程模型对照 · 传统经典平台线程池路线】
-  # 刻意将 Java 25 虚拟线程保持为关闭状态，沿用 Tomcat 经典操作系统平台线程池（默认最大 200 条工作线程），
-  # 演示大量存量企业级项目在尚未全面升级虚拟线程前，如何借助 Resilience4j 限流与舱壁保护珍贵的平台线程。
+  # 【分区】线程模型配置：关闭虚拟线程，沿用传统 Tomcat 平台线程池
+  # 【对比学习】大量现有生产系统在尚未升级虚拟线程前，依赖经典平台线程池（默认最大 200 线程），
+  #   因此需要依靠下方的 Resilience4j 限流器与信号量舱壁保护珍贵的平台线程不被慢接口拖死。
   # ----------------------------------------------------------------------------
   threads:
     virtual:
       enabled: false
 
   # ----------------------------------------------------------------------------
-  # Redis 连接参数（仅在 me.eneisyou.sp-svc-twin.redis-enabled=true 时由 StringRedisTemplate 真实连接）
-  # 说明：Lettuce 客户端采用懒连接机制，只要业务代码不发起实际 Redis 命令就不会在启动期报错阻塞测试。
+  # 【分区】Redis 连接配置（仅在 me.eneisyou.sp-svc-twin.redis-enabled=true 时真正读写）
+  # 【作用与原理】Lettuce 客户端采用按需懒连接，只要业务层没有发起命令，本地未启动 Redis 也不会卡住启动或测试。
   # ----------------------------------------------------------------------------
   data:
     redis:
@@ -39,7 +40,7 @@ spring:
       port: ${SPRING_DATA_REDIS_PORT:6379}
 
   # ----------------------------------------------------------------------------
-  # RabbitMQ 连接参数（仅在 me.eneisyou.mq.enabled=true 时激活 TwinResumeSyncListener 订阅简历变更）
+  # 【分区】RabbitMQ 连接配置（仅在 me.eneisyou.mq.enabled=true 时激活 TwinResumeSyncListener）
   # ----------------------------------------------------------------------------
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
@@ -48,106 +49,105 @@ spring:
     password: ${RABBITMQ_PASSWORD:dev_password}
 
 # ==============================================================================
-# 【Resilience4j 2.4.0 完整容错四件套配置】
+# 【分区】Resilience4j 2.4.0 完整容错四件套参数与切面嵌套顺序
 # ------------------------------------------------------------------------------
-# 【极关键生产踩坑解析 · 切面嵌套顺序（Aspect Order）】
-# 在 Spring AOP 中，order 数值越小越处于调用链的外层（进入时先执行，退出时最后捕获异常）：
-#   1) 我们在外层放置 CircuitBreaker（order=1），内层放置 Retry（order=2）：
-#      - 当断路器已经跳闸为 OPEN 时，外层断路器直接秒级拦截并走 fallbackResumeBundle，绝不会傻傻进入内层继续重试；
-#      - 当断路器处于 CLOSED 时，请求进入内层 Retry；若下游只是偶发网络抖动，内层重试成功直接返回真实数据，外层断路器记为成功；
-#      - 只有当内层全部 3 次重试都失败并把异常抛回外层时，外层断路器才记录一次最终失败并在达标后跳闸，同时触发降级兜底！
-#   2) 如果不调整顺序而沿用 Resilience4j 默认值（Retry 在外、CircuitBreaker 在内），一旦断路器配置了 fallbackMethod，
-#      断路器在第一次失败时就会把异常吞掉并返回降级对象，导致外层的 Retry 永远看不到异常、彻底失效！
-#   3) 在对话入口层，我们在外层放置 RateLimiter（order=3），内层放置 Bulkhead（order=4）：
-#      先按时间窗口拦截恶意高频刷接口请求，通过限流的请求再进入信号量舱壁控制同时访问下游的并发线程数。
+# 【避坑提醒】在 Spring AOP 中，order 数值越小越在最外层（请求先进入外层，异常最后被外层接住）：
+#   1. 简历查询方法上把 CircuitBreaker 放第 1 层（外层）、Retry 放第 2 层（内层）：
+#      - 断路器已跳闸（OPEN）时，外层直接快速失败走降级方法，不会白白进入内层重试；
+#      - 断路器正常（CLOSED）时，短暂网络抖动由内层 Retry 重试救活，不会误触发外层熔断；
+#      - 只有内层 3 次尝试全部失败，异常才会抛到外层 CircuitBreaker 记一次失败并触发降级。
+#      如果沿用 Resilience4j 默认顺序（Retry 在外、CircuitBreaker 在内），一旦断路器写了 fallbackMethod，
+#      首次失败就会被内层断路器直接吃掉并返回降级数据，导致外层 Retry 永远看不到异常、彻底失效！
+#   2. 对话入口方法上把 RateLimiter 放第 3 层（外层）、Bulkhead 放第 4 层（内层）：
+#      先挡住超出频次配额的刷屏流量，通过后再用信号量控制同时占用平台线程的并发数。
 # ==============================================================================
 resilience4j:
   circuitbreaker:
-    # 将断路器切面固定在第 1 层（最外层），确保熔断跳闸后直接快速失败且只在全部重试耗尽后才记录故障并执行降级方法
+    # 固定断路器切面在第 1 层（最外层）
     circuit-breaker-aspect-order: 1
     instances:
       resumeService:
-        # 采用按调用次数统计的滑动窗口，相比按时间窗口更适合流量起伏较大的个人数字分身与中低频微服务场景
+        # 按最近调用次数统计失败率，适合流量波动较大的数字分身场景
         sliding-window-type: COUNT_BASED
-        # 滑动窗口最多记录最近 6 次完整调用的成败结果，用于动态计算当前下游简历服务的失败率
+        # 滑动窗口记录最近 6 次完整调用的成败结果
         sliding-window-size: 6
-        # 至少累计满 3 次调用后才开始评估失败率，避免服务刚启动时偶尔 1 次网络抖动就把失败率拉到 100% 导致误跳闸
+        # 至少累计 3 次调用才开始算失败率，防止刚启动偶发 1 次抖动就误跳闸
         minimum-number-of-calls: 3
-        # 当滑动窗口内失败率达到或超过 50% 时，断路器立刻从 CLOSED 跳闸为 OPEN，阻断后续请求防止级联雪崩
+        # 失败率达到或超过 50% 时立即跳闸为 OPEN 状态，阻断后续请求防止级联拖垮
         failure-rate-threshold: 50
-        # 断路器跳闸进入 OPEN 状态后保持 15 秒冷静期，期间所有请求直接走降级兜底，给宕机的下游留出重启恢复窗口
+        # 跳闸后保持 15 秒冷静期，期间全部请求秒级走降级，给下游简历服务留出恢复时间
         wait-duration-in-open-state: 15s
-        # 冷静期结束后进入 HALF_OPEN 半开试探态，仅放行 2 次真实请求探活，全部成功则闭合恢复正常，失败则再次跳闸
+        # 冷静期满后进入 HALF_OPEN 半开试探状态，只放行 2 次真实请求探测，都成功才重新闭合
         permitted-number-of-calls-in-half-open-state: 2
 
   retry:
-    # 将重试切面固定在第 2 层（位于断路器内侧），让瞬时网络闪断在重试层内部就被消化恢复，无需惊动外层断路器
+    # 固定重试切面在第 2 层（位于断路器内侧）
     retry-aspect-order: 2
     instances:
       resumeService:
-        # 最多尝试总次数为 3 次（包含 1 次首次调用 + 2 次失败后的自动重试），注意 Resilience4j 语义是总次数而非附加重试次数
+        # 最多尝试总次数为 3 次（含第 1 次正常请求 + 2 次失败重试）
         max-attempts: 3
-        # 首次失败后等待 150 毫秒再发起第 2 次重试，既能躲过短暂网络抖动或容器瞬时抖动，又不会让前端用户感知明显卡顿
+        # 首次失败后先等 150 毫秒再重试，避开瞬时网络抖动
         wait-duration: 150ms
-        # 开启指数退避策略，每次连续失败后等待时间按倍率拉长，防止下游短暂过载时被大量同步重试请求打成雪崩
+        # 开启指数退避，连续失败时逐步拉长等待时间，防止把正在恢复的下游瞬间打垮
         enable-exponential-backoff: true
-        # 指数退避倍率为 2.0，因此实际重试间隔依次为 150ms -> 300ms，留给下游逐步消化积压队列的缓冲时间
+        # 退避倍率为 2.0，因此实际重试间隔依次为 150ms -> 300ms
         exponential-backoff-multiplier: 2.0
 
   ratelimiter:
-    # 将限流器切面固定在第 3 层（位于对话入口舱壁之外），优先挡住超出配额的突发刷屏请求，避免无效占用并发槽位
+    # 固定限流切面在第 3 层（位于对话入口并发舱壁外侧）
     rate-limiter-aspect-order: 3
     instances:
       twinChat:
-        # 每个刷新周期内最多允许 20 次对话请求通过，用于保护昂贵的大模型 Token 预算以及下游简历与访客微服务
+        # 每个刷新周期最多允许 20 次对话请求通过
         limit-for-period: 20
-        # 令牌刷新周期设为 10 秒，即本实例在正常生产流量下允许每 10 秒处理最多 20 次数字分身对话
+        # 令牌刷新周期为 10 秒（即单实例每 10 秒最多放行 20 次对话）
         limit-refresh-period: 10s
-        # 当令牌耗尽时最多等待 200 毫秒尝试获取下一个周期的许可，超过该时间立即抛出 RequestNotPermitted 并走友好限流提示降级
+        # 令牌用完时最多等 200 毫秒，超时立即走 rateLimitedChatFallback 友好降级
         timeout-duration: 200ms
 
   bulkhead:
-    # 将信号量舱壁切面固定在第 4 层，精准限制同一时刻真正进入对话编排主流程的并发执行数量
+    # 固定信号量并发舱壁切面在第 4 层
     bulkhead-aspect-order: 4
     instances:
       twinChat:
-        # 最多允许 16 个平台线程同时执行数字分身对话编排与外部 I/O 调用，给 Tomcat 其余线程留足处理健康检查与静态接口的余量
+        # 最多允许 16 个平台线程同时执行对话逻辑，给 Tomcat 其余线程留足余量处理健康检查等接口
         max-concurrent-calls: 16
-        # 当 16 个并发许可全部被占满时，新请求最多原地等待 100 毫秒，超时即快速拒绝以防止 Tomcat 线程池被慢请求拖死
+        # 16 个并发名额占满时，新请求最多等待 100 毫秒，超时即快速降级保护线程池
         max-wait-duration: 100ms
 
 # ------------------------------------------------------------------------------
-# 本服务自定义跨服务地址与 Serverless 零中间件降级开关
+# 【分区】下游服务地址与可选中间件降级开关
 # ------------------------------------------------------------------------------
 me:
   eneisyou:
     clients:
-      # 下游简历微服务根地址，由 TwinHttpClientConfig 装配进 Spring 7 @HttpExchange 声明式客户端
+      # 下游简历微服务根地址（由 TwinHttpClientConfig 注入到 ResumeHttpClient 代理）
       resume-url: ${RESUME_SERVICE_URL:http://localhost:8081}
-      # 下游访客微服务根地址，用于数字分身代面试官发起正式面试邀约
+      # 下游访客微服务根地址（由 TwinHttpClientConfig 注入到 VisitorHttpClient 代理）
       visitor-url: ${VISITOR_SERVICE_URL:http://localhost:8082}
     sp-svc-twin:
-      # Redis 会话持久化总开关：默认 false 走本地内存兜底，做到无 Redis 也能一键启动与跑通测试；生产或 Compose 环境设为 true 即切换 StringRedisTemplate
+      # Redis 会话持久化开关：默认 false 走本地内存兜底，无 Redis 也能一键启动和测试；生产或 Docker Compose 中设为 true
       redis-enabled: ${REDIS_ENABLED:false}
     mq:
-      # RabbitMQ 消费者装配开关：无常驻消息队列的 Serverless 云端环境默认关闭，避免因连接不到 Broker 而影响健康检查
+      # RabbitMQ 缓存同步消费者开关：无常驻消息队列时默认关闭，避免影响启动和健康检查
       enabled: ${MQ_ENABLED:false}
-      # 跨微服务领域事件公共 Topic 交换机名称，必须与简历微服务发布事件时使用的交换机名称完全一致
+      # 跨微服务公共 Topic 交换机名，需与简历微服务发送变更事件时保持一致
       exchange: me.eneisyou.events.exchange
 
 # ------------------------------------------------------------------------------
-# Spring Boot Actuator 运维监控与 Resilience4j 状态暴露
+# 【分区】Spring Boot Actuator 运维健康检查与容错指标暴露
 # ------------------------------------------------------------------------------
 management:
   endpoints:
     web:
       exposure:
-        # 对外暴露健康探针、应用元信息、基础指标以及 Resilience4j 断路器与限流器实时运行状态端点，方便运维大盘巡检
+        # 暴露健康检查、应用信息、基础指标以及 Resilience4j 断路器与限流器实时状态端点
         include: health,info,metrics,circuitbreakers,ratelimiters
   health:
-    # 关闭 Redis 自动健康探测，确保本地开发、单元测试与 Serverless 零中间件演示模式在未启动 Redis 时 /actuator/health 依然返回 UP
+    # 关闭 Redis 自动健康探测，确保未启用 Redis 时 /actuator/health 仍正常返回 UP
     redis:
       enabled: false
     circuitbreakers:
-      # 将 Resilience4j 断路器的当前状态与失败率摘要汇入 /actuator/health 详情中，便于自动化告警平台及时感知下游故障
+      # 把断路器状态与失败率汇总到 /actuator/health 详情里，方便监控系统告警
       enabled: true

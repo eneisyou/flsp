@@ -1,12 +1,18 @@
 <!--/*
   ==============================================================================
-  【L1 文件定位】顶部吸顶毛玻璃导航栏碎片（templates/common/navbar.html）
+  【文件定位】顶部吸顶毛玻璃导航栏碎片（templates/common/navbar.html）
   ------------------------------------------------------------------------------
-  - 职责：渲染品牌标识、业务域导航菜单（根据 activeNav 高亮当前模块）、当前已认证管理员用户名
-    以及携带 CSRF 令牌的 POST 退出登录表单。
-  - 上下游引用：
-    * 被 templates/common/layout.html 通过 `th:replace="~{common/navbar :: navbar}"` 嵌入全站顶部；
-    * 与 AdminSecurityConfig 中配置的退出登录端点 `/admin/logout` 及 Spring Security Thymeleaf 方言联动。
+  - 所属层级：前端 Thymeleaf 公共组件模板层（common/）。
+  - 【作用与原理】
+    展示控制台品牌标识、三个主要业务模块的导航链接（根据控制器传入的 activeNav 变量高亮当前页面）、
+    当前已登录管理员用户名，以及带 CSRF 令牌的 POST 退出登录表单。
+  - 【调用链路】
+    1. 被 templates/common/layout.html 通过 th:replace="~{common/navbar :: navbar}" 嵌入所有已登录页面顶部；
+    2. sec:authorize 与 sec:authentication 由 thymeleaf-extras-springsecurity 方言直接读取当前登录态；
+    3. 点击「退出登录」向 AdminSecurityConfig 配置的 POST /admin/logout 提交请求并清理 Session。
+  - 【避坑提醒】
+    退出登录必须使用 POST 表单配合 th:action="@{/admin/logout}"（自动生成隐藏字段 _csrf），而不能写成普通的 <a href="/admin/logout">，
+    防止外部网页通过图片或链接发起跨站 GET 请求强迫管理员被动登出。
   ==============================================================================
 */-->
 <!DOCTYPE html>
@@ -24,7 +30,7 @@
         </span>
     </div>
 
-    <!--/* 仅当 Spring Security 上下文存在已认证管理员时渲染导航链接，避免匿名页泄露内部路由 */-->
+    <!--/* 仅当当前请求已经通过 Spring Security 登录认证时才输出导航菜单，避免匿名页面暴露内部后台路径 */-->
     <nav class="flex flex-wrap items-center gap-2" sec:authorize="isAuthenticated()">
         <a th:href="@{/admin}"
            class="rounded-lg border px-3.5 py-2 text-sm font-medium transition"
@@ -51,7 +57,7 @@
 
     <div class="flex items-center gap-3.5 text-xs text-muted" sec:authorize="isAuthenticated()">
         <span>管理员：<strong class="text-ink" sec:authentication="name">admin</strong></span>
-        <!--/* 安全规范：退出登录必须采用 POST + th:action，使 Thymeleaf 自动注入隐藏 CSRF 令牌防跨站强制登出 */-->
+        <!--/* 退出登录必须走 POST + th:action，让 Thymeleaf 自动补齐隐藏的 _csrf 令牌防止跨站强制登出 */-->
         <form th:action="@{/admin/logout}" method="post" class="m-0">
             <button type="submit"
                     class="cursor-pointer rounded-lg border border-line bg-transparent px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-surface-elevated">

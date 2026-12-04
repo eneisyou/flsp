@@ -14,90 +14,89 @@ import lombok.ToString;
 import java.time.Instant;
 
 /**
- * 【L1 文件定位】访客留言与面试邀约纯 JPA 持久化实体（对应表 {@code visitor.t_visitor_message}）
+ * 【文件定位】访客留言与面试邀约 JPA 持久化实体类（sp_svc_visitor_jpa/.../entity/VisitorMessageEntity.java）
  * <p>
- * - 业务状态说明：每条访客新提交的留言或面试邀约默认处于 {@code approved = false} 未审核状态，
- *   前台公开接口不会展示它，只有等管理员通过 {@code PATCH /api/v1/visitor/messages/{id}/approve} 审核通过后才对外可见。
- * - 【Lombok + JPA 实战避坑专栏：为什么 JPA 实体绝对禁止直接贴 {@code @Data}？】
- *   <ol>
- *     <li><b>{@code equals/hashCode} 陷阱</b>：{@code @Data} 默认把全部字段都拿来算哈希值；可 JPA 实体字段在业务运行中随时会被改写，
- *         一旦把实体放进 {@code HashSet} 后再修改某字段（例如审核通过把 {@code approved} 改成 {@code true}），对象哈希值变了就再也找不回来了！
- *         而且实体如果包含延迟加载关联字段，还会触发意外查库甚至报 {@code LazyInitializationException}。
- *         正确做法是配合 {@code @EqualsAndHashCode(onlyExplicitlyIncluded = true)}，只把主键 {@code id} 纳入比较。</li>
- *     <li><b>{@code toString} 隐私泄漏与死循环陷阱</b>：{@code @Data} 会把所有字段原样拼进字符串，一方面双向关联时容易互相递归引发栈溢出，
- *         另一方面本表里的 {@code contact} 存放着访客邮箱或电话等隐私信息，一旦被日志打印出来就会造成隐私合规事故！
- *         正确做法是显式使用 {@code @ToString(exclude = "contact")}，从源头把敏感字段挡在日志门外。</li>
- *   </ol>
- * - 上下游引用：由 {@code VisitorMessageRepository} 交给 Hibernate 负责读写，并在 {@code VisitorService} 转换成公开 DTO 返回。
+ * - 所属层级：微服务数据持久层（映射 PostgreSQL 表 {@code visitor.t_visitor_message}）。
+ * - 【作用与原理】
+ *   映射访客提交的公开留言与私密面试邀约记录。新创建的留言默认处于 {@code approved = false} 待审核状态，
+ *   不会出现在前台公开接口中，必须由管理员调用审核接口将其改为 {@code approved = true} 后才对外展示。
+ * - 【调用链路】
+ *   由 {@code VisitorMessageRepository} 交由 Hibernate 执行增删改查，并由 {@code VisitorService} 转换为
+ *   {@code ja_lib_common} 中定义的 {@code VisitorMessageDto} 对外输出。
+ * - 【避坑提醒】为什么 JPA {@code @Entity} 严禁直接使用 Lombok {@code @Data}？
+ *   1. {@code equals/hashCode} 陷阱：{@code @Data} 会把类里的全部字段拿来计算哈希值，而 JPA 实体的字段（如 {@code approved}）
+ *      在业务流程中随时可能被修改；一旦实体放进 {@code HashSet} 后修改字段，哈希值改变会导致再也找不回该对象。
+ *      若实体未来新增延迟加载的关联字段，调用 {@code hashCode()} 还会意外触发查库甚至抛出 {@code LazyInitializationException}。
+ *      因此必须用 {@code @EqualsAndHashCode(onlyExplicitlyIncluded = true)}，只把主键 {@code id} 纳入比较；
+ *   2. {@code toString} 隐私泄漏与递归风险：{@code @Data} 生成的 {@code toString()} 会输出所有字段，
+ *      如果直接打印本实体，{@code contact} 字段中保存的访客邮箱或手机号就会明文泄露到服务器日志中（双向关联时还会导致栈溢出）。
+ *      因此必须显式使用 {@code @ToString(exclude = "contact")}，从源头把隐私字段排除在日志输出之外。
  */
-// 【注解】@Getter：Lombok 编译期注解，自动为类里每个字段生成标准的读取方法，省去手写大量重复的 getXxx 样板代码。
-//   与下面拆开的 @Setter、精准 @EqualsAndHashCode 和脱敏 @ToString 配合，既享受简洁编码又彻底避开 @Data 的各种坑。
+// 【注解】@Getter（来自 Lombok）：自动为全部属性生成标准读取方法，减少样板代码。
 @Getter
-// 【注解】@Setter：Lombok 编译期注解，自动为实体里的每个可变字段生成修改方法，供 Hibernate 反射赋值和业务层更新审核状态。
-//   JPA 规范要求实体类具备可变状态与无参构造器，因此不能像 DTO 那样使用不可变的 Java record。
+// 【注解】@Setter（来自 Lombok）：自动为可变属性生成修改方法，供 Hibernate 反射赋值和业务层修改审核状态使用。
+// 【规则级别】[框架强制] JPA 实体要求具备可变状态与无参构造器，因此不能像 DTO 那样写成不可变的 Java `record`。
 @Setter
-// 【注解】@EqualsAndHashCode：刻意开启 onlyExplicitlyIncluded = true，要求 Lombok 只把明确标了 @EqualsAndHashCode.Include 的字段算进相等判断。
-//   这样无论留言内容或审核状态怎么变，只要数据库主键 id 不变，实体在集合与持久化上下文里的身份标识就始终稳定不乱套。
+// 【注解】@EqualsAndHashCode(onlyExplicitlyIncluded = true)（来自 Lombok）：限定只按标了 `@EqualsAndHashCode.Include` 的主键 `id`
+//   判断实体是否相等，确保留言审核状态改变后集合中的对象身份依然稳定。
+// 【规则级别】[工程规范] JPA 实体严禁使用 `@Data`，必须将 getter/setter/equals/toString 拆开显式控制。
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
-// 【注解】@ToString：自动生成方便排查问题的文本摘要，但通过 exclude = "contact" 强制把访客隐私联系方式排除在外。
-//   这样即便开发或排查故障时不小心把整个实体对象打进日志，访客的邮箱、微信号或手机号也绝不会明文泄漏到日志文件里。
+// 【注解】@ToString(exclude = "contact")（来自 Lombok）：生成方便排查问题的文本摘要，但强制排除隐私字段 `contact`，
+//   防止访客邮箱、微信号或手机号意外输出到日志文件中（`VisitorServiceTest` 对此有专门断言验证）。
 @ToString(exclude = "contact")
-// 【注解】@Entity：Jakarta Persistence 核心标记注解，告诉 Hibernate 把本类当作数据库表映射的受管持久化实体来追踪生命周期。
-//   配合 application.yaml 里的 ddl-auto=validate，服务启动时会逐列核对本类和 Liquibase 建出的真实表结构是否一致。
+// 【注解】@Entity（来自 Jakarta Persistence）：标记本类为受 Hibernate 托管的 JPA 持久化实体，
+//   启动时会在生产环境配合 `ddl-auto: validate` 逐列核对实体与 Liquibase 建好的物理表是否一致。
 @Entity
-// 【注解】@Table：显式声明本实体对应的物理表名为当前 visitor 模式下的 t_visitor_message，不依赖框架猜表名。
-//   与 Liquibase 变更集 001-init-visitor-schema.yaml 创建的表名严丝合缝，确保线上运行与自动化校验零偏差。
+// 【注解】@Table(name = "t_visitor_message")（来自 Jakarta Persistence）：显式指定对应的物理表名为 `t_visitor_message`，
+//   与 Liquibase 变更集 `001-init-visitor-schema.yaml` 保持一致。
 @Table(name = "t_visitor_message")
 public class VisitorMessageEntity {
 
-    // 【注解】@Id：把 id 字段声明为 t_visitor_message 表的主键列，Hibernate 依靠它在一级缓存里唯一识别每一行记录。
-    //   当业务层调用 findById、save 或 deleteById 时，JPA 都会拿这个主键去生成对应的 WHERE id = ? 条件。
+    // 【注解】@Id（来自 Jakarta Persistence）：声明 `id` 为 `t_visitor_message` 表的主键列，Hibernate 靠它在一级缓存中唯一识别每条记录。
     @Id
-    // 【注解】@GeneratedValue：配置主键由底层数据库自增列（PostgreSQL BIGSERIAL / H2 IDENTITY）在插入行时自动分配。
-    //   业务代码新增留言时只需把 id 留空，调用 save 落库后 Hibernate 会把数据库生成的新编号自动填回这个字段。
+    // 【注解】@GeneratedValue(strategy = GenerationType.IDENTITY)（来自 Jakarta Persistence）：使用底层数据库自增列
+    //   （PostgreSQL `BIGSERIAL` / H2 `IDENTITY`）生成主键；新增保存时无需手动赋值，插入后 Hibernate 会把数据库生成的主键回填到这里。
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    // 【注解】@EqualsAndHashCode.Include：配合类上的 onlyExplicitlyIncluded = true，声明只有数据库主键 id 参与 equals 和 hashCode 计算。
-    //   这样既避免修改普通属性导致 HashSet 找不到对象，也能防止未来新增延迟加载关联字段时被误算进哈希。
+    // 【注解】@EqualsAndHashCode.Include（来自 Lombok）：只将主键 `id` 纳入 `equals` 与 `hashCode` 计算。
     @EqualsAndHashCode.Include
     private Long id;
 
-    // 【注解】@Column：把 Java 驼峰字段 visitorName 对应到数据库蛇形列 visitor_name，且标记为非空、最大 64 字符。
-    //   这些长度与非空约束跟 001 建表脚本以及请求体校验保持三方一致，防止启动校验失败或写入超长报错。
+    // 【注解】@Column（来自 Jakarta Persistence）：把驼峰字段 `visitorName` 映射到蛇形列 `visitor_name`，非空且最长 64 字符，
+    //   与建表脚本和请求体 `@Size(max = 64)` 保持一致。
     @Column(name = "visitor_name", nullable = false, length = 64)
     private String visitorName;
 
-    // 【注解】@Column：把访客公司字段对应到数据库 company 列（允许为空，最长 120 字符），供前台展示来访背景信息。
-    //   若前端提交了纯空白字符串，VisitorService 会先整理成 null 再写入，避免数据库里存一堆无意义的空格。
+    // 【注解】@Column（来自 Jakarta Persistence）：映射到可空列 `company`（最长 120 字符），存放访客所在公司；纯空白输入会被业务层转为 `null`。
     @Column(length = 120)
     private String company;
 
-    // 【注解】@Column：把访客职位字段对应到数据库 role 列（允许为空，最长 80 字符），例如面试官、技术经理或架构师。
-    //   该字段在审核列表和公开留言墙中都是可选补充展示项，不影响核心提交流程。
+    // 【注解】@Column（来自 Jakarta Persistence）：映射到可空列 `role`（最长 80 字符），存放访客职位（如技术经理或招聘负责人）。
     @Column(length = 80)
     private String role;
 
-    // 【注解】@Column：把访客联系方式对应到数据库 contact 列（允许为空，最长 120 字符），方便博主后续私下回复面试邀约。
-    //   注意类上已经用 @ToString(exclude = "contact") 做了脱敏屏蔽，避免这份隐私数据随日志输出而外泄。
+    // 【注解】@Column（来自 Jakarta Persistence）：映射到可空列 `contact`（最长 120 字符），存放访客联系方式供博主私下回复；
+    //   已在类顶部的 `@ToString(exclude = "contact")` 中排除，防止日志泄密。
     @Column(length = 120)
     private String contact;
 
-    // 【注解】@Column：把留言业务类型对应到数据库 message_type 列（非空，最长 32 字符），默认归类为 GUESTBOOK 普通留言。
-    //   当数字分身或前端显式提交 INTERVIEW_INVITE 时，业务层会统一转为大写再存入，便于后台按类型区分处理。
+    // 【注解】@Column（来自 Jakarta Persistence）：映射到非空列 `message_type`（最长 32 字符），默认值为 `"GUESTBOOK"`，
+    //   面试邀约场景由业务层统一转成大写 `"INTERVIEW_INVITE"` 后存入。
     @Column(name = "message_type", nullable = false, length = 32)
     private String messageType = "GUESTBOOK";
 
-    // 【注解】@Column：把留言正文对应到数据库 content 列，强制非空并声明使用 TEXT 长文本列类型以装下最多 2000 字符。
-    //   如果不显式写 columnDefinition = "TEXT"，Hibernate 启动校验时可能会按默认 VARCHAR(255) 比对而报列类型不匹配。
+    // 【注解】@Column（来自 Jakarta Persistence）：映射到非空长文本列 `content`，显式声明 `columnDefinition = "TEXT"` 以容纳最多 2000 字符。
+    // 【避坑提醒】PostgreSQL 下如果不显式声明 `columnDefinition = "TEXT"`，Hibernate 校验可能按默认 `VARCHAR(255)` 比对报错；
+    //   而在 H2 测试库中 H2 会把 `TEXT` 映射成 `CLOB`，这正是 `application-test.yaml` 需要设置 `ddl-auto: none` 的直接原因。
     @Column(nullable = false, columnDefinition = "TEXT")
     private String content;
 
-    // 【注解】@Column：把内容安全审核标记对应到数据库 approved 布尔列，默认设为 false 实现严格的先审后发机制。
-    //   前台公开接口只查 approved = true 的记录，并借助 001 脚本里的联合索引 idx_visitor_message_approved_created 加速排序。
+    // 【注解】@Column（来自 Jakarta Persistence）：映射到非空布尔列 `approved`，默认 `false` 实现先审核后展示；
+    //   配合 001 脚本里的联合索引 `idx_visitor_message_approved_created` 加速前台公开列表查询。
     @Column(nullable = false)
     private boolean approved = false;
 
-    // 【注解】@Column：把留言创建时间对应到数据库 created_at 时间戳列，统一使用 UTC 零时区 Instant 记录绝对时间点。
-    //   使用 Instant 可以彻底避免本地开发机、云端容器和浏览器身处不同时区时出现时间错乱或 8 小时偏移问题。
+    // 【注解】@Column（来自 Jakarta Persistence）：映射到时间戳列 `created_at`，使用 UTC 零时区 `Instant` 记录绝对时间点，
+    //   避免开发机、服务器与浏览器处于不同时区时产生时间偏移。
     @Column(name = "created_at")
     private Instant createdAt = Instant.now();
 }

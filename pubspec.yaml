@@ -1,37 +1,38 @@
 # ==============================================================================
-# 【L1 文件定位】Dart 3.14 Pub Workspaces 根目录空壳总管
+# 【文件定位】Dart 3.14 Pub Workspaces 根目录多包工作区配置（pubspec.yaml）
 # ------------------------------------------------------------------------------
-# - 职责：与后端 settings.gradle.kts 严格对称，统一纳管平铺在根目录的 5 个前端包，
-#   让整个前端 Monorepo 共享一份 pubspec.lock 与单一依赖解析图，避免多个子包版本分裂。
-# - 上下游引用：
-#   * 向下纳管 Data 层共享包 da_pkg_common、纯展示 UI 层共享包 fl_pkg_widget，
-#     以及 3 个控制变量对照前端应用（Bloc / Cubit / Riverpod）；
-#   * 每个子包的 pubspec.yaml 中必须写明 `resolution: workspace`，与本文件建立双向归属关系；
-#   * 被根目录命令 `flutter pub get` 与 .github/workflows/ci.yaml 直接读取。
-# - 未来拆仓说明：
-#   若将来把 da_pkg_common 或 fl_pkg_widget 拆出为独立 GitHub 仓库，需删除对应子包中的
-#   `resolution: workspace`，并在下游应用改用 Git Tag 依赖（详见各子包 pubspec.yaml 注释指南）。
+# - 所属层级：仓库根目录 -> 前端多包工作区总配置（不放具体前端源码）。
+# - 【作用与原理】
+#   与后端的 `settings.gradle.kts` 作用完全对应：把平铺在根目录的 5 个前端包纳入同一个 Dart 工作区，
+#   让全部前端包共享同一份 `pubspec.lock` 和同一套第三方依赖版本，彻底避免不同子包拉出冲突版本。
+# - 【调用链路】
+#   * 向下关联：5 个子包各自的 `pubspec.yaml` 里都必须写明 `resolution: workspace`，与本文件互相确认归属；
+#   * 触发入口：在根目录运行一次 `flutter pub get`（或 CI 流水线 `.github/workflows/ci.yaml`）时自动解析全部 5 个包。
+# - 【避坑提醒】
+#   如果未来打算把 `da_pkg_common` 或 `fl_pkg_widget` 拆出去放到独立的私有 GitHub 仓库：
+#   1. 先删掉对应子包 `pubspec.yaml` 里的 `resolution: workspace`；
+#   2. 下游应用把依赖改成 Git 地址加标签（`git: { url: ..., ref: v0.1.0 }`），具体写法见 `fl_pkg_widget/pubspec.yaml` 顶部说明；
+#   3. 注意 GitHub Packages 目前不支持 Dart Pub 协议，所以私有 Dart/Flutter 包通常用独立私有 Git 仓库 + Tag 分发。
 # ==============================================================================
 
-# 【作用】根空壳占位名，告诉 Dart 工具链根目录本身不是可被其他包 import 的 Dart 库。
-# 【性质】[Dart Pub Workspaces 官方规范] 使用下划线 `_` 避免与任何子包产生命名冲突。
+# 【作用与原理】根目录本身不是对外被引用的 Dart 库，用下划线 `_` 占位避免与任何子包重名。
+# 【规则级别】[框架强制] Dart Pub Workspaces 官方约定根占位包名为 `_`。
 name: _
 
-# 【作用】禁止把根目录误发布到公共 pub.dev 仓库。
-# 【性质】[生产规范] 私有 Monorepo 根工程必须显式设置 `publish_to: none`。
+# 【作用与原理】明确禁止把根目录误发布到公开的 pub.dev 仓库。
+# 【规则级别】[工程规范] 私有工作区根配置必须写 `publish_to: none`。
 publish_to: none
 
-# 【作用】锁定整个工作区的最低 Dart SDK 版本为 3.14.0，统一启用 Dart 3.x sealed 类、
-#         模式匹配、Pub Workspaces 与 Flutter 解耦版 `material_ui` 生态。
-# 【性质】[Dart 强制] 所有子包的 sdk 约束必须与根工作区兼容。
+# 【作用与原理】统一约定整个前端工作区的最低 Dart SDK 版本为 3.14.0，以便使用 Dart 3 的 sealed 类、
+#   switch 模式匹配、Pub Workspaces 以及解耦版 Flutter `material_ui` 生态。
+# 【规则级别】[框架强制] 下方 5 个子包各自的 `environment.sdk` 范围必须与这里兼容。
 environment:
   sdk: ^3.14.0
 
-# 【作用】声明加入本工作区的 5 个平铺前端包（前缀规范：da_=纯Dart, fl_=Flutter, pkg_=复用包, app_=可运行应用）。
-# 【联动】在仓库根目录执行一次 `flutter pub get` 即可同时解析并链接全部 5 个包，无需手写本地相对路径覆盖。
+# 【分区】纳入本工作区的 5 个平铺前端包清单（前缀规范：da_=纯Dart，fl_=Flutter，pkg_=共享库，app_=可运行应用）
 workspace:
-  - da_pkg_common          # Data 数据层共享包（零 Flutter 依赖：DTO、Dio 请求层、Repository 仓储层与演示兜底）
-  - fl_pkg_widget          # View 纯展示 UI 共享包（设计系统、动效、3D 舞台与零状态管理依赖的全部业务视图）
-  - fl_app_client_bloc     # 前端对照应用 1：纯 Bloc 事件驱动 + get_it/injectable（仅保留 web/ 壳层）
-  - fl_app_client_cubit    # 前端对照应用 2：纯 Cubit 方法驱动 + get_it/injectable（仅保留 web/ 壳层）
-  - fl_app_client_riverpod # 前端对照应用 3：纯 Riverpod + @riverpod 代码生成 + 原生 DI（默认 CDN 发布主线）
+  - da_pkg_common          # Data 层共享包（不依赖 Flutter：model/、client/、local/、repository/）
+  - fl_pkg_widget          # View 层纯展示界面共享包（不依赖状态管理框架：主题、动效、3D 舞台与全部 6 个纯展示视图）
+  - fl_app_client_bloc     # 前端对照应用 1：lib/domain/usecases/ 5 个用例 + 纯 Bloc 事件驱动 + get_it/injectable（仅保留 web/）
+  - fl_app_client_cubit    # 前端对照应用 2：lib/domain/usecases/ 5 个用例 + 纯 Cubit 方法驱动 + get_it/injectable（仅保留 web/）
+  - fl_app_client_riverpod # 前端对照应用 3：lib/domain/usecases/ 5 个用例 + 纯 Riverpod @riverpod 与原生 DI（默认发布主线）

@@ -1,24 +1,26 @@
 // =============================================================================
-// 【L1 文件定位】四阶段 3D 滚轮叙事核心状态机与帧循环阻尼引擎（内化 `vision.md` 三、四节核心规范）
+// 【文件定位】四阶段 3D 滚轮叙事控制器与帧循环阻尼引擎（fl_pkg_widget/lib/src/stage/narrative_scroll_controller.dart）
 // -----------------------------------------------------------------------------
-// - 职责：将鼠标滚轮/触控板纵向输入以及顶部悬浮胶囊栏的快捷跳转指令，全部统一收敛到同一条连续的
-//   主进度轴 `masterProgress ∈ [0.00, 3.20]` 上，实现**向下滚正放、向上滚 100% 精确原路倒放**！
-// - 四阶段进度曲线映射（1:1 对齐参考 3D 简历演示视频节奏）：
-//   1) **Stage 1 (`0.00 -> 0.25`)**：全屏居中 3D 肖像开场 + 鼠标视线微动，继续滚动淡出主标题（`introFadeProgress`）；
-//   2) **Stage 2 (`0.25 -> 1.50`)**：多关键帧 3D 镜头环绕特写（`orbitProgress`）+ 右侧无卡片 `Résumé` 纵滑时间线；
-//   3) **Stage 3 (`1.50 -> 1.85`)**：镜头拉远回中景并平滑停靠至左侧 28%（`dockProgress`）；
-//   4) **Stage 4 (`1.85 -> 3.20`)**：左 28% 常驻 3D 视窗 + 右 72% 杂志面板横滑推进（`panelProgress`：
-//      `01 项目 -> 02 技能 -> 03 邀约 -> 04 AI 分身`）。
-// - 上下游联动：
-//   * 宿主挂载：`fl_app_client/.../PortfolioShellPage` 在 `initState` 中调用 `attach(this)` 接入页面的 `TickerProvider` 帧同步源；
-//   * 监听驱动：外层用官方 `ListenableBuilder(listenable: _scrollController, ...)` 精准局部重绘 3D 舞台与横滑面板；
-//   * 防冲突锁：打开 `/projects/:slug` 详情页或鼠标悬停于内层可滚动列表时设置 `lockScroll = true` 屏蔽外层主轴。
+// - 所属层级：前端 UI 展示层 -> 3D 舞台交互控制（stage/）。
+// - 【作用与原理】
+//   本文件把鼠标滚轮、触控板纵向滑动以及顶部导航栏的章节跳转点击，全部统一换算到一条连续的
+//   主进度轴 `masterProgress`（范围 `0.00..3.20`）上，实现向下滚正放、向上滚精确原路倒放：
+//   1. Stage 1（`0.00 -> 0.25`）：全屏居中 3D 肖像开场，继续滚动时淡出底部大标题（`introFadeProgress`）；
+//   2. Stage 2（`0.25 -> 1.50`）：多关键帧 3D 环绕特写（`orbitProgress`）配合右侧无卡片 `Résumé` 时间线；
+//   3. Stage 3（`1.50 -> 1.85`）：镜头拉远回中景并平滑停靠到左侧 28%（`dockProgress`）；
+//   4. Stage 4（`1.85 -> 3.20`）：左侧 28% 常驻 3D 舞台，右侧 72% 杂志面板横向推进（`panelProgress`，依次展示 01–04 专栏）。
+// - 【调用链路】
+//   * 宿主页面 `PortfolioShellView` 在 `initState` 中调用 `attach(this)` 接入 `SingleTickerProviderStateMixin`；
+//   * `PortfolioShellView.build` 用 `ListenableBuilder(listenable: _scrollController, ...)` 监听帧变化并局部重绘；
+//   * 当打开项目详情或鼠标停在内部可滚动列表上时，把 `lockScroll` 设为 `true`，防止外层主轴和内层列表争抢滚轮。
 // =============================================================================
 
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// 四阶段离散枚举，供页面与测试快速判断当前所处的主叙事幕次。
+// 【分区】叙事阶段与顶栏章节枚举
+
+/// 四个主叙事阶段的离散枚举，方便页面布局和单元测试快速判断当前所处幕次。
 enum NarrativeStage {
   stage1Intro,
   stage2Resume,
@@ -26,10 +28,10 @@ enum NarrativeStage {
   stage4SplitPanel,
 }
 
-/// 【Dart 3 增强枚举（Enhanced Enum）】顶部悬浮胶囊导航栏的 6 个快捷章节与目标进度锚点。
+/// 顶部悬浮导航栏对应的 6 个快捷章节枚举，自带显示文案与目标进度位置。
 ///
-/// 【语法原理】Dart 3 允许枚举携带 `final` 字段与 `const` 构造器（完全对称于后端 Java `enum ErrorCode`），
-/// 把章节展示文案 `label` 与主轴目标锚点 `targetProgress` 内聚于单一枚举值中，消除散落各处的 `switch` 映射样板！
+/// 【对比学习】Dart 3 的增强枚举允许直接携带 `final` 字段和 `const` 构造器（与后端 Java 的 `enum ErrorCode` 写法一致），
+/// 把按钮文案 `label` 和目标进度 `targetProgress` 一起收在枚举项里，免去了散落各处的 `switch` 对照表。
 enum NarrativeChapter {
   intro(label: '开场', targetProgress: 0.00),
   resume(label: '经历', targetProgress: 0.62),
@@ -43,22 +45,25 @@ enum NarrativeChapter {
     required this.targetProgress,
   });
 
-  /// 顶栏胶囊按钮展示的中文章节短标签。
+  /// 顶栏胶囊按钮展示的简短中文章节名称。
   final String label;
 
-  /// 点击该章节时 Animated Scrub Jump 飞行到达的 `masterProgress` 目标坐标。
+  /// 点击该章节后，快进/倒放飞行动画到达的 `masterProgress` 目标值。
   final double targetProgress;
 }
 
-/// 统一单轴叙事控制器（基于 Flutter 官方 `ChangeNotifier` + 按需启停 `Ticker` 帧循环引擎）。
+// 【分区】单轴叙事阻尼与快进跳转控制器
+
+/// 基于 Flutter 官方 `ChangeNotifier` 和按需启停 `Ticker` 的单轴 3D 叙事控制器。
 ///
-/// 【架构选型：为什么用 `ChangeNotifier + Ticker` 而非普通 `ScrollController`？】[取舍]
-/// 1) 浏览器原生 `ScrollController` 在 macOS 触控板惯性与 Windows 滚轮刻度间物理手感差异极大，难以精确控制跨幕 3D 阻尼；
-/// 2) 本控制器内置 **Animated Scrub Jump**：点击顶栏任意章节时，以 `0.9s~2.2s` `Curves.easeInOutCubic`
-///    完整快进/倒放途经的每一帧 3D 环绕、停靠与横滑过渡（绝不生硬闪切），且飞行中途一旦用户手滑滚轮即零延迟接管控制权！
-/// 3) 与 Flutter 官方 `ListenableBuilder` 天然契合，无需额外引入重型状态流即可实现 60/120Hz 零延迟驱动。
+/// 【对比学习】为什么不用 Flutter 默认的 `ScrollController`，而自己写 `ChangeNotifier + Ticker`？
+/// 1. 浏览器原生滚动条在 macOS 触控板惯性和 Windows 滚轮刻度之间手感差异很大，很难精确控制跨幕 3D 镜头阻尼；
+/// 2. 本控制器内置平滑快进/倒放跳转（Animated Scrub Jump）：点击顶栏任意章节时，会按 `0.9s~2.2s` 曲线完整播完沿途每一帧，
+///    而且用户一旦在飞行中途转动滚轮，就能立刻打断自动飞行并平滑接管控制权；
+/// 3. 配合官方 `ListenableBuilder` 能直接以屏幕 60/120Hz 刷新率局部驱动重绘，不用引入额外的状态流。
+/// 【规则级别】[架构取舍] 纯视口动画状态留在控制器内，不混入业务状态管理库。
 class NarrativeScrollController extends ChangeNotifier {
-  /// 构造单轴叙事控制器，可将初始进度直接定位至任意锚点（用于深链落地或单元测试）。
+  /// 创建一个单轴叙事控制器，支持通过 `initialProgress` 指定初始停留位置（用于详情直链落地或单元测试）。
   NarrativeScrollController({
     double initialProgress = 0.0,
     this.wheelSensitivity = 0.00145,
@@ -66,67 +71,66 @@ class NarrativeScrollController extends ChangeNotifier {
   }) : _masterProgress = initialProgress.clamp(minProgress, maxProgress),
        _targetProgress = initialProgress.clamp(minProgress, maxProgress);
 
-  /// 主轴起点（Stage 1 开场正脸）。
+  /// 主进度轴起点（Stage 1 正脸开场）。
   static const double minProgress = 0.00;
 
-  /// Stage 1 结束 / Stage 2 起点边界。
+  /// Stage 1 结束 / Stage 2 开始的进度边界。
   static const double stage1End = 0.25;
 
-  /// Stage 2 结束 / Stage 3 停靠起点边界。
+  /// Stage 2 结束 / Stage 3 停靠开始的进度边界。
   static const double stage2End = 1.50;
 
-  /// Stage 3 停靠完成 / Stage 4 杂志横滑起点边界。
+  /// Stage 3 停靠完成 / Stage 4 杂志横滑开始的进度边界。
   static const double stage3End = 1.85;
 
-  /// 主轴终点（Stage 4 末栏 `04 AI 数字分身`）。
+  /// 主进度轴终点（Stage 4 末栏 `04 AI 数字分身`）。
   static const double maxProgress = 3.20;
 
-  /// 鼠标滚轮像素增量到进度值的灵敏度系数（越大滚动越快，越小越细腻）。
+  /// 鼠标滚轮像素增量换算成进度增量的灵敏度系数，数值越大滚动越快。
   final double wheelSensitivity;
 
-  /// 指数阻尼追随速率（值越大越紧跟手势，越小越有沉稳的电影摄影机摇臂惯性感）。
+  /// 指数阻尼追随速率，数值越大越紧跟滚轮，数值越小越有柔和的摄影机惯性感。
   final double lerpSpeed;
 
   double _masterProgress;
   double _targetProgress;
   bool _lockScroll = false;
 
-  // --- Animated Scrub Jump（顶栏快捷跳转平滑快进/倒放）内部时间轴状态 ---
+  // 顶栏点击触发的平滑快进/倒放（Animated Scrub Jump）内部时间轴状态
   bool _isScrubJumping = false;
   double _scrubStart = 0.0;
   double _scrubEnd = 0.0;
   double _scrubElapsed = 0.0;
   double _scrubDuration = 1.2;
 
-  /// 【性能核心】按需启停的帧循环 `Ticker`：当进度稳定到达目标值时自动 `stop()` 彻底休眠（0% CPU 占用），
-  /// 一旦有滚轮或顶栏点击输入立即唤醒至屏幕原生刷新率（60Hz / 120Hz ProMotion）！
+  /// 按需启停的帧循环 `Ticker`：进度追上目标值后自动停止休眠（不占 CPU），收到滚轮或跳转指令时立刻唤醒。
   Ticker? _ticker;
   Duration? _lastTick;
 
-  /// 当前已渲染的实时主进度值 `∈ [0.00, 3.20]`（经指数阻尼或 Scrub 曲线平滑后的值）。
+  /// 当前已渲染的实时主进度值（`0.00..3.20`），已经过指数阻尼或快进曲线平滑处理。
   double get masterProgress => _masterProgress;
 
-  /// 用户滚轮或顶栏跳转设定的目标主进度值。
+  /// 滚轮输入或顶栏点击设定的目标主进度值。
   double get targetProgress => _targetProgress;
 
-  /// 外层 3D 主轴滚动锁状态（为 `true` 时忽略滚轮输入，防止与内层详情页/聊天列表抢夺滚轮）。
+  /// 外层 3D 主轴滚轮锁状态；为 `true` 时忽略滚轮输入，避免和内层详情页或聊天列表抢滚轮。
   bool get lockScroll => _lockScroll;
 
-  /// 当前是否正处于顶栏点击触发的 Animated Scrub Jump 自动飞行过程中。
+  /// 当前是否正处于顶栏点击触发的自动快进/倒放飞行过程中。
   bool get isScrubJumping => _isScrubJumping;
 
-  /// 锁定或解锁外层 3D 主轴滚动；状态变更时通知监听者同步更新 `ScrollytellingViewport.lockScroll`。
+  /// 开启或关闭外层 3D 主轴滚轮锁，值改变时通知监听方同步更新 `ScrollytellingViewport.lockScroll`。
   set lockScroll(bool value) {
     if (_lockScroll == value) return;
     _lockScroll = value;
     notifyListeners();
   }
 
-  /// Stage 1 开场标题淡出归一化进度（`0.0` 全亮 -> `1.0` 完全淡出）。
+  /// Stage 1 开场标题淡出的归一化进度（`0.0` 全亮 -> `1.0` 完全淡出）。
   double get introFadeProgress =>
       (_masterProgress / stage1End).clamp(0.0, 1.0);
 
-  /// Stage 2 3D 环绕特写与履历时间线归一化进度（`0.0` @ 0.25 -> `1.0` @ 1.50）。
+  /// Stage 2 3D 环绕特写与履历时间线的归一化进度（`0.0` @ 0.25 -> `1.0` @ 1.50）。
   double get orbitProgress =>
       ((_masterProgress - stage1End) / (stage2End - stage1End)).clamp(0.0, 1.0);
 
@@ -134,11 +138,11 @@ class NarrativeScrollController extends ChangeNotifier {
   double get dockProgress =>
       ((_masterProgress - stage2End) / (stage3End - stage2End)).clamp(0.0, 1.0);
 
-  /// Stage 4 右侧 72% 杂志画廊横向平移归一化进度（`0.0` @ 1.85 -> `1.0` @ 3.20）。
+  /// Stage 4 右侧 72% 杂志面板横向平移的归一化进度（`0.0` @ 1.85 -> `1.0` @ 3.20）。
   double get panelProgress =>
       ((_masterProgress - stage3End) / (maxProgress - stage3End)).clamp(0.0, 1.0);
 
-  /// 当前所处的四阶段离散幕次。
+  /// 当前主进度对应的离散阶段枚举。
   NarrativeStage get currentStage {
     if (_masterProgress < stage1End) return NarrativeStage.stage1Intro;
     if (_masterProgress < stage2End) return NarrativeStage.stage2Resume;
@@ -146,7 +150,7 @@ class NarrativeScrollController extends ChangeNotifier {
     return NarrativeStage.stage4SplitPanel;
   }
 
-  /// 当前应高亮的顶部悬浮胶囊栏章节（随向下正放与向上倒放实时双向同步）。
+  /// 当前顶部悬浮导航栏应该高亮的章节，随正放和倒放实时双向同步。
   NarrativeChapter get activeChapter {
     if (_masterProgress < stage1End) return NarrativeChapter.intro;
     if (_masterProgress < stage3End) return NarrativeChapter.resume;
@@ -156,7 +160,7 @@ class NarrativeScrollController extends ChangeNotifier {
     return NarrativeChapter.twin;
   }
 
-  /// 根据当前 `orbitProgress` 自动推算激活的 3D 机位预设名（无缝联动后端 `ExperienceDto.cameraPreset`）。
+  /// 根据当前 `orbitProgress` 算出当前激活的 3D 机位预设名，与后端 `ExperienceDto.cameraPreset` 保持一致。
   String activeCameraPreset(List<String> presets) {
     if (_masterProgress < stage1End) return 'intro_front';
     if (_masterProgress >= stage2End) return 'docked_left';
@@ -175,7 +179,7 @@ class NarrativeScrollController extends ChangeNotifier {
     _ensureTickerRunning();
   }
 
-  /// 解绑并销毁底层 `Ticker`，防止宿主页面销毁后发生内存泄漏。
+  /// 停止并销毁底层 `Ticker`，防止宿主页面销毁后继续回调导致内存泄漏。
   void detach() {
     _ticker?.stop();
     _ticker?.dispose();
@@ -183,26 +187,26 @@ class NarrativeScrollController extends ChangeNotifier {
     _lastTick = null;
   }
 
-  /// 处理原始滚轮/触控板纵向像素增量：`deltaY > 0` 向下正放，`deltaY < 0` 向上精确倒放。
+  /// 处理鼠标滚轮或触控板纵向像素增量：`deltaY > 0` 向下正放，`deltaY < 0` 向上精确倒放。
   void handleScrollDelta(double deltaY) {
     if (_lockScroll || deltaY == 0) return;
 
-    // 【核心交互手感】[规范] 若正处于顶栏 Animated Scrub Jump 自动飞行途中，
-    // 用户只要一动滚轮立刻打断自动动画并将 `_targetProgress` 对齐当前帧，实现零延迟人手接管！
+    // 如果此时正在执行顶栏点击触发的自动快进/倒放，只要用户一动滚轮就立刻打断自动飞行，
+    // 把目标位置对齐到当前画面进度，让手感第一时间回到用户手中。
     if (_isScrubJumping) {
       _isScrubJumping = false;
       _targetProgress = _masterProgress;
     }
 
-    // 【触控板防尖峰钳位】截断单帧超大增量（如 macOS 双指猛甩），防止镜头瞬间越过整个 Stage 2
+    // 限制单帧最大滚轮增量（防止 macOS 触控板双指猛甩一次跳过整个 Stage 2）。
     final clampedDelta = deltaY.clamp(-240.0, 240.0);
     _targetProgress = (_targetProgress + clampedDelta * wheelSensitivity)
         .clamp(minProgress, maxProgress);
     _ensureTickerRunning();
   }
 
-  /// **Animated Scrub Jump**：点击顶栏快捷章节时，按跨度自适应 `0.9s~2.2s` 时长，
-  /// 沿 `Curves.easeInOutCubic` 完整快进或倒放途经的全部 3D 动画帧，绝不生硬跳变！
+  /// 点击顶栏章节时启动平滑快进或倒放（Animated Scrub Jump），按跨度自适应 `0.9s~2.2s` 时长，
+  /// 沿 `Curves.easeInOutCubic` 完整播完途经的每一帧 3D 画面，不生硬跳变。
   void animateToProgress(double target) {
     final clamped = target.clamp(minProgress, maxProgress);
     final distance = (clamped - _masterProgress).abs();
@@ -216,7 +220,7 @@ class NarrativeScrollController extends ChangeNotifier {
     _scrubStart = _masterProgress;
     _scrubEnd = clamped;
     _scrubElapsed = 0.0;
-    // 【电影时长曲线】距离越长越舒展：最短 0.9s，跨越全轴（0.00 <-> 3.20）最长 2.2s
+    // 跨度越大时长越舒展：最短 0.9 秒，跨越全轴（0.00 <-> 3.20）最长 2.2 秒。
     final ratio = (distance / maxProgress).clamp(0.0, 1.0);
     _scrubDuration = 0.9 + ratio * 1.3;
     _targetProgress = clamped;
@@ -225,11 +229,11 @@ class NarrativeScrollController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 触发顶栏指定章节的 Animated Scrub Jump 平滑飞行。
+  /// 触发顶栏指定章节的平滑快进或倒放飞行动画。
   void animateToChapter(NarrativeChapter chapter) =>
       animateToProgress(chapter.targetProgress);
 
-  /// 瞬间定位到指定进度（仅用于浏览器深链直达如 `/projects/flsp-monorepo` 或测试初始化，不播放飞行动画）。
+  /// 立即定位到指定进度而不播放飞行动画，仅用于详情链接直达或单元测试初始化。
   void jumpToProgress(double value) {
     final clamped = value.clamp(minProgress, maxProgress);
     _isScrubJumping = false;
@@ -239,16 +243,16 @@ class NarrativeScrollController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 确定性单帧物理步进函数（同时驱动真实屏幕帧回调 `_onTick` 与单元测试毫秒级精准推进）。
+  /// 确定性单帧物理步进函数，既驱动真实屏幕帧回调 `_onTick`，也供单元测试按固定毫秒步长精确推进。
   void stepFrame(Duration delta) {
-    // 钳位最大单帧步长 `50ms`，防止用户切走浏览器标签页后再切回时产生巨大 `dt` 导致画面瞬移
+    // 把单帧最大时间步长限制在 `50ms`，避免切走浏览器标签页后再切回时因间隔过大导致画面瞬移。
     final dt = (delta.inMicroseconds / 1e6).clamp(0.0, 0.05);
     if (dt <= 0) return;
 
     var changed = false;
 
     if (_isScrubJumping) {
-      // 模式 A：Animated Scrub Jump 缓入缓出时间轴曲线推进（快进/倒放对称）
+      // 模式 A：Animated Scrub Jump 缓入缓出时间轴曲线推进（快进与倒放完全对称）。
       _scrubElapsed += dt;
       final linearT = (_scrubElapsed / _scrubDuration).clamp(0.0, 1.0);
       final curvedT = Curves.easeInOutCubic.transform(linearT);
@@ -264,9 +268,8 @@ class NarrativeScrollController extends ChangeNotifier {
         changed = true;
       }
     } else {
-      // 模式 B：帧率无关指数阻尼（Framerate-Independent Exponential Damping）
-      // 【物理公式】`alpha = 1 - e^(-lerpSpeed * dt)`：无论在 60Hz 普通屏还是 120Hz ProMotion 高刷屏，
-      // 任意时间间隔后的剩余距离衰减比例完全等价，彻底消除传统固定 `lerp(a, b, 0.1)` 的帧率依赖 Bug！
+      // 模式 B：帧率无关的指数阻尼追随（`alpha = 1 - e^(-lerpSpeed * dt)`）。
+      // 无论屏幕是 60Hz 还是 120Hz，经过同样的时间后剩余距离的衰减比例完全一致，不会因为高刷屏变快一倍。
       final diff = _targetProgress - _masterProgress;
       if (diff.abs() > 1e-4) {
         final alpha = (1.0 - _expDecay(lerpSpeed * dt)).clamp(0.0, 1.0);
@@ -309,7 +312,7 @@ class NarrativeScrollController extends ChangeNotifier {
     }
   }
 
-  /// 快速零分配 `e^(-x)` 有理逼近（`1 / (1 + x/4)^4`），在每帧极小 `dt` 下误差小于 0.1% 且免除 `dart:math` exp 开销。
+  /// `e^(-x)` 的有理逼近（`1 / (1 + x/4)^4`），在每帧极小 `dt` 下误差小于 0.1%，且免去调用 `dart:math` 的指数函数。
   double _expDecay(double x) {
     if (x <= 0) return 1.0;
     if (x > 12) return 0.0;
@@ -318,7 +321,7 @@ class NarrativeScrollController extends ChangeNotifier {
     return 1.0 / (sq * sq);
   }
 
-  // 【注解】@override：覆写 `ChangeNotifier.dispose`，先销毁底层 `Ticker` 再释放观察者链表，杜绝内存泄漏。
+  // 【注解】@override（Dart 内置注解）：覆写 `ChangeNotifier.dispose`，先停止并销毁底层 `Ticker` 再释放监听器列表。
   @override
   void dispose() {
     detach();

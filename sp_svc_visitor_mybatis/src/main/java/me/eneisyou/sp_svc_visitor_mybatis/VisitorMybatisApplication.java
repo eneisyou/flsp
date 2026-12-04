@@ -4,27 +4,36 @@ import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 /**
- * 【L1 文件定位】访客互动与统计微服务启动入口（100% 纯 MyBatis 4.0.1 对照组，默认监听 8182 端口）
+ * 【文件定位】访客互动与统计微服务启动入口类（sp_svc_visitor_mybatis/.../VisitorMybatisApplication.java）
  * <p>
- * - 核心定位：本服务是原 {@code sp_svc_visitor} 拆分后的纯 MyBatis 版本，彻底不含 JPA 与 Hibernate 依赖，
- *   但对外暴露的 8 个 HTTP 端点、入参校验、返回信封、防刷限流以及三张数据库表与 {@code sp_svc_visitor_jpa}
- *   （8082 端口）保持 100% 控制变量一致，方便横向对比纯 MyBatis 与纯 JPA 的真实开发与运行体验。
- * - 本模块重点教学主题：
- *   1) 纯 MyBatis 4.0.1 注解式 SQL、自增主键回填、原子 {@code @Update} 防高并发丢赞，以及无代理负担的纯 POJO Lombok 用法；
- *   2) Java 25 虚拟线程搭配正式转正的 {@code ScopedValue} 传递全链路追踪码（见 {@code VisitorTraceContext}）；
- *   3) Spring Framework 7 原生零外部依赖的并发保护 {@code @ConcurrencyLimit(20)}（见 {@code VisitorResilienceConfig}）；
- *   4) Spring {@code @Transactional} 全景实战：在纯 JDBC {@code DataSourceTransactionManager} 下同样完整跑通
- *      只读查询优化、全异常回滚、独立 {@code REQUIRES_NEW} 审计子事务与事务提交后虚拟线程发消息；
- *   5) RabbitMQ 主题交换机配合死信队列 DLQ 兜底（见 {@code VisitorEventConsumer}）。
+ * - 所属层级：访客互动领域微服务（纯 MyBatis 4.0.1 对照版本，默认端口 8182）-> 应用启动入口层。
+ * - 【作用与原理】
+ *   负责引导 Spring Boot 4 启动容器并监听 8182 端口（或环境变量 {@code PORT} 指定的端口），
+ *   串联本模块的五大核心实战能力：
+ *   <ol>
+ *     <li>纯 MyBatis 4.0.1 注解式 SQL 映射、插入后自增主键自动回填、数据库级原子 {@code @Update} 防高并发丢赞；</li>
+ *     <li>Java 25 虚拟线程搭配正式特性 {@code ScopedValue}（见 {@code VisitorTraceContext}）安全传递全链路追踪编号；</li>
+ *     <li>Spring Framework 7 原生并发保护 {@code @ConcurrencyLimit(20)}（见 {@code VisitorResilienceConfig}），保护数据库连接池；</li>
+ *     <li>Spring {@code @Transactional} 全景实战：在纯 JDBC {@code DataSourceTransactionManager} 下完整运行只读查询优化、
+ *         全异常回滚、独立 {@code REQUIRES_NEW} 审计子事务以及事务提交后虚拟线程异步发消息；</li>
+ *     <li>RabbitMQ 主题交换机配合死信交换机（DLX）和死信队列（DLQ）兜底异常消息（见 {@code VisitorEventConsumer}）。</li>
+ *   </ol>
+ * - 【对比学习】
+ *   与 {@code sp_svc_visitor_jpa}（默认端口 8082）相比，本服务彻底移除了 JPA 与 Hibernate 依赖，
+ *   但对外提供的 8 个 REST 接口路径、入参校验规则、统一返回格式以及三张物理表完全一致，方便直接横向对比。
+ * - 【调用链路】
+ *   JVM 执行 {@link #main(String[])} -> Spring Boot 自动装配内嵌虚拟线程 Tomcat、MyBatis 4 {@code SqlSessionFactory}、
+ *   {@code DataSourceTransactionManager}、Liquibase 与 {@code sp_lib_config} 公共自动配置 -> 扫描并注册本包下全部业务组件与 {@code @Mapper} 代理 Bean。
  */
-// 【注解】@SpringBootApplication：Spring Boot 顶层组合启动注解，负责开启自动装配并扫描 me.eneisyou.sp_svc_visitor_mybatis 包下全部组件。
-//   程序从下方 main 方法进入后，容器会自动装配虚拟线程版 Tomcat、MyBatis 4 SqlSessionFactory、Spring JDBC 事务管理器、Liquibase 与 RabbitMQ，
-//   同时保持启动类纯净，把 @EnableAsync 与 @EnableResilientMethods 隔离在 VisitorResilienceConfig 配置类中。
+// 【注解】@SpringBootApplication（Spring Boot 组合启动注解，等价于 @SpringBootConfiguration + @EnableAutoConfiguration + @ComponentScan）：
+//   触发自动配置并扫描 me.eneisyou.sp_svc_visitor_mybatis 包及其子包下的所有控制器、服务、配置类与 MyBatis 映射器。
+// 【规则级别】[工程规范] 启动类保持简洁，不直接堆叠 @EnableAsync 和 @EnableResilientMethods，而是拆到 VisitorResilienceConfig 中，
+//   避免局部切片测试误加载无关的后台代理组件。
 @SpringBootApplication
 public class VisitorMybatisApplication {
 
     /**
-     * 程序从命令行或容器入口启动的主方法，负责创建 Spring 容器并监听 8182（或环境变量 PORT 指定的）HTTP 端口。
+     * 【作用与原理】程序从命令行或容器入口启动的主方法，负责创建 Spring 容器并对外提供 HTTP 服务。
      */
     public static void main(String[] args) {
         SpringApplication.run(VisitorMybatisApplication.class, args);

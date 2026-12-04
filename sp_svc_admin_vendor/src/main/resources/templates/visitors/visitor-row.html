@@ -1,15 +1,21 @@
 <!--/*
   ==============================================================================
-  【L1 文件定位】单条访客留言表格行碎片（templates/visitors/visitor-row.html）
+  【文件定位】单条访客留言表格行碎片（templates/visitors/visitor-row.html）
   ------------------------------------------------------------------------------
-  - 职责：定义核心业务碎片 `th:fragment="row(msg)"`，同时服务于两种渲染场景：
-    1) 首次整页渲染：由 templates/visitors/list.html 通过 `th:replace="~{visitors/visitor-row :: row(${m})}"` 循环渲染；
-    2) HTMX 局部无刷新替换：当管理员点击「审核通过」时，VisitorAdminController#approveMessageHtmx
-       把已审核的 VisitorMessageDto 放入 Model("msg") 并直接返回 `"visitors/visitor-row :: row"`，
-       浏览器仅收到这一行 `<tr>` 并自动替换旧行，做到「整页与局部共享唯一 HTML 真相源」！
-  - 交互分工：
-    * 服务端状态更新（审核通过、删除落库）交由 HTMX（`hx-post` + `hx-target="closest tr"` + `hx-swap="outerHTML"`）；
-    * 纯本地交互态（删除前的二次确认按钮切换）交由 Alpine.js（`x-data="{ confirming: false }"`）。
+  - 所属层级：前端 Thymeleaf 业务组件模板层（visitors/）。
+  - 【作用与原理】
+    定义核心行级碎片 th:fragment="row(msg)"，同一份 HTML 模板同时承担两种渲染任务，实现整页与局部共享唯一模板源：
+    1. 整页首次加载：由 templates/visitors/list.html 通过 th:replace="~{visitors/visitor-row :: row(${m})}" 循环渲染；
+    2. HTMX 局部替换：点击「审核通过」后，VisitorAdminController#approveMessageHtmx 把最新 VisitorMessageDto
+       写入 Model("msg") 并直接返回 "visitors/visitor-row :: row"，浏览器只收到更新后的这一行 <tr> 并原地替换旧行。
+  - 【调用链路】
+    1. 审核通过：点击按钮 -> admin-htmx-csrf.js 写入 CSRF 请求头 -> HTMX 带 HX-Request: true 发 POST 到 /admin/visitors/{id}/approve ->
+       后端调用 sp_svc_visitor 的 PATCH 接口 -> 返回单行 <tr> HTML -> HTMX 按 hx-target="closest tr" + hx-swap="outerHTML" 原地替换；
+    2. 删除留言：Alpine.js（x-data="{ confirming: false }"）先在行内展开二次确认按钮，确认后 HTMX 发 POST 到 /admin/visitors/{id}/delete ->
+       收到 200 空体后按 hx-swap="outerHTML swap:200ms" 淡出移除该行。
+  - 【避坑提醒】
+    因为本文件直接被 VisitorAdminController#approveMessageHtmx 作为局部碎片返回，必须使用 Thymeleaf 服务端注释 <!--/* ... */-->
+    （渲染时自动剥离），而不要写会被原样输出给浏览器的普通 HTML 注释 <!-- ... -->。
   ==============================================================================
 */-->
 <!DOCTYPE html>
@@ -22,7 +28,7 @@
         class="align-top transition hover:bg-surface-elevated/40">
         <td class="px-3 py-3.5">
             <strong class="font-semibold text-ink" th:text="${msg.visitorName()}">Visitor</strong>
-            <!--/* 空安全拼接访客公司与职位，避免任一字段为 null 时在页面渲染出 "null" 字面量 */-->
+            <!--/* 先做空值判断再拼接公司与职位，防止任一字段为 null 时在页面上印出 "null" 字符串 */-->
             <div class="mt-0.5 text-xs text-muted"
                  th:text="${(msg.company() != null ? msg.company() : '') + (msg.role() != null ? ' · ' + msg.role() : '')}">
             </div>
@@ -48,7 +54,7 @@
         </td>
         <td class="px-3 py-3.5">
             <div class="flex flex-wrap items-center gap-2">
-                <!--/* HTMX 无刷新审核表单：携带 HX-Request: true 与 CSRF 头提交，服务端直接返回本碎片替换当前 <tr> */-->
+                <!--/* HTMX 无刷新审核表单：携带 HX-Request: true 与 CSRF 请求头提交，后端直接返回本碎片替换当前 <tr> */-->
                 <form th:if="${!msg.approved()}"
                       th:action="@{/admin/visitors/{id}/approve(id=${msg.id()})}"
                       th:attr="hx-post=@{/admin/visitors/{id}/approve(id=${msg.id()})}"

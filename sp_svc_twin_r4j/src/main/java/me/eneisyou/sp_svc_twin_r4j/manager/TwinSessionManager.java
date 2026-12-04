@@ -14,56 +14,79 @@ import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 【L1 文件定位】数字分身会话持久化管理器（日本及全球企业生产主流路线：{@code StringRedisTemplate} + Jackson 3 JSON + 显式 {@code Duration} TTL）
+ * 【文件定位】数字分身会话持久化管理器（sp_svc_twin_r4j/.../manager/TwinSessionManager.java）
  * <p>
- * - 为什么日本与全球大多数真实生产项目都偏爱 {@code StringRedisTemplate} + 显式 JSON，而不是 Spring Data Redis 的 {@code @RedisHash}？
- *   1) <b>Key 命名 100% 可控透明</b>：本类严格使用 {@code twin:session:<sessionId>} 这一条干净清晰的规范键，
- *      没有任何框架私下偷偷生成的辅助 Set 索引键或幽灵键（{@code @RedisHash} 默认会为每条记录额外维护全量主键 Set 与 {@code :phantom} 过期副本键，
- *      在高并发业务里极易导致 Redis 内存隐性膨胀，且过期清理高度依赖 Redis Keyspace Notifications 配置）；
- *   2) <b>值内容直观易排查</b>：值就是人类可直接阅读的标准 JSON 字符串，半夜线上值班排查故障时，运维同学直接执行一句
- *      {@code redis-cli GET twin:session:bob@tech.co} 就能一眼看清全部字段，而不需要面对乱码 JDK 字节序列化或晦涩的 Hash 元数据；
- *   3) <b>TTL 过期语义清晰可靠</b>：每次写入直接通过原子命令 {@code opsForValue().set(key, json, Duration.ofMinutes(30))} 一次性同时写入
- *      数据和 30 分钟过期时间，每次新对话到来自动覆盖刷新 TTL，彻底杜绝“值写进去了但 EXPIRE 没执行导致永不过期”的内存泄漏隐患。
- * - 双模高可用设计：
- *   * 当 {@code me.eneisyou.sp-svc-twin.redis-enabled=true} 且容器中存在 {@link StringRedisTemplate} 时，读写外部 Redis 集群；
- *   * 当该开关为 {@code false}（本地开发、单元测试与 Serverless 零中间件模式默认状态）或外部 Redis 发生网络闪断时，
- *     自动平滑降级到进程内 {@link ConcurrentHashMap}，保证数字分身核心对话主链路永不因缓存层异常而中断。
- * - 上下游引用：
- *   * 上游调用方：{@link me.eneisyou.sp_svc_twin_r4j.service.TwinChatService#chat} 在每次对话结束时记录会话轮次；
- *   * 序列化组件：使用 Spring Boot 4.2 默认自动装配的 Jackson 3 {@link JsonMapper}（位于 {@code tools.jackson.databind.json} 包下）。
+ * - 所属层级：后端通用能力管理层（manager/），专门负责对接外部 Redis 缓存并处理故障降级。
+ * - 【作用与原理】
+ *   负责把每位访客与数字分身的最近一轮问答快照保存起来，并在每次新提问时自动续期 30 分钟：
+ *   1. 当 {@code me.eneisyou.sp-svc-twin.redis-enabled=true} 且容器中存在 {@link StringRedisTemplate} 时，
+ *      用 Jackson 3 的 {@link JsonMapper} 把 {@link TwinSessionSnapshot} 转成人类可读的标准 JSON，
+ *      写入规范键 {@code twin:session:<sessionId>} 并通过一条原子命令同时设置 30 分钟过期时间；
+ *   2. 当开关关闭（本地开发或无中间件模式默认状态）或外部 Redis 发生断网闪断时，
+ *      自动切回进程内的 {@link ConcurrentHashMap}，确保对话主流程绝不因缓存故障而报错。
+ * - 【对比学习】为什么真实生产项目几乎都用 {@code StringRedisTemplate} + 显式 JSON，而不是 Spring Data Redis 的 {@code @RedisHash}？
+ *   <ul>
+ *     <li><b>Key 命名 100% 透明可控</b>：这里只写入 {@code twin:session:<id>} 一条干净的键，不会像 {@code @RedisHash}
+ *         那样在背后偷偷多建一堆全量主键 Set 索引和 {@code :phantom} 幽灵过期键，避免 Redis 内存莫名膨胀；</li>
+ *     <li><b>运维排查直观</b>：值就是明文 UTF-8 JSON，线上值班执行 {@code redis-cli GET twin:session:bob@tech.co} 就能直接看懂；</li>
+ *     <li><b>过期时间原子生效</b>：通过 {@code set(key, json, SESSION_TTL)} 一次性完成写入和设过期时间，杜绝忘设过期导致内存泄漏。</li>
+ *   </ul>
+ * - 【依赖来源】
+ *   <ul>
+ *     <li>{@code redisTemplateProvider}：由 {@code spring-boot-starter-data-redis} 自动配置注册的 {@link StringRedisTemplate}，
+ *         这里用 {@link ObjectProvider} 包装成可选注入，防止无 Redis 环境启动报错；</li>
+ *     <li>{@code jsonMapper}：Spring Boot 4.2 自动装配的 Jackson 3 核心序列化器（位于 {@code tools.jackson.databind.json} 包下）；</li>
+ *     <li>{@code redisEnabled}：通过 {@code @Value} 读取 {@code application.yaml} 中的 {@code me.eneisyou.sp-svc-twin.redis-enabled}。</li>
+ *   </ul>
+ * - 【调用链路】
+ *   {@code TwinChatService#chat} 每轮回答生成后调用 {@link #recordTurn} → 写入 Redis 或本地内存降级表 →
+ *   后续轮次和单元测试可通过 {@link #findById} 读取最新轮次与问答摘要。
  */
-// 【注解】@Slf4j：Lombok 编译期日志注入注解，自动为本类生成私有的 SLF4J Logger 字段，用于在 Redis 写入失败或反序列化异常时输出清晰的降级告警日志。
+// 【注解】@Slf4j（来自 Lombok）：编译期生成静态日志字段 `log`，用于在 Redis 读写失败并切回内存兜底时打印告警。
 @Slf4j
-// 【注解】@Component：将本会话管理器注册为 Spring 容器托管的单例组件，供 TwinChatService 构造器注入，同时也便于在集成测试中直接注入核查会话快照。
+// 【注解】@Component（来自 Spring Framework）：将本管理器注册为 Spring 容器单例 Bean，供 `TwinChatService` 构造器注入。
 @Component
 public class TwinSessionManager {
 
+    // =========================================================================
+    // 【分区】Redis 键前缀与会话过期时长常量
+    // =========================================================================
+
     /**
-     * 【作用】统一规范 Redis 键前缀，严格遵循「业务域:实体类型:唯一标识」的企业级 Redis 命名约定，便于监控分片与按前缀巡检。
+     * 【作用与原理】统一的 Redis 键前缀，遵守“业务模块:数据类型:唯一编号”的常见命名习惯，便于线上按前缀监控和清理。
      */
     public static final String KEY_PREFIX = "twin:session:";
 
     /**
-     * 【作用】单会话滑动过期时长固定为 30 分钟，每次访客发起新一轮对话都会重新写入并续期 30 分钟，不活跃会话自动由 Redis 回收内存。
+     * 【作用与原理】单次会话的滑动过期时长为 30 分钟；每次收到同一位访客的新提问都会覆盖写入并重新计时 30 分钟。
      */
     public static final Duration SESSION_TTL = Duration.ofMinutes(30);
 
+    // 【依赖来源】可选的 `StringRedisTemplate` 提供者（由 Spring Data Redis 自动装配，未启用或测试时允许为空）
     private final ObjectProvider<StringRedisTemplate> redisTemplateProvider;
+    // 【依赖来源】Spring Boot 4.2 自动装配的 Jackson 3 `JsonMapper` 单例 Bean
     private final JsonMapper jsonMapper;
+    // 【依赖来源】来自 `application.yaml` 的布尔开关，决定是否真正访问外部 Redis
     private final boolean redisEnabled;
-    // 进程内线程安全内存降级容器：当未开启外部 Redis 或 Redis 短暂不可达时接管会话读写，确保主业务零报错降级运行
+    // 【作用与原理】本地进程内线程安全内存降级表：当未开启外部 Redis 或 Redis 短暂不可达时接管会话读写，保障主业务不断线
     private final ConcurrentHashMap<String, TwinSessionSnapshot> fallbackMemoryStore = new ConcurrentHashMap<>();
 
+    // =========================================================================
+    // 【分区】构造器（Spring 容器主构造器 + 纯单元测试便捷构造器）
+    // =========================================================================
+
     /**
-     * 【作用】Spring 容器主构造器，显式注入可选的 {@link StringRedisTemplate}、Spring Boot 4.2 自动装配的 Jackson 3 {@link JsonMapper}
-     * 以及 Redis 启用开关，满足多构造器场景下的唯一自动装配约定。
+     * 【作用与原理】供 Spring 容器自动注入使用的主构造器。
+     * 【避坑提醒】因为本类同时重载了下面那个两参数的测试构造器，如果这里不显式写 {@code @Autowired}，
+     * Spring 启动时就不知道该选哪一个构造器来创建 Bean，会直接启动失败！
      */
-    // 【注解】@Autowired：因为本类同时提供了一个方便纯单元测试使用的两参数构造器，所以必须在主构造器上显式标注 @Autowired，明确指示 Spring 容器优先选用此构造器完成依赖注入。
+    // 【注解】@Autowired（来自 Spring Framework）：在多构造器类中明确指定由 Spring 使用当前构造器完成依赖注入。
+    // 【规则级别】[框架强制] 只有一个构造器时可省略 `@Autowired`；一旦存在多个构造器，必须用 `@Autowired` 指明主构造器。
     @Autowired
     public TwinSessionManager(
             ObjectProvider<StringRedisTemplate> redisTemplateProvider,
             JsonMapper jsonMapper,
-            // 【注解】@Value：从 application.yaml 读取 me.eneisyou.sp-svc-twin.redis-enabled 开关，未配置时默认回退为 false，确保无 Redis 环境也能零依赖直接启动。
+            // 【注解】@Value（来自 Spring Framework）：读取 `me.eneisyou.sp-svc-twin.redis-enabled`，未配置时默认 `false`。
             @Value("${me.eneisyou.sp-svc-twin.redis-enabled:false}") boolean redisEnabled
     ) {
         this.redisTemplateProvider = redisTemplateProvider;
@@ -72,7 +95,7 @@ public class TwinSessionManager {
     }
 
     /**
-     * 【作用】面向纯 Mockito 单元测试的便捷构造器，内部自动构建默认 Jackson 3 {@link JsonMapper} 实例，无需启动 Spring 容器即可直接验证序列化与内存降级逻辑。
+     * 【作用与原理】供纯 Mockito 单元测试直接 {@code new} 的两参数便捷构造器，内部自动创建默认 Jackson 3 {@link JsonMapper}。
      */
     public TwinSessionManager(
             ObjectProvider<StringRedisTemplate> redisTemplateProvider,
@@ -81,8 +104,15 @@ public class TwinSessionManager {
         this(redisTemplateProvider, JsonMapper.builder().build(), redisEnabled);
     }
 
+    // =========================================================================
+    // 【分区】会话写入、查询与键名拼接方法
+    // =========================================================================
+
     /**
-     * 【作用】记录访客与数字分身完成的一次对话轮次，自动累计轮数并刷新 30 分钟滑动 TTL；无论 Redis 是否在线都返回最新的不可变快照。
+     * 【作用与原理】记录一次最新问答，把历史轮次加 1、截取不超过 120 字的回答预览，并优先写入 Redis（同时刷新 30 分钟 TTL）；
+     * 如果未开启 Redis 或写入抛异常，则自动保存到本地内存表并把新快照返回给调用方。
+     * 【数据流向】会话标识 + 问题 + 回答 → 查旧轮次算出 {@code nextTurn} → 组装不可变 {@link TwinSessionSnapshot} →
+     * Jackson 3 转 JSON 写入 {@code twin:session:<id>}（失败则写入 {@code fallbackMemoryStore}）→ 返回新快照。
      */
     public TwinSessionSnapshot recordTurn(String sessionId, String question, String answer) {
         String safeSessionId = normalizeSessionId(sessionId);
@@ -106,7 +136,7 @@ public class TwinSessionManager {
             if (redisTemplate != null) {
                 try {
                     String redisKey = buildRedisKey(safeSessionId);
-                    // 使用 Jackson 3 JsonMapper 将不可变 Java 25 Record 序列化为标准可读 JSON 字符串，并原子写入且续期 30 分钟 TTL
+                    // 用 Jackson 3 把 Java 25 record 转成标准 JSON 字符串，并通过单条原子命令写入数据及 30 分钟过期时间
                     String payloadJson = jsonMapper.writeValueAsString(updated);
                     redisTemplate.opsForValue().set(redisKey, payloadJson, SESSION_TTL);
                     return updated;
@@ -121,7 +151,7 @@ public class TwinSessionManager {
     }
 
     /**
-     * 【作用】按规范会话标识查询最近保存的会话快照；优先尝试从外部 Redis 读取并反序列化 JSON，异常或未启用 Redis 时自动回退本地内存表。
+     * 【作用与原理】根据规范会话编号查询最近保存的快照；优先读 Redis 并用 Jackson 3 解析 JSON，未开 Redis 或读失败时自动回退本地内存表。
      */
     public Optional<TwinSessionSnapshot> findById(String sessionId) {
         String safeSessionId = normalizeSessionId(sessionId);
@@ -137,7 +167,7 @@ public class TwinSessionManager {
                     }
                     return Optional.of(jsonMapper.readValue(json, TwinSessionSnapshot.class));
                 } catch (Exception ex) {
-                    log.warn("[TwinSession][R4J] StringRedisTemplate 读取或反序列化失败，已自动回退本地内存存储 sessionId={} err={}",
+                    log.warn("[TwinSession][R4J] StringRedisTemplate 读取或反序列化失败，已自动降级为本地内存存储 sessionId={} err={}",
                             safeSessionId, ex.getMessage());
                 }
             }
@@ -146,7 +176,7 @@ public class TwinSessionManager {
     }
 
     /**
-     * 【作用】按统一企业级命名规范拼接最终 Redis 物理键名（形如 {@code twin:session:bob@tech.co}），方便调用方与测试精准核对键名。
+     * 【作用与原理】按统一命名规范拼接最终 Redis 物理键名（例如 {@code twin:session:bob@tech.co}），方便调用方和测试核对。
      */
     public String buildRedisKey(String sessionId) {
         return KEY_PREFIX + normalizeSessionId(sessionId);

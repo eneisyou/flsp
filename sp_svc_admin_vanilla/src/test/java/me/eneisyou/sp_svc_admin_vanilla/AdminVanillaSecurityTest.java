@@ -36,36 +36,49 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * 【L1 文件定位】{@code sp_svc_admin_vanilla} 全链路安全、静态资源可达性与 Spring 7 {@code @Retryable} 集成测试
+ * 【文件定位】{@code sp_svc_admin_vanilla} 全链路安全、静态资源可达性与 Spring 7 {@code @Retryable} 集成测试（sp_svc_admin_vanilla/src/test/.../AdminVanillaSecurityTest.java）
  * <p>
- * - 职责：在零外部下游微服务的隔离环境下，通过真实 Spring Security 7 过滤链与 Thymeleaf 业务域模板引擎验证：
- *   1) 未认证 302 重定向与登录页匿名渲染；
- *   2) 纯原生模块化 CSS（{@code base.css / layout.css / components.css}）与原生 ES JS
- *      （{@code admin-csrf.js / confirm-dialog.js / visitor-actions.js}）全部匿名返回 {@code 200 OK}；
- *   3) RBAC 角色隔离（{@code USER -> 403}，{@code ADMIN -> 200} 完整渲染业务域模板组合）；
- *   4) CSRF 防线（漏传令牌 403、合法令牌提交走 PRG 302）；
- *   5) 原生 {@code fetch()} 渐进增强审核分支（携带 {@code X-Requested-With: fetch} + CSRF 返回 200 JSON）；
- *   6) Spring Framework 7 原生 {@code @Retryable} 在下游首次瞬时故障后自动重试恢复。
+ * - 所属层级：后端自动化集成测试层。
+ * - 【作用与原理】
+ *   在不启动外部 {@code sp_svc_resume}（8081）和 {@code sp_svc_visitor}（8082）的前提下，
+ *   拉起完整的 Spring Boot 应用上下文、真实的 Spring Security 7 过滤链以及 Thymeleaf 模板引擎，
+ *   用 {@code @MockitoBean} 替换两个下游声明式 HTTP 客户端，一次性验证 6 条核心能力：
+ *   1. 未认证用户访问 {@code /admin} 被 302 重定向到 {@code /admin/login}；
+ *   2. 登录页以及全部 6 个纯原生 CSS/JS 静态资源允许匿名访问并返回 {@code 200 OK}；
+ *   3. 角色权限隔离（{@code USER} 返回 403，{@code ADMIN} 返回 200 并正确渲染母版、指标卡片、确认弹窗与 CSRF 元数据）；
+ *   4. CSRF 防护生效（漏传令牌被拦返回 403；带上令牌提交合法表单走 PRG 302 跳转）；
+ *   5. 原生 {@code fetch()} 渐进增强审核分支（携带 {@code X-Requested-With: fetch} + CSRF 返回 200 JSON）；
+ *   6. Spring Framework 7 原生 {@code @Retryable} 在下游首调瞬时异常后自动重试并成功渲染列表页。
+ * - 【依赖来源】
+ *   <ul>
+ *     <li>{@code context}：由 {@code @SpringBootTest} 启动的完整 {@link WebApplicationContext} 自动注入；</li>
+ *     <li>{@code resumeAdminClient} 与 {@code visitorAdminClient}：通过 {@code @MockitoBean} 覆盖 {@code AdminHttpClientConfig} 注册的真实动态代理 Bean，使测试完全隔离外部网络；</li>
+ *     <li>{@code mockMvc}：在 {@link #setUp()} 中通过 {@code MockMvcBuilders.webAppContextSetup(context).apply(springSecurity())} 挂载真实安全过滤器链。</li>
+ *   </ul>
  */
-// 【注解】@SpringBootTest：加载完整 Spring Boot 4.2 应用上下文，覆盖安全过滤链、Thymeleaf 模板渲染、静态资源映射与 @Retryable 代理。
+// 【注解】@SpringBootTest（来自 Spring Boot Test）：启动完整的 Spring Boot 4 应用上下文，真实加载 AdminSecurityConfig、AdminResilienceConfig、Thymeleaf 模板和静态资源映射。
 @SpringBootTest
 class AdminVanillaSecurityTest {
 
-    // 【注解】@Autowired：注入 WebApplicationContext，供下方 MockMvcBuilders 装配真实的 Servlet 与安全过滤链。
+    // =========================================================================
+    // 【分区】一、测试上下文、MockMvc 与下游声明式客户端替身装配
+    // =========================================================================
+
+    // 【注解】@Autowired（来自 Spring Framework）：从测试应用上下文注入 WebApplicationContext，供下方装配挂载了安全链的 MockMvc。
     @Autowired
     private WebApplicationContext context;
 
     private MockMvc mockMvc;
 
-    // 【注解】@MockitoBean：Spring Boot 4 测试替身注解，将下游简历服务 @HttpExchange 客户端替换为可控 Mock。
+    // 【注解】@MockitoBean（来自 Spring Framework 7 / Spring Boot 4 Test）：用可控 Mockito 替身替换容器中由 AdminHttpClientConfig 注册的 ResumeAdminClient 代理 Bean。
     @MockitoBean
     private ResumeAdminClient resumeAdminClient;
 
-    // 【注解】@MockitoBean：将下游访客服务 @HttpExchange 客户端替换为可控 Mock。
+    // 【注解】@MockitoBean（来自 Spring Framework 7 / Spring Boot 4 Test）：用可控 Mockito 替身替换容器中由 AdminHttpClientConfig 注册的 VisitorAdminClient 代理 Bean。
     @MockitoBean
     private VisitorAdminClient visitorAdminClient;
 
-    // 【注解】@BeforeEach：每个测试方法前构建挂载了真实 springSecurity() 过滤链的 MockMvc。
+    // 【注解】@BeforeEach（来自 JUnit 5）：在每条测试方法执行前重建 MockMvc，并显式通过 .apply(springSecurity()) 挂上真实的 Spring Security 7 过滤器链。
     @BeforeEach
     void setUp() {
         mockMvc = MockMvcBuilders.webAppContextSetup(context)
@@ -73,9 +86,13 @@ class AdminVanillaSecurityTest {
                 .build();
     }
 
-    // 【注解】@Test：告诉 JUnit 5 测试引擎运行这条安全校验用例，用来验证未登录用户访问受保护的管理首页时会被拦截并 302 重定向到自定义登录页。
+    // =========================================================================
+    // 【分区】二、登录重定向、匿名静态资源白名单与 RBAC 角色隔离验证
+    // =========================================================================
+
+    // 【注解】@Test（来自 JUnit 5）：标记本方法为一条可执行测试用例，验证未登录访问受保护管理首页时会被 302 重定向到自定义登录页。
     @Test
-    // 【注解】@DisplayName：在测试报告和 IDE 测试树中显示通俗中文标题，说明本用例验证未登录访问 /admin 会被安全过滤链自动跳去登录页。
+    // 【注解】@DisplayName（来自 JUnit 5）：为测试报告与 IDE 测试树指定易读的中文用例标题。
     @DisplayName("未认证访问 /admin 应被 Spring Security 7 重定向至 /admin/login")
     void shouldRedirectUnauthenticatedToLogin() throws Exception {
         mockMvc.perform(get("/admin"))
@@ -83,9 +100,9 @@ class AdminVanillaSecurityTest {
                 .andExpect(redirectedUrl("/admin/login"));
     }
 
-    // 【注解】@Test：验证自定义登录页及全部纯原生 CSS/JS 静态资源均在安全白名单中匿名返回 200 OK。
+    // 【注解】@Test（来自 JUnit 5）：标记本方法为测试用例，验证登录页及全部 6 个纯原生 CSS/JS 静态资源都在匿名放行白名单中。
     @Test
-    // 【注解】@DisplayName：为测试报告提供清晰的中文说明，表明本用例专门核对登录页以及 6 个纯原生静态 CSS/JS 文件都允许未登录访问。
+    // 【注解】@DisplayName（来自 JUnit 5）：在测试报告中标明本用例检查登录页和全部纯原生静态资源的匿名 200 可达性。
     @DisplayName("登录页与全部纯原生模块化 CSS / ES JS 静态资源应允许匿名访问并返回 200 OK")
     void shouldAllowAnonymousLoginPageAndVanillaStaticResources() throws Exception {
         mockMvc.perform(get("/admin/login"))
@@ -102,11 +119,11 @@ class AdminVanillaSecurityTest {
         mockMvc.perform(get("/js/visitor-actions.js")).andExpect(status().isOk());
     }
 
-    // 【注解】@Test：验证 ADMIN 角色可正常访问控制台总览，并渲染 common/layout、dashboard/stat-card 与 dashboard/profile-form。
+    // 【注解】@Test（来自 JUnit 5）：标记本方法为测试用例，验证持有 ADMIN 角色时可以访问总览页并渲染母版、指标卡、确认弹窗与 CSRF 隐藏域。
     @Test
-    // 【注解】@WithMockUser：在测试安全上下文中模拟已登录的 ROLE_ADMIN 管理员身份，省去先发一遍表单登录请求的测试样板代码。
+    // 【注解】@WithMockUser（来自 Spring Security Test）：在本次测试的安全上下文中注入已认证的 ROLE_ADMIN 管理员身份，无需先模拟 POST 登录流程。
     @WithMockUser(username = "admin", roles = "ADMIN")
-    // 【注解】@DisplayName：在测试报告中清楚说明本用例验证管理员角色可以正常访问控制台并渲染纯原生业务域 Thymeleaf 模板组合。
+    // 【注解】@DisplayName（来自 JUnit 5）：在测试报告中说明本用例验证 ADMIN 角色可正常渲染仪表盘模板组合。
     @DisplayName("拥有 ADMIN 角色应可访问控制台并渲染纯原生业务域 Thymeleaf 模板组合")
     void shouldAllowAdminAccessToDashboard() throws Exception {
         ProfileDto profile = new ProfileDto(
@@ -127,22 +144,26 @@ class AdminVanillaSecurityTest {
                 .andExpect(content().string(containsString("name=\"_csrf\"")));
     }
 
-    // 【注解】@Test：验证仅持有普通 USER 角色时访问管理页面被拒绝并返回 403 Forbidden。
+    // 【注解】@Test（来自 JUnit 5）：标记本方法为测试用例，验证普通 USER 角色越权访问后台首页会被 Spring Security 拒绝并返回 403。
     @Test
-    // 【注解】@WithMockUser：向本次测试请求的安全上下文中模拟塞入普通 USER 角色身份，用来验证已登录但权限不够时的越权拦截。
+    // 【注解】@WithMockUser（来自 Spring Security Test）：模拟仅持有 ROLE_USER 的已登录普通用户，验证基于角色的访问控制（RBAC）。
     @WithMockUser(username = "guest", roles = "USER")
-    // 【注解】@DisplayName：在测试树里显示清楚的中文说明，表明这条用例是在验证普通 USER 角色越权访问后台首页会被返回 403 拒绝。
+    // 【注解】@DisplayName（来自 JUnit 5）：在测试报告中说明本用例验证普通 USER 角色访问 /admin 返回 403 Forbidden。
     @DisplayName("普通 USER 角色访问 /admin 应返回 403 Forbidden")
     void shouldForbidNonAdminUser() throws Exception {
         mockMvc.perform(get("/admin"))
                 .andExpect(status().isForbidden());
     }
 
-    // 【注解】@Test：验证 CSRF 保护生效（漏传 403）且合法 CSRF 表单提交按 PRG 重定向至项目列表。
+    // =========================================================================
+    // 【分区】三、CSRF 防护、PRG 表单提交、原生 fetch() 渐进增强与 Spring 7 @Retryable 验证
+    // =========================================================================
+
+    // 【注解】@Test（来自 JUnit 5）：标记本方法为测试用例，同时验证漏传 CSRF 返回 403 以及携带合法 CSRF 提交表单后走 PRG 302 跳转。
     @Test
-    // 【注解】@WithMockUser：向本次测试的安全上下文中模拟塞入 ADMIN 管理员身份，让 POST /admin/projects 通过角色权限检查以便专心验证 CSRF。
+    // 【注解】@WithMockUser（来自 Spring Security Test）：注入 ADMIN 管理员身份，使请求通过角色校验后聚焦测试 CSRF 防线与表单创建流程。
     @WithMockUser(username = "admin", roles = "ADMIN")
-    // 【注解】@DisplayName：在测试报告里直观说明本用例同时验证漏传 CSRF 令牌被拒绝，以及带上合法令牌提交表单后按 PRG 模式重定向回列表页。
+    // 【注解】@DisplayName（来自 JUnit 5）：在测试报告中清晰说明本用例覆盖 CSRF 拦截与合法表单 PRG 重定向两条断言。
     @DisplayName("缺失 CSRF 应拦截返回 403；携带 CSRF 提交合法项目表单应按 PRG 重定向至项目列表")
     void shouldEnforceCsrfAndCreateProjectWithPrgRedirect() throws Exception {
         mockMvc.perform(post("/admin/projects")
@@ -166,11 +187,11 @@ class AdminVanillaSecurityTest {
                 .andExpect(redirectedUrl("/admin/projects"));
     }
 
-    // 【注解】@Test：验证原生 ES JS 携带 X-Requested-With: fetch 与 CSRF 令牌审核留言时返回 200 JSON 响应。
+    // 【注解】@Test（来自 JUnit 5）：标记本方法为测试用例，验证原生 fetch() 携带 X-Requested-With: fetch 与 CSRF 令牌审核留言返回 200 JSON。
     @Test
-    // 【注解】@WithMockUser：向本次测试的安全上下文中模拟塞入 ADMIN 管理员身份，以便正常调用受权限保护的访客留言审核端点。
+    // 【注解】@WithMockUser（来自 Spring Security Test）：注入 ADMIN 管理员身份以访问受保护的访客审核接口。
     @WithMockUser(username = "admin", roles = "ADMIN")
-    // 【注解】@DisplayName：在测试报告中说明本用例验证浏览器原生 fetch() 带上 CSRF 令牌和特征头发起审核后，后端返回 200 JSON 并标记已通过。
+    // 【注解】@DisplayName（来自 JUnit 5）：在测试报告中标明本用例验证原生 fetch() 异步审核分支返回 200 JSON 并标记已公开。
     @DisplayName("原生 fetch() 审核留言（X-Requested-With: fetch + CSRF）应返回 200 JSON 并标记已审核")
     void shouldApproveVisitorViaNativeFetchWithCsrf() throws Exception {
         VisitorMessageDto approved = new VisitorMessageDto(
@@ -188,17 +209,18 @@ class AdminVanillaSecurityTest {
                 .andExpect(jsonPath("$.data.approved").value(true));
     }
 
-    // 【注解】@Test：验证 Spring Framework 7 原生 @Retryable 在下游首调瞬断后自动重试并成功渲染项目列表页。
+    // 【注解】@Test（来自 JUnit 5）：标记本方法为测试用例，验证 AdminResilienceConfig + AdminGatewayService 上的 Spring 7 原生 @Retryable 生效。
     @Test
-    // 【注解】@WithMockUser：向本次测试的安全上下文中模拟塞入 ADMIN 管理员身份，使 MockMvc 能够合法请求受保护的 /admin/projects 列表页。
+    // 【注解】@WithMockUser（来自 Spring Security Test）：注入 ADMIN 管理员身份以访问受保护的 /admin/projects 页面。
     @WithMockUser(username = "admin", roles = "ADMIN")
-    // 【注解】@DisplayName：在测试树里用通俗中文标明本用例专门验证 Spring 7 原生 @Retryable 遇到下游首次网络抖动后会自动重试并恢复渲染。
+    // 【注解】@DisplayName（来自 JUnit 5）：在测试报告中说明本用例验证下游首次异常后自动重试并成功渲染项目列表。
     @DisplayName("Spring 7 原生 @Retryable：下游首次网络抖动后应自动重试并成功渲染项目列表")
     void shouldRetryTransientReadFailureViaSpring7Retryable() throws Exception {
         ProjectDto sample = new ProjectDto(
                 1L, "retry-vanilla-demo", "Vanilla 重试恢复验证项目", null, "云原生",
                 "验证 Spring 7 原生 @Retryable 自动重试", null, null, List.of("Spring 7", "Vanilla JS"), null, null, true, 1
         );
+        // 设定替身行为：第 1 次调用抛出瞬时运行时异常，第 2 次重试调用返回正常数据
         when(resumeAdminClient.listProjects())
                 .thenThrow(new RuntimeException("Transient network blip"))
                 .thenReturn(ApiResponse.ok(List.of(sample)));
@@ -208,6 +230,7 @@ class AdminVanillaSecurityTest {
                 .andExpect(content().string(containsString("Vanilla 重试恢复验证项目")))
                 .andExpect(content().string(containsString("id=\"project-row-1\"")));
 
+        // 断言下游客户端确实被连续调用了 2 次（1 次首次失败 + 1 次重试成功），证明 @Retryable 代理已真实生效
         verify(resumeAdminClient, times(2)).listProjects();
     }
 }

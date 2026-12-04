@@ -1,15 +1,19 @@
 <!--/*
   ==============================================================================
-  【L1 文件定位】单个精选项目表格行碎片（templates/projects/project-row.html）
+  【文件定位】单个作品集项目表格行碎片（templates/projects/project-row.html）
   ------------------------------------------------------------------------------
-  - 职责：定义可复用的单行项目渲染碎片 `th:fragment="row(project)"`，并结合 Alpine.js 行内二次确认态
-    与 HTMX 无刷新删除（hx-post + hx-target="closest tr" + hx-swap="outerHTML swap:200ms"）。
-  - Java 25 Record 模板调用注意：
-    ProjectDto 是不可变 Java 25 Record，在 Thymeleaf SpEL 中统一使用带括号的访问器方法
-    （例如 `${project.title()}`、`${project.id()}`），确保在 JVM 与 GraalVM Native Image 下均稳定解析。
-  - 上下游引用：
-    * 被 templates/projects/list.html 通过 `th:replace="~{projects/project-row :: row(${p})}"` 调用；
-    * 删除请求命中 ResumeAdminController#deleteProjectHtmx（返回 200 空体移除整行）或回退传统 PRG 路由。
+  - 所属层级：前端 Thymeleaf 业务组件模板层（projects/）。
+  - 【作用与原理】
+    定义可复用的单行项目碎片 th:fragment="row(project)"，并组合两层交互能力：
+    1. Alpine.js（x-data="{ confirming: false }"）负责点击「删除」后原地展开「确认删除 / 取消」的纯前端二次确认；
+    2. HTMX（hx-post + hx-target="closest tr" + hx-swap="outerHTML swap:200ms"）负责无刷新提交删除并平滑移除当前行。
+  - 【调用链路】
+    1. templates/projects/list.html 通过 th:replace="~{projects/project-row :: row(${p})}" 渲染每一行；
+    2. 点击「确认删除」时，static/js/admin-htmx-csrf.js 写入 CSRF 请求头，HTMX 携带 HX-Request: true 发 POST 给
+       ResumeAdminController#deleteProjectHtmx；收到 200 空体后移除整行；若 JS 不可用则自动退化为传统 POST + PRG。
+  - 【避坑提醒】
+    ProjectDto 是不可变 Java 25 Record，没有 getTitle() 这类传统 JavaBean getter；
+    在 Thymeleaf 表达式中统一写成带括号的访问器方法（如 ${project.title()}、${project.id()}），确保在 JVM 与 GraalVM Native Image 下都稳定可用。
   ==============================================================================
 */-->
 <!DOCTYPE html>
@@ -48,7 +52,7 @@
             </span>
         </td>
         <td class="px-3 py-3.5">
-            <!--/* Alpine.js 声明式行内二次确认态：首次点击「删除」原地展开确认/取消按钮，无需丑陋的 window.confirm 弹窗 */-->
+            <!--/* Alpine.js 行内二次确认：首次点击「删除」在行内原地展开确认/取消按钮，替代浏览器阻塞式 window.confirm 弹窗 */-->
             <div x-data="{ confirming: false }" class="flex flex-wrap items-center gap-1.5">
                 <button type="button"
                         x-show="!confirming"
@@ -58,7 +62,7 @@
                 </button>
 
                 <div x-show="confirming" x-cloak class="flex items-center gap-1.5">
-                    <!--/* 渐进增强表单：JS 可用时由 HTMX 携带 CSRF 发出局部删除并移除整行；无 JS 时退化为普通 POST + PRG */-->
+                    <!--/* 渐进增强表单：JS 启用时 HTMX 带 CSRF 请求头做局部删除并淡出整行；JS 禁用时自动退化为普通 POST + PRG 重定向 */-->
                     <form th:action="@{/admin/projects/{id}/delete(id=${project.id()})}"
                           th:attr="hx-post=@{/admin/projects/{id}/delete(id=${project.id()})}"
                           hx-target="closest tr"

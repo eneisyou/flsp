@@ -1,10 +1,15 @@
 # ==============================================================================
-# 【L1 文件定位】Liquibase 增量演进变更集 003：为 t_project 新增乐观锁 version 列
-# ------------------------------------------------------------------------------
-# - 职责：演示企业生产环境里绝不修改已上线的 001 建表脚本，而是追加新编号脚本安全增加字段。
-# - 双引擎乐观锁支撑：本列同时服务于 sp_svc_resume_jpa 的 Hibernate @Version 自动乐观锁，
-#   以及 sp_svc_resume_mybatis 的 ProjectMapper#updateWithOptimisticLock 手写 CAS SQL 乐观锁！
-# - 共享 Schema 幂等保障：显式锁定 logicalFilePath，确保两个服务共用同一 Schema 校验和 100% 一致。
+# 【文件定位】Liquibase 增量变更集 003：为 `t_project` 增加乐观锁 `version` 列（003-add-project-version-column.yaml）
+#
+# - 所属层级：简历业务微服务（纯 MyBatis 实现） -> 数据库版本化迁移层。
+# - 【作用与原理】
+#   遵守生产数据库“只追加新脚本、不修改已上线旧脚本”的原则，通过独立编号脚本安全为 `t_project` 表增加 `version` 字段，
+#   并给已有历史数据自动填入初始值 `0`，防止 `NOT NULL` 约束在存量行上报错。
+# - 【对比学习】
+#   这一个 `version` 列同时支撑两套服务的并发防覆盖机制：在 `sp_svc_resume_jpa` 中交由 Hibernate `@Version` 自动比对并递增；
+#   在本模块 `sp_svc_resume_mybatis` 中，则由 `ProjectMapper#updateWithOptimisticLock` 在 SQL 里手写 `WHERE id = #{id} AND version = #{version}` 显式检查。
+# - 【避坑提醒】
+#   显式固定 `logicalFilePath`，确保两个微服务共用同一个 PostgreSQL `resume` Schema 时校验和完全一致。
 # ==============================================================================
 databaseChangeLog:
   - logicalFilePath: db/changelog/changes/003-add-project-version-column.yaml
@@ -13,18 +18,18 @@ databaseChangeLog:
       author: eneisyou
       logicalFilePath: db/changelog/changes/003-add-project-version-column.yaml
       comment: 为 t_project 增加乐观锁版本号列，支撑 JPA @Version 与 MyBatis CAS 并发防覆盖对照
-      # ------------------------------------------------------------------------
-      # 【L2 前置幂等检查：仅当 t_project.version 列不存在时才执行加列】
-      # ------------------------------------------------------------------------
+      # ========================================================================
+      # 【分区】一、前置幂等检查（仅当 `t_project.version` 列尚不存在时才执行加列）
+      # ========================================================================
       preConditions:
         - onFail: MARK_RAN
         - not:
             columnExists:
               tableName: t_project
               columnName: version
-      # ------------------------------------------------------------------------
-      # 【L2 增量加列：为存量历史记录自动填充初始版本号 0，避免 NOT NULL 约束在旧数据上失败】
-      # ------------------------------------------------------------------------
+      # ========================================================================
+      # 【分区】二、新增 `version` 列并为存量数据填充初始版本号 0
+      # ========================================================================
       changes:
         - addColumn:
             tableName: t_project
@@ -35,9 +40,9 @@ databaseChangeLog:
                   defaultValueNumeric: 0
                   constraints:
                     nullable: false
-      # ------------------------------------------------------------------------
-      # 【L2 声明式回滚策略：版本回退时删除 version 列】
-      # ------------------------------------------------------------------------
+      # ========================================================================
+      # 【分区】三、回滚策略（版本回退时安全删除 `version` 列）
+      # ========================================================================
       rollback:
         - dropColumn:
             tableName: t_project

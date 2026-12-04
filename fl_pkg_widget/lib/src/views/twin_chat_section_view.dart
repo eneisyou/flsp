@@ -1,20 +1,21 @@
 // =============================================================================
-// 【L1 文件定位】Stage 4 共享专栏视图「04 AI 数字分身」（fl_pkg_widget/lib/src/views/twin_chat_section_view.dart）
+// 【文件定位】Stage 4 共享专栏视图「04 AI 数字分身」（fl_pkg_widget/lib/src/views/twin_chat_section_view.dart）
 // -----------------------------------------------------------------------------
-// - 职责：作为完全独立于任何状态管理框架（零 Bloc / Cubit / Riverpod 依赖）的纯展示对话视图，
-//   完整呈现面向面试官的数字分身问答界面——包含页眉重置会话按钮、顶部高频快捷提问胶囊流、
-//   中部带滚轮防冲突感知与 `@Tool` 溯源标签的气泡消息流，以及底部磨砂玻璃输入栏与发送按钮。
-// - 交互与工程细节：
-//   1) 直接消费 `da_pkg_common` 暴露的不可变值对象 `TwinChatEntry`，确保 Bloc、Cubit 与
-//      Riverpod 三套前端应用共享同一套聊天数据结构，无需任何视图层适配转换；
-//   2) 在发送提问以及外部 `messages` 长度或 `isThinking` 状态发生变化时，统一借助
-//      `WidgetsBinding.instance.addPostFrameCallback` 等待最新气泡完成排版后再平滑滚底，
-//      彻底规避“新消息刚插入还未布局就调用滚动导致停在上一条”的经典时序问题；
-//   3) 鼠标移入对话流时调用 `onToggleScrollLock(true)` 锁住外层 3D 滚轮主轴，移出即解锁。
-// - 上下游联动：
-//   * 上游挂载方：`PortfolioShellView`（桌面端第 4 栏及移动端底部抽屉第 4 个标签页）；
-//   * 上游数据模型：消费 `da_pkg_common` 中的 `TwinChatEntry`；
-//   * 下游视觉积木：复用本包内的 `EditorialColumn`、`FlspGlassSurface` 与 `FlspThemeTokens`。
+// - 所属层级：前端 UI 展示层 -> 共享专栏视图（views/）。
+// - 【作用与原理】
+//   本组件负责展示「04 AI 数字分身」对话专栏，包含右上角重置按钮、顶部快捷推荐提问胶囊、
+//   中部带滚轮防冲突感知与 `@Tool` 工具标签的气泡消息流，以及底部玻璃输入栏。
+//   每当新消息进入或开始思考时，统一在帧末回调 `addPostFrameCallback` 里平滑滚到底部，
+//   确保最新气泡已经完成排版后再读取滚动高度。
+// - 【依赖来源】
+//   * `messages`（`TwinChatEntry` 列表）、`isThinking`、`suggestedQuestions` 来自 `PortfolioShellView` 传入的状态快照；
+//   * `onSendQuestion`、`onResetConversation` 由外层页面接到 Bloc/Cubit/Riverpod 的 AI 状态控制器；
+//   * `onToggleScrollLock` 由 `PortfolioShellView` 传入，用来在鼠标悬停于聊天流时锁住外层 3D 滚轮。
+// - 【调用链路】
+//   `PortfolioShellView`（桌面第 4 栏 / 移动第 4 个标签页）──▶ `TwinChatSectionView`
+//   ──▶ `EditorialColumn` + `_ChatBubble` + `_ThinkingIndicator`。
+// - 【数据流向】
+//   多轮消息记录与思考态向下流入渲染；用户点击快捷提问、输入回车或重置对话时，通过回调回传外层状态层处理。
 // =============================================================================
 
 import 'package:da_pkg_common/da_pkg_common.dart';
@@ -23,12 +24,14 @@ import 'package:material_ui/material_ui.dart';
 import '../components/editorial_column.dart';
 import '../theme/flsp_theme.dart';
 
-/// Stage 4 第四专栏「04 AI 数字分身」纯展示共享对话交互视图组件。
+// 【分区】04 AI 数字分身共享专栏视图
+
+/// Stage 4 第四专栏「04 AI 数字分身」纯展示共享对话视图。
 ///
-/// 本地状态仅持有输入框文本控制器 `_inputController` 与对话滚动控制器 `_scrollController`，
-/// 所有消息历史、思考中标志、推荐问题列表及发问/重置动作全部由外部状态容器通过参数和回调注入。
+/// 【作用与原理】组件内部只持有纯界面交互控制器（输入框 `_inputController` 与消息滚动控制器 `_scrollController`），
+/// 业务消息历史、思考状态、快捷问题及发问/重置动作全部由外部通过参数和回调提供。
 class TwinChatSectionView extends StatefulWidget {
-  /// 构造 AI 数字分身共享专栏视图，接收消息流、思考状态、快捷问题集以及发送、重置和滚轮锁回调。
+  /// 创建 AI 数字分身共享专栏视图，接收消息列表、思考态、快捷问题及发送、重置和滚轮锁回调。
   const TwinChatSectionView({
     super.key,
     required this.messages,
@@ -40,29 +43,28 @@ class TwinChatSectionView extends StatefulWidget {
     this.showRightDivider = false,
   });
 
-  /// 当前会话中的全部不可变对话记录，按时间顺序依次渲染用户提问与数字分身回复气泡。
+  /// 当前会话的全部不可变消息记录，按时间顺序依次渲染用户提问与数字分身回复。
   final List<TwinChatEntry> messages;
 
-  /// 标识数字分身是否正在检索简历并组织回答；为 `true` 时在列表末尾挂载思考中气泡并禁用重复发送。
+  /// 数字分身是否正在检索简历并组织回答；为 `true` 时在列表末尾显示思考气泡并禁用重复发送。
   final bool isThinking;
 
-  /// 展示在对话框上方的推荐快捷提问文案列表，方便面试官一键点击即可发起典型技术追问。
+  /// 显示在聊天流上方的快捷推荐问题列表，方便一键发问。
   final List<String> suggestedQuestions;
 
-  /// 用户点击快捷胶囊或提交输入框问题时触发的回调，向外层状态控制器传递已去空白的问题文本。
+  /// 用户点击快捷问题或提交输入框内容时触发的回调，传入去除首尾空白后的问题文本。
   final ValueChanged<String> onSendQuestion;
 
-  /// 用户点击页眉右上角重置按钮时触发的回调，用于清空当前历史并恢复开场欢迎气泡。
+  /// 用户点击右上角重置按钮时触发的回调，用于清空历史对话并恢复欢迎气泡。
   final VoidCallback onResetConversation;
 
-  /// 鼠标指针进出中部对话列表滚动区时触发，用于动态启停外层 3D 滚轮叙事主轴锁。
+  /// 鼠标移入或移出中部聊天列表时触发的回调，用来通知外层启停 3D 主轴滚轮锁。
   final ValueChanged<bool> onToggleScrollLock;
 
-  /// 是否在桌面端专栏右侧绘制一条极细渐变竖线；作为最末一栏默认值为 `false`。
+  /// 是否在桌面端右侧绘制 1 像素青橙渐变细竖线，作为最末一栏默认为 `false`。
   final bool showRightDivider;
 
-  // 【注解】@override（Dart 核心内置注解）：由编译器严格校验准确覆写 `StatefulWidget.createState`，
-  // 创建负责管理输入框文字控制器与消息列表滚动位置的私有状态类 `_TwinChatSectionViewState`。
+  // 【注解】@override（Dart 内置注解）：覆写 `StatefulWidget.createState`，创建持有文本输入与滚动控制器的私有 State。
   @override
   State<TwinChatSectionView> createState() => _TwinChatSectionViewState();
 }
@@ -71,8 +73,8 @@ class _TwinChatSectionViewState extends State<TwinChatSectionView> {
   final _inputController = TextEditingController();
   final _scrollController = ScrollController();
 
-  // 【注解】@override（Dart 核心内置注解）：准确覆写 `State.didUpdateWidget`，当外部注入的新消息
-  // 数量增长或思考态开启时自动安排帧末平滑滚底，保证外部触发的跨栏追问也能立刻滚到最新一条。
+  // 【注解】@override（Dart 内置注解）：覆写 `State.didUpdateWidget`，当新消息加入或进入思考态时预约帧末滚到底部，
+  // 这样从项目详情页跨栏一键追问时也能自动看到最新回复。
   @override
   void didUpdateWidget(covariant TwinChatSectionView oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -82,8 +84,7 @@ class _TwinChatSectionViewState extends State<TwinChatSectionView> {
     }
   }
 
-  // 【注解】@override（Dart 核心内置注解）：准确覆写 `State.dispose`，严格释放文本控制器与滚动
-  // 控制器持有的底层监听器，避免视图切换卸载时发生内存泄漏。
+  // 【注解】@override（Dart 内置注解）：覆写 `State.dispose`，及时释放文本和滚动控制器，避免页面卸载后内存泄漏。
   @override
   void dispose() {
     _inputController.dispose();
@@ -91,8 +92,10 @@ class _TwinChatSectionViewState extends State<TwinChatSectionView> {
     super.dispose();
   }
 
-  /// 在本帧新气泡布局完成后把对话列表平滑滚动至最底部，避免读取到尚未更新的旧 `maxScrollExtent`。
+  /// 等当前帧的新气泡完成布局后再平滑滚到底部，避免提前读取尚未更新的旧 `maxScrollExtent`。
   void _scrollToBottomNextFrame() {
+    // 【避坑提醒】不能在刚插入新消息时立刻调用 `_scrollController.animateTo`，因为新气泡还没排版出来，
+    // 必须放在 `addPostFrameCallback` 里并先检查 `mounted` 和 `hasClients`。
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scrollController.hasClients) return;
       _scrollController.animateTo(
@@ -103,7 +106,7 @@ class _TwinChatSectionViewState extends State<TwinChatSectionView> {
     });
   }
 
-  /// 校验非空问题并触发外部 `onSendQuestion` 回调，随后清空手动输入框并安排帧末自动滚底。
+  /// 校验非空问题并触发 `onSendQuestion`，随后清空手动输入框并预约帧末自动滚底。
   void _sendQuestion([String? preset]) {
     if (widget.isThinking) return;
     final question = (preset ?? _inputController.text).trim();
@@ -115,31 +118,29 @@ class _TwinChatSectionViewState extends State<TwinChatSectionView> {
     _scrollToBottomNextFrame();
   }
 
-  // 【注解】@override（Dart 核心内置注解）：准确覆写 `State.build`，组合专栏骨架、重置会话入口、
-  // 推荐提问胶囊流、带滚轮锁的气泡列表以及底部玻璃输入栏。
+  // 【注解】@override（Dart 内置注解）：覆写 `State.build`，组装专栏容器、重置按钮、推荐提问胶囊流、聊天消息列表与底部输入栏。
   @override
   Widget build(BuildContext context) {
     final tokens = context.flspTokens;
 
-    // 【Widget】EditorialColumn（本包自定义 Stage 4 杂志专栏骨架组件）：提供「04」编号、标题、
-    // 顶部安全留白以及右上角会话重置按钮插槽。
+    // 【Widget】EditorialColumn（本包自定义杂志画廊专栏容器）：提供「04」编号、标题、顶部安全留白与右上角重置按钮槽位。
     return EditorialColumn(
       indexLabel: '04',
       title: 'AI 数字分身',
       subtitle: 'Spring AI 2.0 实时查库对话 · 回复时联动左侧 3D 人物呼吸与语态微动',
       showRightDivider: widget.showRightDivider,
-      // 【Widget】Tooltip（Flutter 官方桌面悬停提示组件）：为紧凑的重置图标胶囊提供语义化文字说明。
+      // 【Widget】Tooltip（Flutter 官方悬停文字提示组件）：鼠标停在重置按钮上时显示「重置对话」提示。
       trailingHeader: Tooltip(
         message: '重置对话',
-        // 【Widget】MouseRegion（Flutter 官方指针悬停感知组件）：空闲态悬停显示手型光标提示可点击。
+        // 【Widget】MouseRegion（Flutter 官方鼠标光标控制组件）：空闲时显示手型光标，思考中切回默认箭头。
         child: MouseRegion(
           cursor: widget.isThinking
               ? SystemMouseCursors.basic
               : SystemMouseCursors.click,
-          // 【Widget】GestureDetector（Flutter 官方手势识别组件）：思考中禁用点击防止中途打断正在生成的回复。
+          // 【Widget】GestureDetector（Flutter 官方手势识别组件）：思考中置空回调防止中途打断正在生成的回答。
           child: GestureDetector(
             onTap: widget.isThinking ? null : widget.onResetConversation,
-            // 【Widget】Container（Flutter 官方装饰盒组件）：半透玻璃圆角胶囊包裹刷新图标与简洁文案。
+            // 【Widget】Container（Flutter 官方装饰容器）：半透明玻璃圆角胶囊包裹刷新图标与「重置」文字。
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
               decoration: BoxDecoration(
@@ -149,19 +150,19 @@ class _TwinChatSectionViewState extends State<TwinChatSectionView> {
                   color: tokens.accentCyan.withValues(alpha: 0.30),
                 ),
               ),
-              // 【Widget】Row（Flutter 官方水平线性布局组件）：紧凑并排重置图标与「重置」等宽文字。
+              // 【Widget】Row（Flutter 官方水平线性布局）：紧贴并排刷新图标与「重置」等宽文字。
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
-                  // 【Widget】Icon（Flutter 官方矢量图标组件）：旋转刷新箭头图标清晰传达清空重置语义。
+                  // 【Widget】Icon（Flutter 官方矢量图标组件）：旋转刷新图标表达清空对话语义。
                   Icon(
                     Icons.refresh_rounded,
                     size: 13,
                     color: tokens.accentCyan,
                   ),
-                  // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：图标与文案间的 4 像素间距。
+                  // 【Widget】SizedBox（Flutter 官方固定留白盒）：图标与文字之间的 4 像素间距。
                   const SizedBox(width: 4),
-                  // 【Widget】Text（Flutter 官方文本渲染组件）：小号科技青等宽文字标识重置操作。
+                  // 【Widget】Text（Flutter 官方文本组件）：荧光青小号等宽文字标注重置操作。
                   Text(
                     '重置',
                     style: tokens.monoStyle(
@@ -175,25 +176,23 @@ class _TwinChatSectionViewState extends State<TwinChatSectionView> {
           ),
         ),
       ),
-      // 【Widget】Column（Flutter 官方垂直线性布局组件）：自上而下依次排列快捷提问流、中部弹性消息流
-      // 以及固定贴底的磨砂玻璃输入条。
+      // 【Widget】Column（Flutter 官方垂直线性布局）：顶部放推荐问题胶囊，中部弹性区域放消息列表，底部贴底放输入栏。
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
-          // 【Widget】Wrap（Flutter 官方流式自动换行布局组件）：按 8 像素横纵间距排布推荐提问胶囊，
-          // 当问题文案较长或面板较窄时自动换至下一行，绝不产生水平溢出。
+          // 【Widget】Wrap（Flutter 官方流式换行布局）：按 8 像素间距排布推荐提问胶囊，窄屏自动折行绝不溢出。
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: <Widget>[
               for (final q in widget.suggestedQuestions)
-                // 【Widget】MouseRegion（Flutter 官方指针悬停感知组件）：桌面与 Web 端悬停时呈现手型光标。
+                // 【Widget】MouseRegion（Flutter 官方鼠标光标控制组件）：悬停在推荐提问胶囊上时切为手型光标。
                 MouseRegion(
                   cursor: SystemMouseCursors.click,
-                  // 【Widget】GestureDetector（Flutter 官方手势识别组件）：AI 思考期间置空回调防重入。
+                  // 【Widget】GestureDetector（Flutter 官方手势识别组件）：AI 思考期间置空回调防止重复点击。
                   child: GestureDetector(
                     onTap: widget.isThinking ? null : () => _sendQuestion(q),
-                    // 【Widget】Container（Flutter 官方装饰盒组件）：全圆角深青半透底板加青色细描边胶囊。
+                    // 【Widget】Container（Flutter 官方装饰容器）：深青半透明底色加淡青细描边的圆角提问胶囊。
                     child: Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 11,
@@ -206,19 +205,19 @@ class _TwinChatSectionViewState extends State<TwinChatSectionView> {
                           color: tokens.accentCyan.withValues(alpha: 0.34),
                         ),
                       ),
-                      // 【Widget】Row（Flutter 官方水平线性布局组件）：紧凑并排闪电图标与单条推荐问题文案。
+                      // 【Widget】Row（Flutter 官方水平线性布局）：紧贴并排闪电图标和推荐问题文本。
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: <Widget>[
-                          // 【Widget】Icon（Flutter 官方矢量图标组件）：暖日落橙闪电图标强调一键直问快捷体验。
+                          // 【Widget】Icon（Flutter 官方矢量图标组件）：暖日落橙闪电图标提示点击即可快速发问。
                           Icon(
                             Icons.bolt_rounded,
                             size: 13,
                             color: tokens.accentOrange,
                           ),
-                          // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：闪电图标与问题文字间的 4 像素间距。
+                          // 【Widget】SizedBox（Flutter 官方固定留白盒）：闪电图标与问题文字之间的 4 像素间距。
                           const SizedBox(width: 4),
-                          // 【Widget】Text（Flutter 官方文本渲染组件）：高对比暖米白文案呈现推荐问题内容。
+                          // 【Widget】Text（Flutter 官方文本组件）：暖米白文案渲染单条推荐问题。
                           Text(
                             q,
                             style: TextStyle(
@@ -233,41 +232,36 @@ class _TwinChatSectionViewState extends State<TwinChatSectionView> {
                 ),
             ],
           ),
-          // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：快捷提问区与对话流之间的 14 像素垂直留白。
+          // 【Widget】SizedBox（Flutter 官方固定留白盒）：推荐提问区与消息列表之间的 14 像素留白。
           const SizedBox(height: 14),
-          // 【Widget】Expanded（Flutter 官方弹性空间分配组件）：占据顶部快捷区与底部输入栏之间的全部
-          // 剩余垂直高度，确保内部的 `ListView.separated` 获得有界视口约束并可流畅滚动。
+          // 【Widget】Expanded（Flutter 官方弹性空间分配组件）：占据快捷区和底部输入栏之间的全部剩余高度，让聊天列表拿到有界高度并顺畅滚动。
           Expanded(
-            // 【Widget】MouseRegion（Flutter 官方指针悬停感知组件）：鼠标移入消息流时通知外层锁定 3D
-            // 滚轮主轴，移出后自动解除锁定，彻底杜绝滚轮翻阅聊天记录时误触页面倒放。
+            // 【Widget】MouseRegion（Flutter 官方鼠标悬停感知组件）：指针移入聊天列表时通知外层锁定 3D 滚轮主轴，移出后解锁。
             child: MouseRegion(
               onEnter: (_) => widget.onToggleScrollLock(true),
               onExit: (_) => widget.onToggleScrollLock(false),
-              // 【Widget】ListView.separated（Flutter 官方带均匀分隔的按需懒构建滚动列表）：关联内部
-              // `_scrollController` 并在 `isThinking` 为真时在列表末尾额外追加一条思考中指示气泡。
+              // 【Widget】ListView.separated（Flutter 官方带分隔项的懒构建滚动列表）：配合 `_scrollController` 展示全部消息气泡，思考中时末尾多渲染一条加载气泡。
               child: ListView.separated(
                 controller: _scrollController,
                 padding: const EdgeInsets.only(bottom: 12),
                 itemCount: widget.messages.length + (widget.isThinking ? 1 : 0),
-                // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：相邻对话气泡之间的 12 像素均匀间距。
+                // 【Widget】SizedBox（Flutter 官方固定留白盒）：相邻气泡之间的 12 像素间隔。
                 separatorBuilder: (_, _) => const SizedBox(height: 12),
                 itemBuilder: (context, index) {
                   if (index == widget.messages.length) {
-                    // 【Widget】_ThinkingIndicator（本文件私有 AI 思考中指示气泡组件）：在等待分身生成
-                    // 回复期间展示旋转加载圈与检索提示文案，与左侧 3D 舞台声波光环形成跨区呼应。
+                    // 【Widget】_ThinkingIndicator（本文件私有思考中指示气泡）：在等待回答期间显示旋转加载圈和提示文案。
                     return _ThinkingIndicator(tokens: tokens);
                   }
                   final msg = widget.messages[index];
-                  // 【Widget】_ChatBubble（本文件私有对话消息气泡组件）：按发送者身份渲染右置用户渐变气泡
-                  // 或左置分身磨砂玻璃气泡与工具调用溯源标签。
+                  // 【Widget】_ChatBubble（本文件私有消息气泡）：用户消息靠右显示青橙渐变，分身回复靠左显示玻璃底板和工具标签。
                   return _ChatBubble(message: msg);
                 },
               ),
             ),
           ),
-          // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：对话消息流与底部输入栏间的 10 像素间隔。
+          // 【Widget】SizedBox（Flutter 官方固定留白盒）：消息列表与底部输入栏之间的 10 像素间距。
           const SizedBox(height: 10),
-          // 【Widget】Container（Flutter 官方装饰盒组件）：统一包裹文本输入框与发送按钮的圆角磨砂玻璃外框。
+          // 【Widget】Container（Flutter 官方装饰容器）：把文本输入框和发送按钮包在同一个圆角深青玻璃框里。
           Container(
             padding: const EdgeInsets.all(6),
             decoration: BoxDecoration(
@@ -275,14 +269,12 @@ class _TwinChatSectionViewState extends State<TwinChatSectionView> {
               color: tokens.panelCardSurface,
               border: Border.all(color: tokens.panelCardBorder),
             ),
-            // 【Widget】Row（Flutter 官方水平线性布局组件）：左侧弹性输入框与右侧固定尺寸发送按钮水平并排。
+            // 【Widget】Row（Flutter 官方水平线性布局）：左侧放弹性输入框，右侧放固定尺寸发送按钮。
             child: Row(
               children: <Widget>[
-                // 【Widget】Expanded（Flutter 官方弹性空间分配组件）：为 `TextField` 提供除去发送按钮外的
-                // 全部有界水平宽度，避免横向排布时发生无界宽度布局异常。
+                // 【Widget】Expanded（Flutter 官方弹性空间分配组件）：给横向行里的 `TextField` 提供明确的剩余宽度，避免宽度无界报错。
                 Expanded(
-                  // 【Widget】TextField（Flutter 官方轻量文本输入框组件）：聊天输入仅需回车提交而无需多字段
-                  // 联动表单校验，选用更轻量的 `TextField` 并移除默认下划线边框以融入自定义玻璃壳。
+                  // 【Widget】TextField（Flutter 官方轻量文本输入框）：聊天输入只需回车发送而不需要多字段表单校验，去掉默认边框融入外层玻璃框。
                   child: TextField(
                     controller: _inputController,
                     onSubmitted: (_) => _sendQuestion(),
@@ -303,13 +295,13 @@ class _TwinChatSectionViewState extends State<TwinChatSectionView> {
                     ),
                   ),
                 ),
-                // 【Widget】MouseRegion（Flutter 官方指针悬停感知组件）：发送按钮悬停时切换为手型点击指针。
+                // 【Widget】MouseRegion（Flutter 官方鼠标光标控制组件）：悬停在发送按钮上时切换成手型光标。
                 MouseRegion(
                   cursor: SystemMouseCursors.click,
-                  // 【Widget】GestureDetector（Flutter 官方手势识别组件）：思考中禁用点击防止重复发送请求。
+                  // 【Widget】GestureDetector（Flutter 官方手势识别组件）：思考期间置空点击回调防止重复发问。
                   child: GestureDetector(
                     onTap: widget.isThinking ? null : _sendQuestion,
-                    // 【Widget】Container（Flutter 官方装饰盒组件）：高对比度青橙渐变圆角发送按钮底板。
+                    // 【Widget】Container（Flutter 官方装饰容器）：高对比度青橙渐变圆角发送按钮底色。
                     child: Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 14,
@@ -319,7 +311,7 @@ class _TwinChatSectionViewState extends State<TwinChatSectionView> {
                         borderRadius: BorderRadius.circular(10),
                         gradient: tokens.topBarCtaGradient,
                       ),
-                      // 【Widget】Icon（Flutter 官方矢量图标组件）：深曜石黑纸飞机图标清晰表达消息发送动作。
+                      // 【Widget】Icon（Flutter 官方矢量图标组件）：深曜石黑纸飞机图标清晰表达发送动作。
                       child: const Icon(
                         Icons.send_rounded,
                         size: 16,
@@ -337,34 +329,34 @@ class _TwinChatSectionViewState extends State<TwinChatSectionView> {
   }
 }
 
-/// 单条聊天气泡组件：用户提问靠右呈现青橙渐变胶囊气泡，数字分身回复靠左呈现玻璃底板与工具徽标。
+// 【分区】单条对话气泡与思考中指示器
+
+/// 单条聊天气泡组件：用户消息靠右显示青橙渐变胶囊，数字分身回复靠左显示玻璃底板与工具调用标签。
 class _ChatBubble extends StatelessWidget {
   const _ChatBubble({required this.message});
 
   final TwinChatEntry message;
 
-  // 【注解】@override（Dart 核心内置注解）：准确覆写 `StatelessWidget.build`，依据 `message.isUser`
-  // 分别渲染右对齐用户气泡或左对齐 AI 数字分身回复气泡。
+  // 【注解】@override（Dart 内置注解）：覆写 `StatelessWidget.build`，按 `message.isUser` 分别渲染用户或 AI 气泡。
   @override
   Widget build(BuildContext context) {
     final tokens = context.flspTokens;
 
     if (message.isUser) {
-      // 【Widget】Align（Flutter 官方单子对齐定位组件）：解除列表项默认的满宽紧约束并将用户气泡靠右对齐。
+      // 【Widget】Align（Flutter 官方单子对齐定位组件）：解除列表满宽约束，把用户提问气泡靠右停放。
       return Align(
         alignment: Alignment.centerRight,
-        // 【Widget】ConstrainedBox（Flutter 官方尺寸上限约束组件）：封顶用户提问气泡最大宽度为 420px，
-        // 让短问题精致紧贴内容、长问题自动优雅折行。
+        // 【Widget】ConstrainedBox（Flutter 官方尺寸上限约束器）：把用户气泡最宽封顶在 420 像素，短句紧凑、长句自动换行。
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
-          // 【Widget】Container（Flutter 官方装饰盒组件）：青橙渐变圆角用户提问气泡外壳。
+          // 【Widget】Container（Flutter 官方装饰容器）：青橙渐变圆角用户提问气泡底面。
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(16),
               gradient: tokens.topBarCtaGradient,
             ),
-            // 【Widget】Text（Flutter 官方文本渲染组件）：高对比度深曜石黑半粗体展示用户原始提问文字。
+            // 【Widget】Text（Flutter 官方文本组件）：深曜石黑半粗体展示用户提问文字。
             child: Text(
               message.content,
               style: const TextStyle(
@@ -379,29 +371,28 @@ class _ChatBubble extends StatelessWidget {
       );
     }
 
-    // 【Widget】Align（Flutter 官方单子对齐定位组件）：将数字分身回复气泡稳妥对齐至对话流左侧。
+    // 【Widget】Align（Flutter 官方单子对齐定位组件）：把数字分身回复气泡靠左对齐。
     return Align(
       alignment: Alignment.centerLeft,
-      // 【Widget】ConstrainedBox（Flutter 官方尺寸上限约束组件）：封顶分身长文气泡最大宽度为 500px，
-      // 在技术解释信息密度与阅读舒适度之间取得平衡。
+      // 【Widget】ConstrainedBox（Flutter 官方尺寸上限约束器）：把 AI 回复气泡最宽限制在 500 像素，兼顾技术内容密度与阅读舒适度。
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 500),
-        // 【Widget】FlspGlassSurface（本包自定义轻量静态磨砂玻璃表面组件）：承托数字分身回复内容与徽标。
+        // 【Widget】FlspGlassSurface（本包自定义静态深青玻璃底板）：稳妥包裹数字分身回复文字与工具标签。
         child: FlspGlassSurface(
           padding: const EdgeInsets.all(14),
           borderRadius: 14,
-          // 【Widget】Column（Flutter 官方垂直线性布局组件）：上方按需展示工具溯源徽标，下方呈现回答正文。
+          // 【Widget】Column（Flutter 官方垂直线性布局）：上方按需展示调用过的工具标签，下方展示回答正文。
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               if (message.toolsUsed.isNotEmpty) ...<Widget>[
-                // 【Widget】Wrap（Flutter 官方流式自动换行布局组件）：自动折行排布本轮回答调用的全部后端工具徽标。
+                // 【Widget】Wrap（Flutter 官方流式换行布局）：自动折行排布本轮回答触发的全部后端 `@Tool` 标签。
                 Wrap(
                   spacing: 6,
                   runSpacing: 4,
                   children: <Widget>[
                     for (final tool in message.toolsUsed)
-                      // 【Widget】Container（Flutter 官方装饰盒组件）：半透明青色底板搭配青框的微型溯源标签。
+                      // 【Widget】Container（Flutter 官方装饰盒组件）：半透明淡青小底框突出单个工具名。
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 7,
@@ -414,7 +405,7 @@ class _ChatBubble extends StatelessWidget {
                             color: tokens.accentCyan.withValues(alpha: 0.36),
                           ),
                         ),
-                        // 【Widget】Text（Flutter 官方文本渲染组件）：以等宽小字渲染 `@Tool <name>` 调用溯源标识。
+                        // 【Widget】Text（Flutter 官方文本组件）：小号等宽字体渲染 `@Tool <name>` 标识。
                         child: Text(
                           '@Tool $tool',
                           style: tokens.monoStyle(
@@ -425,10 +416,10 @@ class _ChatBubble extends StatelessWidget {
                       ),
                   ],
                 ),
-                // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：工具溯源标签区与回复正文间的 8 像素间距。
+                // 【Widget】SizedBox（Flutter 官方固定留白盒）：工具标签与回复正文之间的 8 像素间距。
                 const SizedBox(height: 8),
               ],
-              // 【Widget】Text（Flutter 官方文本渲染组件）：采用 1.6 宽松行高呈现数字分身生成的完整回复文案。
+              // 【Widget】Text（Flutter 官方文本组件）：以 `1.6` 宽松行高呈现数字分身的回答全文。
               Text(
                 message.content,
                 style: TextStyle(
@@ -445,40 +436,39 @@ class _ChatBubble extends StatelessWidget {
   }
 }
 
-/// AI 数字分身思考中占位指示气泡组件：在等待异步回答期间挂载于列表末尾并提示当前检索进度。
+/// AI 数字分身思考中占位气泡，等待异步回答期间挂在列表末尾提示当前检索进度。
 class _ThinkingIndicator extends StatelessWidget {
   const _ThinkingIndicator({required this.tokens});
 
   final FlspThemeTokens tokens;
 
-  // 【注解】@override（Dart 核心内置注解）：准确覆写 `StatelessWidget.build`，构建左对齐的微型思考指示气泡。
+  // 【注解】@override（Dart 内置注解）：覆写 `StatelessWidget.build`，绘制左对齐的思考中提示气泡。
   @override
   Widget build(BuildContext context) {
     // 【Widget】Align（Flutter 官方单子对齐定位组件）：与数字分身回复保持同侧左对齐。
     return Align(
       alignment: Alignment.centerLeft,
-      // 【Widget】FlspGlassSurface（本包自定义轻量静态磨砂玻璃表面组件）：包裹加载圈与思考提示语。
+      // 【Widget】FlspGlassSurface（本包自定义静态深青玻璃底板）：包裹旋转加载圈和状态提示文字。
       child: FlspGlassSurface(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         borderRadius: 12,
-        // 【Widget】Row（Flutter 官方水平线性布局组件）：紧凑并排环形进度条与科技青状态说明文案。
+        // 【Widget】Row（Flutter 官方水平线性布局）：紧贴并排环形进度条与荧光青提示语。
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            // 【Widget】SizedBox（Flutter 官方固定尺寸约束盒）：将旋转进度指示器精确锁定为 14x14 像素。
+            // 【Widget】SizedBox（Flutter 官方固定尺寸盒）：把环形加载圈尺寸固定为 `14x14` 像素。
             SizedBox(
               width: 14,
               height: 14,
-              // 【Widget】CircularProgressIndicator（Flutter 官方 Material 环形加载进度条）：以科技青细描边
-              // 旋转动效直观告知访客数字分身正在执行简历检索与回复生成。
+              // 【Widget】CircularProgressIndicator（Flutter 官方环形进度条）：以荧光青细圈旋转提示正在生成回答。
               child: CircularProgressIndicator(
                 strokeWidth: 2,
                 color: tokens.accentCyan,
               ),
             ),
-            // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：旋转加载圈与思考说明文案间的 10 像素间距。
+            // 【Widget】SizedBox（Flutter 官方固定留白盒）：加载圈与提示文案之间的 10 像素间距。
             const SizedBox(width: 10),
-            // 【Widget】Text（Flutter 官方文本渲染组件）：科技青等宽体展示实时检索组织回答提示文案。
+            // 【Widget】Text（Flutter 官方文本组件）：以荧光青等宽字体提示「数字分身正在检索简历并组织回答...」。
             Text(
               '数字分身正在检索简历并组织回答...',
               style: tokens.monoStyle(

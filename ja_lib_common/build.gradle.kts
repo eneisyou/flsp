@@ -1,34 +1,39 @@
 // ==============================================================================
-// 【L1 文件定位】纯 Java 25 公共契约库构建脚本（ja_lib_common）
+// 【文件定位】纯 Java 25 后端公共数据模型与异常库构建脚本（ja_lib_common/build.gradle.kts）
 // ------------------------------------------------------------------------------
-// - 职责：定义全后端微服务共享的纯 Java 不可变 DTO（Record）、统一响应包装（ApiResponse）、
-//   业务异常（BusinessException）以及操作审计元注解（@AuditLog）。
-// - 对称设计：与前端 `da_pkg_common`（纯 Dart、零 Flutter 依赖）严格镜像对称。
-// - 上下游引用：
-//   * 依赖 gradle/libs.versions.toml 中的纯规范注解包（无 Spring 依赖）；
-//   * 被 sp_lib_config 及所有 sp_svc_* 微服务直接依赖。
-// - 架构红线：[本项目架构取舍] 严禁引入任何 `org.springframework.*` 依赖，
-//   保证契约库极轻量、可独立发布到任意非 Spring Java 项目（如 CLI 工具、批处理任务）。
+// - 所属层级：后端基础设施公共库（所有后端模块的最底层，不依赖 Spring Framework）。
+// - 【作用与原理】
+//   本模块专门存放全部后端微服务共用的纯 Java 数据模型（`ResumeContracts`、`ApiResponse`、`PageQuery`）、
+//   标准错误码与业务异常（`ErrorCode`、`BusinessException`）以及操作审计注解（`@AuditLog`）。
+//   它本身只引入最轻量的注解规范包，不引入任何 Spring 依赖，也不引入数据库或网络实现库。
+// - 【规则级别】[架构取舍] 严禁在本模块引入 `org.springframework.*`，确保这组数据模型和异常类
+//   可以零负担地被任何普通 Java 程序、定时批处理任务或测试工具直接复用。
+// - 【对比学习】本模块与前端纯 Dart 共享包 `da_pkg_common`（不依赖 Flutter 界面框架）采用了完全相同的分层思路。
+// - 【调用链路】
+//   * 依赖来源：从根目录 `gradle/libs.versions.toml` 版本目录读取依赖版本号；
+//   * 被依赖方：`sp_lib_config` 以及全部 8 个后端业务微服务（`sp_svc_resume_jpa`、`sp_svc_resume_mybatis`、
+//     `sp_svc_visitor_jpa`、`sp_svc_visitor_mybatis`、`sp_svc_twin_r4j`、`sp_svc_twin_vt`、
+//     `sp_svc_admin_vendor`、`sp_svc_admin_vanilla`）都会直接引入本模块。
 // ==============================================================================
 
 dependencies {
     // --------------------------------------------------------------------------
-    // 【L2 契约编译期公开依赖（api 作用域）】
+    // 【分区】对外公开的编译期依赖（api 作用域）
     // --------------------------------------------------------------------------
-    // 【作用】使用 `api(...)` 而非 `implementation(...)` 暴露注解依赖给下游模块。
-    // 【原理】下游微服务（如 sp_svc_resume）在编译自己的 DTO 或使用 ResumeContracts 时，
-    //         需要直接看到 @JsonProperty、@JsonInclude、@JsonFormat、@Min/@Max 等注解类型，
-    //         `api` 会将其加入下游编译期类路径（由根 build.gradle.kts 启用的 java-library 插件提供）。
-    // 【性质】[Gradle java-library 规范] 公共契约接口/DTO 签名中暴露的类型必须用 api 声明。
-    // 1) Jackson 注解包（仅含注解定义，不含 databind 引擎）：支撑 ApiResponse 与 ResumeContracts 的 JSON 协议映射
+    // 【作用与原理】这里使用 `api(...)` 而不是 `implementation(...)`，是因为本模块对外公开的类签名上
+    //   直接贴了 `@JsonProperty`、`@JsonInclude`、`@JsonFormat` 和 `@Min`/`@Max` 等注解。
+    //   当下游微服务编译自己的代码并引用本模块的类时，编译器也需要看懂这些注解的类型定义；
+    //   `api`（由根目录 `build.gradle.kts` 统一启用的 `java-library` 插件提供）会把它们自动传递给所有下游模块的编译期类路径。
+    // 【规则级别】[工程规范] 只要公共库对外公开的类、接口或方法签名里出现了第三方库的类型或注解，就应该用 `api` 声明。
+    // 1. Jackson 注解定义包（仅包含注解本身，不包含序列化引擎）：用于 `ApiResponse` 与 `ResumeContracts` 声明 JSON 字段名与日期格式。
     api(libs.jackson.annotations)
-    // 2) Jakarta Bean Validation API（仅含规范注解，不含 Hibernate Validator 实现）：支撑 PageQuery 参数校验声明
+    // 2. Jakarta 参数校验规范注解包（仅包含 `@Min`/`@Max` 等注解，不包含校验引擎实现）：用于 `PageQuery` 声明分页边界规则。
     api(libs.jakarta.validation.api)
 
     // --------------------------------------------------------------------------
-    // 【L2 纯单元测试依赖（testImplementation 作用域）】
+    // 【分区】仅在单元测试阶段生效的依赖（testImplementation 作用域）
     // --------------------------------------------------------------------------
-    // 【作用】仅在测试阶段引入 JUnit 5 Jupiter API，不污染主产物编译与运行时类路径。
-    // 【联动】对应的 JUnit Platform Launcher 已在根 build.gradle.kts 统一注入，支撑 ApiResponseTest 毫秒级纯单测。
+    // 【作用与原理】引入 JUnit 5 测试框架 API，只用来编写和运行本模块的纯 Java 单元测试，不会被打包进对外发布的主 Jar 包。
+    // 【依赖来源】对应的测试启动器 `junit-platform-launcher` 已在根目录 `build.gradle.kts` 中为所有后端子模块统一配置。
     testImplementation(libs.junit.jupiter)
 }

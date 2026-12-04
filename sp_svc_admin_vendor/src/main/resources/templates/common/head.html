@@ -1,66 +1,77 @@
 <!--/*
   ==============================================================================
-  【L1 文件定位】公共头部静态资产与 CSRF 元数据碎片（templates/common/head.html）
+  【文件定位】公共页面头部静态资源与 CSRF 元数据碎片（templates/common/head.html）
   ------------------------------------------------------------------------------
-  - 职责：集中管理全站页面（含 layout.html 与 auth/login.html）共用的 Spring Security CSRF 元数据、
-    编译产出的 Tailwind CSS v4 样式表、自定义补充样式以及本地 Vendor 化的 HTMX / Alpine.js 脚本。
-  - 上下游引用：
-    * 被 templates/common/layout.html 与 templates/auth/login.html 通过 `th:replace="~{common/head :: assets}"` 引入；
-    * 输出的 `<meta name="_csrf">` 与 `<meta name="_csrf_header">` 会被 static/js/admin-htmx-csrf.js 读取并自动填入 HTMX 请求头。
-  - 教学重点：下方紧挨着每一条 `<link>` 与 `<script>` 的注释，分别讲透「不用 Tailwind Play CDN」「不用 WebJars」
-    以及「本地 static/*/vendor/ 是企业生产与 GraalVM Native 最优解」三大架构决策。
+  - 所属层级：前端 Thymeleaf 公共组件模板层（common/）。
+  - 【作用与原理】
+    集中维护全站页面（包含 common/layout.html 与 auth/login.html）共用的 Spring Security CSRF 元数据、
+    编译压缩后的 Tailwind CSS v4 样式表、轻量补充样式以及本地静态化的 HTMX 与 Alpine.js 脚本。
+  - 【调用链路】
+    1. templates/common/layout.html 和 templates/auth/login.html 通过 th:replace="~{common/head :: assets}" 引入本碎片；
+    2. 本碎片输出的 <meta name="_csrf"> 与 <meta name="_csrf_header"> 会被 static/js/admin-htmx-csrf.js 读取，
+       并在 HTMX 发出异步写请求前自动添加到 HTTP 请求头中。
+  - 【对比学习】
+    本文件是 sp_svc_admin_vendor（端口 8084）与 sp_svc_admin_vanilla（端口 8184）最核心的前端选型分界点：
+    下方每一条 <link> 与 <script> 旁都详细说明了为什么不用 Tailwind Play CDN、为什么不用 WebJars，
+    以及为什么「本地 static/{css,js}/vendor/ + Tailwind Standalone CLI」是生产环境与 GraalVM Native Image 的稳妥方案。
+  - 【避坑提醒】
+    本文件全部采用 Thymeleaf 服务端注释（<!--/* ... */-->）而不是标准 HTML 注释（<!-- ... -->）：
+    服务端注释会在 Thymeleaf 渲染时直接移除，绝不会发到浏览器端拖慢加载，也不会干扰 MockMvc 响应内容断言。
   ==============================================================================
 */-->
 <!DOCTYPE html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
 <head>
     <th:block th:fragment="assets">
-        <!--/* 【Spring Security 7 + HTMX 安全协同】将当前会话的 CSRF 令牌与请求头名输出为页面元数据，
-                供 static/js/admin-htmx-csrf.js 在 htmx:configRequest 事件中自动读取并写入请求头，避免关闭 CSRF 保护！ */-->
+        <!--/* 【分区】一、Spring Security 7 + HTMX CSRF 元数据输出 */-->
+        <!--/* 【作用与原理】把当前会话的 CSRF 令牌和请求头名称（默认 X-CSRF-TOKEN）写入 <meta> 标签，
+                供 static/js/admin-htmx-csrf.js 在 htmx:configRequest 事件中自动读取并写入请求头，这样既支持 HTMX 局部写请求又无需关闭后端 CSRF 防护。 */-->
         <meta name="_csrf" th:if="${_csrf != null}" th:content="${_csrf.token}">
         <meta name="_csrf_header" th:if="${_csrf != null}" th:content="${_csrf.headerName}">
 
+        <!--/* 【分区】二、编译版 Tailwind CSS v4 与自定义补充样式 */-->
         <!--/*
-          【架构决策 ①：为什么不用 Tailwind Play CDN，也不存在“直接下载一份全量 tailwind.css”？】
-          1) 绝不在生产环境使用 Tailwind Play CDN（<script src="https://cdn.tailwindcss.com">）：
-             Play CDN 实际上是把一整套 JavaScript 运行时编译器塞进用户浏览器，页面加载完才临时扫描 DOM 生成样式，
-             不仅会引发明显的无样式闪烁（FOUC）与手机端首屏 CPU 抖动，还会触发严格内容安全策略（CSP）拦截内联样式，且依赖外网；
-          2) 为什么不能像 HTMX 那样从官网下载一份全量静态 tailwind.css？
-             因为 Tailwind 原子类的排列组合空间近乎无限（包含任意色值 bg-[#080b12]、响应式断点、hover/focus 状态变体等），
-             全量输出会膨胀到数十 MB！
-          3) 生产最优解（本模块实践）：
-             使用 Tailwind CSS v4 官方发布的零 Node.js 独立二进制工具（Standalone CLI），在构建期扫描
-             src/main/resources/templates/**/*.html，只提取本后台真正用到的原子类并执行 `--minify` 压缩，
-             最终产出仅约十余 KB 的纯静态文件 static/css/vendor/tailwind.css 直接随应用同源提供！
+          【对比学习】为什么不用 Tailwind Play CDN，也不存在“直接下载一份全量 tailwind.css”？
+          1. 绝不在生产环境引入 Tailwind Play CDN（<script src="https://cdn.tailwindcss.com">）：
+             Play CDN 实际上是把一整套 JavaScript 运行时编译器发进用户浏览器，页面加载完才临时扫描 DOM 动态生成样式，
+             不仅会引起明显的无样式闪烁（FOUC）和移动端首屏卡顿，还会被严格内容安全策略（CSP）拦截内联样式，而且强依赖外网；
+          2. 为什么不能像 HTMX 那样从官网下载一份全量静态 tailwind.css？
+             因为 Tailwind 原子类的排列组合空间几乎是无限的（包含任意色值 bg-[#080b12]、响应式断点和 hover/focus 状态变体），
+             全量输出会膨胀到数十 MB，完全不可接受；
+          3. 生产稳妥方案（本模块实践）：
+             使用 Tailwind CSS v4 官方提供的零 Node.js 独立二进制工具（Standalone CLI），在构建期扫描
+             src/main/resources/templates/**/*.html，只抽出后台真正用到的原子类并执行 --minify 压缩，
+             产出仅约十余 KB 的纯静态文件 static/css/vendor/tailwind.css，由应用同源直接提供。
         */-->
         <link rel="stylesheet" th:href="@{/css/vendor/tailwind.css}">
 
-        <!--/* 加载极薄的自定义补充样式，仅负责双径向深空环境光、Alpine [x-cloak] 防闪烁与 HTMX 淡出过渡 */-->
+        <!--/* 加载极简自定义补充样式，仅负责双径向深空背景、Alpine [x-cloak] 防闪烁与 HTMX 淡出过渡动画 */-->
         <link rel="stylesheet" th:href="@{/css/admin-custom.css}">
 
+        <!--/* 【分区】三、本地静态化 HTMX、CSRF 注入脚本与 Alpine.js */-->
         <!--/*
-          【架构决策 ②：为什么不用 WebJars，而是把压缩后的 htmx.min.js 直接放进 static/js/vendor/？】
-          1) 为什么放弃 WebJars（org.webjars.npm:htmx.org 等 Maven 依赖）？
-             WebJars 在运行时需要借助 Servlet 容器或 Spring 资源解析器去扫描类路径下的 META-INF/resources/webjars/**，
-             并常搭配 webjars-locator-lite 做版本号动态映射；在 GraalVM Native Image「闭世界提前编译（Closed-World AOT）」模式下，
-             这种动态类路径扫描极易因为漏配 RuntimeHints 而导致静态资源 404，同时 WebJars 的社区打包版本经常滞后于上游安全更新；
-          2) 为什么把官方校验后的压缩文件直接放进 static/js/vendor/ 是企业生产最优解？
-             - 企业内网与离网环境 100% 可用，彻底摆脱公网 CDN 劫持、断网或合规审计风险；
+          【对比学习】为什么不用 WebJars，而是把压缩后的 htmx.min.js 直接放在 static/js/vendor/？
+          1. 为什么放弃 WebJars（org.webjars.npm:htmx.org 等 Maven 依赖）？
+             WebJars 在运行时需要借助 Servlet 容器或 Spring 资源解析器去动态扫描类路径下的 META-INF/resources/webjars/**，
+             并常搭配 webjars-locator-lite 做版本号动态解析；在 GraalVM Native Image 闭世界提前编译（Closed-World AOT）模式下，
+             这种动态类路径扫描非常容易因漏配 RuntimeHints 导致静态脚本 404，而且 WebJars 的社区打包版本经常滞后于上游安全更新；
+          2. 为什么把校验后的压缩脚本直接放进 static/js/vendor/ 是企业生产最佳实践？
+             - 企业内网与离线环境 100% 可用，彻底摆脱公网 CDN 劫持、断网或安全合规审计风险；
              - 完全同源（'self'），无需在严格 CSP 策略中放开第三方域名白名单；
-             - 与主站共享同一条 HTTP/2 多路复用连接，省去额外 DNS 解析与 TLS 握手耗时；
-             - 对 GraalVM Native Image 完全友好，Spring Boot 原生静态资源处理器开箱即用零踩坑！
+             - 与页面共享同一条 HTTP/2 连接，省去额外 DNS 解析和 TLS 握手耗时；
+             - 对 GraalVM Native Image 完全友好，Spring Boot 原生静态资源处理器开箱即用。
         */-->
         <script th:src="@{/js/vendor/htmx.min.js}" defer></script>
 
-        <!--/* 全局监听 htmx:configRequest 事件，把上方 <meta name="_csrf"> 自动附加到每一次 HTMX 异步请求头中 */-->
+        <!--/* 全局监听 htmx:configRequest 事件，把上面的 <meta name="_csrf"> 自动写进每一次 HTMX 异步请求的请求头 */-->
         <script th:src="@{/js/admin-htmx-csrf.js}" defer></script>
 
         <!--/*
-          【架构决策 ③：为什么 Alpine.js 同样采用本地 static/js/vendor/alpine.min.js + defer 加载？】
-          1) 避免使用 WebJars 引入类路径扫描复杂度，也避免引用公网 CDN 破坏企业内网可用性与严格 CSP 策略；
-          2) 使用 defer 属性确保浏览器不阻塞 HTML 解析，并在 DOM 就绪后自动激活页面中的声明式状态
-             （例如 alerts.html 的提示条关闭按钮，以及 project-row.html / visitor-row.html 的行内删除二次确认态），
-             与服务端驱动局部换页的 HTMX 形成「服务端状态交 HTMX、纯前端微交互交 Alpine」的黄金分工！
+          【对比学习】为什么 Alpine.js 同样采用本地 static/js/vendor/alpine.min.js 配合 defer 属性加载？
+          1. 与 HTMX 一样避开 WebJars 的运行期类路径扫描隐患，同时避免引用公网 CDN 破坏离线可用性与同源 CSP 策略；
+          2. 使用 defer 属性保证脚本下载不阻塞 HTML 解析，并在 DOM 解析完成后自动激活页面里的声明式微交互
+             （例如 alerts.html 的关闭提示按钮，以及 project-row.html / visitor-row.html 的行内删除二次确认），
+             与负责服务端局部换页的 HTMX 形成「服务端数据更新交 HTMX、纯前端瞬时交互交 Alpine」的清晰分工。
         */-->
         <script th:src="@{/js/vendor/alpine.min.js}" defer></script>
     </th:block>

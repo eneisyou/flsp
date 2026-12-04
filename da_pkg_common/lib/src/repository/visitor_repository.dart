@@ -1,54 +1,54 @@
 // =============================================================================
-// 【L1 文件定位】访客留言与项目点赞统计数据仓储层（da_pkg_common/lib/src/repository/visitor_repository.dart）
+// 【文件定位】访客留言与项目点赞数据仓储（da_pkg_common/lib/src/repository/visitor_repository.dart）
 // -----------------------------------------------------------------------------
-// - 职责：作为 `sp_svc_visitor`（访客留言墙、面试邀约提交与项目点赞计数）在客户端的唯一
-//   数据仓储入口，统一封装首屏并发数据合并、项目点赞的断网本地回退以及访客留言的离线演示
-//   入墙构造逻辑，确保 Bloc、Cubit、Riverpod 三套前端应用复用完全一致的业务规则与兜底行为。
-// - 设计要点：
-//   1) `loadInitialData()`：并发拉取远程留言与点赞统计，并以本地初始统计表为底座执行覆盖合并，
-//      这样即便远程统计表只返回了部分热门项目，其余项目也依然保留完整初始基数；
-//   2) `likeProject(...)`：配合前端乐观更新（Optimistic UI）模式，请求后端成功时返回服务端权威
-//      最新计数，网络断开时无缝返回调用方传入的本地乐观回退快照，避免页面数字突然回跳；
-//   3) `submitMessage(...)` 与 `submitMessageDetailed(...)`：既提供返回强类型留言 DTO 的精简方法，
-//      也提供附带降级标记和用户提示语的详情结果方法，与原 `VisitorCubit` 的交互文案保持百分百一致。
-// - 上下游联动：
-//   * 上游通信层：依赖注入的 `FlspApiClient`；
-//   * 降级数据源：`DemoResumeData.visitorMessages` 与 `DemoResumeData.initialProjectStats`；
-//   * 下游消费方：三套前端架构应用中的访客状态管理层及 `da_pkg_common` 纯 Dart 单元测试。
+// - 所属层级：前端 Data 层 -> 仓储层（repository/），统筹远程请求 `client/` 与本地数据源 `local/`。
+// - 【作用与原理】
+//   统一管理与访客互动微服务相关的全部数据读写：
+//   1. `loadInitialData()`：同时拉取公开留言墙和项目点赞统计，并把远程统计合并到本地初始数据上，
+//      这样即便远程库里只记录了部分项目，页面上展示的每一个项目依然都有完整的默认数字；
+//   2. `likeProject(...)`：把项目点赞请求发给后端，成功时返回后端的真实点赞数，断网时原样返回上层算好的本地乐观计数，
+//      避免页面点赞数字先加一又突然弹回原数；
+//   3. `submitMessageDetailed(...)`：把留言提交给后端写入数据库，断网时在本地临时构造一条展示用留言并返回明确提示。
+// - 【依赖来源】
+//   * 构造器参数 `_apiClient`（定义于 `da_pkg_common/lib/src/client/flsp_api_client.dart`）：
+//     - 在 `fl_app_client_bloc/lib/di/injection.dart` 和 `fl_app_client_cubit/lib/di/injection.dart` 中，
+//       由 `NetworkModule.visitorRepository(FlspApiClient apiClient)` 创建并注册为 `@lazySingleton`；
+//     - 在 `fl_app_client_riverpod/lib/providers/data_providers.dart` 中，
+//       由 `visitorRepositoryProvider` 通过 `ref.watch(flspApiClientProvider)` 创建并常驻缓存。
+// - 【调用链路】
+//   * 上游调用方：三个前端应用中的 `SubmitVisitorInquiryUseCase`、`ToggleProjectLikeUseCase` 及各自访客状态管理器；
+//   * 下游依赖方：`FlspApiClient`（调用 `8082`/`8182` 访客服务）与本地静态数据 `DemoResumeData`。
 // =============================================================================
 
 import 'package:meta/meta.dart';
 
 import '../client/flsp_api_client.dart';
-import '../data/demo_resume_data.dart';
+import '../local/demo_resume_data.dart';
 import '../model/resume_models.dart';
 
-/// 访客模块首屏初始化结果不可变快照，同时承载公开留言墙列表、按项目标识索引的点赞映射表及演示标志。
-///
-/// 通过将两个并发接口的查询结果合并为单一不可变对象返回，上层状态管理层可以在一次状态更新中原子化地
-/// 刷新作品集点赞数字与访客留言墙，避免界面出现先刷出留言再闪动刷新点赞数的割裂现象。
-// 【注解】@immutable（来自 `package:meta`）：强制本快照类的所有字段在编译期保持只读不可变，防止下游
-// 视图或状态管理器直接篡改快照内部引用，保障单向数据流的可预测性与状态去重准确性。
+// 【分区】仓储返回结果不可变数据类
+
+/// 访客模块首屏初始化结果快照，把公开留言列表、按项目 `slug` 索引的点赞表和演示标志打包在一起返回。
+// 【注解】@immutable（来自 `package:meta`）：确保本结果类的所有字段在编译期都是只读 `final`，防止外部误改快照内容。
 @immutable
 final class VisitorInitialResult {
-  /// 构造不可变的访客首屏数据快照，包含公开留言列表、项目互动统计字典与离线降级标志位。
+  /// 创建一个不可变的访客首屏数据快照。
   const VisitorInitialResult({
     required this.messages,
     required this.projectStats,
     required this.isDemoMode,
   });
 
-  /// 已审核可公开展示的访客留言与面试邀约列表，按服务端返回顺序或离线演示数据顺序排列。
+  /// 已审核通过、可以展示在访客留言墙上的留言列表。
   final List<VisitorMessageDto> messages;
 
-  /// 以项目唯一标识 `slug` 为键的点赞与浏览统计映射表，便于作品集列表与详情页以常量时间复杂度查询。
+  /// 以项目路由标识 `slug` 为键的点赞与浏览量查询表，让作品列表和详情页可以按 `slug` 直接取出对应统计。
   final Map<String, ProjectLikeStatsDto> projectStats;
 
-  /// 标识本次初始化结果是否回退到了本地离线演示数据，为 `true` 时代表远程访客微服务暂不可达。
+  /// 为 `true` 表示当前连不上访客微服务，这份快照来自本地演示数据 `local/demo_resume_data.dart`。
   final bool isDemoMode;
 
-  // 【注解】@override（Dart 核心内置注解）：校验本方法准确覆写 `Object.==`，综合比较列表元素、
-  // 映射表键值对与布尔标志，确保纯 Dart 单元测试能够直接对整个快照对象进行值相等断言。
+  // 【注解】@override（Dart 内置注解）：覆写基类 `Object.==`，逐项比对列表、Map 内容和布尔标志，支持单元测试直接断言相等。
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
@@ -60,19 +60,18 @@ final class VisitorInitialResult {
         projectStats.length != other.projectStats.length) {
       return false;
     }
-    // 逐项比对有序留言列表，避免默认 List 引用比较导致同内容不同实例判定为不相等。
+    // 逐条比较留言列表里的每个对象，因为 Dart 默认的 `List ==` 只比较引用地址而不比较内部元素。
     for (var i = 0; i < messages.length; i++) {
       if (messages[i] != other.messages[i]) return false;
     }
-    // 逐键比对项目点赞映射表，确保相同键值内容在不同 Map 实例间依然判定为相等。
+    // 逐键比较点赞统计表里的每一项，确保内容相同的两个 Map 实例判定相等。
     for (final entry in projectStats.entries) {
       if (other.projectStats[entry.key] != entry.value) return false;
     }
     return true;
   }
 
-  // 【注解】@override（Dart 核心内置注解）：覆写 `Object.hashCode`，结合集合内容哈希与降级标志
-  // 计算稳定散列值，保证两个按值相等的初始化快照必然拥有完全一致的哈希码。
+  // 【注解】@override（Dart 内置注解）：与 `==` 配套覆写基类 `Object.hashCode`，把列表元素、Map 键值对和布尔标志一起算进哈希值。
   @override
   int get hashCode => Object.hash(
     Object.hashAll(messages),
@@ -82,40 +81,34 @@ final class VisitorInitialResult {
     isDemoMode,
   );
 
-  // 【注解】@override（Dart 核心内置注解）：覆写 `Object.toString`，输出留言数量、统计条目数与
-  // 模式状态摘要，方便开发者在排查前后端联调问题时迅速看清初始化快照内容。
+  // 【注解】@override（Dart 内置注解）：覆写基类 `Object.toString`，输出留言条数、统计项数和演示状态，便于日志调试。
   @override
   String toString() =>
       'VisitorInitialResult(messages: ${messages.length}, '
       'projectStats: ${projectStats.length}, isDemoMode: $isDemoMode)';
 }
 
-/// 访客留言提交操作的结构化返回结果，在保留新留言实体的同时一并携带离线标识与反馈提示文案。
-///
-/// 当上层状态控制器既需要把新留言插入列表顶部，又需要向界面弹出区分“已入库”和“本地演示已收录”的
-/// 轻提示时，直接消费本结果对象即可彻底消除状态层对底层网络异常的重复捕获。
-// 【注解】@immutable（来自 `package:meta`）：声明本结果值对象全程只读不可变，确保在异步流传递与
-// 状态更新链路中不会被中途改写属性。
+/// 访客提交留言或面试邀约的返回结果对象，同时携带新生成的留言对象、是否离线模式以及提示语。
+// 【注解】@immutable（来自 `package:meta`）：声明本结果对象所有字段只读不可变，保证在用例层和状态层传递过程中不被改写。
 @immutable
 final class VisitorSubmitResult {
-  /// 构造不可变的访客留言提交结果，封装已生成的留言对象、演示模式标志与友好反馈文案。
+  /// 创建一个不可变的访客提交结果对象。
   const VisitorSubmitResult({
     required this.message,
     required this.isDemoMode,
     required this.feedbackMessage,
   });
 
-  /// 服务端入库后返回的权威留言实体，或在断网离线演示模式下本地即时合成的展示用留言实体。
+  /// 后端保存进数据库后返回的真实留言记录，或断网时在本地临时拼出来用于页面立刻上墙展示的留言记录。
   final VisitorMessageDto message;
 
-  /// 标识本次提交是否命中了离线演示降级通道；为 `false` 表示已成功落库至远程后端服务。
+  /// 为 `false` 表示已真正保存到后端数据库；为 `true` 表示后端未连接，仅在当前浏览器内存中做演示展示。
   final bool isDemoMode;
 
-  /// 面向访客展示的一次性反馈提示语，与原版交互体验保持完全一致的中文确认措辞。
+  /// 要通过底部 SnackBar 展示给访客的中文确认提示语。
   final String feedbackMessage;
 
-  // 【注解】@override（Dart 核心内置注解）：覆写 `Object.==`，按留言实体、降级标志与提示文案三项
-  // 进行严格值相等比较，支撑状态机单元测试验证提交结果。
+  // 【注解】@override（Dart 内置注解）：覆写基类 `Object.==`，按三个字段的值判断两次提交结果是否完全一致。
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -125,48 +118,50 @@ final class VisitorSubmitResult {
           isDemoMode == other.isDemoMode &&
           feedbackMessage == other.feedbackMessage;
 
-  // 【注解】@override（Dart 核心内置注解）：覆写 `Object.hashCode`，确保与值相等判定规则严格对齐。
+  // 【注解】@override（Dart 内置注解）：与 `==` 配套覆写基类 `Object.hashCode`。
   @override
   int get hashCode => Object.hash(message, isDemoMode, feedbackMessage);
 
-  // 【注解】@override（Dart 核心内置注解）：覆写 `Object.toString`，便于测试断言失败时清晰展示差异。
+  // 【注解】@override（Dart 内置注解）：覆写基类 `Object.toString`，方便测试断言失败时迅速看清差异。
   @override
   String toString() =>
       'VisitorSubmitResult(message: $message, isDemoMode: $isDemoMode, '
       'feedbackMessage: $feedbackMessage)';
 }
 
-/// 访客留言墙与项目互动统计数据仓储类，收敛针对后端 `sp_svc_visitor` 微服务的全部数据读写与离线降级。
-///
-/// 通过把所有网络容错逻辑统一收口在本类内部，上层无论是事件驱动的 Bloc、方法驱动的 Cubit，
-/// 还是响应式的 Riverpod Notifier，都能以极简的异步调用完成首屏加载、表单提交与乐观点赞同步。
+// 【分区】访客互动数据仓储实现类
+
+/// 访客留言墙与项目点赞统计的数据仓储类，统一封装远程请求与断网本地切换策略。
 class VisitorRepository {
-  /// 通过构造函数注入底层统一 HTTP 客户端，便于生产环境复用单例连接池且支持测试环境替换模拟实现。
+  /// 通过构造器接收 `FlspApiClient` 实例，便于全局共享同一份网络连接池并在单元测试里替换为模拟客户端。
   const VisitorRepository(this._apiClient);
 
-  /// 底层统一 REST 客户端实例，负责向访客互动微服务发起留言与统计相关接口调用。
+  /// 远程 HTTP 请求客户端，负责真正调用后端 `sp_svc_visitor_jpa`（8082）或 `sp_svc_visitor_mybatis`（8182）。
   final FlspApiClient _apiClient;
 
-  /// 远程后端提交成功后的标准中文确认提示语，确保多套前端应用向用户展示完全统一的回执文案。
+  /// 提交到真实后端成功后的统一中文提示语。
   static const String remoteSubmitFeedback =
       '已成功提交至 sp_svc_visitor，感谢你的留言与邀约！';
 
-  /// 后端离线时触发本地演示收录的标准中文提示语，明确告知访客连接后端后才会写入真实数据库。
+  /// 后端未连接时在浏览器本地临时收录留言的中文提示语，如实告知访客当前未写入真实数据库。
   static const String demoSubmitFeedback =
       '演示模式已收录你的留言（连接后端后将持久化至 PostgreSQL）';
 
-  /// 并发拉取公开访客留言与全部项目点赞统计，若后端不可达则无缝降级为本地离线演示快照。
+  /// 并发拉取公开访客留言与项目点赞统计；断网时自动切回本地演示数据。
   ///
-  /// 无论远程接口是否成功，本方法都会先铺入 `DemoResumeData.initialProjectStats` 作为底座，
-  /// 再用服务端返回的真实统计覆盖对应项目键，确保界面上展示的每一个精选项目都有完整的统计数据。
+  /// 【数据流向】
+  /// 先拷贝一份本地 `DemoResumeData.initialProjectStats` 当作基础数据
+  /// ──▶ 并发请求 `/api/v1/visitor/messages` 与 `/api/v1/visitor/stats`
+  /// ──▶ 成功则用后端返回的真实统计覆盖对应项目的条目，并返回不可修改的新集合；
+  /// ──▶ 失败则直接返回本地演示留言与本地统计表，并把 `isDemoMode` 设为 `true`。
   Future<VisitorInitialResult> loadInitialData() async {
-    // 以离线种子统计表拷贝作为基础字典，避免直接修改静态共享集合导致多测试间状态串扰。
+    // 先把本地默认统计拷贝成一份新的可写 Map，绝不直接往静态全局对象里写数据，避免多次调用或测试间互相污染。
     final statsMap = <String, ProjectLikeStatsDto>{
       ...DemoResumeData.initialProjectStats,
     };
 
     try {
-      // 使用 Dart 3 Record 并发扩展同时请求留言列表与项目统计列表，大幅降低首屏互动数据总等待时间。
+      // 同时发出两个互不依赖的接口请求，缩短首屏等待时间。
       final (messages, statsList) = await (
         _apiClient.fetchVisitorMessages(),
         _apiClient.fetchProjectStats(),
@@ -180,7 +175,6 @@ class VisitorRepository {
         isDemoMode: false,
       );
     } catch (_) {
-      // 当访客微服务离线、连接超时或并发请求任一环节失败时，平滑切入离线演示留言与默认统计表。
       return VisitorInitialResult(
         messages: List<VisitorMessageDto>.unmodifiable(
           DemoResumeData.visitorMessages,
@@ -191,10 +185,10 @@ class VisitorRepository {
     }
   }
 
-  /// 向后端上报指定项目的点赞递增请求，若后端不可达则返回调用方提供的本地乐观回退统计对象。
+  /// 向后端发送“给某个项目点赞加一”的请求；如果后端连不上，就原样返回调用方传入的本地乐观数值 `fallback`。
   ///
-  /// 该设计与前端乐观更新流程天然契合：用户点击点赞后界面先立刻加一，同时把加一后的快照作为
-  /// `fallback` 传入本方法，在线时以服务端权威计数校准覆盖，离线时则稳妥保留本次本地点赞成果。
+  /// 【调用链路】由三个前端应用的 `ToggleProjectLikeUseCase` 调用：用例层会先算出本地加一后的 `fallback` 让界面立刻变亮，
+  /// 再调用本方法与后端对齐最终计数。
   Future<ProjectLikeStatsDto> likeProject(
     String slug, {
     required ProjectLikeStatsDto fallback,
@@ -202,15 +196,12 @@ class VisitorRepository {
     try {
       return await _apiClient.likeProject(slug);
     } catch (_) {
-      // 网络断开或后端未启动时直接原样返还本地乐观快照，防止界面点赞数字发生回滚闪烁。
+      // 后端离线时保留这次本地加一结果，不让界面刚涨上去的点赞数又弹回去。
       return fallback;
     }
   }
 
-  /// 提交访客留言或面试邀约并返回结果留言实体，断网时自动在本地合成演示留言以保持交互闭环。
-  ///
-  /// 若调用方还需要同时获知本次提交是否进入演示模式以及对应的提示横幅文案，可以直接调用下方
-  /// `submitMessageDetailed` 方法，二者底层共享同一套提交与离线兜底实现。
+  /// 提交访客留言或面试邀约的简版入口，只返回最终留言对象；底层直接复用 `submitMessageDetailed`。
   Future<VisitorMessageDto> submitMessage(
     SubmitVisitorMessageRequest request,
   ) async {
@@ -218,10 +209,9 @@ class VisitorRepository {
     return result.message;
   }
 
-  /// 提交访客留言或面试邀约，并返回包含新留言实体、演示模式标记及反馈提示语的完整结果快照。
+  /// 提交访客留言或面试邀约的完整入口，返回包含留言对象、演示状态和中文提示语的 `VisitorSubmitResult`。
   ///
-  /// 在线时把表单内容原样提交给后端入库并返回带服务端主键的记录；离线时严格复刻原有本地构造策略，
-  /// 生成带当前时间戳主键且默认审核通过的展示实体，让离线访客也能立刻看到自己的留言上墙。
+  /// 【调用链路】由三个前端应用的 `SubmitVisitorInquiryUseCase` 在做完空白清理与必填校验后调用。
   Future<VisitorSubmitResult> submitMessageDetailed(
     SubmitVisitorMessageRequest request,
   ) async {
@@ -233,7 +223,7 @@ class VisitorRepository {
         feedbackMessage: remoteSubmitFeedback,
       );
     } catch (_) {
-      // 后端不可达时构造本地演示留言实体，字段映射与原 VisitorCubit 离线降级行为保持完全一致。
+      // 后端未连接时在前端本地构造一条带当前时间戳编号的展示记录，让访客在纯静态网页上也能看到提交效果。
       final now = DateTime.now();
       final localMessage = VisitorMessageDto(
         id: now.millisecondsSinceEpoch,

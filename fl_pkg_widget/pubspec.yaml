@@ -1,65 +1,61 @@
 # ==============================================================================
-# 【L1 文件定位】Flutter 跨端设计系统与 3D 叙事舞台组件库清单（fl_pkg_widget）
+# 【文件定位】前端共享界面组件库与 3D 舞台包的依赖清单（fl_pkg_widget/pubspec.yaml）
 # ------------------------------------------------------------------------------
-# - 职责：纯 UI 设计系统、黑·青·橙三色电影渐变 ThemeExtension、响应式布局、玻璃拟态卡片、
-#   隐式/显式动画对照组件、悬浮胶囊顶栏、四阶段滚轮阻尼控制器与双引擎解耦 3D AvatarStage。
-# - 架构红线：[分层解耦规范] 本包严禁引入 Bloc / go_router / Dio / get_it 等业务逻辑或路由依赖，
-#   保证所有组件都是纯粹的「数据输入 -> 视觉输出 + 回调事件（Callback）」展示组件！
-# - 上下游联动：
-#   * 向上归属根 pubspec.yaml（通过 `resolution: workspace` 接入 Dart Pub Workspaces）；
-#   * 消费兄弟包 da_pkg_common 中的不可变 DTO；
-#   * 被主应用 fl_app_client 依赖以组装 4 栏页面与 3D 叙事壳层。
+# - 所属层级：前端 UI 展示层 -> 跨应用复用的设计系统与共享页面组件包。
+# - 【作用与原理】
+#   本文件声明了 `fl_pkg_widget` 包的名称、Dart/Flutter 版本要求以及外部依赖。
+#   包内集中存放黑·青·橙配色主题、响应式布局、磨砂玻璃卡片、入场动画、悬浮胶囊导航栏、
+#   四阶段滚动控制器、双引擎 3D 人物舞台以及全部共享展示视图。
+# - 【规则级别】[工程规范] 本包严禁引入 Bloc、Riverpod、go_router、Dio 或 get_it 等
+#   状态管理、路由与网络库，确保每个界面组件都只负责「接收只读数据 -> 画出界面 -> 通过回调函数汇报操作」。
+# - 【调用链路】
+#   * 向上归属仓库根目录 `pubspec.yaml`（借助 `resolution: workspace` 加入 Dart 工作区统一解析依赖）；
+#   * 向下依赖兄弟包 `da_pkg_common` 中的不可变数据模型；
+#   * 被 `fl_app_client_bloc`、`fl_app_client_cubit`、`fl_app_client_riverpod` 三套前端应用共同引用。
 # ==============================================================================
 
 name: fl_pkg_widget
 description: Shared Flutter UI design system, Black-Cyan-Orange theme tokens, floating navbar, and 3D AvatarStage for flsp.
 version: 0.1.0
-# 【性质】[生产规范] 私有组件库不发布到公开 pub.dev；拆仓后通过「独立 GitHub 仓库 + Git Tag」供外部引用
+# 【规则级别】[工程规范] 私有内部组件包不会发布到公开的 pub.dev；如果未来拆成独立仓库，可以通过独立 Git 仓库加版本标签供外部引用。
 publish_to: none
 
 environment:
   sdk: ^3.14.0
   flutter: ">=3.27.0"
 
-# 【作用】接入根目录 pubspec.yaml 的 Dart Pub Workspaces。
-# 【拆仓提示】若未来将 fl_pkg_widget 拆出为独立 GitHub 仓库（eneisyou/fl_pkg_widget），
-#             必须删除这一行 `resolution: workspace`，否则 `flutter pub get` 会因找不到父工作区而报错！
+# 【作用与原理】接入根目录 `pubspec.yaml` 的 Dart Pub Workspaces，让整个仓库里的多个 Dart/Flutter 包共享同一份依赖解析结果。
+# 【避坑提醒】如果以后把 `fl_pkg_widget` 拆出去放到独立的 GitHub 仓库里，必须删掉下面这行 `resolution: workspace`，
+# 否则执行 `flutter pub get` 时会因为找不到上层工作区配置而报错。
 resolution: workspace
 
 dependencies:
   flutter:
     sdk: flutter
-  # 【Flutter 最新稳定版演进】Flutter 3.27+/Dart 3.14 生态已推进 Material 设计系统与框架核心解耦，
-  # 本工程统一通过 `package:material_ui/material_ui.dart` 引入现代 Material 3 组件。
+  # 【作用与原理】Flutter 3.27+ 与 Dart 3.14 生态把 Material 设计组件从框架核心逐步拆出，
+  # 本工程统一通过 `package:material_ui/material_ui.dart` 引入最新的 Material 3 组件库。
   material_ui: ^1.1.0
 
-  # 【当前 Monorepo 模式】直接消费工作区内同仓兄弟包 da_pkg_common（改代码零发版实时生效）
+  # 【依赖来源】在当前单仓库工作区模式下，直接引用同仓库里的兄弟包 `da_pkg_common`，修改数据模型后无需发版就能立刻生效。
   da_pkg_common: ^0.1.0
 
-  # ============================================================================
-  # 【教学专栏：Dart / Flutter 私有包如何替代 GitHub Packages？-> 独立 GitHub 仓库 + Git Tag】
-  # ----------------------------------------------------------------------------
-  # 1. 为什么不能把 da_pkg_common / fl_pkg_widget 发到 GitHub Packages？
-  #    - GitHub Packages 目前仅支持 Maven、Gradle、npm、Docker(GHCR)、NuGet、RubyGems，
-  #      **原生不支持 Dart Pub 仓库协议**（与后端 ja_lib_common / sp_lib_config 不同）。
-  # 2. 行业最推荐方案（零运维成本）：独立 GitHub 仓库 + Git Tag 锁版本！
-  #    - 将 da_pkg_common 推送到独立仓库 `https://github.com/eneisyou/da_pkg_common.git`，
-  #      发布稳定版本时打不可变语义化标签：`git tag v0.1.0 && git push origin v0.1.0`；
-  #    - 拆仓后，删除上方 `resolution: workspace` 与 `da_pkg_common: ^0.1.0`，改为取消下方注释：
-  #      （务必使用 `ref: v0.1.0` 锁定 Tag，严禁在生产中用 `ref: main` 漂移分支，保证构建可复现！）
-  # 3. 私有仓库认证方式：
-  #    - 公开仓库：直接用 `https://github.com/...` 免密拉取；
-  #    - 私有仓库（本地）：推荐改用 SSH URL `git@github.com:eneisyou/da_pkg_common.git`（复用本机 SSH Key）；
-  #    - 私有仓库（CI/GitHub Actions）：在 `flutter pub get` 前配置 Git URL 重写：
-  #      `git config --global url."https://${GITHUB_TOKEN}@github.com/".insteadOf "https://github.com/"`
-  # ============================================================================
+  # 【对比学习】Dart / Flutter 私有包如何替代 Java 的 GitHub Packages？
+  # 1. 为什么不能把 `da_pkg_common` 或 `fl_pkg_widget` 发布到 GitHub Packages？
+  #    GitHub Packages 目前只支持 Maven、Gradle、npm、Docker、NuGet 和 RubyGems，
+  #    并不支持 Dart Pub 仓库协议（这与后端 `ja_lib_common` 和 `sp_lib_config` 不同）。
+  # 2. 最轻量的替代做法：把共享包放进独立 GitHub 仓库，并在发布稳定版本时打上不可变的 Git Tag（例如 `v0.1.0`）。
+  #    拆仓后删掉上面的 `resolution: workspace` 与 `da_pkg_common: ^0.1.0`，改用下方注释里的 Git 依赖写法，
+  #    并始终通过 `ref: v0.1.0` 锁定标签，不要指向会随时变动的 `main` 分支，以保证每次构建结果一致。
+  # 3. 私有仓库的拉取认证方式：
+  #    公开仓库可直接用 HTTPS 地址免密拉取；私有仓库在本地开发时推荐使用 SSH 地址复用本机密钥，
+  #    在 GitHub Actions 流水线里则可以在 `flutter pub get` 之前配置 Git 地址替换，把令牌注入 HTTPS 请求头。
   # da_pkg_common:
   #   git:
   #     url: https://github.com/eneisyou/da_pkg_common.git
-  #     # 私有仓库本地开发也可换为 SSH 地址：git@github.com:eneisyou/da_pkg_common.git
-  #     ref: v0.1.0 # 【强制规范】锁定不可变 Git Tag，等价于 Maven 固定版本号
+  #     # 私有仓库本地开发也可改用 SSH 地址：git@github.com:eneisyou/da_pkg_common.git
+  #     ref: v0.1.0 # 【规则级别】[工程规范] 必须锁定不可变的 Git Tag，等价于 Maven 固定版本号。
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^6.0.0 # 官方推荐静态分析规则集（含 const 构造器、不可变性、命名规范检查）
+  flutter_lints: ^6.0.0 # 官方推荐的 Flutter 静态检查规则集，用于检查 const 构造器、不可变性和组件命名规范。

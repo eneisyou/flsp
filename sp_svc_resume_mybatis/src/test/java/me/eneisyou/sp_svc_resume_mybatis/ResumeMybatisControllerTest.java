@@ -17,30 +17,35 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * 【L1 文件定位】纯 MyBatis 4.0.1 版 MockMvc Web 接口全链路集成测试
+ * 【文件定位】纯 MyBatis 4.0.1 版 MockMvc Web 接口集成测试（sp_svc_resume_mybatis/.../ResumeMybatisControllerTest.java）
  * <p>
- * - 控制变量 100% 验证：本测试使用与 {@code sp_svc_resume_jpa} 的 {@code ResumeJpaControllerTest} 完全一致的路由、
- *   请求体和蛇形 JSON 断言，确保纯 MyBatis 4.0.1 微服务对外提供的 REST 契约与纯 JPA 微服务毫无差别！
+ * - 所属层级：简历业务微服务（纯 MyBatis 实现） -> Web 接口自动化测试层。
+ * - 【作用与原理】
+ *   在内存中模拟真实 HTTP 请求，贯通验证路由分发、{@code @Valid} 参数校验、{@code ResumeController}、
+ *   {@code ResumeMybatisService}、4 个 MyBatis {@code @Mapper}、H2 内存库以及 {@code GlobalExceptionHandler} 统一错误包装。
+ * - 【对比学习】
+ *   本测试使用与 {@code sp_svc_resume_jpa} 中 {@code ResumeJpaControllerTest} 完全一致的路径、请求体和蛇形 JSON 断言，
+ *   以此证明纯 MyBatis 版对外接口格式与纯 JPA 版保持一致。
  */
-// 【注解】@SpringBootTest：加载完整的纯 MyBatis Web 应用上下文，使用内存模拟 Web 环境避免占用实际网络端口。
+// 【注解】@SpringBootTest（Spring Boot 测试注解）：启动完整的纯 MyBatis 版 Spring 应用上下文，默认使用模拟 Web 环境不占用实际端口。
 @SpringBootTest
-// 【注解】@AutoConfigureMockMvc：自动装配 MockMvc 虚拟 HTTP 客户端，用于在内存中完整测试路由、校验、序列化和异常处理。
+// 【注解】@AutoConfigureMockMvc（Spring Boot 4 测试注解）：自动创建并配置 `MockMvc`，用于在内存中发起模拟 HTTP 请求并断言 JSON 响应。
 @AutoConfigureMockMvc
-// 【注解】@ActiveProfiles：激活 test 配置文件连接独立随机 H2 内存数据库并导入 dev 种子数据。
+// 【注解】@ActiveProfiles("test")（Spring Test 注解）：启用 `application-test.yaml`，切换为独立随机 H2 内存库并导入 `dev` 示例数据。
 @ActiveProfiles("test")
 class ResumeMybatisControllerTest {
 
-    // 【注解】@Autowired：注入由 @AutoConfigureMockMvc 准备好的 MockMvc 测试客户端。
+    // 【注解】@Autowired（Spring 依赖注入注解）：注入由 `@AutoConfigureMockMvc` 注册的 `MockMvc` 客户端。
     @Autowired
     private MockMvc mockMvc;
 
     // =========================================================================
-    // 【L2 分区一：聚合查询与全局异常（404 / 400）契约验证】
+    // 【分区】一、首屏聚合查询与全局异常（404 / 400）格式验证
     // =========================================================================
 
-    // 【注解】@Test：标记验证 GET /api/v1/resume/bundle 返回蛇形 JSON 种子数据的测试用例。
+    // 【注解】@Test（JUnit 5 注解）：标记本方法为自动化测试用例。
     @Test
-    // 【注解】@DisplayName：说明本用例验证首屏聚合包接口的完整蛇形 JSON 结构。
+    // 【注解】@DisplayName（JUnit 5 注解）：在测试报告中展示易读的中文测试名称。
     @DisplayName("GET /api/v1/resume/bundle 应返回蛇形 JSON 种子数据")
     void shouldReturnResumeBundle() throws Exception {
         mockMvc.perform(get("/api/v1/resume/bundle"))
@@ -51,9 +56,9 @@ class ResumeMybatisControllerTest {
                 .andExpect(jsonPath("$.data.projects").isArray());
     }
 
-    // 【注解】@Test：标记验证查询不存在项目时返回标准 404 错误信封的测试用例。
+    // 【注解】@Test：验证查询不存在项目时由全局异常处理器返回 404 统一错误 JSON。
     @Test
-    // 【注解】@DisplayName：说明本用例验证全局异常处理将资源不存在转为 HTTP 404 统一信封。
+    // 【注解】@DisplayName：在测试报告中说明本用例验证 404 错误响应格式。
     @DisplayName("GET /api/v1/resume/projects/{slug} 查询不存在项目应返回 404 统一错误信封")
     void shouldReturn404WhenProjectNotFound() throws Exception {
         mockMvc.perform(get("/api/v1/resume/projects/not-exists-slug"))
@@ -61,9 +66,9 @@ class ResumeMybatisControllerTest {
                 .andExpect(jsonPath("$.code").value(404));
     }
 
-    // 【注解】@Test：标记验证非法项目入参被 @Valid 拦截并返回 400 校验提示的测试用例。
+    // 【注解】@Test：验证非法项目请求体被 `@Valid` 拦截并由全局异常处理器返回 400。
     @Test
-    // 【注解】@DisplayName：说明本用例验证非法 slug 和空标题触发 HTTP 400 参数校验拦截。
+    // 【注解】@DisplayName：在测试报告中说明本用例验证参数校验失败时的 400 响应。
     @DisplayName("POST /api/v1/resume/projects 校验非法参数应由 GlobalExceptionHandler 返回 400")
     void shouldRejectInvalidProjectPayload() throws Exception {
         String invalidBody = """
@@ -84,12 +89,12 @@ class ResumeMybatisControllerTest {
     }
 
     // =========================================================================
-    // 【L2 分区二：项目（含手写 CAS 更新）与技能两条 HTTP CRUD 闭环验证】
+    // 【分区】二、项目（含手写 CAS 更新）与技能两条 HTTP 增删改查完整流程验证
     // =========================================================================
 
-    // 【注解】@Test：标记验证项目创建、携带版本号执行手写 CAS 更新以及删除完整闭环的测试用例。
+    // 【注解】@Test：验证项目接口从创建、携带版本号执行 CAS 更新到删除的完整请求链路。
     @Test
-    // 【注解】@DisplayName：说明本用例验证纯 MyBatis 项目 POST、PUT（CAS）与 DELETE 接口闭环。
+    // 【注解】@DisplayName：在测试报告中说明本用例验证项目 POST、PUT（CAS）与 DELETE 全流程。
     @DisplayName("纯 MyBatis 项目接口闭环：POST -> PUT（手写 CAS） -> DELETE /api/v1/resume/projects")
     void shouldCreateUpdateAndDeleteProjectViaApi() throws Exception {
         String createPayload = """
@@ -143,9 +148,9 @@ class ResumeMybatisControllerTest {
                 .andExpect(jsonPath("$.code").value(200));
     }
 
-    // 【注解】@Test：标记验证 MyBatis 技能增删改查、动态筛选与聚合报表完整闭环的测试用例。
+    // 【注解】@Test：验证技能接口的创建、动态条件筛选、动态更新、`/analytics` 聚合统计与删除完整流程。
     @Test
-    // 【注解】@DisplayName：说明本用例验证纯 MyBatis 技能接口与 /analytics 分类统计接口。
+    // 【注解】@DisplayName：在测试报告中说明本用例验证技能接口与统计报表接口。
     @DisplayName("纯 MyBatis 技能接口闭环：POST -> GET 筛选 -> PUT -> GET /analytics -> DELETE")
     void shouldManageSkillsAndAnalyticsViaMyBatisApi() throws Exception {
         String createPayload = """

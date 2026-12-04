@@ -1,37 +1,41 @@
 # ==============================================================================
-# 【L1 文件定位】sp_svc_twin_vt 运行时主配置（Java 25 虚拟线程 + Spring 7 原生韧性混搭熔断 + StringRedisTemplate）
+# 【文件定位】现代虚拟线程路线数字分身主配置文件（sp_svc_twin_vt/src/main/resources/application.yaml）
 # ------------------------------------------------------------------------------
-# - 职责：配置监听端口（8183）、Java 25 虚拟线程开关、Redis/RabbitMQ 连接参数、下游跨服务地址、
-#   Resilience4j 断路器补位参数以及 Actuator 健康探针配置。
-# - 架构对照说明：
-#   * 与传统路线 sp_svc_twin_r4j（8083）不同，本服务不再用 Resilience4j 接管重试与并发隔离，
-#     而是使用零外部依赖的 Spring Framework 7 原生 @Retryable 与 @ConcurrencyLimit(16)，
-#     仅保留 Resilience4j 的 @CircuitBreaker 负责三态状态机熔断，使配置更精简、语义更现代。
+# - 所属层级：后端微服务运行期外部配置。
+# - 【作用与原理】
+#   集中配置本微服务的监听端口（默认 8183）、Java 25 虚拟线程开关、Redis/RabbitMQ 连接参数、下游服务根地址、
+#   Resilience4j 断路器补位参数，以及 Spring Boot Actuator 监控端点。
+# - 【对比学习】
+#   本文件服务于 `sp_svc_twin_vt`（端口 8183，Java 25 虚拟线程 + `ScopedValue` + Spring 7 原生重试/并发限制混搭 Resilience4j 熔断），
+#   与 `sp_svc_twin_r4j/src/main/resources/application.yaml`（端口 8083，经典平台线程 + Resilience4j 完整四件套）形成对照；
+#   因为重试与并发上限直接由代码上的 Spring 7 `@Retryable` 和 `@ConcurrencyLimit(16)` 接管，这里的 YAML 配置显著更精简。
 # ==============================================================================
 
 server:
-  # 优先响应 Serverless 云平台动态注入的 PORT 环境变量，本地开发未设置时默认监听 8183 端口（与 r4j 版本的 8083 错开便于双开对照）
+  # 优先读取云平台注入的 PORT 环境变量，本地开发默认监听 8183 端口（与 r4j 版本的 8083 错开便于同时启动对照）
   port: ${PORT:8183}
-  # 开启优雅停机机制，收到容器终止信号后等待在途虚拟线程请求完成跨服务调用与会话写入再安全退出
+  # 开启优雅停机：收到关闭信号后先停止接收新请求，等待在途虚拟线程完成跨服务调用与会话写入再安全退出
   shutdown: graceful
 
 spring:
   application:
-    # 微服务逻辑名称采用中划线规范，与容器镜像名、日志检索标签及服务注册标识保持统一
+    # 微服务逻辑名统一采用中划线风格，与容器镜像名和监控大盘展示名称保持一致
     name: sp-svc-twin-vt
 
   # ----------------------------------------------------------------------------
-  # 【线程模型对照 · 2026 Java 25 虚拟线程生产路线】
-  # 数字分身业务属于典型的慢 I/O 密集型场景（跨微服务 HTTP RPC + 外部大模型流式/同步响应 + Redis 读写），
-  # 开启 Java 25 虚拟线程后，每条请求挂起等待网络回包时会自动卸载载体线程，用极少操作系统线程即可支撑极高并发！
-  # 同时配合 TwinChatService 上的 Spring 7 原生 @ConcurrencyLimit(16) 避免海量虚拟线程瞬间把下游打垮。
+  # 【分区】线程模型配置：开启 Java 25 虚拟线程
+  # 【作用与原理】数字分身业务属于典型的慢 I/O 密集型场景（跨微服务 HTTP 调用 + 外部大模型响应 + Redis 读写），
+  #   开启虚拟线程后，请求在等待网络回包时会自动释放底层操作系统线程，用极少载体线程即可支撑高并发。
+  # 【对比学习】传统路线 `sp_svc_twin_r4j` 关闭虚拟线程并依赖 Resilience4j 限流与舱壁保护平台线程池；
+  #   本服务则在 `TwinChatService` 入口挂上 Spring 7 原生 `@ConcurrencyLimit(16)` 防止海量虚拟线程瞬间压垮下游。
   # ----------------------------------------------------------------------------
   threads:
     virtual:
       enabled: true
 
   # ----------------------------------------------------------------------------
-  # Redis 连接参数（仅在 me.eneisyou.sp-svc-twin.redis-enabled=true 时由 StringRedisTemplate 真实读写）
+  # 【分区】Redis 连接配置（仅在 me.eneisyou.sp-svc-twin.redis-enabled=true 时真正读写）
+  # 【作用与原理】Lettuce 客户端采用按需懒连接，只要业务层没有发起命令，本地未启动 Redis 也不会卡住启动或测试。
   # ----------------------------------------------------------------------------
   data:
     redis:
@@ -39,7 +43,7 @@ spring:
       port: ${SPRING_DATA_REDIS_PORT:6379}
 
   # ----------------------------------------------------------------------------
-  # RabbitMQ 连接参数（仅在 me.eneisyou.mq.enabled=true 时激活 TwinResumeSyncListener 监听简历变更）
+  # 【分区】RabbitMQ 连接配置（仅在 me.eneisyou.mq.enabled=true 时激活 TwinResumeSyncListener）
   # ----------------------------------------------------------------------------
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
@@ -48,63 +52,62 @@ spring:
     password: ${RABBITMQ_PASSWORD:dev_password}
 
 # ==============================================================================
-# 【Spring Boot 4 官方推荐混搭韧性 · Resilience4j 断路器补位配置】
+# 【分区】Resilience4j 2.4.0 断路器补位配置（与 Spring 7 原生重试/并发限制混搭）
 # ------------------------------------------------------------------------------
-# - Spring Framework 7 已原生内置 @Retryable（重试）与 @ConcurrencyLimit（虚拟线程并发闸门），
-#   但框架刻意未内置分布式断路器状态机；因此官方明确建议在需要防雪崩熔断的跨服务调用上叠加 Resilience4j @CircuitBreaker。
-# - 本服务通过 TwinResilienceConfig 将 Spring 7 @Retryable 编排在 Resilience4j @CircuitBreaker 内侧，
-#   确保瞬时抖动先由 @Retryable 悄悄重试恢复，只有在全部重试都失败或断路器已经跳闸为 OPEN 时，
-#   才由本断路器计入失败率并立即路由至 fallbackResumeBundle 执行两级优雅降级！
+# 【避坑提醒】
+#   1. Spring Framework 7 核心库刻意没有内置分布式断路器三态状态机，因此生产实践引入 Resilience4j `@CircuitBreaker` 补齐熔断；
+#   2. 切面嵌套顺序由 `config/TwinResilienceConfig` 把 `RetryAnnotationBeanPostProcessor.beforeExistingAdvisors` 改为 `false` 保证，
+#      确保外层断路器包裹内层 Spring 7 `@Retryable`：瞬时抖动先由内层重试救活，全部重试耗尽或断路器已跳闸时才由外层走降级。
 # ==============================================================================
 resilience4j:
   circuitbreaker:
     instances:
       resumeService:
-        # 采用按调用次数统计的滑动窗口，精准衡量最近若干次跨服务拉取简历的健康度
+        # 按最近调用次数统计失败率，适合流量波动较大的数字分身场景
         sliding-window-type: COUNT_BASED
-        # 滑动窗口记录最近 6 次完整调用的成功或失败结果，作为计算故障率的样本池
+        # 滑动窗口记录最近 6 次完整调用的成败结果
         sliding-window-size: 6
-        # 至少收集满 3 次完整调用后才开始判断失败率，防止冷启动初期的偶发异常误触发跳闸
+        # 至少累计 3 次调用才开始算失败率，防止刚启动偶发 1 次抖动就误跳闸
         minimum-number-of-calls: 3
-        # 滑动窗口内失败率达到或超过 50% 即从 CLOSED 跳闸为 OPEN，阻断后续请求保护下游简历服务
+        # 失败率达到或超过 50% 时立即跳闸为 OPEN 状态，阻断后续请求防止级联拖垮
         failure-rate-threshold: 50
-        # 跳闸后维持 15 秒冷静期，期间所有请求零等待、零重试直接返回降级简历数据
+        # 跳闸后维持 15 秒冷静期，期间全部请求零等待、零重试直接返回降级简历数据
         wait-duration-in-open-state: 15s
-        # 冷静期满进入 HALF_OPEN 半开探测态后仅放行 2 次探活请求，成功即恢复闭合，失败则继续保持熔断
+        # 冷静期满进入 HALF_OPEN 半开试探状态后只放行 2 次探活请求，成功即恢复闭合，失败则继续保持熔断
         permitted-number-of-calls-in-half-open-state: 2
 
 # ------------------------------------------------------------------------------
-# 本服务自定义跨服务地址与 Serverless 零中间件降级开关
+# 【分区】下游服务地址与可选中间件降级开关
 # ------------------------------------------------------------------------------
 me:
   eneisyou:
     clients:
-      # 下游简历微服务根地址，供 TwinHttpClientConfig 构造 Spring 7 @HttpExchange 声明式客户端代理
+      # 下游简历微服务根地址（由 TwinHttpClientConfig 注入到 ResumeHttpClient 代理）
       resume-url: ${RESUME_SERVICE_URL:http://localhost:8081}
-      # 下游访客微服务根地址，供数字分身代面试官提交正式面试邀约记录
+      # 下游访客微服务根地址（由 TwinHttpClientConfig 注入到 VisitorHttpClient 代理）
       visitor-url: ${VISITOR_SERVICE_URL:http://localhost:8082}
     sp-svc-twin:
-      # Redis 会话持久化开关：默认 false 走本地内存兜底以保障无中间件启动与单测零阻塞；生产环境设为 true 即启用 StringRedisTemplate
+      # Redis 会话持久化开关：默认 false 走本地内存兜底，无 Redis 也能一键启动和测试；生产或 Docker Compose 中设为 true
       redis-enabled: ${REDIS_ENABLED:false}
     mq:
-      # RabbitMQ 消费者开关：云端无常驻消息队列时默认关闭，本地 Compose 开启 MQ_ENABLED=true 即可实时同步失效缓存
+      # RabbitMQ 缓存同步消费者开关：无常驻消息队列时默认关闭，避免影响启动和健康检查
       enabled: ${MQ_ENABLED:false}
-      # 跨微服务公共 Topic 交换机名称，需与简历微服务的事件发布配置保持完全一致
+      # 跨微服务公共 Topic 交换机名，需与简历微服务发送变更事件时保持一致
       exchange: me.eneisyou.events.exchange
 
 # ------------------------------------------------------------------------------
-# Spring Boot Actuator 运维监控与断路器健康状态暴露
+# 【分区】Spring Boot Actuator 运维健康检查与断路器状态暴露
 # ------------------------------------------------------------------------------
 management:
   endpoints:
     web:
       exposure:
-        # 对外暴露健康检查、元信息、指标以及 Resilience4j 断路器状态端点，便于运维观察熔断器实时状态
+        # 暴露健康检查、应用信息、基础指标以及 Resilience4j 断路器实时状态端点，方便运维监控熔断状态
         include: health,info,metrics,circuitbreakers
   health:
-    # 关闭 Redis 自动健康检查探针，避免本机或自动化测试未启动外部 Redis 实例时导致健康端点状态异常
+    # 关闭 Redis 自动健康探测，确保未启用 Redis 时 /actuator/health 仍正常返回 UP
     redis:
       enabled: false
     circuitbreakers:
-      # 将 resumeService 断路器的三态状态机摘要自动汇总进 /actuator/health 监控响应中
+      # 把 resumeService 断路器的三态状态与失败率汇总到 /actuator/health 详情里，方便监控告警
       enabled: true

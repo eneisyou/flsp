@@ -1,11 +1,14 @@
 # ==============================================================================
-# 【L1 文件定位】Liquibase 变更集 003：新增访客独立事务审计流水表 t_visitor_audit_log
+# 【文件定位】Liquibase 变更集 003：新增独立子事务审计表 t_visitor_audit_log（sp_svc_visitor_mybatis/.../003-add-visitor-audit-log.yaml）
 # ------------------------------------------------------------------------------
-# - 设计目的：专门用于演示 Spring 事务传播行为 Propagation.REQUIRES_NEW 的真实生产价值。
-#   当访客提交留言触发防刷限流并导致外层主业务事务抛出 429 异常回滚时，由独立 Bean
-#   VisitorAuditManager 开启的新子事务依然能把拦截审计流水稳稳写入本表，不会跟着外层一起蒸发。
-# - 共享模式防冲突机制：本文件与 sp_svc_visitor_jpa 里的 003 脚本拥有完全一致的
-#   logicalFilePath 和变更定义，确保两个服务同时指向同一 visitor 模式时可无冲突协同启动。
+# - 所属层级：访客互动微服务（MyBatis 版）-> 数据库增量演进脚本。
+# - 【作用与原理】
+#   创建 t_visitor_audit_log 表与 (trace_id, created_at) 联合索引，专门支撑 VisitorAuditManager 的
+#   Propagation.REQUIRES_NEW 独立子事务审计写入：当访客触发 429 限流导致外层主事务回滚时，
+#   独立子事务写入本表的拦截记录依然完整保存，供风控追溯与自动化测试核验。
+# - 【避坑提醒】
+#   1. 表结构刻意不包含访客联系方式列，避免敏感隐私信息进入审计表；
+#   2. logicalFilePath 与 sp_svc_visitor_jpa 中的 003 脚本完全一致，并配有 tableExists 守卫，保证双服务共享模式零冲突。
 # ==============================================================================
 databaseChangeLog:
   - changeSet:
@@ -13,14 +16,14 @@ databaseChangeLog:
       author: eneisyou
       logicalFilePath: db/changelog/changes/003-add-visitor-audit-log.yaml
       comment: 创建独立子事务审计流水表 t_visitor_audit_log 及追踪索引
-      # 前置条件守卫：如果该审计表已由另一个对照组服务提前建好，则标记已执行，防止重复建表报错。
+      # 【作用与原理】前置条件守卫：如果该审计表已由 JPA 对照服务提前创建，则标记为已执行，不重复建表报错。
       preConditions:
         - onFail: MARK_RAN
         - not:
             tableExists:
               tableName: t_visitor_audit_log
       changes:
-        # 1. 创建独立审计流水表，只记录脱敏后的动作、结果、客户端标识、链路追踪码与摘要说明，严禁存隐私联系方式。
+        # 【分区】一、创建独立审计流水表（仅记录脱敏后的动作、结果、来源、追踪编号与摘要）
         - createTable:
             tableName: t_visitor_audit_log
             columns:
@@ -31,13 +34,13 @@ databaseChangeLog:
               - column: { name: trace_id, type: VARCHAR(64) }
               - column: { name: detail, type: VARCHAR(500) }
               - column: { name: created_at, type: TIMESTAMP, defaultValueComputed: CURRENT_TIMESTAMP, constraints: { nullable: false } }
-        # 2. 为链路追踪码与创建时间建立联合索引，方便排查异常流量时按 trace_id 快速反查审计轨迹。
+        # 【分区】二、为链路追踪编号与创建时间建立联合索引，加速按 trace_id 倒序反查审计轨迹
         - createIndex:
             indexName: idx_visitor_audit_log_trace_created
             tableName: t_visitor_audit_log
             columns:
               - column: { name: trace_id }
               - column: { name: created_at }
-      # 回滚步骤：删除新增的独立审计流水表。
+      # 【作用与原理】回滚步骤：删除独立审计流水表。
       rollback:
         - dropTable: { tableName: t_visitor_audit_log }

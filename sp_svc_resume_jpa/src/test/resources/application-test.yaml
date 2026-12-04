@@ -1,15 +1,22 @@
 # ==============================================================================
-# 【L1 文件定位】纯 Spring Data JPA 版简历微服务测试专属配置（@ActiveProfiles("test") 激活）
+# 【文件定位】纯 Spring Data JPA 版简历微服务测试专属配置（sp_svc_resume_jpa/src/test/resources/application-test.yaml）
 # ------------------------------------------------------------------------------
-# - 职责：把主配置中的外部 PostgreSQL 切换为进程内 H2 内存数据库（开启 PostgreSQL 语法兼容模式），
-#   让单元测试、MockMvc 接口测试与 @DataJpaTest 切片测试在没有 Docker 的机器上也能秒级完成全部验证。
-# - 多测试上下文隔离设计：在 H2 连接地址中拼接 ${random.uuid}，确保 @SpringBootTest 与 @DataJpaTest
-#   各自拥有完全独立的内存库，彻底杜绝重复创建 databasechangelog 表引发的冲突。
+# - 所属层级：测试环境配置层（由测试类上的 `@ActiveProfiles("test")` 激活）。
+# - 【作用与原理】
+#   覆盖主配置 `application.yaml` 中的外部 PostgreSQL 连接，切换为进程内 H2 内存数据库（开启 PostgreSQL 语法兼容模式），
+#   让 Service 测试、MockMvc 接口测试和 `@DataJpaTest` 切片测试在没有安装 Docker 的机器上也能秒级运行。
+# - 【避坑提醒】
+#   1. H2 连接串中拼入 `${random.uuid}`，确保 `@SpringBootTest` 与 `@DataJpaTest` 各自拥有完全独立的内存库，
+#      避免多个 Spring 测试上下文撞到同一个 H2 库导致 `databasechangelog` 建表冲突；
+#   2. `spring.jpa.hibernate.ddl-auto` 设为 `none` 而不是 `create-drop` 或 `validate`：
+#      测试表结构和初始数据完全交给 Liquibase 按 `001/002/003` 脚本创建，避免 Hibernate 重复建表干扰迁移脚本，
+#      同时也避开 H2 与 PostgreSQL 在部分字段类型元信息（如 `TEXT` 与 `CLOB`/`CHARACTER VARYING`）上的校验差异；
+#      真正的 `ddl-auto: validate` 严格校验留给 `ResumeJpaSystemIntegrationTest` 在真实 PostgreSQL 17 容器中验证。
 # ==============================================================================
 
 spring:
   # ----------------------------------------------------------------------------
-  # 【L2 隔离 H2 内存数据源（开启 PostgreSQL 兼容模式、小写标识符与一致空值排序）】
+  # 【分区】隔离 H2 内存数据源（开启 PostgreSQL 兼容模式与小写表名列名）
   # ----------------------------------------------------------------------------
   datasource:
     url: jdbc:h2:mem:resume_test_${random.uuid};MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH
@@ -18,7 +25,7 @@ spring:
     password: ""
 
   # ----------------------------------------------------------------------------
-  # 【L2 测试库 Liquibase 迁移配置（显式小写跟踪表名与 PostgreSQL 习惯一致）】
+  # 【分区】测试库 Liquibase 迁移配置（显式指定小写日志表名，对齐 PostgreSQL 习惯）
   # ----------------------------------------------------------------------------
   liquibase:
     change-log: classpath:db/changelog/db.changelog-master.yaml
@@ -27,20 +34,20 @@ spring:
     database-change-log-lock-table: databasechangeloglock
 
   # ----------------------------------------------------------------------------
-  # 【L2 纯 JPA 测试行为与进程内简单缓存】
+  # 【分区】纯 JPA 测试选项与进程内简单缓存
   # ----------------------------------------------------------------------------
   jpa:
     hibernate:
-      # 测试库已由 Liquibase 完整建表并加列，这里设为 none 避免 Hibernate 重复操作表结构
+      # 【作用与原理】由 Liquibase 全权建表并追加 version 列，测试环境下 Hibernate 不再执行建表或改表动作。
       ddl-auto: none
     open-in-view: false
 
   cache:
-    # 测试环境使用进程内 ConcurrentMap 简易缓存，无需外部 Redis 即可验证 @Cacheable 与 @CacheEvict
+    # 【作用与原理】测试环境使用进程内 `ConcurrentMapCacheManager`，无需启动 Redis 即可验证 `@Cacheable` 和 `@CacheEvict`。
     type: simple
 
 # ------------------------------------------------------------------------------
-# 【L2 测试期间关闭 RabbitMQ 广播，保证离线环境 100% 稳定运行】
+# 【分区】测试期间关闭 RabbitMQ 广播，保证完全离线也能稳定通过
 # ------------------------------------------------------------------------------
 me:
   eneisyou:

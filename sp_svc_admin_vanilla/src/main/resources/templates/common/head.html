@@ -1,30 +1,38 @@
 <!--/*
   ==============================================================================
-  【L1 文件定位】纯原生静态资产与 CSRF 元数据头部碎片（templates/common/head.html）
+  【文件定位】纯原生静态样式、脚本与 CSRF 元数据头部片段（sp_svc_admin_vanilla/src/main/resources/templates/common/head.html）
   ------------------------------------------------------------------------------
-  - 职责：集中加载模块化原生 CSS（base.css / layout.css / components.css）与
-    原生 ES JS（admin-csrf.js / confirm-dialog.js / visitor-actions.js），并输出 Spring Security CSRF 元数据。
-  - 与 sp_svc_admin_vendor 的架构路线对照：
-    本模块严守「零第三方前端框架、零 CSS 编译链、零 WebJars」原则，所有样式和脚本均直接基于
-    浏览器原生 Web 标准运行，适合追求极简长期维护成本、无需任何前端构建工具的团队场景。
-  - 上下游引用：
-    * 被 templates/common/layout.html 与 templates/auth/login.html 通过 `th:replace="~{common/head :: assets}"` 复用。
+  - 所属层级：Thymeleaf 服务端渲染视图层 -> 公共头部资源片段。
+  - 【作用与原理】
+    集中输出全站必需的三类头部元素：
+    1. Spring Security 7 签发的 CSRF 令牌与请求头名（<meta name="_csrf"> 与 <meta name="_csrf_header">）；
+    2. 按基础层 -> 布局层 -> 组件层顺序引入的三张纯原生模块化 CSS（base.css / layout.css / components.css）；
+    3. 按依赖顺序引入的三个纯原生 JavaScript 脚本（admin-csrf.js / confirm-dialog.js / visitor-actions.js），并统一使用 defer 防止阻塞首屏解析。
+  - 【调用链路】
+    被 templates/common/layout.html 与 templates/auth/login.html 通过 th:replace="~{common/head :: assets}" 复用，
+    所有 6 个静态资源路径均已在 AdminSecurityConfig 的安全白名单中允许匿名访问。
+  - 【对比学习】
+    对比 sp_svc_admin_vendor（端口 8084）引入 Tailwind CSS 编译产物、HTMX 与 Alpine.js 三个外部框架，
+    本模块严守“零第三方前端框架、零编译打包步骤、零 WebJars”路线，所有样式和脚本直接依托浏览器原生能力运行。
+  - 【避坑提醒】
+    三个 <script defer> 标签的声明顺序不可随意打乱：visitor-actions.js 依赖 admin-csrf.js 提供的 window.FlspCsrf
+    与 confirm-dialog.js 提供的 window.FlspConfirm；加上 defer 后浏览器会并行下载并严格按照声明顺序在 DOM 解析完后依次执行。
   ==============================================================================
 */-->
 <!DOCTYPE html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
 <head>
     <th:block th:fragment="assets">
-        <!--/* 向原生 JS 暴露 Spring Security 7 签发的 CSRF 令牌与请求头名，供 static/js/admin-csrf.js 组装 fetch() 请求头 */-->
+        <!--/* 【数据流向】把 Spring Security 7 签发的 CSRF 令牌与请求头名称输出到 <meta>，供 static/js/admin-csrf.js 读取并装配进原生 fetch() 请求头 */-->
         <meta name="_csrf" th:if="${_csrf != null}" th:content="${_csrf.token}">
         <meta name="_csrf_header" th:if="${_csrf != null}" th:content="${_csrf.headerName}">
 
-        <!--/* 分层加载纯原生模块化 CSS：设计变量基础层 -> 骨架布局层 -> 交互组件层（零第三方 CSS 框架） */-->
+        <!--/* 按层级顺序加载三张纯原生模块化样式表：颜色变量基础层 -> 宏观页面布局层 -> 可复用组件层 */-->
         <link rel="stylesheet" th:href="@{/css/base.css}">
         <link rel="stylesheet" th:href="@{/css/layout.css}">
         <link rel="stylesheet" th:href="@{/css/components.css}">
 
-        <!--/* 分模块加载纯原生 ES JS（使用 defer 保证不阻塞 HTML 首屏解析，且按声明顺序依次执行） */-->
+        <!--/* 按依赖顺序使用 defer 加载三个纯原生脚本：不阻塞首屏 HTML 解析，同时保证全局工具先于业务交互脚本就绪 */-->
         <script th:src="@{/js/admin-csrf.js}" defer></script>
         <script th:src="@{/js/confirm-dialog.js}" defer></script>
         <script th:src="@{/js/visitor-actions.js}" defer></script>

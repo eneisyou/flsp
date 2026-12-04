@@ -1,11 +1,19 @@
 <!--/*
   ==============================================================================
-  【L1 文件定位】管理员独立登录页（templates/auth/login.html，不继承后台导航母版）
+  【文件定位】管理员独立登录页面模板（sp_svc_admin_vanilla/src/main/resources/templates/auth/login.html）
   ------------------------------------------------------------------------------
-  - 职责：渲染纯原生深色青橙主题的独立登录卡片，收集账号密码提交给 Spring Security 7 认证过滤链。
-  - 上下游引用：
-    * GET /admin/login 由 LoginController#loginPage 返回 "auth/login" 渲染；
-    * POST /admin/login 由 AdminSecurityConfig 中的 formLogin 过滤器自动拦截核验。
+  - 所属层级：Thymeleaf 服务端渲染视图层 -> 认证业务域（不继承后台顶部导航母版）。
+  - 【作用与原理】
+    渲染深黑青橙主题的独立登录卡片，接收管理员用户名和密码，并通过 POST /admin/login
+    直接提交给 Spring Security 7 内置表单认证过滤器完成身份核验。
+    当认证失败跳回 /admin/login?error 或退出跳回 /admin/login?logout 时，利用 Thymeleaf 的 param 对象展示对应提示条。
+  - 【调用链路】
+    * 页面加载：GET /admin/login -> LoginController#loginPage 返回 "auth/login" -> 引入 common/head :: assets 渲染页面；
+    * 表单提交：POST /admin/login -> AdminSecurityConfig 中 formLogin 过滤器校验账号与 BCrypt 密码哈希 -> 成功跳 /admin，失败跳 /admin/login?error。
+  - 【避坑提醒】
+    表单必须使用 th:action="@{/admin/login}" 而不是普通 action="/admin/login"：
+    只有写 th:action，Thymeleaf 才会自动在 <form> 内部插入隐藏字段 <input type="hidden" name="_csrf" ...>，
+    确保登录提交通过 Spring Security 7 默认的 CSRF 防护检查。
   ==============================================================================
 */-->
 <!DOCTYPE html>
@@ -38,7 +46,7 @@
             <span>您已安全退出登录。</span>
         </div>
 
-        <!--/* 使用 th:action 让 Thymeleaf 自动补齐隐藏域 _csrf 令牌以通过 Spring Security 7 防线 */-->
+        <!--/* 【避坑提醒】使用 th:action 让 Thymeleaf 自动生成隐藏域 _csrf 令牌，满足 Spring Security 7 表单提交的 CSRF 校验要求 */-->
         <form th:action="@{/admin/login}" method="post">
             <div class="form-group">
                 <label for="username">管理员账号</label>

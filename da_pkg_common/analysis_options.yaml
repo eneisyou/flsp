@@ -1,24 +1,26 @@
 # ==============================================================================
-# 【L1 文件定位】da_pkg_common 静态代码分析规则配置（供 `dart analyze` 与 IDE 实时读取）
+# 【文件定位】da_pkg_common 静态代码检查配置（da_pkg_common/analysis_options.yaml）
 # ------------------------------------------------------------------------------
-# - 职责：定义纯 Dart 共享核心包（零 Flutter 依赖）的 Lint 规则基线与代码生成产物排除名单。
-# - 上下游联动：
-#   * 与 `fl_pkg_widget/analysis_options.yaml`（基于 `flutter_lints`）形成分工：本包不含任何
-#     Flutter Widget，故引入纯 Dart 官方 `package:lints/recommended.yaml`；
-#   * 与 `build_runner` 联动：排除 `*.g.dart` 与 `*.freezed.dart`，防止生成代码触发人工风格告警。
-# - 性质：[Dart 官方工程规范] 静态分析零告警（Zero Warnings）是本项目 CI 门禁红线。
+# - 所属层级：包级代码质量与风格检查配置，供 `dart analyze` 命令与 IDE 编辑器实时读取。
+# - 【调用链路】
+#   * 本地开发时，VS Code / Android Studio 会按这里的规则实时给代码标黄提示；
+#   * 提交代码到 GitHub 后，.github/workflows/ci.yaml 会运行 `dart analyze`，若有任何告警都会拦截合入。
+# - 【对比学习】
+#   因为 da_pkg_common 不含任何 Flutter 界面代码，这里引入的是纯 Dart 官方规则集
+#   `package:lints/recommended.yaml`；而包含界面组件的 fl_pkg_widget 与 3 个前端应用引入的是
+#   `package:flutter_lints/flutter.yaml`（后者在纯 Dart 规则之上额外增加了 Flutter 组件专项检查）。
 # ==============================================================================
 
-# 【作用】继承 Dart 官方推荐规则集（覆盖空安全、类型推导、不可变字段、无用 import、注释语法等检查）。
-# 【取舍】相比最轻量的 `core.yaml`，`recommended.yaml` 额外开启 `prefer_const_constructors`、
-#         `avoid_redundant_argument_values` 等生产级规范，且不会像极严苛自定义规则那样制造噪音。
+# 【作用与原理】直接继承 Dart 官方推荐的代码规范，自动帮我们检查未使用的 import、可加 const 的构造器、
+# 冗余参数、空安全隐患以及注释语法错误，既严谨又不会制造过多无意义的告警噪音。
+# 【规则级别】[工程规范]
 include: package:lints/recommended.yaml
 
 analyzer:
-  # 【作用】将编译期自动生成的源码文件移出静态分析范围。
-  # 【原理】`json_serializable`（`*.g.dart`）与 `freezed`（`*.freezed.dart`）生成的代码侧重机器正确性，
-  #         可能包含冗长类型转换或非人工排版；排除后既加速 `dart analyze`，又避免误报干扰开发。
-  # 【性质】[build_runner 生态强制规范]
+  # 【作用与原理】告诉静态分析器跳过编译期自动生成的 *.g.dart 和 *.freezed.dart 文件。
+  # 因为这些文件是由 json_serializable 和 freezed 机器生成的，内部可能包含较长的类型转换或特殊排版，
+  # 排除它们既可以避免误报干扰开发，也能明显加快 `dart analyze` 的扫描速度。
+  # 【规则级别】[工程规范] 使用 build_runner 生成代码的 Dart 包都应该加上这两行排除规则。
   exclude:
     - "**/*.g.dart"
     - "**/*.freezed.dart"

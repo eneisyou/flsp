@@ -1,22 +1,24 @@
 # ==============================================================================
-# 【L1 文件定位】fl_pkg_widget Flutter 静态分析规则配置（供 `flutter analyze` / `dart analyze` 读取）
+# 【文件定位】共享界面组件库的静态分析规则配置（fl_pkg_widget/analysis_options.yaml）
 # ------------------------------------------------------------------------------
-# - 职责：定义前端设计系统与 3D 舞台组件库的代码质量与 Flutter Widget 最佳实践门禁。
-# - 上下游联动：
-#   * 与 `da_pkg_common/analysis_options.yaml`（纯 Dart `package:lints`）形成分工：
-#     本包依赖 Flutter 渲染引擎，故引入 `package:flutter_lints/flutter.yaml`，额外覆盖
-#     `use_key_in_widget_constructors`、`prefer_const_constructors`、`sized_box_for_whitespace`、
-#     `use_build_context_synchronously` 等 Widget 性能与安全规则；
-#   * 下游消费方 `fl_app_client` 同样遵循 `flutter_lints` 严格零告警红线。
-# - 性质：[Flutter 官方工程规范] 静态分析零告警是提交合并的前置门禁。
+# - 所属层级：前端 UI 展示层 -> 静态代码检查配置（供 `flutter analyze` 与 `dart analyze` 读取）。
+# - 【作用与原理】
+#   本文件统一启用 Flutter 官方的静态检查规则，在编写界面组件时自动提醒遗漏 `key`、
+#   可改为 `const` 的组件、跨异步间隙误用 `BuildContext` 等常见问题，提前拦截渲染隐患。
+# - 【对比学习】
+#   纯 Dart 数据包 `da_pkg_common/analysis_options.yaml` 引入的是 `package:lints`，
+#   而本包依赖 Flutter 渲染引擎，因此改用 `package:flutter_lints/flutter.yaml`，额外覆盖
+#   `use_key_in_widget_constructors`、`prefer_const_constructors`、`sized_box_for_whitespace`
+#   和 `use_build_context_synchronously` 等界面专属规则。
+# - 【规则级别】[工程规范] 提交合并代码前，整个包必须通过静态分析且保持零告警。
 # ==============================================================================
 
-# 【作用】引入 Flutter 官方推荐 Lint 规则集（6.0+），自动守护 `const` Widget 复用与状态生命周期安全。
+# 【作用与原理】引入 Flutter 官方推荐的 6.0+ 静态检查规则集，自动督促 `const` 组件复用与组件生命周期安全。
 include: package:flutter_lints/flutter.yaml
 
 analyzer:
-  # 【作用】排除构建缓存与各平台宿主外壳目录，避免分析器扫描临时生成物与第三方平台胶水文件，大幅提升分析速度。
-  # 【性质】[Flutter 跨端包标准配置]
+  # 【作用与原理】排除编译缓存与各操作系统的原生宿主工程目录，避免分析器扫描临时生成物和平台胶水代码，缩短静态检查耗时。
+  # 【规则级别】[工程规范] Flutter 跨端组件包的常见排除配置。
   exclude:
     - build/**
     - android/**

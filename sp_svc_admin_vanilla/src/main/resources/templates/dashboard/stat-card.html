@@ -1,11 +1,13 @@
 <!--/*
   ==============================================================================
-  【L1 文件定位】仪表盘统计指标卡片碎片（templates/dashboard/stat-card.html）
+  【文件定位】仪表盘单张 KPI 指标卡片片段（sp_svc_admin_vanilla/src/main/resources/templates/dashboard/stat-card.html）
   ------------------------------------------------------------------------------
-  - 职责：封装可复用的单张 KPI 指标卡片碎片 `th:fragment="card(label, value, accent)"`，
-    支持科技青与流光橙两种强调色变体。
-  - 上下游引用：
-    * 被 templates/dashboard/index.html 通过 `th:replace="~{dashboard/stat-card :: card(...)}"` 复用 4 次。
+  - 所属层级：Thymeleaf 服务端渲染视图层 -> 仪表盘业务域参数化片段。
+  - 【作用与原理】
+    定义可复用的带参模板片段 th:fragment="card(label, value, accent)"，接收指标标题、指标数值与强调色（cyan / orange），
+    避免在 dashboard/index.html 里把同一套卡片结构复制粘贴四遍。
+  - 【调用链路】
+    被 templates/dashboard/index.html 在 .grid-4 容器内通过 th:replace="~{dashboard/stat-card :: card(...)}" 连续复用 4 次。
   ==============================================================================
 */-->
 <!DOCTYPE html>

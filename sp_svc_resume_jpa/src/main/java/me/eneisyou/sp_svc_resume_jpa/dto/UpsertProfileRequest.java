@@ -5,18 +5,20 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 /**
- * 【L1 文件定位】更新个人档案的请求入参契约（采用 Java 25 不可变 Record + Jakarta Bean Validation 校验）
+ * 【文件定位】更新个人档案的 HTTP 请求参数对象（sp_svc_resume_jpa/.../dto/UpsertProfileRequest.java）
  * <p>
- * - 数据流向：前端或管理后台通过 {@code PUT /api/v1/resume/profile} 提交 JSON 请求体，Spring MVC 先利用 Jackson 3 把 JSON 反序列化为本 Record 实例，
- *   再由 {@code ResumeController#updateProfile} 上的 {@code @Valid} 触发参数校验；若校验不通过，会立刻抛出参数异常并由 {@code sp_lib_config} 的
- *   {@code GlobalExceptionHandler} 组装成统一的 400 中文错误响应返回给调用方。
- * - 为什么现代 Java 25 请求 DTO 首选 {@code record}，而不是旧版 Lombok 的 {@code @Value}？
- *   Java 原生 {@code record} 天生就是不可变数据载体，编译器会自动生成全参构造器、同名读取方法、{@code equals}、{@code hashCode} 和 {@code toString}，
- *   完全不需要依赖 Lombok 编译期字节码改写，可读性更高、对 GraalVM 原生镜像和 Jackson 3 更加友好。
- * <p>
- * 【教学对照：旧版 Java 8/11 时代使用 Lombok {@code @Value} 的等同写法】
+ * - 所属层级：接口入参模型层（DTO）。
+ * - 【数据流向】
+ *   前端或管理后台发送 {@code PUT /api/v1/resume/profile} JSON 请求体 ->
+ *   Spring MVC 通过 Jackson 3 反序列化为本 {@code record} 实例 ->
+ *   {@code ResumeController#updateProfile} 上的 {@code @Valid} 触发 Jakarta Bean Validation 逐字段校验 ->
+ *   若任一字段不合法，立刻抛出参数校验异常并由 {@code sp_lib_config} 的 {@code GlobalExceptionHandler} 转为 HTTP 400 统一 JSON 返回；
+ *   校验通过后交给 {@code ResumeJpaService#updateProfile} 写入 {@code ProfileEntity}。
+ * - 【对比学习】为什么在 Java 25 中优先用 {@code record} 定义请求 DTO，而不是旧版 Lombok {@code @Value}？
+ *   Java 25 原生 {@code record} 自动生成 {@code private final} 字段、全参构造器、同名读取方法（如 {@code fullName()}）、
+ *   {@code equals}/{@code hashCode}/{@code toString}，不依赖 Lombok 编译期字节码改写，且对 Jackson 3 和 GraalVM 原生构建支持更直接。
  * <pre>{@code
- * // 如果项目还停留在没有 record 的旧版 Java，等价的不可变 DTO 需要借助 Lombok @Value：
+ * // 旧版 Java 8/11 时代使用 Lombok @Value 的等价写法：
  * @Value
  * public class UpsertProfileRequest {
  *     @NotBlank(message = "姓名不能为空") @Size(max = 64) String fullName;
@@ -28,28 +30,28 @@ import jakarta.validation.constraints.Size;
  *     @Size(max = 255) String avatarModelUrl;
  *     boolean openToWork;
  * }
- * // 区别在于：Lombok @Value 会生成 getFullName() 风格的读取方法，而 Java 25 record 生成更简洁的 fullName()，并且属于语言原生语法。
+ * // 区别在于 Lombok @Value 生成 getFullName() 风格的 getter，而 Java record 生成更简洁的 fullName()。
  * }</pre>
  */
 public record UpsertProfileRequest(
-        // 【注解】@NotBlank：Jakarta Bean Validation 的非空白文本校验注解，会同时拒绝 null、空字符串和全空格输入，比只判空的 @NotNull 更适合挡住无意义的纯空格姓名。
-        // 【注解】@Size：字符长度上限校验注解，将姓名最大长度严格限制在 64 个字符以内，与 Liquibase 001 脚本里 t_profile.full_name 的 VARCHAR(64) 数据库列宽保持完全一致，防止数据落库时才报错。
+        // 【注解】@NotBlank（来自 Jakarta Bean Validation）：拒绝 null、空字符串和纯空格文本，比只判空的 `@NotNull` 更严格。
+        // 【注解】@Size(max = 64)（来自 Jakarta Bean Validation）：限制姓名不超过 64 个字符，与 Liquibase 001 脚本中 `t_profile.full_name VARCHAR(64)` 长度一致，避免写数据库时才报超长错误。
         @NotBlank(message = "姓名不能为空") @Size(max = 64) String fullName,
-        // 【注解】@NotBlank：确保个人职业定位标题必须填写有效文字，避免首页名片出现空白标题影响展示。
-        // 【注解】@Size：将个人定位长度限制在 200 个字符以内，提前拦截超过 t_profile.headline VARCHAR(200) 长度限制的输入。
+        // 【注解】@NotBlank（来自 Jakarta Bean Validation）：要求个人职业定位必须包含有效文字，避免首页名片标题为空白。
+        // 【注解】@Size(max = 200)（来自 Jakarta Bean Validation）：限制长度不超过 200 个字符，与 `t_profile.headline VARCHAR(200)` 保持一致。
         @NotBlank(message = "个人定位不能为空") @Size(max = 200) String headline,
-        // 【注解】@NotBlank：确保个人简介正文必须包含实际内容，数据库底层对应不限长度的 TEXT 字段因此无需额外加 @Size 上限。
+        // 【注解】@NotBlank（来自 Jakarta Bean Validation）：要求个人简介正文不能为空白；数据库对应无固定上限的 `TEXT` 列，因此无需加 `@Size`。
         @NotBlank(message = "个人简介不能为空") String bio,
-        // 【注解】@Size：所在城市和办公方式为选填项，但一旦填写就不能超过 80 个字符，对齐 t_profile.location VARCHAR(80) 数据库列宽。
+        // 【注解】@Size(max = 80)（来自 Jakarta Bean Validation）：所在城市或办公方式允许留空，但填写时不能超过 80 个字符，对齐 `t_profile.location VARCHAR(80)`。
         @Size(max = 80) String location,
-        // 【注解】@Email：邮箱格式校验注解，允许留空，但只要客户端传入了内容就必须符合标准电子邮箱格式，否则直接返回 400 中文提示。
-        // 【注解】@Size：将公开联系邮箱的总长度限制在 120 个字符以内，对齐数据库列 t_profile.email VARCHAR(120)。
+        // 【注解】@Email（来自 Jakarta Bean Validation）：允许留空，一旦填写就必须符合标准电子邮箱格式，否则返回 HTTP 400 中文错误提示。
+        // 【注解】@Size(max = 120)（来自 Jakarta Bean Validation）：限制邮箱长度不超过 120 个字符，对齐 `t_profile.email VARCHAR(120)`。
         @Email(message = "邮箱格式不正确") @Size(max = 120) String email,
-        // 【注解】@Size：限制 GitHub 主页链接长度不超过 255 个字符，避免超长链接写库失败，对齐 t_profile.github_url VARCHAR(255)。
+        // 【注解】@Size(max = 255)（来自 Jakarta Bean Validation）：限制 GitHub 主页地址不超过 255 个字符，对齐 `t_profile.github_url VARCHAR(255)`。
         @Size(max = 255) String githubUrl,
-        // 【注解】@Size：限制 3D 形象模型地址长度不超过 255 个字符，供前端 3D 舞台组件加载对应的 .glb 资产文件，对齐 t_profile.avatar_model_url VARCHAR(255)。
+        // 【注解】@Size(max = 255)（来自 Jakarta Bean Validation）：限制前端 3D 舞台加载的 `.glb` 模型路径长度不超过 255 个字符，对齐 `t_profile.avatar_model_url VARCHAR(255)`。
         @Size(max = 255) String avatarModelUrl,
-        // 是否开放求职机会的状态开关，使用基本类型 boolean 可以天然避免空值判断烦恼，未传时默认按 false 处理
+        // 【作用与原理】是否开放求职交流的状态开关；使用基本类型 `boolean` 可避免空值判断，调用方未传该字段时默认解析为 `false`。
         boolean openToWork
 ) {
 }

@@ -1,58 +1,68 @@
 # ==============================================================================
-# 【L1 文件定位】sp_svc_admin_vanilla 运行时主配置（纯原生 CSS + ES JS 零框架 SSR 后台）
+# 【文件定位】sp_svc_admin_vanilla 运行时主配置文件（sp_svc_admin_vanilla/src/main/resources/application.yaml）
 # ------------------------------------------------------------------------------
-# - 职责：配置服务监听端口（默认 8184）、平台线程池模型、Thymeleaf 模板缓存开关、
-#   管理员账号密码环境变量注入，以及下游简历服务与访客服务的 HTTP RPC 地址。
-# - 上下游引用：
-#   * 由 AdminSecurityConfig 读取 me.eneisyou.sp-svc-admin-vanilla.username / password；
-#   * 由 AdminHttpClientConfig 读取 me.eneisyou.clients.resume-url / visitor-url；
-#   * 默认监听 8184 端口，便于与 sp_svc_admin_vendor（8084）并排启动直接对比两套前端路线。
-# - 安全铁律：[生产强制] 线上部署必须通过云端 Secret Manager 覆盖 ADMIN_PASSWORD，绝不沿用本地默认密码。
+# - 所属层级：后端配置层 -> Spring Boot 外部化配置文件。
+# - 【作用与原理】
+#   集中配置当前纯原生 SSR 管理后台的监听端口（默认 8184）、线程模型、Thymeleaf 模板缓存开关、
+#   单管理员登录账号密码以及下游简历服务和访客服务的 HTTP 根地址。
+# - 【依赖来源】
+#   * me.eneisyou.sp-svc-admin-vanilla.username / password 会由 AdminSecurityConfig#userDetailsService 通过 @Value 读入；
+#   * me.eneisyou.clients.resume-url / visitor-url 会由 AdminHttpClientConfig 的两个 @Bean 方法通过 @Value 读入；
+#   * 所有 ${ENV:default} 占位符都支持在部署时通过环境变量覆盖，本地未配置时自动使用冒号后的默认值。
+# - 【对比学习】
+#   本服务默认监听 8184 端口，与兄弟模块 sp_svc_admin_vendor（默认 8084 端口）错开端口，
+#   方便在本地同时启动两套后台，并排对比纯原生 CSS/JS 路线与 Tailwind/HTMX/Alpine 路线的体验差异。
+# - 【规则级别】[工程规范] 生产环境上线时必须通过云端密钥服务注入强密码覆盖 ADMIN_PASSWORD，严禁沿用本地默认密码。
 # ==============================================================================
 
+# ==============================================================================
+# 【分区】一、内嵌 Tomcat 服务器监听与停机策略
+# ==============================================================================
 server:
-  # 优先读取云平台注入的 PORT 环境变量来监听端口，本地开发未设置时默认监听 8184 端口（与 vendor 版的 8084 端口错开）
+  # 优先读取云平台注入的 PORT 环境变量；本地开发未设置时默认监听 8184 端口，避免与 sp_svc_admin_vendor 的 8084 冲突
   port: ${PORT:8184}
-  # 收到 SIGTERM 停机信号时停止接收新请求，等待进行中的表单或原生 fetch 写请求处理完毕后优雅退出
+  # 收到系统 SIGTERM 停机信号后停止接收新请求，等待正在处理的表单提交或 fetch() 请求执行完毕后再退出，避免操作中断
   shutdown: graceful
 
+# ==============================================================================
+# 【分区】二、Spring 核心应用标识、线程模型与 Thymeleaf 模板缓存
+# ==============================================================================
 spring:
   application:
-    # 微服务在日志、Actuator 与容器镜像中的统一逻辑标识名称
+    # 当前微服务在日志输出、Actuator 监控接口以及部署环境中的统一名称标识
     name: sp-svc-admin-vanilla
 
-  # 【对照教学 · 线程模型方案 A：经典平台线程池】
-  # 内部管理后台并发压力极低，保持经典平台线程池即可，与外部高并发入口 sp_svc_visitor / sp_svc_twin 的虚拟线程形成对照。
+  # 【对比学习】线程模型方案 A（经典平台线程池）：
+  # 内部管理后台同时在线人数极少，不需要开启虚拟线程；保持平台线程池，与外部高并发服务 sp_svc_visitor / sp_svc_twin 形成对照
   threads:
     virtual:
       enabled: false
 
-  # ----------------------------------------------------------------------------
-  # Thymeleaf 服务端模板渲染配置
-  # ----------------------------------------------------------------------------
+  # Thymeleaf 服务端模板渲染开关
   thymeleaf:
-    # 本地开发设为 false 以支持修改模板后刷新即见；线上部署应设置 THYMELEAF_CACHE=true 提升渲染性能。
+    # 本地开发默认设为 false，修改 HTML 模板后刷新浏览器就能立即看到效果；生产环境应设置 THYMELEAF_CACHE=true 减少重复解析开销
     cache: ${THYMELEAF_CACHE:false}
 
-# ------------------------------------------------------------------------------
-# 后台管理员凭据与下游微服务 RPC 目标地址
-# ------------------------------------------------------------------------------
+# ==============================================================================
+# 【分区】三、管理员账号凭据与下游微服务调用地址
+# ==============================================================================
 me:
   eneisyou:
     sp-svc-admin-vanilla:
-      # 由 AdminSecurityConfig#userDetailsService 注入并在内存中经 BCrypt 哈希后托管
+      # 由 AdminSecurityConfig#userDetailsService 读取，经过 BCrypt 哈希处理后保存在内存中
       username: ${ADMIN_USERNAME:admin}
       password: ${ADMIN_PASSWORD:admin2026}
     clients:
-      # 由 AdminHttpClientConfig 注入到 ResumeAdminClient 与 VisitorAdminClient 声明式代理
+      # 由 AdminHttpClientConfig#resumeAdminClient 与 visitorAdminClient 注入到 @HttpExchange 动态代理客户端
       resume-url: ${RESUME_SERVICE_URL:http://localhost:8081}
       visitor-url: ${VISITOR_SERVICE_URL:http://localhost:8082}
 
-# ------------------------------------------------------------------------------
-# Spring Boot Actuator 健康探针（/actuator/health 已在 AdminSecurityConfig 中匿名放行）
-# ------------------------------------------------------------------------------
+# ==============================================================================
+# 【分区】四、Spring Boot Actuator 运维健康检查端点
+# ==============================================================================
 management:
   endpoints:
     web:
       exposure:
+        # 对外暴露 health、info、metrics 端点；其中 /actuator/health 已在 AdminSecurityConfig 白名单中允许匿名访问，便于云平台存活探针调用
         include: health,info,metrics

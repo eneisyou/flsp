@@ -40,25 +40,35 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * 【L1 文件定位】{@code sp_svc_twin_vt} 纯 Mockito 单元测试（零 Spring 容器，毫秒级验证编排、{@code ScopedValue}、Spring AI 工具与 Redis JSON 会话）
+ * 【文件定位】数字分身纯 Mockito 单元测试（sp_svc_twin_vt/.../TwinVtChatServiceTest.java）
  * <p>
- * - 职责：脱离 Spring 容器直接构建业务协作对象图，快速验证在线问答、Java 25 {@link ScopedValue} 无参数透传至
- *   {@link TwinSessionManager}、{@code StringRedisTemplate} + Jackson 3 JSON 序列化与 30 分钟 TTL 续期、
- *   Spring AI 2.0 {@code @Tool} 工具集以及访客微服务离线降级分支。
- * - 测试分工说明：
- *   * 本类专注纯业务逻辑与序列化正确性（毫秒级执行）；
- *   * 同目录下的 {@link TwinVtResilienceIntegrationTest} 负责拉起完整 Spring Boot 4 容器，实证验证
- *     Spring 7 原生 {@code @Retryable} 与 Resilience4j {@code @CircuitBreaker} 的真实内外层联动，以及 Controller 端到端通过 {@code ScopedValue} 挂上并透传追踪编号的完整链路。
+ * - 所属层级：后端快速单元测试层（不启动 Spring 容器，毫秒级执行）。
+ * - 【作用与原理】
+ *   直接通过构造器手工组装被测服务与替身对象，快速验证 5 条核心业务路径：
+ *   1. 在线问答并在 Java 25 {@link ScopedValue} 作用域中将 {@code traceId} 无参数写入 {@link TwinSessionManager} 快照；
+ *   2. 开启 Redis 时通过 {@link StringRedisTemplate} + Jackson 3 {@link JsonMapper} 写入规范键 {@code twin:session:<id>}、JSON（含 {@code lastTraceId}）及 30 分钟过期时间；
+ *   3. 识别面试邀约意图时调用 {@link VisitorHttpClient} 提交记录；
+ *   4. Spring AI 2.0 {@link TwinResumeAiTools} 工具方法输出正确的简历摘要与关键词项目检索结果；
+ *   5. 访客微服务不可达时面试邀约平滑降级为候选人邮箱指引。
+ * - 【对比学习】
+ *   本类专注纯业务规则、{@code ScopedValue} 读写与 JSON 序列化正确性；
+ *   同目录下的 {@link TwinVtResilienceIntegrationTest} 则负责启动完整 Spring Boot 4 容器，
+ *   实证检验 Spring 7 {@code @Retryable}、Resilience4j {@code @CircuitBreaker} 真实代理切面联动以及 MockMvc 端到端链路。
  */
-// 【注解】@ExtendWith：JUnit 5 扩展注解，启用 MockitoExtension 自动装配 @Mock 替身对象并在测试结束时检查多余打桩。
+// 【注解】@ExtendWith(MockitoExtension.class)（来自 JUnit 5 + Mockito）：启用 Mockito 扩展，
+//   自动为标注 `@Mock` 的字段创建替身对象，并在用例结束时检查是否存在未使用的冗余打桩。
 @ExtendWith(MockitoExtension.class)
 class TwinVtChatServiceTest {
 
-    // 【注解】@Mock：为简历微服务声明式 HTTP 客户端生成 Mockito 替身，使单元测试完全脱离外部 8081 网络依赖。
+    // =========================================================================
+    // 【分区】Mockito 替身对象与被测服务实例初始化
+    // =========================================================================
+
+    // 【注解】@Mock（来自 Mockito）：为简历微服务 HTTP 客户端生成替身对象，使单元测试完全不依赖外部 8081 端口。
     @Mock
     private ResumeHttpClient resumeHttpClient;
 
-    // 【注解】@Mock：为访客微服务声明式 HTTP 客户端生成 Mockito 替身，便于精准模拟面试邀约成功与离线异常场景。
+    // 【注解】@Mock（来自 Mockito）：为访客微服务 HTTP 客户端生成替身对象，方便精准模拟邀约成功和离线异常。
     @Mock
     private VisitorHttpClient visitorHttpClient;
 
@@ -67,7 +77,7 @@ class TwinVtChatServiceTest {
     private TwinResumeAiTools resumeAiTools;
     private TwinChatService twinChatService;
 
-    // 【注解】@BeforeEach：在每个测试方法运行前重新初始化独立的被测对象集合，保证各测试用例之间完全隔离。
+    // 【注解】@BeforeEach（来自 JUnit 5）：在每个 `@Test` 方法执行前重新构造干净的被测对象图，保证用例之间彻底隔离。
     @BeforeEach
     void setUp() {
         knowledgeService = new TwinKnowledgeService(resumeHttpClient);
@@ -76,10 +86,14 @@ class TwinVtChatServiceTest {
         twinChatService = new TwinChatService(knowledgeService, visitorHttpClient, sessionManager, resumeAiTools, null);
     }
 
-    // 【注解】@Test：验证在 Java 25 ScopedValue 作用域内执行在线对话时，不仅能拉取实时简历作答，还会把 traceId 零参数透传并记录进会话快照。
+    // =========================================================================
+    // 【分区】核心业务逻辑、ScopedValue 与 Redis JSON 序列化单元测试用例
+    // =========================================================================
+
+    // 【注解】@Test（来自 JUnit 5）：标记当前方法为可执行测试用例。
     @Test
-    // 【注解】@DisplayName：标注在线模式问答与 JDK 25 ScopedValue 链路透传单元测试名称。
-    @DisplayName("在线模式应拉取实时简历作答，并通过 JDK 25 ScopedValue 将 traceId 透传写入会话快照")
+    // 【注解】@DisplayName（来自 JUnit 5）：在测试报告中展示清晰的中文标题，说明本用例验证在线问答与 ScopedValue 链路记录。
+    @DisplayName("在线模式应拉取实时简历作答，并通过 JDK 25 ScopedValue 将 traceId 写入会话快照")
     void shouldAnswerInLiveModeAndCaptureScopedValueTraceId() throws Exception {
         when(resumeHttpClient.getBundle()).thenReturn(ApiResponse.ok(sampleBundle()));
 
@@ -100,11 +114,11 @@ class TwinVtChatServiceTest {
                 });
     }
 
-    // 【注解】@Test：验证启用 Redis 后 TwinSessionManager 使用规范键 twin:session:<id>、Jackson 3 JsonMapper 与 30 分钟 TTL 持久化 JSON 快照。
+    // 【注解】@Test（来自 JUnit 5）：验证启用 Redis 时 `TwinSessionManager` 按规范键、Jackson 3 JSON 与 30 分钟 TTL 写入会话。
     @Test
-    // 【注解】@DisplayName：为本测试方法提供清晰的中文验收说明，便于在测试报告中确认 StringRedisTemplate 规范键与 ScopedValue 字段写入结果。
+    // 【注解】@DisplayName（来自 JUnit 5）：说明本用例验收 `StringRedisTemplate` 写入规范键、含 `traceId` 的 JSON 与 30 分钟过期时间。
     @DisplayName("开启 Redis 时应通过 StringRedisTemplate 写入规范键、Jackson 3 JSON（含 traceId）与 30 分钟 TTL")
-    // 【注解】@SuppressWarnings：告知 Java 编译器抑制 Mockito 模拟泛型接口 ObjectProvider 与 ValueOperations 时产生的未受检类型转换告警，保持构建输出整洁。
+    // 【注解】@SuppressWarnings("unchecked")（来自 JDK）：抑制 Mockito 模拟泛型接口 `ObjectProvider` 和 `ValueOperations` 时的未受检强转编译告警。
     @SuppressWarnings("unchecked")
     void shouldPersistJsonWithExplicitKeyAndTtlViaStringRedisTemplate() throws Exception {
         ObjectProvider<StringRedisTemplate> provider = mock(ObjectProvider.class);
@@ -131,9 +145,9 @@ class TwinVtChatServiceTest {
         assertThat(restored.updatedAt()).isNotNull();
     }
 
-    // 【注解】@Test：验证数字分身在识别面试邀约意图后，会正确调用 VisitorHttpClient 登记记录并在工具链中回传标记。
+    // 【注解】@Test（来自 JUnit 5）：验证识别面试邀约意图后会调用 `VisitorHttpClient` 并记录对应工具标识。
     @Test
-    // 【注解】@DisplayName：在测试报告中清晰说明本用例验收的是在线模式下跨服务向访客微服务派发面试邀约的正常路径。
+    // 【注解】@DisplayName（来自 JUnit 5）：说明本用例验收在线模式下跨服务派发面试邀约的正常路径。
     @DisplayName("在线模式提交面试邀约应调用 VisitorHttpClient 并记录工具链")
     void shouldDispatchInterviewInviteInLiveMode() {
         when(resumeHttpClient.getBundle()).thenReturn(ApiResponse.ok(sampleBundle()));
@@ -155,9 +169,9 @@ class TwinVtChatServiceTest {
         verify(visitorHttpClient).submitMessage(any());
     }
 
-    // 【注解】@Test：验证 Spring AI 2.0 @Tool 函数调用工具集能够正确生成候选人摘要与关键词项目匹配文本。
+    // 【注解】@Test（来自 JUnit 5）：验证 Spring AI 2.0 `@Tool` 工具集能返回正确的候选人摘要与关键词匹配项目。
     @Test
-    // 【注解】@DisplayName：为测试报告和 IDE 测试树展示易懂的中文标题，说明这条用例专门验证 Spring AI 2.0 工具集能否正确输出简历摘要和项目检索结果。
+    // 【注解】@DisplayName（来自 JUnit 5）：说明本用例验收 Spring AI 2.0 工具集的摘要查询与关键词检索能力。
     @DisplayName("Spring AI 2.0 @Tool 工具集应正确返回结构化简历摘要与关键词项目检索结果")
     void shouldExecuteSpringAiToolsCorrectly() {
         when(resumeHttpClient.getBundle()).thenReturn(ApiResponse.ok(sampleBundle()));
@@ -169,9 +183,9 @@ class TwinVtChatServiceTest {
         assertThat(projects).contains("flsp 实时测试项目");
     }
 
-    // 【注解】@Test：验证下游访客微服务不可达时，面试邀约分支会温和降级为候选人邮箱直连指引。
+    // 【注解】@Test（来自 JUnit 5）：验证下游访客微服务不可达时，面试邀约自动降级为候选人邮箱联系指引。
     @Test
-    // 【注解】@DisplayName：在测试报告中清楚描述本用例用于验收下游访客微服务离线时的优雅邮箱直连降级策略。
+    // 【注解】@DisplayName（来自 JUnit 5）：说明本用例验收访客服务离线时的优雅邮箱指引降级分支。
     @DisplayName("访客服务离线时提交面试邀约应优雅降级为邮箱指引")
     void shouldFallbackWhenVisitorServiceOffline() {
         when(resumeHttpClient.getBundle()).thenReturn(ApiResponse.ok(sampleBundle()));

@@ -5,28 +5,36 @@ import org.springframework.resilience.annotation.EnableResilientMethods;
 import org.springframework.scheduling.annotation.EnableAsync;
 
 /**
- * 【L1 文件定位】Java 25 虚拟线程异步执行与 Spring Framework 7 原生韧性保护配置类（JPA 版）
+ * 【文件定位】异步执行与并发上限保护配置类（sp_svc_visitor_jpa/.../config/VisitorResilienceConfig.java）
  * <p>
- * - 职责：专门把两项框架级横切能力从主启动类拆出来集中开启，避免切片测试误加载：
- *   1) {@link EnableAsync}：让 {@code VisitorEventPublisher#onVisitorMessageSubmitted} 上的 {@code @Async}
- *      真正生效；再配合 {@code application.yaml} 里的 {@code spring.threads.virtual.enabled=true}，
- *      Spring Boot 4 会自动把后台异步任务交给 Java 25 虚拟线程来跑，绝不阻塞主请求返回；
- *   2) {@link EnableResilientMethods}：开启 Spring Framework 7 原生自带、不需要引入第三方依赖的韧性拦截器，
- *      让 {@code VisitorService#submitMessage} 上的 {@code @ConcurrencyLimit(20)} 真正起作用。
- * - 上下游引用：被 Spring 组件扫描自动加载，向下直接驱动 {@code VisitorService} 的并发限流与
- *   {@code VisitorEventPublisher} 的虚拟线程异步回调。
+ * - 所属层级：微服务基础配置层。
+ * - 【作用与原理】
+ *   专门用来集中开启两项框架级代理能力，而不把它们直接贴在主启动类 {@code VisitorJpaApplication} 上：
+ *   1. {@link EnableAsync}：激活 {@code VisitorEventPublisher#onVisitorMessageSubmitted} 上的 {@code @Async}，
+ *      再结合 {@code application.yaml} 中的 {@code spring.threads.virtual.enabled=true}，让 Spring Boot 4 自动使用
+ *      Java 25 虚拟线程执行事务提交后的异步消息投递，不阻塞 HTTP 主请求返回；
+ *   2. {@link EnableResilientMethods}：激活 Spring Framework 7 原生内置的韧性拦截器（无需引入 Resilience4j 等外部库），
+ *      让 {@code VisitorService#submitMessage} 上的 {@code @ConcurrencyLimit(20)} 真正起到并发限流作用。
+ * - 【调用链路】
+ *   Spring 容器启动扫描到本配置类后，自动向容器注册异步代理后置处理器与韧性方法拦截器，
+ *   进而分别增强 {@code VisitorEventPublisher} 的异步回调和 {@code VisitorService} 的写接口并发保护。
+ * - 【避坑提醒】
+ *   在 Java 25 虚拟线程模式下，Tomcat 单机可以轻松同时放进上万个并发 HTTP 请求，但底层 PostgreSQL 数据库连接池通常只有十几个连接。
+ *   如果忘记写 {@code @EnableResilientMethods}，业务方法上的 {@code @ConcurrencyLimit(20)} 会被 Spring 静默忽略，
+ *   高并发流量可能瞬间打满数据库连接池导致大量请求超时。
  */
-// 【注解】@Configuration：声明这是一个专门存放基础设施开关的 Spring 配置类，容器启动时会优先解析它上面的功能开关。
-//   之所以单独建这个类而不是把注解全贴在 VisitorJpaApplication 启动类上，是为了让切片测试可以按需隔离这些代理增强，
-//   避免只测数据库或只测控制器时强行拉起异步线程池和并发拦截器。
+// 【注解】@Configuration（来自 Spring Framework）：声明这是一个 Spring 配置类，容器启动时会自动解析类上的功能开关注解。
+// 【规则级别】[工程规范] 将异步与并发保护等全局代理开关独立成配置类，便于切片测试按需隔离，避免污染主启动类。
 @Configuration
-// 【注解】@EnableAsync：向 Spring 容器注册异步方法代理后置处理器，让标了 @Async 的方法不再同步卡死当前请求线程。
-//   当 VisitorService 提交数据库事务后发出领域事件，VisitorEventPublisher 上的监听方法就会借由这个开关切到后台线程执行；
-//   又因为我们在 application.yaml 打开了虚拟线程总开关，Spring Boot 4 会自动把默认异步执行器换成 Java 25 虚拟线程。
+// 【注解】@EnableAsync（来自 Spring Framework）：开启基于代理的 `@Async` 异步方法执行能力。
+// 【作用与原理】当 `VisitorService` 提交数据库事务并触发 `AFTER_COMMIT` 领域事件时，`VisitorEventPublisher` 的监听方法
+//   会借由本开关切到后台线程执行；由于 `application.yaml` 已启用虚拟线程，Spring Boot 4 会自动把默认异步执行器切换为 Java 25 虚拟线程。
+// 【规则级别】[框架强制] 若不添加 `@EnableAsync`，方法上的 `@Async` 不会生效，监听逻辑会在当前请求线程里同步执行。
 @EnableAsync
-// 【注解】@EnableResilientMethods：Spring Framework 7 内置的零外部依赖韧性方法总开关，用来启用并发限制与方法重试拦截器。
-//   开启 Java 25 虚拟线程后，单机可以轻松同时涌入成千上万个 HTTP 请求，但底层 PostgreSQL 数据库连接池通常只有十几个连接；
-//   如果不加本注解，VisitorService#submitMessage 上的 @ConcurrencyLimit(20) 会被静默忽略，海量虚拟线程会瞬间打满连接池。
+// 【注解】@EnableResilientMethods（来自 Spring Framework 7）：开启框架原生的并发限制与重试方法拦截器。
+// 【作用与原理】容器启动后会扫描标有 `@ConcurrencyLimit` 或 `@Retryable` 的 Bean，并为其套上并发信号量拦截代理，
+//   确保 `VisitorService#submitMessage` 最多只有 20 个并发调用同时进入写库流程。
+// 【规则级别】[框架强制] 必须显式启用本注解，`@ConcurrencyLimit(20)` 才会真正拦截超额并发请求。
 @EnableResilientMethods
 public class VisitorResilienceConfig {
 }

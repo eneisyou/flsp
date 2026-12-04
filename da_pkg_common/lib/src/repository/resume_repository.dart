@@ -1,38 +1,40 @@
 // =============================================================================
-// 【L1 文件定位】简历与统计报表数据仓储层（da_pkg_common/lib/src/repository/resume_repository.dart）
+// 【文件定位】简历与统计报表数据仓储（da_pkg_common/lib/src/repository/resume_repository.dart）
 // -----------------------------------------------------------------------------
-// - 职责：严格遵循 Flutter 官方 App Architecture Guide 的分层规范（UI Layer -> State
-//   Holder -> Repository -> Service/ApiClient），把首屏简历主数据与 MyBatis 技能统计
-//   报表的并发拉取、断网容错以及离线演示降级逻辑全部沉淀到本仓储层，作为全站简历数据的
-//   单一可信事实来源（Single Source of Truth）。
-// - 为什么把容错降级从前端状态管理层抽离到 Repository？
-//   因为本项目后续会并行维护 Bloc、Cubit 与 Riverpod 三套独立前端状态管理实现，若每个
-//   前端应用都各自编写 try-catch 和离线兜底逻辑，不仅会产生大量重复代码，还容易造成三端
-//   降级文案与默认数据不一致；将其统一封装在纯 Dart 的 `da_pkg_common` 仓储层后，三套
-//   前端状态层只需专心管理自身状态流转即可，同时可在纯 Dart VM 下实现毫秒级单元测试。
-// - 上下游联动：
-//   * 上游数据服务：通过构造函数注入 `FlspApiClient`，并发调用 `sp_svc_resume` 微服务
-//     提供的聚合简历接口与聚合分析报表接口；
-//   * 降级数据源：当后端微服务未启动或网络超时抛出异常时，无缝回退到 `DemoResumeData`；
-//   * 下游消费方：`fl_app_client` 系列前端应用中的 Bloc、Cubit 或 Riverpod 状态控制器。
+// - 所属层级：前端 Data 层 -> 仓储层（repository/），负责统筹远程请求 `client/` 与本地数据源 `local/`。
+// - 【作用与原理】
+//   按照 Flutter 官方 App Architecture 指南，状态管理层与业务用例不应该直接自己写 try-catch 去判断网络通不通，
+//   而是统一向仓储层要数据。本类负责并发拉取后端的简历主数据与技能统计报表；如果后端没启动或网络断开，
+//   本类会自动改从 `local/demo_resume_data.dart` 返回本地演示数据并附上清晰提示，确保网页打开就能完整浏览。
+// - 【依赖来源】
+//   * 构造器参数 `_apiClient`（类型 `FlspApiClient` 定义于 `da_pkg_common/lib/src/client/flsp_api_client.dart`）：
+//     - 在 `fl_app_client_bloc/lib/di/injection.dart` 和 `fl_app_client_cubit/lib/di/injection.dart` 中，
+//       由 `NetworkModule.resumeRepository(FlspApiClient apiClient)` 把容器里唯一那个 `FlspApiClient` 单例传进来并注册为 `@lazySingleton`；
+//     - 在 `fl_app_client_riverpod/lib/providers/data_providers.dart` 中，
+//       由 `resumeRepositoryProvider` 通过 `ref.watch(flspApiClientProvider)` 取出客户端并构造本类实例。
+// - 【调用链路】
+//   * 上游调用方：三个前端应用 `lib/domain/usecases/load_resume_overview_use_case.dart` 中的 `LoadResumeOverviewUseCase`；
+//   * 下游依赖方：`FlspApiClient.fetchResumeBundle()`、`FlspApiClient.fetchResumeAnalytics()` 与本地常量 `DemoResumeData`。
+// - 【数据流向】
+//   并发请求 `/api/v1/resume/bundle` 与 `/api/v1/resume/analytics`
+//   ──▶ 全部成功：打包成 `ResumeLoadResult(isDemoMode: false)` 返回；
+//   ──▶ 任意失败：捕获异常，改从 `DemoResumeData` 组装 `ResumeLoadResult(isDemoMode: true, notice: ...)` 返回。
 // =============================================================================
 
 import 'package:meta/meta.dart';
 
 import '../client/flsp_api_client.dart';
-import '../data/demo_resume_data.dart';
+import '../local/demo_resume_data.dart';
 import '../model/resume_models.dart';
 
-/// 简历首屏快照加载结果不可变值对象，统一封装主简历包、聚合报表及当前是否处于离线演示模式。
-///
-/// 上层状态管理层消费本对象时，无需再关心底层请求是否抛出过网络异常，只需读取其中的数据载荷、
-/// 演示模式开关与可选提示文案即可直接驱动界面渲染或弹出轻提示。
-// 【注解】@immutable（来自 `package:meta`）：在静态分析阶段强制校验本类及子类全部实例字段必须
-// 声明为 `final` 不可变，既支持编译期 `const` 零堆内存分配，也能确保状态管理层在比对新旧快照时
-// 不会发生字段被中途意外修改的并发隐患。
+// 【分区】仓储返回结果不可变数据类
+
+/// 首屏简历数据加载结果对象，把主简历包、统计报表、是否使用本地演示数据以及提示文案装在一起返回。
+// 【注解】@immutable（来自 `package:meta`）：要求静态分析器检查本类全部字段均为只读 `final`，
+//   这样结果对象一旦生成就不会在中途被意外修改，也允许在离线分支里直接写成 `const ResumeLoadResult(...)`。
 @immutable
 final class ResumeLoadResult {
-  /// 构造不可变的简历快照加载结果，允许在降级分支中直接作为编译期常量返回。
+  /// 创建一个不可变的简历加载结果快照。
   const ResumeLoadResult({
     required this.bundle,
     required this.analytics,
@@ -40,20 +42,19 @@ final class ResumeLoadResult {
     this.notice,
   });
 
-  /// 首屏完整简历聚合包，包含个人名片、成长履历时间线、技能矩阵以及精选项目作品集列表。
+  /// 首屏主简历数据（包含个人名片、履历时间线、技能列表和项目列表）。
   final ResumeBundleDto bundle;
 
-  /// 由后端 MyBatis 分组查询与 JPA 统计联合产出的技能分类聚合报表与项目计数指标。
+  /// 简历统计报表（包含技能总数、项目总数、精选项目数和各技能分类的平均/最高熟练度）。
   final ResumeAnalyticsDto analytics;
 
-  /// 标识本次快照是否来自本地离线演示数据集；为 `true` 时前端可按需记录日志或展示降级提示。
+  /// 为 `true` 表示后端当前连不上，这份数据是从 `local/demo_resume_data.dart` 取出来的本地演示数据；为 `false` 表示来自真实后端。
   final bool isDemoMode;
 
-  /// 可选的用户或调试提示文案，通常在后端服务不可达触发自动离线降级时填充具体说明信息。
+  /// 当进入本地离线演示模式时附带的一句中文说明，供上层弹出一次性提示条；连上真实后端时为 `null`。
   final String? notice;
 
-  // 【注解】@override（Dart 核心内置注解）：由编译器严格校验当前运算符签名与父类 `Object.==`
-  // 完全一致，确保不可变结果对象能够按照内部四个字段的值进行精确相等判定，支撑状态去重与单元测试断言。
+  // 【注解】@override（Dart 内置注解）：覆写基类 `Object.==`，让状态对比和单元测试按四个字段的实际值判断相等。
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -64,41 +65,41 @@ final class ResumeLoadResult {
           isDemoMode == other.isDemoMode &&
           notice == other.notice;
 
-  // 【注解】@override（Dart 核心内置注解）：同步覆写父类 `Object.hashCode`，把全部参与相等比较的
-  // 字段统一混合为稳定哈希值，严格遵守 Dart 语言“覆写相等运算符必须同步覆写哈希码”的核心契约。
+  // 【注解】@override（Dart 内置注解）：与 `==` 配套覆写基类 `Object.hashCode`，把四个字段混合算出一致的哈希码。
   @override
   int get hashCode => Object.hash(bundle, analytics, isDemoMode, notice);
 
-  // 【注解】@override（Dart 核心内置注解）：覆写父类 `Object.toString`，在测试失败报告与运行期
-  // 调试日志中输出清晰的结构化字段摘要，方便开发者快速定位快照来源与降级原因。
+  // 【注解】@override（Dart 内置注解）：覆写基类 `Object.toString`，方便打印日志和排查单元测试断言失败原因。
   @override
   String toString() =>
       'ResumeLoadResult(bundle: $bundle, analytics: $analytics, '
       'isDemoMode: $isDemoMode, notice: $notice)';
 }
 
-/// 简历与聚合分析报表数据仓储类，封装与后端 `sp_svc_resume` 微服务通信的并发编排与离线兜底策略。
+// 【分区】简历数据仓储实现类
+
+/// 简历与统计报表的数据仓储类，统一对上层屏蔽“走远程后端还是切本地演示数据”的判断逻辑。
 ///
-/// 该类本身不持有任何可变业务状态，也不依赖任何 Flutter 框架类型，因此既可以作为单例注册进依赖注入
-/// 容器供多套前端应用共享，也可以在纯 Dart 测试环境中通过注入定制网络客户端轻松实现行为模拟。
+/// 【作用与原理】本类自身不保存任何可变状态，也不依赖 Flutter 界面库，因此可以安全作为全局单例被所有用例共享，
+/// 并且在纯 Dart 测试里只需要传入模拟的 `FlspApiClient` 就能测遍在线和离线两条路径。
 class ResumeRepository {
-  /// 通过构造函数依赖注入统一网络客户端，遵循依赖倒置原则以提升业务解耦度与单元测试可控性。
+  /// 通过构造器接收远程 HTTP 客户端实例；不自己内部 `new FlspApiClient()`，方便依赖注入容器和单元测试按需替换。
   const ResumeRepository(this._apiClient);
 
-  /// 底层统一网络请求客户端，负责向后端简历微服务发起真实的 HTTP 请求并解包统一响应信封。
+  /// 远程 HTTP 请求客户端，负责真正往后端简历微服务发网络请求。
   final FlspApiClient _apiClient;
 
-  /// 当后端微服务不可达时附带在降级快照上的默认中文提示文案，供各前端应用按需展示或打印日志。
+  /// 连不上后端时附带的默认中文说明文字，让三套前端应用弹出的提示保持完全一致。
   static const String demoFallbackNotice =
       '后端微服务未连接，已自动切换至本地离线演示数据集';
 
-  /// 并发拉取首屏简历聚合包与 MyBatis 技能统计报表，并在后端不可达时统一平滑降级至本地演示快照。
+  /// 并发拉取首屏简历主包和统计报表；只要后端不可达就自动改用本地演示数据，绝不把网络错误直接甩给页面。
   ///
-  /// 相比依次串行等待两个接口返回，本方法借助 Dart 3 的 Record 并发等待语法同时发出两条请求，
-  /// 在后端健康时能够把首屏网络等待耗时缩短约一半，并在任一接口报错时确保页面依然零白屏呈现。
+  /// 【作用与原理】为什么把两个请求放进 `(future1, future2).wait` 一起发，而不是先 `await` 第一个再 `await` 第二个？
+  /// 因为 `/bundle` 和 `/analytics` 两个接口互不依赖，同时发出可以把首屏网络总耗时缩短近一半，
+  /// 而且 Dart 3 的 Record 并发等待会在编译期直接保留两个返回值的准确类型，不需要手动强转。
   Future<ResumeLoadResult> loadResumeSnapshot() async {
     try {
-      // 利用 Dart 3 元组并发扩展同时发出简历主包与聚合报表请求，编译期自动保留强类型返回结构，避免手动强转。
       final (bundle, analytics) = await (
         _apiClient.fetchResumeBundle(),
         _apiClient.fetchResumeAnalytics(),
@@ -109,7 +110,8 @@ class ResumeRepository {
         isDemoMode: false,
       );
     } catch (_) {
-      // 无论后端未启动、超时抛出 ApiException，还是并发等待抛出 ParallelWaitError，都统一平稳降级到本地演示常量。
+      // 无论是后端未启动、请求超时抛出 `ApiException`，还是并发等待抛出 `ParallelWaitError`，
+      // 都统一改从 `local/demo_resume_data.dart` 返回编译期常量快照，保证网页零白屏。
       return const ResumeLoadResult(
         bundle: DemoResumeData.bundle,
         analytics: DemoResumeData.analytics,

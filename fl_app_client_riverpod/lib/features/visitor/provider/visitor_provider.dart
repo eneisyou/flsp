@@ -1,13 +1,29 @@
 // =============================================================================
-// 【L1 文件定位】访客留言与项目点赞 Riverpod 控制器（fl_app_client_riverpod/lib/features/visitor/provider/visitor_provider.dart）
+// 【文件定位】访客留言与项目点赞 Riverpod 状态控制器（fl_app_client_riverpod/lib/features/visitor/provider/visitor_provider.dart）
 // -----------------------------------------------------------------------------
-// - 职责：在纯 Riverpod 对照应用中通过 `@Riverpod(keepAlive: true)` 声明 `VisitorNotifier`
-//   （自动生成 `visitorProvider`），统一管理公开访客留言墙、面试邀约提交、项目两阶段乐观点赞
-//   以及一次性反馈提示文案清理。
-// - 上下游联动：
-//   * 上游依赖：通过 `ref.read(visitorRepositoryProvider)` 获取原生 DI 提供的 `VisitorRepository`；
-//   * 下游消费：`lib/pages/portfolio_shell_page.dart` 使用 `ref.listen(visitorProvider, ...)` 弹出
-//     悬浮 `SnackBar`，并用 `ref.watch(visitorProvider)` 将留言与点赞状态同步到共享视图。
+// - 所属层级：前端 Presentation 层 -> 状态管理（features/visitor/provider/）。
+// - 【作用与原理】
+//   通过 `@Riverpod(keepAlive: true)` 声明 `VisitorNotifier`（代码生成器去掉 `Notifier` 后缀产出 `visitorProvider`），
+//   统一管理公开访客留言列表、各项目点赞与浏览统计、当前会话已点赞项目集合、表单提交过程以及底部提示文案。
+//   其中表单校验与提交委托给 `SubmitVisitorInquiryUseCase`，两阶段乐观点赞委托给 `ToggleProjectLikeUseCase`。
+// - 【依赖来源】
+//   * `visitorRepositoryProvider`：定义于 `lib/providers/data_providers.dart` 的 `visitorRepository(Ref ref)`，
+//     负责首屏并发加载公开留言与项目统计；
+//   * `submitVisitorInquiryUseCaseProvider`：定义于 `lib/providers/data_providers.dart` 的 `submitVisitorInquiryUseCase(Ref ref)`，
+//     内部通过 `ref.watch(visitorRepositoryProvider)` 取得访客仓储，负责输入清理、校验与提交；
+//   * `toggleProjectLikeUseCaseProvider`：定义于 `lib/providers/data_providers.dart` 的 `toggleProjectLikeUseCase(Ref ref)`，
+//     内部同样依赖 `visitorRepositoryProvider`，负责计算本地乐观加一并与后端对齐真实点赞数。
+// - 【调用链路】
+//   * 上游调用方：`lib/main.dart`（首帧后调用 `loadInitial`）与 `lib/pages/portfolio_shell_page.dart`
+//     （点击点赞、提交留言及清除提示条）；
+//   * 下游依赖方：`VisitorRepository`、`SubmitVisitorInquiryUseCase` 与 `ToggleProjectLikeUseCase`；
+//   * 结果去向：`PortfolioShellPage` 用 `ref.watch(visitorProvider)` 渲染留言墙与点赞数字，并用
+//     `ref.listen(visitorProvider, ...)` 在产生新 `feedbackMessage` 时弹出悬浮提示条。
+// - 【数据流向】
+//   页面表单/点赞按钮触发 `VisitorNotifier` 方法
+//   ──▶ 调用对应的纯 Dart 业务用例完成校验、乐观计算与仓储请求
+//   ──▶ 产出新的不可变 `VisitorState` 替换 `state`
+//   ──▶ Riverpod 通知 `PortfolioShellPage` 与 `ProjectDetailRouteOverlay` 局部刷新。
 // =============================================================================
 
 import 'package:da_pkg_common/da_pkg_common.dart';
@@ -16,53 +32,58 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../providers/data_providers.dart';
 
-// 引入由 Freezed 自动生成的不可变访客状态实现文件。
+// 【规则级别】[框架强制] 引入 Freezed 生成的不可变状态实现文件与 Riverpod 生成的 Provider 文件，严禁手改。
 part 'visitor_provider.freezed.dart';
-// 引入由 Riverpod 代码生成器自动生成的 `visitorProvider` 与 `_$VisitorNotifier` 基类。
 part 'visitor_provider.g.dart';
 
-/// 访客留言墙、项目点赞字典与表单提交流程的不可变状态快照。
-///
-/// 【注解】`@freezed`（来自 `package:freezed_annotation`）：自动生成不可变字段、按值比较的相等运算符
-/// 以及空安全 `copyWith`，让 Riverpod 仅在状态真正发生变化时才通知下游组件重建。
+// 【分区】一、访客模块不可变状态模型
+
+/// 访客留言墙、项目点赞统计表与表单提交过程的不可变状态快照。
+// 【注解】@freezed（来自 `package:freezed_annotation`）：自动生成不可变实现类 `_VisitorState`、
+//   按字段值比较的 `==`/`hashCode` 以及 `copyWith(...)`，确保只有状态真变化时才通知界面重建。
+// 【规则级别】[框架强制] Freezed 3 规定单个构造器的不可变类需写作 `abstract class 类名 with _$类名`。
 @freezed
 abstract class VisitorState with _$VisitorState {
-  /// 构造访客模块不可变状态快照，所有集合与布尔开关均具备安全默认值。
+  /// 创建一个带有安全默认值的访客状态快照。
   const factory VisitorState({
-    // 【注解】`@Default(<VisitorMessageDto>[])`（来自 `package:freezed_annotation`）：默认空留言列表。
+    // 【注解】@Default(<VisitorMessageDto>[])（来自 `package:freezed_annotation`）：初始默认为空留言列表。
     @Default(<VisitorMessageDto>[]) List<VisitorMessageDto> messages,
-    // 【注解】`@Default(<String, ProjectLikeStatsDto>{})`（来自 `package:freezed_annotation`）：
-    // 默认空统计映射表，键为项目唯一标识 `slug`，值为该项目对应的点赞和浏览数。
+    // 【注解】@Default(<String, ProjectLikeStatsDto>{})（来自 `package:freezed_annotation`）：
+    //   以项目路由标识 `slug` 为键的点赞与浏览量查询表，初始默认为空表。
     @Default(<String, ProjectLikeStatsDto>{})
     Map<String, ProjectLikeStatsDto> projectStats,
-    // 【注解】`@Default(<String>{})`（来自 `package:freezed_annotation`）：记录当前会话内已经点赞的
-    // 项目标识集合，用于高亮爱心状态并防止重复刷赞。
+    // 【注解】@Default(<String>{})（来自 `package:freezed_annotation`）：记录当前浏览器会话内已经点过赞的
+    //   项目 `slug` 集合，既用于高亮爱心图标，也用来防止重复点击刷赞。
     @Default(<String>{}) Set<String> likedSlugs,
-    // 【注解】`@Default(false)`（来自 `package:freezed_annotation`）：标识首屏访客初始化加载是否进行中。
+    // 【注解】@Default(false)（来自 `package:freezed_annotation`）：标记首屏访客初始化数据是否正在加载中。
     @Default(false) bool isLoading,
-    // 【注解】`@Default(false)`（来自 `package:freezed_annotation`）：标识留言表单是否正在异步提交中。
+    // 【注解】@Default(false)（来自 `package:freezed_annotation`）：标记留言或邀约表单是否正在提交中。
     @Default(false) bool isSubmitting,
-    // 一次性提交结果反馈文案，被 `ref.listen` 弹出提示条后会立即清零。
+    // 提交成功、离线演示收录或表单校验失败后的一次性中文提示文案；弹出 `SnackBar` 后由 `clearFeedback()` 清空。
     String? feedbackMessage,
-    // 【注解】`@Default(false)`（来自 `package:freezed_annotation`）：标识当前数据是否处于离线演示模式。
+    // 【注解】@Default(false)（来自 `package:freezed_annotation`）：标记当前访客模块是否处于本地离线演示模式。
     @Default(false) bool usingDemoFallback,
   }) = _VisitorState;
 }
 
-/// 访客互动业务控制器（由生成器按规则去除 `Notifier` 后缀产出 `visitorProvider`）。
-///
-/// 【注解】`@Riverpod(keepAlive: true)`（来自 `package:riverpod_annotation`）：声明为全局常驻控制器，
-/// 保障已点赞集合与访客留言列表在路由切换期间完整保留。
+// 【分区】二、访客互动业务控制器
+
+/// 访客留言墙与项目点赞状态控制器，代码生成器自动导出为 `visitorProvider`。
+// 【注解】@Riverpod(keepAlive: true)（来自 `package:riverpod_annotation`）：设为全局常驻状态，
+//   确保在作品列表与项目详情页之间跳转时，已点赞项目集合和新提交的留言不会丢失。
 @Riverpod(keepAlive: true)
 class VisitorNotifier extends _$VisitorNotifier {
-  // 【注解】`@override`（Dart 核心内置注解）：准确覆写生成基类的 `build()` 方法，返回干净的初始快照。
+  // 【注解】@override（Dart 内置注解）：覆写生成基类的 `build()`，返回初始空快照。
   @override
   VisitorState build() => const VisitorState();
 
-  /// 并发拉取公开访客留言与项目点赞统计表，加载完成后一次性更新全量访客状态。
+  /// 并发拉取公开访客留言墙与全部项目的点赞统计，拿到结果后一次性更新状态。
+  ///
+  /// 【依赖来源】通过 `ref.read(visitorRepositoryProvider)` 按需取出 `data_providers.dart` 缓存的 `VisitorRepository`。
   Future<void> loadInitial() async {
     state = state.copyWith(isLoading: true);
     final result = await ref.read(visitorRepositoryProvider).loadInitialData();
+    // 异步返回前先确认当前 Provider 仍存活，避免页面或测试容器已释放后写 `state` 报错。
     if (!ref.mounted) return;
     state = state.copyWith(
       messages: result.messages,
@@ -72,32 +93,50 @@ class VisitorNotifier extends _$VisitorNotifier {
     );
   }
 
-  /// 提交访客留言或面试邀约，拿到后端入库记录或离线演示记录后插入留言墙最顶端。
+  /// 校验并提交访客留言或面试邀约：校验不通过时只更新提示语；校验通过后把新留言插到列表最前面。
+  ///
+  /// 【依赖来源】通过 `ref.read(submitVisitorInquiryUseCaseProvider)` 获取 `data_providers.dart` 缓存的
+  /// `SubmitVisitorInquiryUseCase`（内部依赖 `visitorRepositoryProvider`）。
   Future<void> submitMessage(SubmitVisitorMessageRequest request) async {
     state = state.copyWith(isSubmitting: true, feedbackMessage: null);
-    final result = await ref
-        .read(visitorRepositoryProvider)
-        .submitMessageDetailed(request);
+    final outcome = await ref.read(submitVisitorInquiryUseCaseProvider)(
+      request,
+    );
     if (!ref.mounted) return;
+
+    // 表单必填项缺失时不会改动留言列表，仅关闭提交中状态并把中文校验提示交给页面弹出提示条。
+    if (!outcome.isValid || outcome.submission == null) {
+      state = state.copyWith(
+        isSubmitting: false,
+        feedbackMessage: outcome.feedbackMessage,
+      );
+      return;
+    }
+
+    final submission = outcome.submission!;
     state = state.copyWith(
-      messages: <VisitorMessageDto>[result.message, ...state.messages],
+      messages: <VisitorMessageDto>[submission.message, ...state.messages],
       isSubmitting: false,
-      usingDemoFallback: result.isDemoMode,
-      feedbackMessage: result.feedbackMessage,
+      usingDemoFallback: submission.isDemoMode,
+      feedbackMessage: outcome.feedbackMessage,
     );
   }
 
-  /// 执行两阶段乐观点赞：先零延迟本地加一并点亮爱心，再异步同步服务端权威计数完成校准。
+  /// 执行项目两阶段乐观点赞：先在本地立刻把点赞数加一并点亮爱心，再异步同步后端真实点赞数。
+  ///
+  /// 【依赖来源】通过 `ref.read(toggleProjectLikeUseCaseProvider)` 获取 `data_providers.dart` 缓存的
+  /// `ToggleProjectLikeUseCase`（内部依赖 `visitorRepositoryProvider`）。
   Future<void> likeProject(String slug) async {
+    // 同一个浏览器会话内已点过赞的项目直接返回，避免重复发请求。
     if (state.likedSlugs.contains(slug)) return;
 
-    final currentStats =
-        state.projectStats[slug] ?? ProjectLikeStatsDto(projectSlug: slug);
-    final optimisticStats = currentStats.copyWith(
-      likeCount: currentStats.likeCount + 1,
+    final toggleLikeUseCase = ref.read(toggleProjectLikeUseCaseProvider);
+    final optimisticStats = toggleLikeUseCase.buildOptimisticStats(
+      slug: slug,
+      currentStats: state.projectStats,
     );
 
-    // 第一阶段：立刻写入本地乐观加一结果，让按钮点击得到即时反馈。
+    // 第一阶段：立刻把本地加一后的乐观统计写进状态并加入已点赞集合，让用户点下瞬间看到变化。
     state = state.copyWith(
       projectStats: <String, ProjectLikeStatsDto>{
         ...state.projectStats,
@@ -106,10 +145,11 @@ class VisitorNotifier extends _$VisitorNotifier {
       likedSlugs: <String>{...state.likedSlugs, slug},
     );
 
-    // 第二阶段：后台同步服务端权威数字；若网络离线，仓储会直接返回乐观快照防止数字回跳。
-    final reconciledStats = await ref
-        .read(visitorRepositoryProvider)
-        .likeProject(slug, fallback: optimisticStats);
+    // 第二阶段：后台调用后端点赞接口对齐真实计数；断网时用例与仓储会原样返回乐观统计，数字不会回退。
+    final reconciledStats = await toggleLikeUseCase.syncWithServer(
+      slug: slug,
+      optimisticStats: optimisticStats,
+    );
     if (!ref.mounted) return;
     state = state.copyWith(
       projectStats: <String, ProjectLikeStatsDto>{
@@ -119,7 +159,7 @@ class VisitorNotifier extends _$VisitorNotifier {
     );
   }
 
-  /// 清空已被 `ref.listen` 弹出提示条消费掉的一次性反馈文案。
+  /// 清空已经被 `ref.listen` 弹出 `SnackBar` 显示过的一次性提示文案，防止页面重建时重复弹窗。
   void clearFeedback() {
     state = state.copyWith(feedbackMessage: null);
   }

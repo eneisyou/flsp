@@ -1,21 +1,24 @@
 # ==============================================================================
-# 【L1 文件定位】Liquibase 变更集 002：访客域开发环境演示种子数据（仅 context=dev 执行）
+# 【文件定位】Liquibase 变更集 002：访客域开发环境演示数据（sp_svc_visitor_mybatis/.../002-seed-dev-visitor-data.yaml）
 # ------------------------------------------------------------------------------
-# - 设计目的：预先写入 1 条已审核公开留言（approved=true）和 1 条待审核面试邀约（approved=false），
-#   以及 3 个作品的初始点赞浏览数，让开发者启动服务后无需手动插数即可直接演示前台展示与后台审核。
-# - 共享模式防冲突机制：通过固定的 logicalFilePath 保证 MyBatis 版和 JPA 版共用同一 visitor 模式时，
-#   种子数据只会被写入一次，不会因为换了一个服务启动就插出重复演示数据。
+# - 所属层级：访客互动微服务（MyBatis 版）-> 开发与测试初始演示数据脚本（仅 context=dev 生效）。
+# - 【作用与原理】
+#   预先插入 1 条已审核公开留言（approved=true）、1 条待审核面试邀约（approved=false）以及 3 个核心作品的初始统计数据，
+#   方便启动服务后直接体验前台展示、管理后台审核及原子点赞递增，同时也是自动化集成测试的初始基准数据。
+# - 【避坑提醒】
+#   1. 本变更集声明了 context: dev，生产环境启动时传入 LIQUIBASE_CONTEXTS=prod 会自动跳过，不会污染正式库；
+#   2. 通过固定 logicalFilePath 确保 MyBatis 版与 JPA 版共享同一 visitor 模式时，演示数据只写入一次而不重复。
 # ==============================================================================
 databaseChangeLog:
   - changeSet:
       id: 002-seed-dev-visitor-data
       author: eneisyou
       logicalFilePath: db/changelog/changes/002-seed-dev-visitor-data.yaml
-      # 仅在开发环境或测试环境包含 dev 上下文时生效，生产环境传入 prod 时天然跳过，不会污染正式数据库。
+      # 【规则级别】[工程规范] 仅在 dev 上下文执行，生产环境传入 prod 时自动跳过。
       context: dev
       comment: 仅在 dev 环境写入示例访客留言与项目点赞统计
       changes:
-        # 演示数据 1：已审核通过的公开留言，前台页面打开就能直接看到。
+        # 【分区】一、演示留言数据（1 条已审核公开展示 + 1 条待审核面试邀约）
         - insert:
             tableName: t_visitor_message
             columns:
@@ -26,7 +29,6 @@ databaseChangeLog:
               - column: { name: message_type, value: "GUESTBOOK" }
               - column: { name: content, value: "Java 25 + Flutter Web 3D 滚轮交互很有创意，架构拆解非常清晰！" }
               - column: { name: approved, valueBoolean: true }
-        # 演示数据 2：待审核的面试邀约，前台公开列表不可见，方便演示管理后台全量查看与点击通过流程。
         - insert:
             tableName: t_visitor_message
             columns:
@@ -37,7 +39,7 @@ databaseChangeLog:
               - column: { name: message_type, value: "INTERVIEW_INVITE" }
               - column: { name: content, value: "您好，我们正在寻找具备 Spring Boot 与跨端经验的全栈工程师，期待约一场 30 分钟技术交流。" }
               - column: { name: approved, valueBoolean: false }
-        # 演示数据 3~5：核心作品的初始点赞数与浏览数，project_slug 与简历服务的作品标识保持严格一致。
+        # 【分区】二、核心作品初始点赞与浏览统计数据（project_slug 与简历服务作品标识保持一致）
         - insert:
             tableName: t_project_stats
             columns:
@@ -56,7 +58,7 @@ databaseChangeLog:
               - column: { name: project_slug, value: "serverless-native-pipeline" }
               - column: { name: like_count, valueNumeric: 19 }
               - column: { name: view_count, valueNumeric: 145 }
-      # 回滚步骤：清空开发环境演示记录。
+      # 【作用与原理】回滚步骤：清空开发环境演示记录。
       rollback:
         - delete: { tableName: t_project_stats }
         - delete: { tableName: t_visitor_message }

@@ -1,18 +1,21 @@
 # ==============================================================================
-# 【L1 文件定位】Liquibase 主编排清单（sp_svc_visitor_jpa 访客模式迁移总入口）
-# ------------------------------------------------------------------------------
-# - 职责：按严格递增的数字编号依次引入全部数据库建表、种子数据和增量演进脚本。
-# - 多服务共享防冲突说明：sp_svc_visitor_jpa 与 sp_svc_visitor_mybatis 都会连接同一个
-#   PostgreSQL visitor 模式，因此在下方每份子脚本的 changeSet 里都显式写死了完全相同的
-#   logicalFilePath，确保两套服务在 databasechangelog 表中查到同一份执行记录而绝不冲突。
+# 【文件定位】Liquibase 数据库迁移总清单（sp_svc_visitor_jpa/src/main/resources/db/changelog/db.changelog-master.yaml）
+# - 所属层级：微服务数据库版本演进入口层。
+# - 【作用与原理】
+#   由 `application.yaml` 中的 `spring.liquibase.change-log` 指向加载，启动时按严格递增的数字序号
+#   依次执行建表、开发环境示例数据与审计流水表变更脚本。
+# - 【避坑提醒】
+#   `sp_svc_visitor_jpa`（8082 端口）与 `sp_svc_visitor_mybatis`（8182 端口）都会连接同一个 PostgreSQL `visitor` 模式，
+#   因此下方每份子脚本都在 changeSet 中固定了完全相同的 `logicalFilePath`，确保 Liquibase 在 `databasechangelog` 表中
+#   识别为同一条已执行记录，两个服务无论谁先启动都不会重复建表或报校验和冲突。
 # ==============================================================================
 databaseChangeLog:
-  # 001：初始化访客留言表 t_visitor_message、项目统计表 t_project_stats 及公开列表联合索引。
+  # 【作用与原理】001：创建访客留言表 `t_visitor_message`、作品互动统计表 `t_project_stats` 以及前台公开查询联合索引。
   - include:
       file: db/changelog/changes/001-init-visitor-schema.yaml
-  # 002：仅在 context 为 dev 时写入演示用公开留言、待审核面试邀约和核心项目初始点赞数。
+  # 【作用与原理】002：仅在 `context=dev` 时写入示例公开留言、待审核面试邀约和 3 个作品的初始点赞浏览计数。
   - include:
       file: db/changelog/changes/002-seed-dev-visitor-data.yaml
-  # 003：新增访客独立事务审计表 t_visitor_audit_log，专门支撑 REQUIRES_NEW 独立子事务落库教学。
+  # 【作用与原理】003：创建独立子事务审计流水表 `t_visitor_audit_log` 及按追踪编号检索的联合索引，支撑 `REQUIRES_NEW` 审计记录写入。
   - include:
       file: db/changelog/changes/003-add-visitor-audit-log.yaml

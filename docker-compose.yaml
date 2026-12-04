@@ -1,55 +1,55 @@
 # ==============================================================================
-# 【L1 文件定位】本地开发基础设施编排文件（PostgreSQL 17 + Redis 7 + RabbitMQ 4）
+# 【文件定位】本地开发中间件容器配置文件（docker-compose.yaml）
 # ------------------------------------------------------------------------------
-# - 职责：一键拉起 8 个 Spring Boot 对照微服务依赖的全部有状态中间件，做到本地环境 100% 一致。
-# - macOS + Colima 适配提示：
-#   * 本地通过 `colima start` 提供 Docker Daemon；
-#   * 若运行 Testcontainers 集成测试，需在 ~/.zshrc 配置：
+# - 所属层级：仓库根目录 -> 本地基础设施运行环境配置。
+# - 【作用与原理】
+#   一条命令 `docker compose up -d` 就能在本地拉起 PostgreSQL 17、Redis 7 和 RabbitMQ 4 三个容器，
+#   为全部 8 个后端微服务提供与线上一致的数据库、缓存和消息队列环境。
+# - 【避坑提醒】如果你在 macOS 上用 Colima 代替 Docker Desktop 运行容器，为了让 Testcontainers
+#   集成测试能找到 Docker 引擎，请在 `~/.zshrc` 里添加下面两行环境变量：
 #     export DOCKER_HOST="unix://${HOME}/.colima/default/docker.sock"
 #     export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE="/var/run/docker.sock"
-# - 上下游引用：
-#   * 挂载 ./docker/postgres/init-schemas.sql 自动建好 resume / visitor / twin 三个 Schema；
-#   * 端口与凭据默认对应 sp_svc_resume_{jpa,mybatis} / sp_svc_visitor_{jpa,mybatis} /
-#     sp_svc_twin_{r4j,vt} / sp_svc_admin_{vendor,vanilla} 各自 application.yaml 的默认值。
-# - 命名解耦原则：[本项目架构取舍] 服务名、库名、卷名均不含仓库名 flsp，
-#   方便同一套本地中间件容器同时支撑多个微服务项目。
+# - 【调用链路】
+#   * 启动 PostgreSQL 首次初始化空卷时，会自动执行挂载进去的 `docker/postgres/init-schemas.sql`，建好 `resume`、`visitor`、`twin` 三个命名空间；
+#   * 这里的端口、数据库名和账号密码与 8 个微服务各自 `application.yaml` 里的本地默认值一一对应。
+# - 【规则级别】[架构取舍] 服务名、库名和卷名刻意不包含仓库名 `flsp`，方便一套本地中间件容器被多个项目复用。
 # ==============================================================================
 
 services:
   # ----------------------------------------------------------------------------
-  # 1. PostgreSQL 17 关系型数据库（sp_svc_resume_* 与 sp_svc_visitor_* 持久化底座）
+  # 【分区】一、PostgreSQL 17 关系型数据库（简历双服务与访客双服务共用实例，按 Schema 隔离）
   # ----------------------------------------------------------------------------
   postgres:
-    image: postgres:17-alpine     # Alpine 精简镜像，体积小、冷启动快
-    restart: unless-stopped       # 容器意外退出自动重启，宿主机重启后可自动恢复
+    image: postgres:17-alpine     # 使用轻量 Alpine 版容器镜像，下载体积小、启动快
+    restart: unless-stopped       # 容器意外崩溃时自动重启，电脑重启后也可自动恢复
     environment:
       POSTGRES_DB: eneisyou_db
       POSTGRES_USER: eneisyou
-      POSTGRES_PASSWORD: dev_password # 仅限本地开发，生产环境必须通过云端 Secret Manager 注入
+      POSTGRES_PASSWORD: dev_password # 仅限本地开发；线上部署必须通过云平台的密钥管理服务注入
     ports:
       - "5432:5432"
     volumes:
-      - pg_data:/var/lib/postgresql/data # 命名卷持久化数据，执行 `docker compose down` 不会丢数据
-      # 【作用】首次初始化空数据卷时，PostgreSQL 官方入口脚本会自动按字典序执行该目录下所有 .sql 文件
-      # 【性质】[PostgreSQL 镜像规范] 末尾 `:ro` 表示只读挂载，防止容器内误修改宿主机脚本
+      - pg_data:/var/lib/postgresql/data # 使用命名数据卷保存数据库文件，执行 `docker compose down` 不会丢数据
+      # 【作用与原理】PostgreSQL 官方镜像在首次初始化空数据卷时，会自动按文件名顺序执行 `/docker-entrypoint-initdb.d/` 里的 `.sql` 脚本。
+      # 【规则级别】[工程规范] 末尾加上 `:ro` 表示只读挂载，防止容器内部误改动宿主机里的脚本文件。
       - ./docker/postgres/init-schemas.sql:/docker-entrypoint-initdb.d/01-init-schemas.sql:ro
     healthcheck:
-      # 【作用】周期探测数据库是否真正就绪可接受连接（端口通不代表恢复完成）
+      # 【作用与原理】定期检查数据库是否已经真正可以接收连接（仅仅端口打开并不代表启动恢复完成）
       test: ["CMD-SHELL", "pg_isready -U eneisyou -d eneisyou_db"]
       interval: 5s
       timeout: 5s
       retries: 10
 
   # ----------------------------------------------------------------------------
-  # 2. Redis 7 内存存储（日本与全球生产最主流的三种 Redis 实战形态）
-  #    - sp_svc_resume_{jpa,mybatis}：声明式 Spring Cache（@Cacheable resumeBundle）
-  #    - sp_svc_twin_{r4j,vt}：命令式 StringRedisTemplate（规范 Key + Jackson 3 JSON + 显式 TTL）
-  #    - sp_svc_admin_{vendor,vanilla}：可选 Spring Session Data Redis 分布式登录态
+  # 【分区】二、Redis 7 内存存储（覆盖项目里 3 种常见生产用法）
+  #   - 简历双服务 `sp_svc_resume_{jpa,mybatis}`：使用 Spring Cache 声明式注解 `@Cacheable` 缓存首屏汇总包；
+  #   - 数字分身双服务 `sp_svc_twin_{r4j,vt}`：使用 `StringRedisTemplate` 配合 Jackson 3 写入可读 JSON 和 30 分钟过期时间；
+  #   - 管理后台双服务 `sp_svc_admin_{vendor,vanilla}`：可选开启 Spring Session Data Redis 保存分布式登录态。
   # ----------------------------------------------------------------------------
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    # 【作用】开启 AOF（Append Only File）持久化，重启容器后仍可保留缓存/会话数据
+    # 【作用与原理】开启 AOF（追加日志）持久化，这样容器重启后缓存与会话数据仍然能够恢复
     command: ["redis-server", "--appendonly", "yes"]
     ports:
       - "6379:6379"
@@ -62,11 +62,11 @@ services:
       retries: 10
 
   # ----------------------------------------------------------------------------
-  # 3. RabbitMQ 4 消息队列（带 Web 管理后台，供异步事件解耦与死信队列教学）
-  #    - 5672：AMQP 0-9-1 协议端口（Spring Boot spring-boot-starter-rabbitmq 连接）
-  #    - 15672：Web 管理台（浏览器访问 http://localhost:15672，账号 eneisyou / dev_password）
-  #    - 联动：sp_svc_resume_{jpa,mybatis} 发布简历变更 -> sp_svc_twin_{r4j,vt} 订阅刷新缓存；
-  #            sp_svc_visitor_{jpa,mybatis} 事务提交后发布留言事件 -> VisitorEventConsumer 消费（异常进 DLQ）。
+  # 【分区】三、RabbitMQ 4 消息队列（自带 Web 管理台，负责跨服务通知与死信队列）
+  #   - 5672 端口：供 Spring Boot 应用通过 AMQP 协议收发消息；
+  #   - 15672 端口：浏览器管理界面（打开 http://localhost:15672，账号 eneisyou / 密码 dev_password）；
+  #   - 【调用链路】简历服务更新数据后发送广播 → 数字分身服务收到后清空内存缓存；
+  #                 访客服务数据库事务提交后再发送留言消息 → 消费者异步处理，消费失败转入死信队列。
   # ----------------------------------------------------------------------------
   rabbitmq:
     image: rabbitmq:4-management-alpine
@@ -85,7 +85,7 @@ services:
       timeout: 5s
       retries: 10
 
-# 【作用】声明受 Docker 管理的持久化命名卷（执行 `docker compose down -v` 才会彻底清空）
+# 【分区】Docker 持久化命名卷声明（只有显式运行 `docker compose down -v` 时才会清空数据）
 volumes:
   pg_data:
   redis_data:

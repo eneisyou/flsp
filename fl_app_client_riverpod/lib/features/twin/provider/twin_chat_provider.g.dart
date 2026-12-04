@@ -8,24 +8,21 @@ part of 'twin_chat_provider.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
-/// AI 数字分身多轮对话控制器（由生成器按规则去除 `Notifier` 后缀产出 `twinChatProvider`）。
-///
-/// 【注解】`@Riverpod(keepAlive: true)`（来自 `package:riverpod_annotation`）：设为常驻状态控制器，
-/// 防止切换项目详情页或短暂离开视野时丢失已经进行的面试问答历史。
+/// AI 数字分身多轮对话控制器，代码生成器自动导出为 `twinChatProvider`。
+// 【注解】@Riverpod(keepAlive: true)（来自 `package:riverpod_annotation`）：设为常驻状态控制器，
+//   保证访客点进项目详情页再返回主画布后，之前聊过的面试问答历史依然完整保留。
 
 @ProviderFor(TwinChatNotifier)
 final twinChatProvider = TwinChatNotifierProvider._();
 
-/// AI 数字分身多轮对话控制器（由生成器按规则去除 `Notifier` 后缀产出 `twinChatProvider`）。
-///
-/// 【注解】`@Riverpod(keepAlive: true)`（来自 `package:riverpod_annotation`）：设为常驻状态控制器，
-/// 防止切换项目详情页或短暂离开视野时丢失已经进行的面试问答历史。
+/// AI 数字分身多轮对话控制器，代码生成器自动导出为 `twinChatProvider`。
+// 【注解】@Riverpod(keepAlive: true)（来自 `package:riverpod_annotation`）：设为常驻状态控制器，
+//   保证访客点进项目详情页再返回主画布后，之前聊过的面试问答历史依然完整保留。
 final class TwinChatNotifierProvider
     extends $NotifierProvider<TwinChatNotifier, TwinChatState> {
-  /// AI 数字分身多轮对话控制器（由生成器按规则去除 `Notifier` 后缀产出 `twinChatProvider`）。
-  ///
-  /// 【注解】`@Riverpod(keepAlive: true)`（来自 `package:riverpod_annotation`）：设为常驻状态控制器，
-  /// 防止切换项目详情页或短暂离开视野时丢失已经进行的面试问答历史。
+  /// AI 数字分身多轮对话控制器，代码生成器自动导出为 `twinChatProvider`。
+  // 【注解】@Riverpod(keepAlive: true)（来自 `package:riverpod_annotation`）：设为常驻状态控制器，
+  //   保证访客点进项目详情页再返回主画布后，之前聊过的面试问答历史依然完整保留。
   TwinChatNotifierProvider._()
     : super(
         from: null,
@@ -53,12 +50,11 @@ final class TwinChatNotifierProvider
   }
 }
 
-String _$twinChatNotifierHash() => r'b440a71ce370fe192e2fcc9a95a71943b917df4a';
+String _$twinChatNotifierHash() => r'63e660742c2db165a790a8af16806b1dce02ae02';
 
-/// AI 数字分身多轮对话控制器（由生成器按规则去除 `Notifier` 后缀产出 `twinChatProvider`）。
-///
-/// 【注解】`@Riverpod(keepAlive: true)`（来自 `package:riverpod_annotation`）：设为常驻状态控制器，
-/// 防止切换项目详情页或短暂离开视野时丢失已经进行的面试问答历史。
+/// AI 数字分身多轮对话控制器，代码生成器自动导出为 `twinChatProvider`。
+// 【注解】@Riverpod(keepAlive: true)（来自 `package:riverpod_annotation`）：设为常驻状态控制器，
+//   保证访客点进项目详情页再返回主画布后，之前聊过的面试问答历史依然完整保留。
 
 abstract class _$TwinChatNotifier extends $Notifier<TwinChatState> {
   TwinChatState build();

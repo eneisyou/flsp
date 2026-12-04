@@ -25,33 +25,49 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 import java.util.List;
 
 /**
- * 【L1 文件定位】简历档案与精选作品集管理控制器（支持 HTMX 无刷新删除 + 传统 PRG 渐进增强双路径）
+ * 【文件定位】简历档案与作品集项目管理控制器（sp_svc_admin_vendor/.../controller/ResumeAdminController.java）
  * <p>
- * - 职责：提供作品集列表页、新建项目校验表单、个人档案快捷更新，以及兼顾 HTMX 与纯表单提交的项目删除接口。
- * - 双路径路由教学要点：
- *   1) 当浏览器由 HTMX 发起删除请求时，请求头会自动携带 {@code HX-Request: true}，命中 {@link #deleteProjectHtmx(Long)}
- *      并返回 {@code 200 OK} 空响应体，配合 {@code templates/projects/project-row.html} 上的 {@code hx-swap="outerHTML"}
- *      立即平滑移除该表格行而无需整页刷新；
- *   2) 当浏览器禁用 JS 或通过传统表单直接提交时，自动命中 {@link #deleteProject(Long, RedirectAttributes)}
- *      走标准 PRG（Post-Redirect-Get）模式重定向回列表页并展示一次性 Flash 提示。
+ * - 所属层级：后端服务端渲染控制器层（controller/）。
+ * - 【作用与原理】
+ *   负责作品集列表展示、新建项目表单校验与保存、仪表盘个人档案快捷更新，以及同时兼容 HTMX 无刷新删除与传统表单回退的项目删除接口。
+ * - 【依赖来源】
+ *   <ul>
+ *     <li>{@code gatewayService}：来自 {@link AdminGatewayService}（带 Spring 7 {@code @Retryable} 的只读查询服务）；</li>
+ *     <li>{@code resumeAdminClient}：由 {@link me.eneisyou.sp_svc_admin_vendor.config.AdminHttpClientConfig#resumeAdminClient(String)} 创建动态代理，供非幂等写操作直接调用。</li>
+ *   </ul>
+ * - 【调用链路】
+ *   <ol>
+ *     <li>列表与表单：浏览器请求 -> Spring Security 7 鉴权 -> 本类查询或保存 -> Thymeleaf 渲染 {@code projects/list.html} / {@code projects/form.html} 或 PRG 302 重定向；</li>
+ *     <li>HTMX 局部删除：浏览器点击「确认删除」-> {@code static/js/admin-htmx-csrf.js} 注入 CSRF 请求头且 HTMX 自动带上 {@code HX-Request: true} ->
+ *         命中 {@link #deleteProjectHtmx(Long)} -> 调用下游 {@code DELETE /api/v1/resume/projects/{id}} -> 返回 {@code 200 OK} 空响应体 ->
+ *         模板上的 {@code hx-target="closest tr"} + {@code hx-swap="outerHTML swap:200ms"} 直接把这一行淡出移除；</li>
+ *     <li>渐进增强回退：若浏览器禁用 JS，传统表单 POST 不含 {@code HX-Request} 请求头，自动落入 {@link #deleteProject(Long, RedirectAttributes)} 走标准 PRG 重定向。</li>
+ *   </ol>
+ * - 【避坑提醒】
+ *   本类使用 {@code @Controller} 而非 {@code @RestController}，确保页面渲染、表单校验回显和重定向不被公共库 {@code GlobalExceptionHandler} 改写成 JSON；
+ *   仅在需要直接返回空响应体的 {@link #deleteProjectHtmx(Long)} 方法上单独加 {@code @ResponseBody}。
  */
-// 【注解】@Slf4j：让 Lombok 在编译期自动为本控制器生成 SLF4J 日志对象 log，用来在调用下游简历微服务出错时记录清晰的告警信息。
+// 【注解】@Slf4j（来自 Lombok）：编译期自动生成日志对象 log，用于在调用下游简历服务失败时打印清晰的告警信息。
 @Slf4j
-// 【注解】@Controller：Spring MVC 视图控制器，负责渲染 projects 业务域模板并在写操作后返回重定向或局部响应。
+// 【注解】@Controller（来自 Spring MVC）：声明本类为服务端渲染视图控制器，负责渲染模板、执行 PRG 重定向以及局部响应。
 @Controller
-// 【注解】@RequestMapping：为本控制器里的个人档案与作品集管理接口统一加上 "/admin" 路径前缀，省去在每个处理方法里重复书写。
+// 【注解】@RequestMapping（来自 Spring Web）：为本控制器里的个人档案与作品集路径统一加上 "/admin" 前缀。
 @RequestMapping("/admin")
-// 【注解】@RequiredArgsConstructor：Lombok 生成构造器注入只读重试网关 AdminGatewayService 与写客户端 ResumeAdminClient。
+// 【注解】@RequiredArgsConstructor（来自 Lombok）：生成全参构造器，注入只读重试服务 AdminGatewayService 和写客户端 ResumeAdminClient。
 @RequiredArgsConstructor
 public class ResumeAdminController {
 
     private final AdminGatewayService gatewayService;
     private final ResumeAdminClient resumeAdminClient;
 
+    // =========================================================================
+    // 【分区】一、作品集项目列表查询与新建项目表单
+    // =========================================================================
+
     /**
-     * 【作用】拉取全量作品集项目并渲染 {@code templates/projects/list.html}（每行由 {@code projects/project-row.html} 碎片渲染）。
+     * 【作用与原理】通过带重试的网关拉取全部作品集项目，渲染 {@code templates/projects/list.html}（表格每行由 {@code projects/project-row.html} 碎片渲染）。
      */
-    // 【注解】@GetMapping：映射 HTTP GET /admin/projects，读取下游项目列表填充模型并返回作品集列表视图。
+    // 【注解】@GetMapping（来自 Spring Web）：处理 HTTP GET /admin/projects 请求，拉取项目列表并渲染作品集管理页。
     @GetMapping("/projects")
     public String listProjects(Model model) {
         model.addAttribute("activeNav", "projects");
@@ -70,9 +86,9 @@ public class ResumeAdminController {
     }
 
     /**
-     * 【作用】初始化空白表单对象并渲染新建项目表单页 {@code templates/projects/form.html}。
+     * 【作用与原理】往页面模型放入空的 {@link ProjectForm} 对象并渲染新建项目页面 {@code templates/projects/form.html}。
      */
-    // 【注解】@GetMapping：把浏览器发来的 HTTP GET /admin/projects/new 请求交由本方法处理，先往页面模型里放一个空的 projectForm，让模板上的 th:object 能顺利渲染输入框。
+    // 【注解】@GetMapping（来自 Spring Web）：处理 HTTP GET /admin/projects/new 请求，准备初始表单对象供模板 th:object 使用。
     @GetMapping("/projects/new")
     public String newProjectForm(Model model) {
         model.addAttribute("activeNav", "projects");
@@ -83,13 +99,15 @@ public class ResumeAdminController {
     }
 
     /**
-     * 【作用】接收新建项目表单提交，校验不通过时原地回显字段错误，校验通过后调用下游服务并执行 PRG 重定向。
+     * 【作用与原理】接收新建项目表单提交并执行参数校验：有错误时留在表单页原地回显错误信息，校验通过后转为不可变载荷发送给下游简历服务并执行 PRG 重定向。
+     * 【数据流向】浏览器 POST 表单字段 -> Spring MVC 填入 {@link ProjectForm} -> {@code @Valid} 校验 -> {@code form.toPayload()} 转为 {@code ProjectCreatePayload} ->
+     * {@code ResumeAdminClient#createProject} -> 写入 Flash 提示并 302 跳转 {@code /admin/projects} 防止 F5 重复提交。
      */
-    // 【注解】@PostMapping：映射 HTTP POST /admin/projects，处理带 CSRF 令牌保护的新建项目表单提交。
+    // 【注解】@PostMapping（来自 Spring Web）：处理带 CSRF 令牌校验的 HTTP POST /admin/projects 表单提交请求。
     @PostMapping("/projects")
     public String createProject(
-            // 【注解】@Valid：触发 ProjectForm 上的 Jakarta Bean Validation 规则，并将错误写入紧邻的 BindingResult。
-            // 【注解】@ModelAttribute：告诉 Spring MVC 把表单里提交上来的所有字段值填进名为 "projectForm" 的模型对象里，这样校验不通过退回页面时，管理员刚写的内容还能原样保留。
+            // 【注解】@Valid（来自 Jakarta Validation）：按 ProjectForm 字段上的校验规则执行检查，并把失败详情收集到紧邻的 BindingResult 中。
+            // 【注解】@ModelAttribute（来自 Spring Web）：把表单提交参数填入名为 "projectForm" 的模型对象里，校验失败退回页面时能原样保留用户输入。
             @Valid @ModelAttribute("projectForm") ProjectForm form,
             BindingResult bindingResult,
             Model model,
@@ -110,16 +128,22 @@ public class ResumeAdminController {
         }
     }
 
+    // =========================================================================
+    // 【分区】二、作品集项目删除（HTMX 局部无刷新分支 + 传统表单回退分支）
+    // =========================================================================
+
     /**
-     * 【作用】HTMX 局部删除分支：匹配 {@code HX-Request: true} 请求头，删除成功后返回 {@code 200 OK} 空响应体，
-     * 使前端 HTMX 通过 {@code hx-swap="outerHTML"} 直接将对应表格行从 DOM 中移除，实现零整页刷新。
+     * 【作用与原理】HTMX 局部删除分支：仅匹配带 {@code HX-Request: true} 请求头的删除请求。
+     * 下游删除成功后返回 {@code 200 OK} 空响应体，前端 HTMX 根据 {@code hx-target="closest tr"} 与 {@code hx-swap="outerHTML swap:200ms"}
+     * 把这一整行替换为“空”，实现零整页刷新的平滑移除。
+     * 【避坑提醒】下游删除失败时必须返回 5xx（此处为 {@code 502 Bad Gateway}），绝不能返回 {@code 200 OK}，否则 HTMX 会在后端没删掉的情况下把前端行误删！
      */
-    // 【注解】@PostMapping：通过 headers = "HX-Request=true" 精准分流 HTMX 发起的项目删除请求。
+    // 【注解】@PostMapping（来自 Spring Web）：利用 headers = "HX-Request=true" 专门分流 HTMX 发起的项目删除请求，与下方传统表单方法互不冲突。
     @PostMapping(value = "/projects/{id}/delete", headers = "HX-Request=true")
-    // 【注解】@ResponseBody：直接输出 HTTP 状态码与空响应体，不触发 Thymeleaf 视图解析器查找模板。
+    // 【注解】@ResponseBody（来自 Spring Web）：直接把 ResponseEntity 的状态码与空响应体发给浏览器，不经过 Thymeleaf 模板视图解析。
     @ResponseBody
     public ResponseEntity<Void> deleteProjectHtmx(
-            // 【注解】@PathVariable：告诉 Spring MVC 从 HTMX 请求网址 `/admin/projects/{id}/delete` 的占位符中抠出待删除作品的数字主键并传入方法。
+            // 【注解】@PathVariable（来自 Spring Web）：从路径 /admin/projects/{id}/delete 中提取待删除项目的数字主键并转为 Long。
             @PathVariable Long id
     ) {
         try {
@@ -133,12 +157,12 @@ public class ResumeAdminController {
     }
 
     /**
-     * 【作用】传统表单删除回退分支：无 {@code HX-Request} 请求头时，删除完毕后按 PRG 模式重定向回项目列表页。
+     * 【作用与原理】传统表单删除回退分支：当请求未携带 {@code HX-Request} 请求头时，删除完成后写入 Flash 提示并按 PRG 模式 302 重定向回项目列表页。
      */
-    // 【注解】@PostMapping：处理普通 HTML 表单提交的项目删除请求（标准 HTML form 仅支持 GET/POST，内部再转发 REST DELETE）。
+    // 【注解】@PostMapping（来自 Spring Web）：接收普通 HTML 表单提交的删除请求（原生 HTML form 只支持 GET/POST，由本方法再转调下游 REST DELETE）。
     @PostMapping("/projects/{id}/delete")
     public String deleteProject(
-            // 【注解】@PathVariable：告诉 Spring MVC 从请求网址 `/admin/projects/{id}/delete` 的占位符里抠出待删除项目的数字主键，并自动转成 Long 传给这个方法。
+            // 【注解】@PathVariable（来自 Spring Web）：从路径 /admin/projects/{id}/delete 提取待删除项目的数字主键传入方法。
             @PathVariable Long id,
             RedirectAttributes redirectAttributes
     ) {
@@ -152,14 +176,18 @@ public class ResumeAdminController {
         return "redirect:/admin/projects";
     }
 
+    // =========================================================================
+    // 【分区】三、仪表盘个人档案快捷更新
+    // =========================================================================
+
     /**
-     * 【作用】接收仪表盘个人档案快捷编辑表单提交，校验后同步更新下游简历服务并 PRG 重定向回总览页。
+     * 【作用与原理】接收控制台首页个人档案编辑表单的提交，校验通过后调用下游 {@code PUT /api/v1/resume/profile} 更新档案并刷新缓存，最后 PRG 重定向回总览页。
      */
-    // 【注解】@PostMapping：映射 HTTP POST /admin/profile，处理仪表盘快捷表单提交并写入 Flash 反馈消息。
+    // 【注解】@PostMapping（来自 Spring Web）：处理 HTTP POST /admin/profile 个人档案快捷更新表单提交。
     @PostMapping("/profile")
     public String updateProfile(
-            // 【注解】@Valid：告诉 Spring MVC 在进入方法前先按 ProfileForm 字段上的校验规则检查必填项和邮箱格式，并把结果放进后面的 BindingResult。
-            // 【注解】@ModelAttribute：让 Spring MVC 把浏览器提交过来的表单字段逐一填进名为 "profileForm" 的对象里，同时放入模型供视图层使用。
+            // 【注解】@Valid（来自 Jakarta Validation）：在进入方法体前先按 ProfileForm 上的约束检查必填项、长度与邮箱格式，结果存入紧邻的 BindingResult。
+            // 【注解】@ModelAttribute（来自 Spring Web）：将浏览器提交的表单字段逐一填入名为 "profileForm" 的对象中。
             @Valid @ModelAttribute("profileForm") ProfileForm form,
             BindingResult bindingResult,
             RedirectAttributes redirectAttributes

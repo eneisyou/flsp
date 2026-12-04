@@ -18,51 +18,76 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * 【L1 文件定位】现代虚拟线程路线简历知识源服务（Spring 7 原生 {@code @Retryable} + Resilience4j {@code @CircuitBreaker} 官方推荐生产混搭）
+ * 【文件定位】受断路器与 Spring 7 原生重试保护的简历知识源服务（sp_svc_twin_vt/.../service/TwinKnowledgeService.java）
  * <p>
- * - 职责：通过 {@link ResumeHttpClient} 在 Java 25 虚拟线程中实时拉取下游简历微服务的全量数据包，并以 Spring Boot 4
- *   官方主推的混搭容错方案保障高可用：
- *   1) <b>内层使用 Spring Framework 7 原生 {@code @Retryable}</b>：零第三方依赖处理短暂网络闪断或下游容器冷启动抖动，
- *      采用 {@code maxRetries = 2}（总共最多执行 1 次首次 + 2 次重试）、150ms 初始延迟、2.0 倍指数退避与 30ms 随机抖动防惊群；
- *   2) <b>外层使用 Resilience4j 2.4.0 {@code @CircuitBreaker}</b>：补齐 Spring 7 刻意未内置的分布式断路器状态机，
- *      配合 {@link me.eneisyou.sp_svc_twin_vt.config.TwinResilienceConfig} 编排好的内外层顺序，当重试全部耗尽或断路器处于
- *      {@code OPEN} 熔断态时立即路由至 {@link #fallbackResumeBundle(Throwable)} 返回两级优雅降级数据！
- * - 与传统路线 {@code sp_svc_twin_r4j} 的核心语义差异提醒：
- *   Resilience4j 的 {@code max-attempts: 3} 指“总共尝试 3 次”；而 Spring 7 原生 {@code @Retryable(maxRetries = 2)}
- *   指的是“首次失败后再额外重试 2 次”，两者最终最大执行次数完全等价（均为 3 次），但在阅读配置时切忌混淆语义！
- * - 上下游引用：
- *   * 上游调用方：{@link TwinChatService} 与 {@link me.eneisyou.sp_svc_twin_vt.ai.TwinResumeAiTools}；
- *   * 切面编排方：{@link me.eneisyou.sp_svc_twin_vt.config.TwinResilienceConfig}；
- *   * 缓存联动方：{@code TwinResumeSyncListener} 收到 RabbitMQ 广播后调用 {@link #evictCache()} 清除陈旧内存快照。
+ * - 所属层级：后端业务服务层（service/）。
+ * - 【作用与原理】
+ *   专门负责在 Java 25 虚拟线程中向下游简历微服务拉取实时数据，并采用 Spring Boot 4 官方推荐的混合容错方案：
+ *   1. 内层用 Spring Framework 7 零额外依赖的 {@code @Retryable} 应对短暂网络闪断或下游容器冷启动抖动
+ *      （首次失败后最多再重试 2 次、150ms 起步、2.0 倍指数退避加 30ms 随机抖动）；
+ *   2. 外层用 Resilience4j 2.4.0 的 {@code @CircuitBreaker} 统计失败率并在达标后跳闸为 {@code OPEN}（后续请求直接快速失败），
+ *      然后转去执行 {@link #fallbackResumeBundle(Throwable)} 按“最近一次成功的内存缓存 → 内置静态默认简历”两级兜底，确保数字分身永不报错白屏。
+ * - 【依赖来源】
+ *   构造器注入的 {@code resumeHttpClient} 接口定义在 {@code client/ResumeHttpClient.java}，
+ *   它的动态代理实例在 {@code config/TwinHttpClientConfig#resumeHttpClient} 中由 {@code @Bean} 创建并注入进来。
+ * - 【对比学习】
+ *   相比传统路线 {@code sp_svc_twin_r4j}（用 Resilience4j {@code @Retry} 配置 {@code max-attempts: 3}），
+ *   本模块使用 Spring 7 原生 {@code @Retryable(maxRetries = 2)}：
+ *   Resilience4j 的 {@code max-attempts: 3} 表示“总共尝试 3 次”；而 Spring 7 的 {@code maxRetries = 2} 表示“首次失败后再额外重试 2 次”，
+ *   两者最终最大调用次数完全等价（都是 3 次），但在阅读配置和排错时切忌把两个参数含义搞混！
+ * - 【避坑提醒】
+ *   1. <b>为什么还要引入 Resilience4j {@code @CircuitBreaker}？</b>
+ *      Spring Framework 7 核心库故意只内置了 {@code @Retryable} 和 {@code @ConcurrencyLimit}，不包含分布式断路器状态机；
+ *      因此官方生产实践明确推荐由 Resilience4j {@code @CircuitBreaker} 补齐三态熔断。
+ *   2. <b>为什么必须配合 {@code TwinResilienceConfig} 修改重试切面顺序？</b>
+ *      Spring 7 的 {@code RetryAnnotationBeanPostProcessor} 默认会把 {@code beforeExistingAdvisors} 设为 {@code true}，
+ *      导致重试切面跑到断路器外层；一旦内层断路器配置了 {@code fallbackMethod}，第 1 次失败就会被直接接住返回兜底数据，
+ *      外层重试彻底失效！{@link me.eneisyou.sp_svc_twin_vt.config.TwinResilienceConfig} 已把该属性显式改成 {@code false}，
+ *      保证真实执行顺序为“外层 Resilience4j {@code @CircuitBreaker} → 内层 Spring 7 {@code @Retryable}”。
+ *   3. {@link #loadResumeBundle()} 内部绝对不要自己用 {@code try-catch} 把异常吃掉，必须把异常原样抛给内层重试和外层断路器代理。
+ * - 【调用链路】
+ *   {@code TwinChatService} / {@code TwinResumeAiTools} → 本服务代理（外层 {@code @CircuitBreaker} → 内层 {@code @Retryable}）→
+ *   {@link ResumeHttpClient#getBundle()} → 失败时转交 {@link #fallbackResumeBundle(Throwable)}；
+ *   当简历微服务通过 RabbitMQ 广播变更时，{@code TwinResumeSyncListener} 会调用 {@link #evictCache()} 清空内存快照。
  */
-// 【注解】@Slf4j：Lombok 日志注解，编译期注入 Logger 并在日志中结合 TwinTraceContext.currentTraceId() 输出完整虚拟线程链路追踪信息。
+// 【注解】@Slf4j（来自 Lombok）：生成日志对象 `log`，配合 `TwinTraceContext.currentTraceId()` 记录降级原因和缓存清理日志。
 @Slf4j
-// 【注解】@Service：将本知识源服务注册为 Spring 业务层单例 Bean，这样容器才能为它生成代理对象，在方法外层自动包上 Resilience4j 断路器保护、在内层自动包上 Spring 7 重试拦截器。
+// 【注解】@Service（来自 Spring Framework）：注册为业务层单例 Bean，由 Spring 容器生成外层断路器 + 内层重试双重动态代理。
 @Service
-// 【注解】@RequiredArgsConstructor：Lombok 自动为 final 字段生成构造器，由 Spring 容器注入声明式 ResumeHttpClient 动态代理。
+// 【注解】@RequiredArgsConstructor（来自 Lombok）：生成包含 `final` 字段的构造器，由 Spring 自动注入 `ResumeHttpClient` 代理。
 @RequiredArgsConstructor
 public class TwinKnowledgeService {
+
+    // =========================================================================
+    // 【分区】工具标识常量、注入客户端与内存缓存引用
+    // =========================================================================
 
     public static final String TOOL_LIVE_RESUME = "resume_http_client.get_bundle";
     public static final String TOOL_FALLBACK_CACHE = "fallback_cached_resume";
     public static final String TOOL_FALLBACK_STATIC = "fallback_static_knowledge";
 
+    // 【依赖来源】简历微服务声明式 HTTP 代理 Bean（由 `config/TwinHttpClientConfig#resumeHttpClient` 注册）
     private final ResumeHttpClient resumeHttpClient;
-    // 使用无锁 AtomicReference 保存最近一次成功拉取到的实时简历包，一旦下游故障可优先降级返回最近真实数据
+    // 【作用与原理】使用无锁线程安全的 AtomicReference 保留最近一次成功拉回的简历快照，作为下游断连时的第一级高保真兜底数据
     private final AtomicReference<ResumeBundleDto> lastKnownBundle = new AtomicReference<>();
 
+    // =========================================================================
+    // 【分区】受混合容错保护的简历拉取方法、降级兜底与缓存清理
+    // =========================================================================
+
     /**
-     * 【作用】受外层 Resilience4j 断路器与内层 Spring 7 原生指数退避重试协同保护的简历数据拉取入口。
-     * 【关键注意】本方法内部严禁捕获并吞掉下游调用异常，必须把异常原样抛给内层 {@code @Retryable} 触发重试，
-     * 并在全部重试失败后继续上抛给外层 {@code @CircuitBreaker} 完成故障统计、跳闸判定与降级路由。
+     * 【作用与原理】请求下游简历微服务拉取全量简历包；成功后刷新本地缓存快照，失败或返回空数据时抛出异常交给内层重试与外层断路器接管。
      */
-    // 【注解】@CircuitBreaker：Resilience4j 2.4.0 断路器状态机注解（由 TwinResilienceConfig 保证位于外层），让框架读取并套用 application.yaml 中名为 "resumeService" 的滑动窗口规则，负责在重试耗尽或已熔断时秒级转去调用 fallbackResumeBundle 降级兜底。
+    // 【注解】@CircuitBreaker（来自 Resilience4j 2.4.0）：读取 `application.yaml` 中 `"resumeService"` 熔断规则（经 `TwinResilienceConfig` 确保处于外层）；
+    //   当断路器已跳闸为 OPEN 或内层 Spring 7 重试全部耗尽后，自动调用同类的 `fallbackResumeBundle` 返回两级兜底数据。
     @CircuitBreaker(name = "resumeService", fallbackMethod = "fallbackResumeBundle")
-    // 【注解】@Retryable：Spring Framework 7 原生零外部依赖重试注解（位于断路器内侧，由 TwinResilienceConfig 上的 @EnableResilientMethods 激活），首次失败后最多再重试 2 次（共 3 次尝试），以 150ms 起步、2.0 倍指数退避并叠加 30ms 随机抖动避免重试惊群。
+    // 【注解】@Retryable（来自 Spring Framework 7）：零外部依赖的原生重试注解（由 `TwinResilienceConfig` 上的 `@EnableResilientMethods` 激活并固定在内层），
+    //   首次失败后最多再重试 2 次（共 3 次尝试），从 150ms 起步、按 2.0 倍指数退避并叠加 30ms 随机抖动防止重试雪崩。
     @Retryable(maxRetries = 2, delay = 150, multiplier = 2.0, jitter = 30)
     public KnowledgeSnapshot loadResumeBundle() {
         ApiResponse<ResumeBundleDto> response = resumeHttpClient.getBundle();
         if (response == null || response.data() == null) {
+            // 下游返回空对象同样算调用失败，必须主动抛异常才能触发内层重试和外层断路器统计
             throw new IllegalStateException("下游简历服务返回空响应体");
         }
         lastKnownBundle.set(response.data());
@@ -70,8 +95,10 @@ public class TwinKnowledgeService {
     }
 
     /**
-     * 【作用】Resilience4j 断路器降级回调方法，同时记录当前 {@code ScopedValue} 的 {@code traceId}，
-     * 并按「最近一次成功缓存的实时简历 -> 静态高可用兜底简历」顺序返回降级快照。
+     * 【作用与原理】断路器触发降级时的兜底方法：附带当前 {@code ScopedValue} 的 {@code traceId} 打印告警日志，
+     * 优先返回内存中保存的最近一次实时简历，若从未拉取成功过则返回内置静态档案。
+     * 【规则级别】[框架强制] 降级方法必须与原方法位于同一个类、返回值类型相同，并在末尾多加一个 {@link Throwable} 参数，
+     * 这样才能同时接住远程网络异常和断路器跳闸后抛出的 {@code CallNotPermittedException}。
      */
     public KnowledgeSnapshot fallbackResumeBundle(Throwable cause) {
         log.warn("[TwinKnowledge][VT][traceId={}] 下游简历服务不可用或已熔断，触发两级优雅降级 cause={}",
@@ -86,7 +113,8 @@ public class TwinKnowledgeService {
     }
 
     /**
-     * 【作用】主动清空进程内保留的最近简历快照，供 RabbitMQ 监听到简历更新事件或测试初始化阶段调用。
+     * 【作用与原理】清空内存中缓存的最近一次简历快照。
+     * 【调用链路】由 {@code TwinResumeSyncListener#onResumeUpdated} 在收到 RabbitMQ 简历变更通知时调用，确保下一次问答拉取新数据。
      */
     public void evictCache() {
         lastKnownBundle.set(null);
@@ -128,7 +156,7 @@ public class TwinKnowledgeService {
     }
 
     /**
-     * 【作用】封装单次知识拉取结果、降级标志以及所命中的工具来源名称，供对话编排层拼接完整响应。
+     * 【作用与原理】封装一次简历读取的结果，同时附带“是否处于降级模式”和“实际命中的数据源标识”，方便上层构造返回内容。
      */
     public record KnowledgeSnapshot(
             ResumeBundleDto bundle,

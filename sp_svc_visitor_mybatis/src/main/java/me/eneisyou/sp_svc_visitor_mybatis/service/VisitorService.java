@@ -28,37 +28,65 @@ import java.util.Locale;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 【L1 文件定位】访客留言、面试邀约与互动统计核心业务编排层（100% 纯 MyBatis 版，Spring 事务全景教学主战场）
+ * 【文件定位】访客留言、面试邀约与互动统计核心业务服务层（sp_svc_visitor_mybatis/.../service/VisitorService.java）
  * <p>
- * - 职责：与 {@code sp_svc_visitor_jpa} 里的同名服务保持 100% 一致的业务规则、限流策略、事务传播和返回结果，
- *   但底层完全不依赖 Hibernate/JPA，而是由纯 MyBatis 4.0.1 映射器搭配 Spring JDBC {@code DataSourceTransactionManager} 驱动。
- * - 四层 Spring 事务全景实战一览：
+ * - 所属层级：访客互动微服务（纯 MyBatis 4.0.1 版）-> 业务逻辑与事务控制层。
+ * - 【作用与原理】
+ *   在完全不含 JPA/Hibernate 的纯 MyBatis + Spring JDBC（{@code DataSourceTransactionManager}）架构下，
+ *   完整实现留言公开查询、后台全量查询/审核/删除、单客户端滑动窗口防刷限流、作品高并发原子点赞与浏览递增，
+ *   并系统演示 Spring 事务管理的四层核心能力：
  *   <ol>
- *     <li>{@code @Transactional(readOnly = true)}：所有查询方法统一标记只读事务，向 JDBC 连接与只读数据库代理传递只读提示；</li>
- *     <li>{@code @Transactional(rollbackFor = Exception.class)}：所有写方法显式覆盖默认仅回滚非受检异常的保守设定；</li>
- *     <li>{@code Propagation.REQUIRES_NEW}：跨 Bean 调用独立组件 {@link VisitorAuditManager#recordAudit} 写入审计流水，
- *         外层主事务因 429 限流或异常回滚时，审计表里的记录依然独立提交留证；</li>
- *     <li>{@code @TransactionalEventListener(AFTER_COMMIT) + @Async}：只有数据库真正提交后才切入 Java 25 虚拟线程发送通知。</li>
+ *     <li>{@code @Transactional(readOnly = true)}：所有查询方法统一声明只读事务，向 JDBC 连接和只读数据库路由传递只读提示；</li>
+ *     <li>{@code @Transactional(rollbackFor = Exception.class)}：所有写方法显式覆盖默认仅回滚运行时异常的规则，确保任何受检异常也回滚；</li>
+ *     <li>{@code Propagation.REQUIRES_NEW}：跨 Bean 调用 {@link VisitorAuditManager#recordAudit} 独立写入审计表，
+ *         外层主事务因 429 限流或异常回滚时，内层审计记录仍独立提交留存；</li>
+ *     <li>{@code @TransactionalEventListener(AFTER_COMMIT) + @Async}：通过 {@link ApplicationEventPublisher} 发布事件，
+ *         等当前 JDBC 事务提交成功后再切入 Java 25 虚拟线程发送通知，回滚则自动丢弃。</li>
  *   </ol>
- * - 上下游引用：
- *   * 上游调用方：{@link me.eneisyou.sp_svc_visitor_mybatis.controller.VisitorController}；
- *   * 下游持久层：{@link VisitorMessageMapper}、{@link ProjectStatsMapper} 以及独立事务管理器 {@link VisitorAuditManager}；
- *   * 异步事件通道：{@link ApplicationEventPublisher} -> {@code VisitorEventPublisher}。
+ * - 【依赖来源】
+ *   1. {@link VisitorMessageMapper} 与 {@link ProjectStatsMapper}：定义在 {@code mapper/} 目录，因贴有 {@code @Mapper}，
+ *      由 {@code MybatisAutoConfiguration} 在启动时生成动态代理 Bean 并注入本服务；
+ *   2. {@link VisitorAuditManager}：定义在 {@code manager/VisitorAuditManager.java}，因贴有 {@code @Component} 注册为独立 Bean，
+ *      经 Spring 事务代理包装后注入，避免同类自调用导致 {@code REQUIRES_NEW} 失效；
+ *   3. {@link ApplicationEventPublisher}：由 Spring {@code ApplicationContext} 容器自身实现并自动注入，负责把事件交给 {@code VisitorEventPublisher}；
+ *   4. {@code @AuditLog} 切面：定义在公共库 {@code sp_lib_config} 中并由自动配置注册，依赖本模块引入的 {@code spring-boot-starter-aspectj} 生效；
+ *   5. {@code @ConcurrencyLimit(20)} 拦截器：由 {@code config/VisitorResilienceConfig.java} 上的 {@code @EnableResilientMethods} 激活；
+ *   6. 底层事务管理器：由 {@code mybatis-spring-boot-starter} 引入的 Spring JDBC 自动配置注册为 {@code DataSourceTransactionManager}。
+ * - 【调用链路】
+ *   HTTP 请求（Java 25 虚拟线程）-> {@code VisitorController}（设置 {@code ScopedValue} 追踪编号）
+ *   -> 本类代理（依次经过 {@code @AuditLog} 切面 -> {@code @ConcurrencyLimit(20)} 并发限流 -> {@code @Transactional} 开启 JDBC 事务）
+ *   -> 内存滑动窗口限流检查 -> {@link VisitorMessageMapper} / {@link ProjectStatsMapper} 执行 SQL
+ *   -> 跨 Bean 调用 {@link VisitorAuditManager#recordAudit}（{@code REQUIRES_NEW} 独立事务）
+ *   -> {@link ApplicationEventPublisher#publishEvent} -> 事务提交后由 {@code VisitorEventPublisher} 在虚拟线程发往 RabbitMQ（异常消息走 DLQ）。
+ * - 【对比学习】
+ *   与 {@code sp_svc_visitor_jpa}（8082 端口）中的同名服务相比，业务规则、错误码、限流阈值和事务传播行为完全一致；
+ *   不同之处在于：本模块由 {@code DataSourceTransactionManager} 驱动纯 MyBatis 显式 SQL（如定向 {@code approveById}、直接看受影响行数的 {@code deleteById}
+ *   以及原子 {@code incrementLikeCountAtomically}），不涉及 Hibernate 一级缓存和脏检查快照。
+ * - 【避坑提醒】
+ *   1. {@code REQUIRES_NEW} 独立子事务必须跨 Bean 调用 {@link VisitorAuditManager}，绝不能写成同类内部方法自调用；
+ *   2. 这里的 {@code rateLimitBuckets} 属于单机进程内滑动窗口限流，适合单实例演示；如果部署为多副本集群，需要替换为 Redis + Lua 原子脚本统一计数。
  */
-// 【注解】@Service：将本类注册为 Spring 容器托管的业务逻辑层单例组件，专门编排校验、限流、JDBC 事务边界与领域事件发布。
-//   启动时 Spring 会为本类自动套上动态代理以拦截 @Transactional、@ConcurrencyLimit 与 @AuditLog，因此独立子事务必须拆去外部的 VisitorAuditManager。
+// 【注解】@Service（Spring Framework）：将本类注册为业务逻辑层单例 Bean，并在启动时由 Spring 生成动态代理，
+//   统一承载方法上的 @Transactional、@ConcurrencyLimit 与 @AuditLog 拦截逻辑。
 @Service
 public class VisitorService {
 
+    // 【作用与原理】防刷限流的滑动时间窗口长度，固定为 1 分钟。
     private static final Duration RATE_WINDOW = Duration.ofMinutes(1);
 
+    // 【依赖来源】MyBatis 自动生成的 VisitorMessageMapper 动态代理 Bean，负责 t_visitor_message 表的 SQL 读写。
     private final VisitorMessageMapper messageMapper;
+    // 【依赖来源】MyBatis 自动生成的 ProjectStatsMapper 动态代理 Bean，负责 t_project_stats 表的查询与原子递增。
     private final ProjectStatsMapper statsMapper;
+    // 【依赖来源】独立的 @Component Bean VisitorAuditManager，负责在 REQUIRES_NEW 新事务中写入 t_visitor_audit_log。
     private final VisitorAuditManager visitorAuditManager;
+    // 【依赖来源】Spring 容器内置的 ApplicationEventPublisher，用于发布由 AFTER_COMMIT 监听器接收的领域事件。
     private final ApplicationEventPublisher applicationEventPublisher;
+    // 【作用与原理】单个客户端在 1 分钟内允许成功提交留言的上限次数（生产默认 10，测试配置设为 3）。
     private final int maxSubmissionsPerMinute;
 
-    // 单实例内存滑动窗口限流桶：键为客户端标识，值为最近一分钟历次成功提交时间戳；集群扩展时可平滑替换为 Redis Lua 脚本。
+    // 【作用与原理】单实例内存滑动窗口限流桶：键为客户端标识，值为该客户端最近 1 分钟历次成功提交的时间戳队列。
+    // 【规则级别】[架构取舍] 当前为单机内存实现，零外部依赖即可离线运行；多实例水平扩展时可平滑替换为 Redis Lua 脚本限流器。
     private final ConcurrentHashMap<String, Deque<Instant>> rateLimitBuckets = new ConcurrentHashMap<>();
 
     public VisitorService(
@@ -66,8 +94,8 @@ public class VisitorService {
             ProjectStatsMapper statsMapper,
             VisitorAuditManager visitorAuditManager,
             ApplicationEventPublisher applicationEventPublisher,
-            // 【注解】@Value：从 application.yaml 或环境变量读入每分钟防刷限流阈值，默认 10 次，测试环境设为 3 次方便触发 429 断言。
-            //   配置键名与 JPA 版完全一致，确保两套服务在部署与压测时只需同一份环境变量即可无缝互换。
+            // 【注解】@Value("${me.eneisyou.sp-svc-visitor.rate-limit-per-minute:10}")（Spring Framework）：
+            //   从 application.yaml 或环境变量读取每分钟限流上限，未配置时默认 10 次；测试配置压低为 3 次以便触发 429 断言。
             @Value("${me.eneisyou.sp-svc-visitor.rate-limit-per-minute:10}") int maxSubmissionsPerMinute
     ) {
         this.messageMapper = messageMapper;
@@ -77,11 +105,14 @@ public class VisitorService {
         this.maxSubmissionsPerMinute = maxSubmissionsPerMinute;
     }
 
+    // =========================================================================
+    // 【分区】一、访客留言查询、提交、审核与删除业务
+    // =========================================================================
+
     /**
-     * 查询已经通过管理员审核的前台公开留言，按创建时间与主键倒序排列。
+     * 【作用与原理】查询已通过管理员审核的前台公开留言，按创建时间与主键倒序返回。
      */
-    // 【注解】@Transactional：显式开启 readOnly = true 只读事务模式，告知 Spring JDBC 事务管理器与底层数据库本次仅执行读操作。
-    //   在读写分离架构中，这个标记能让数据源路由代理把高频列表查询自动引流到只读从库，显著减轻主库写入压力。
+    // 【注解】@Transactional(readOnly = true)（Spring 事务注解）：开启只读 JDBC 事务，向连接与只读从库路由传递只读提示。
     @Transactional(readOnly = true)
     public List<VisitorMessageDto> listApprovedMessages() {
         return messageMapper.findAllApprovedOrdered()
@@ -91,10 +122,9 @@ public class VisitorService {
     }
 
     /**
-     * 查询全部访客留言与面试邀约（含未审核记录），供 {@code sp_svc_admin} 后台集中审核。
+     * 【作用与原理】查询包含未审核项在内的全量访客留言与面试邀约，供管理后台 {@code sp_svc_admin} 审核处理。
      */
-    // 【注解】@Transactional：开启只读事务查询后台全量审核列表，明确标示该方法不会修改任何数据库行，保持读写事务规范统一。
-    //   纯 MyBatis 下结合显式只读标记同样能保证同一查询方法内复用同一条只读数据库连接。
+    // 【注解】@Transactional(readOnly = true)（Spring 事务注解）：以只读事务执行全量查询，保持读写边界清晰。
     @Transactional(readOnly = true)
     public List<VisitorMessageDto> listAllMessages() {
         return messageMapper.findAllOrdered()
@@ -104,26 +134,29 @@ public class VisitorService {
     }
 
     /**
-     * 提交访客留言或面试邀约：依次执行滑动窗口防刷检查、独立子事务审计落库、MyBatis 写入并回填主键，以及事务提交后异步事件发布。
-     * <p>
-     * 重点教学：一旦触发 1 分钟限流，先通过独立 Bean {@link VisitorAuditManager#recordAudit} 在全新 {@code REQUIRES_NEW}
-     * 事务里提交一条 {@code REJECTED_RATE_LIMIT} 审计流水，再抛 429 迫使外层事务回滚且不发异步事件，真实呈现两层事务的彻底隔离。
+     * 【作用与原理】处理访客留言或面试邀约提交请求，按顺序执行 4 步：
+     * <ol>
+     *   <li>滑动窗口防刷检查：超限时先跨 Bean 调用 {@link VisitorAuditManager#recordAudit} 在 {@code REQUIRES_NEW}
+     *       独立事务里写入 {@code REJECTED_RATE_LIMIT} 审计记录并立即提交，再抛出 429 异常回滚外层主事务；</li>
+     *   <li>通过 MyBatis {@link VisitorMessageMapper#insert} 写入未审核留言（{@code approved = false}）并自动回填自增主键；</li>
+     *   <li>跨 Bean 调用 {@link VisitorAuditManager#recordAudit} 记录脱敏的 {@code ACCEPTED} 受理审计流水；</li>
+     *   <li>发布 {@link VisitorMessageSubmittedEvent}，等待当前 JDBC 事务真正提交后再在虚拟线程异步推送通知。</li>
+     * </ol>
      */
-    // 【注解】@AuditLog：公共库 ja_lib_common 的方法级业务审计注解，由 AspectJ 环绕拦截器统一记录接口操作模块、动作名、耗时与异常状态。
-    //   它负责输出结构化运维日志，与下方写进数据库的 VisitorAuditManager 审计表共同组成完整可观测体系。
+    // 【注解】@AuditLog（ja_lib_common 自定义注解）：由 sp_lib_config 的 AspectJ 切面环绕拦截，自动记录模块、动作、耗时与成败运维日志。
     @AuditLog(module = "visitor", action = "提交访客留言或面试邀约")
-    // 【注解】@ConcurrencyLimit：Spring Framework 7 原生零第三方依赖的并发信号量保护注解，最多允许 20 个虚拟线程同时进入本写方法。
-    //   开启 Java 25 虚拟线程后必须用它守住底层数据库连接池防线，避免突发高并发流量瞬间把 HikariCP 挤爆引发雪崩。
+    // 【注解】@ConcurrencyLimit(20)（Spring Framework 7 原生并发保护注解）：限制最多 20 个虚拟线程同时执行本写方法。
+    // 【避坑提醒】虚拟线程大幅提高了 HTTP 并发接收能力，如果不限制同时写数据库的并发数，海量写请求会瞬间耗尽 HikariCP 数据库连接池。
     @ConcurrencyLimit(20)
-    // 【注解】@Transactional：开启全异常回滚的 JDBC 读写事务（rollbackFor = Exception.class），杜绝受检异常意外漏回滚的风险。
-    //   同时只有本事务成功提交后，下方发布的 VisitorMessageSubmittedEvent 才会被 AFTER_COMMIT 监听器放行到虚拟线程执行。
+    // 【注解】@Transactional(rollbackFor = Exception.class)（Spring 事务注解）：开启全异常回滚的 JDBC 读写事务。
+    // 【避坑提醒】Spring 默认只对 RuntimeException 和 Error 回滚，显式写上 rollbackFor = Exception.class 可防止受检异常漏回滚。
     @Transactional(rollbackFor = Exception.class)
     public VisitorMessageDto submitMessage(CreateVisitorMessageRequest req, String clientKey) {
         String safeClientKey = (clientKey == null || clientKey.isBlank()) ? "anonymous" : clientKey.trim();
-        // 直接从 Java 25 ScopedValue 作用域获取本次请求的全链路追踪编号，免去在方法签名里层层透传。
+        // 从 Java 25 ScopedValue 作用域直接读取当前请求追踪编号，无需通过方法参数层层传递。
         String traceId = VisitorTraceContext.currentTraceId();
 
-        // 1. 滑动窗口防刷检查：超限时先用 REQUIRES_NEW 独立事务把拦截记录写死进审计表，再抛 429 回滚外层主事务。
+        // 1. 滑动窗口防刷检查：超限时先用 REQUIRES_NEW 独立事务把拦截流水写入审计表，再抛 429 回滚外层主事务。
         if (!tryAcquireRateLimitSlot(safeClientKey)) {
             visitorAuditManager.recordAudit(
                     "SUBMIT_MESSAGE",
@@ -135,7 +168,7 @@ public class VisitorService {
             throw new BusinessException(ErrorCode.TOO_MANY_REQUESTS, "提交过于频繁，请 1 分钟后再试");
         }
 
-        // 2. 用 Lombok 建造者组装纯 MyBatis POJO，默认 approved = false 实现先审后发，插入后由 JDBC 自动回填自增 id。
+        // 2. 使用 Lombok 建造者组装纯 MyBatis 实体，默认 approved = false 实现先审后展示，插入后由 JDBC 回填自增主键 id。
         VisitorMessageEntity entity = VisitorMessageEntity.builder()
                 .visitorName(req.visitorName().trim())
                 .company(trimToNull(req.company()))
@@ -149,16 +182,16 @@ public class VisitorService {
 
         messageMapper.insert(entity);
 
-        // 3. 记录正常受理的独立子事务审计流水，detail 中绝不写入访客隐私联系方式 contact。
+        // 3. 记录正常受理的独立子事务审计流水，detail 中绝不包含访客隐私联系方式 contact。
         visitorAuditManager.recordAudit(
                 "SUBMIT_MESSAGE",
                 "ACCEPTED",
                 safeClientKey,
                 traceId,
-                "访客留言已入库待审核 id=" + entity.getId() + " type=" + entity.getMessageType()
+                "访客留言已写入数据库待审核 id=" + entity.getId() + " type=" + entity.getMessageType()
         );
 
-        // 4. 发布领域事件：会被 Spring 事务同步管理器暂存，直到当前 JDBC 事务真正提交成功才切入虚拟线程推送通知。
+        // 4. 发布领域事件：由 Spring 事务同步管理器暂存，直到当前 JDBC 事务成功提交才由虚拟线程回调推送通知，杜绝幽灵消息。
         applicationEventPublisher.publishEvent(new VisitorMessageSubmittedEvent(
                 entity.getId(),
                 entity.getVisitorName(),
@@ -171,13 +204,12 @@ public class VisitorService {
     }
 
     /**
-     * 管理员审核通过指定留言：先执行单条定向 {@code UPDATE}，返回 0 行说明主键不存在立即抛 404，否则查回最新实体转 DTO 返回。
+     * 【作用与原理】管理员审核通过指定留言：先执行单条定向 {@code UPDATE}，若受影响行数为 0 说明主键不存在立即抛 404，
+     * 否则重新查回最新记录并转为 DTO 返回。
      */
-    // 【注解】@AuditLog：记录管理员在后台点击审核通过的操作耗时与成败日志，与 JPA 版保持完全相同的审计追踪粒度。
-    //   审核接口被 sp_svc_admin 管理后台远程调用，任何异常都会留下清晰日志线索。
+    // 【注解】@AuditLog（ja_lib_common）：记录管理员点击审核通过的接口耗时与结果日志。
     @AuditLog(module = "visitor", action = "审核通过访客留言")
-    // 【注解】@Transactional：开启全异常回滚读写事务，把定向更新审核标志与回查最新留言记录包在同一个数据库事务里保证一致性。
-    //   如果目标主键不存在，抛出 404 BusinessException 后事务立刻干净退出。
+    // 【注解】@Transactional(rollbackFor = Exception.class)（Spring 事务注解）：将定向更新与回查最新记录包在同一读写事务内保证一致性。
     @Transactional(rollbackFor = Exception.class)
     public VisitorMessageDto approveMessage(Long id) {
         int updated = messageMapper.approveById(id);
@@ -190,13 +222,12 @@ public class VisitorService {
     }
 
     /**
-     * 管理员删除指定留言：直接执行按主键删除 SQL，通过受影响行数判断目标是否存在，不存在则抛标准 404 业务异常。
+     * 【作用与原理】管理员删除指定留言：直接执行按主键删除 SQL，利用受影响行数判断目标是否存在，不存在则抛 404 异常。
      */
-    // 【注解】@AuditLog：为删除留言这一不可逆操作记录结构化审计日志，便于后续排查误删或异常操作。
-    //   切面会在方法前后自动计时并捕获抛出的 404 或系统异常。
+    // 【注解】@AuditLog（ja_lib_common）：为不可逆的删除操作留下结构化审计日志，便于事后排查。
     @AuditLog(module = "visitor", action = "删除访客留言")
-    // 【注解】@Transactional：开启全异常回滚读写事务保护删除操作，确保单条 DELETE 语义清晰、遇错自动回滚。
-    //   相比 JPA 需要先查 existsById 再删，MyBatis 直接看 deleteById 受影响行数即可少走一次数据库查询。
+    // 【注解】@Transactional(rollbackFor = Exception.class)（Spring 事务注解）：在全异常回滚事务中执行删除操作。
+    // 【对比学习】相比 JPA 常见写法先查 existsById 再删，MyBatis 直接检查 deleteById 受影响行数少了一次数据库查询。
     @Transactional(rollbackFor = Exception.class)
     public void deleteMessage(Long id) {
         int deleted = messageMapper.deleteById(id);
@@ -205,11 +236,14 @@ public class VisitorService {
         }
     }
 
+    // =========================================================================
+    // 【分区】二、项目作品点赞与浏览统计业务（MyBatis 数据库原子 SQL 递增）
+    // =========================================================================
+
     /**
-     * 查询所有项目的累计点赞与浏览榜单，按点赞数降序排列。
+     * 【作用与原理】查询全部项目的累计点赞与浏览榜单，按点赞数降序排列并转换为跨端 DTO 列表。
      */
-    // 【注解】@Transactional：使用 readOnly = true 只读事务读取作品互动榜单，明确只读意图并支持只读数据库路由优化。
-    //   查询出的纯 POJO 经流式转换成跨端蛇形 DTO 列表返回给前端展示。
+    // 【注解】@Transactional(readOnly = true)（Spring 事务注解）：以只读事务读取作品互动榜单。
     @Transactional(readOnly = true)
     public List<ProjectLikeStatsDto> listProjectStats() {
         return statsMapper.findAllOrdered()
@@ -219,20 +253,20 @@ public class VisitorService {
     }
 
     /**
-     * 为指定作品原子增加一次点赞：直接执行 {@link ProjectStatsMapper#incrementLikeCountAtomically} 原子 SQL，
-     * 把高并发加一交给数据库行锁彻底防丢赞；只有受影响行数为 0（新作品首次点赞）时才插入初始统计行。
+     * 【作用与原理】为指定作品原子增加一次点赞：优先调用 {@link ProjectStatsMapper#incrementLikeCountAtomically}
+     * 在数据库行锁内直接执行 {@code like_count = like_count + 1}，彻底防止高并发丢赞；
+     * 仅当受影响行数为 0（新作品首次点赞）时才插入首条统计记录。
      */
-    // 【注解】@AuditLog：记录项目点赞接口的调用耗时和成败状态，方便观察高并发互动接口的真实性能表现。
-    //   日志仅记录动作名与耗时，不打印多余大对象保持输出精炼。
+    // 【注解】@AuditLog（ja_lib_common）：记录项目点赞接口的执行耗时与结果状态。
     @AuditLog(module = "visitor", action = "项目点赞加一")
-    // 【注解】@Transactional：开启全异常回滚读写事务，为原子点赞 SQL 与首次建行插入提供可靠的数据库事务保障。
-    //   MyBatis 在执行完 @Update 后会自动清掉当前会话一级缓存，因此随后的 findByProjectSlug 必然查出递增后的真实最新值。
+    // 【注解】@Transactional(rollbackFor = Exception.class)（Spring 事务注解）：保障原子更新、首次建行与回查最新值在同一事务内完成。
+    // 【作用与原理】MyBatis 执行完 @Update 会自动清空当前会话一级缓存，因此后续 findByProjectSlug 必然读回数据库加一后的实时数值。
     @Transactional(rollbackFor = Exception.class)
     public ProjectLikeStatsDto incrementLike(String slug) {
         String normalized = normalizeSlug(slug);
         Instant now = Instant.now();
 
-        // 优先走数据库级原子 UPDATE，高并发下绝不会出现先读旧值再内存加一写回造成的丢赞覆盖。
+        // 优先执行数据库级原子 UPDATE，高并发下绝不会出现“先查旧值、内存加一、再写回覆盖”导致的丢赞问题。
         int updated = statsMapper.incrementLikeCountAtomically(normalized, now);
         if (updated == 0) {
             ProjectStatsEntity created = ProjectStatsEntity.builder()
@@ -251,14 +285,12 @@ public class VisitorService {
     }
 
     /**
-     * 为指定作品原子增加一次浏览量：同样优先执行数据库原子 {@code UPDATE view_count = view_count + 1}，
-     * 尚无统计行时再自动初始化一条初始记录。
+     * 【作用与原理】为指定作品原子增加一次浏览量：同样优先执行数据库原子 {@code UPDATE view_count = view_count + 1}，
+     * 尚无统计记录时再自动插入初始行。
      */
-    // 【注解】@AuditLog：为项目浏览量递增写接口记录操作审计日志，和点赞接口保持对称的可观测能力。
-    //   当前端打开任意作品详情页时会异步触发本方法累计访问热度。
+    // 【注解】@AuditLog（ja_lib_common）：为项目浏览递增接口记录操作审计日志，与点赞接口保持一致。
     @AuditLog(module = "visitor", action = "项目浏览加一")
-    // 【注解】@Transactional：开启全异常回滚读写事务，确保原子浏览更新与首次建行逻辑在数据库层具备完整原子性。
-    //   更新完毕后重新查出最新一行统计结果返回，供前端同步刷新页面计数。
+    // 【注解】@Transactional(rollbackFor = Exception.class)（Spring 事务注解）：确保原子浏览更新与首次建行的完整事务性。
     @Transactional(rollbackFor = Exception.class)
     public ProjectLikeStatsDto incrementView(String slug) {
         String normalized = normalizeSlug(slug);
@@ -281,6 +313,13 @@ public class VisitorService {
         return toStatsDto(refreshed);
     }
 
+    // =========================================================================
+    // 【分区】三、入参规整、滑动窗口限流与 DTO 转换辅助方法
+    // =========================================================================
+
+    /**
+     * 【作用与原理】将作品标识去空格并统一转为小写，防止因大小写不一致在同一张统计表里建出重复行；空白时抛 400 业务异常。
+     */
     private String normalizeSlug(String slug) {
         String normalized = slug == null ? "" : slug.trim().toLowerCase(Locale.ROOT);
         if (normalized.isEmpty()) {
@@ -290,8 +329,10 @@ public class VisitorService {
     }
 
     /**
-     * 基于一分钟滑动时间窗口尝试申请提交名额：未超限返回 {@code true} 并记录本次时间，超限返回 {@code false}。
-     * Java 25（JEP 491）已彻底消除虚拟线程在 {@code synchronized} 中的载体线程钉住问题，且这里只做纳秒级内存队列操作。
+     * 【作用与原理】基于 1 分钟滑动时间窗口尝试申请一次提交名额：先清理早于 1 分钟的过期时间戳，
+     * 未达上限则记入当前时间并返回 {@code true}，已达上限则返回 {@code false} 触发 429 拦截。
+     * 【对比学习】Java 25（JEP 491）已经彻底解决早期虚拟线程在 {@code synchronized} 内钉住载体线程的问题，
+     * 且本同步块内只执行纯内存双端队列操作，耗时极短且线程安全。
      */
     private boolean tryAcquireRateLimitSlot(String key) {
         Instant now = Instant.now();
@@ -309,6 +350,9 @@ public class VisitorService {
         }
     }
 
+    /**
+     * 【作用与原理】规整留言业务类型：未填或为空白时默认归类为 {@code GUESTBOOK}，已填时去空格并转为大写。
+     */
     private String normalizeMessageType(String raw) {
         if (raw == null || raw.isBlank()) {
             return "GUESTBOOK";
@@ -316,6 +360,9 @@ public class VisitorService {
         return raw.trim().toUpperCase(Locale.ROOT);
     }
 
+    /**
+     * 【作用与原理】将空白字符串统一转为 {@code null}，避免数据库可选列存入无意义的纯空格文本。
+     */
     private String trimToNull(String value) {
         if (value == null || value.isBlank()) {
             return null;
@@ -323,6 +370,9 @@ public class VisitorService {
         return value.trim();
     }
 
+    /**
+     * 【作用与原理】将纯 MyBatis 留言实体转换为公共跨端响应 DTO，屏蔽底层表结构实现细节。
+     */
     private VisitorMessageDto toMessageDto(VisitorMessageEntity entity) {
         return new VisitorMessageDto(
                 entity.getId(),
@@ -337,6 +387,9 @@ public class VisitorService {
         );
     }
 
+    /**
+     * 【作用与原理】将作品统计实体转换为公共跨端响应 DTO（输出 {@code project_slug}、{@code like_count}、{@code view_count}）。
+     */
     private ProjectLikeStatsDto toStatsDto(ProjectStatsEntity entity) {
         return new ProjectLikeStatsDto(entity.getProjectSlug(), entity.getLikeCount(), entity.getViewCount());
     }

@@ -1,12 +1,17 @@
 <!--/*
   ==============================================================================
-  【L1 文件定位】管理员独立登录页面（templates/auth/login.html，不继承后台导航母版）
+  【文件定位】管理员独立登录页面（templates/auth/login.html，不继承后台顶部导航母版）
   ------------------------------------------------------------------------------
-  - 职责：为未认证访问者展示深色流光登录卡片，收集管理员账号与密码并交由 Spring Security 7 过滤链校验。
-  - 上下游引用：
-    * GET /admin/login 由 LoginController#loginPage 返回 "auth/login" 渲染本页；
-    * POST /admin/login 由 AdminSecurityConfig 中的 formLogin 自动拦截认证；
-    * 通过 `th:replace="~{common/head :: assets}"` 复用统一的本地 Tailwind CSS v4 样式与安全配置。
+  - 所属层级：前端 Thymeleaf 服务端渲染模板层（认证页面）。
+  - 【作用与原理】
+    向未登录访问者展示深色流光登录卡片，收集管理员用户名和密码并提交给 Spring Security 7 过滤链完成认证。
+  - 【调用链路】
+    1. 未登录访问 /admin -> AdminSecurityConfig 302 跳转 /admin/login -> LoginController#loginPage 返回 "auth/login" 渲染本页；
+    2. 表单提交 POST /admin/login -> AdminSecurityConfig 的 formLogin 过滤器校验账号、BCrypt 哈希密码与隐藏字段 _csrf；
+    3. 页面头部通过 th:replace="~{common/head :: assets}" 复用统一的本地 Tailwind CSS v4 样式表。
+  - 【避坑提醒】
+    1. 登录表单必须使用 Thymeleaf 的 th:action="@{/admin/login}" 而非原生 HTML action，否则 Thymeleaf 不会自动注入隐藏的 _csrf 令牌字段，提交会直接报 403；
+    2. 本模板所有说明均采用 Thymeleaf 服务端注释 <!--/* ... */-->，渲染输出给浏览器时会自动剥离，不会增加网络传输体积，也避免泄露内部设计细节。
   ==============================================================================
 */-->
 <!DOCTYPE html>
@@ -33,19 +38,19 @@
             Spring Security 7 表单鉴权 · Tailwind v4 + HTMX + Alpine 现代 SSR 路线
         </p>
 
-        <!--/* 当账号或密码校验失败时，Spring Security 重定向至 /admin/login?error 触发此处错误横幅 */-->
+        <!--/* 当账号或密码错误时，Spring Security 重定向到 /admin/login?error，此处依据 URL 参数显示红色错误横幅 */-->
         <div th:if="${param.error}"
              class="mb-4 rounded-xl border border-red-500/40 bg-red-500/15 px-4 py-3 text-sm text-red-200">
             用户名或密码错误，请重试。
         </div>
 
-        <!--/* 管理员安全退出后，Spring Security 重定向至 /admin/login?logout 触发此处退出提示 */-->
+        <!--/* 管理员退出登录后，Spring Security 重定向到 /admin/login?logout，此处显示绿色安全退出提示 */-->
         <div th:if="${param.logout}"
              class="mb-4 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-3 text-sm text-emerald-200">
             您已安全退出登录。
         </div>
 
-        <!--/* 必须使用 th:action 而非原生 action，这样 Thymeleaf 才会自动补齐隐藏的 _csrf 令牌字段 */-->
+        <!--/* 必须使用 th:action 而非原生 action，这样 Thymeleaf 才会自动生成隐藏的 _csrf 令牌输入框 */-->
         <form th:action="@{/admin/login}" method="post" class="space-y-4">
             <div>
                 <label for="username" class="mb-1.5 block text-xs font-medium text-muted">管理员账号</label>

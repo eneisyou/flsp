@@ -11,50 +11,64 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /**
- * 【L1 文件定位】RabbitMQ 声明式拓扑创建与死信队列（DLQ）兜底消费者（JPA 版）
+ * 【文件定位】RabbitMQ 声明式队列拓扑与死信队列（DLQ）兜底消费者（sp_svc_visitor_jpa/.../mq/VisitorEventConsumer.java）
  * <p>
- * - 职责：在本地或集群显式开启 {@code MQ_ENABLED=true} 时自动装配生效，完成两件事：
- *   1) {@link #handleVisitorInvite}：向 RabbitMQ 自动声明持久化的 JPA 专属业务队列，挂载死信交换机参数并订阅主题交换机；
- *   2) {@link #handleDeadLetter}：订阅死信队列，兜底接收主队列消费失败被拒或超时的异常消息并输出告警日志，
- *      防止坏消息无限重试把主业务队列彻底堵死。
- * - 对照隔离说明：本服务的队列名带有 {@code sp-svc-visitor-jpa} 前缀，与 {@code sp-svc-visitor-mybatis} 各自独立消费同一主题交换机，
- *   哪怕两个对照组服务同时连上本地 Docker Compose 的 RabbitMQ 也不会互相争抢消息或撞死信参数。
- * - 上下游引用：消息由 {@link VisitorEventPublisher} 在数据库事务提交后异步投递至 {@code me.eneisyou.events.exchange}。
+ * - 所属层级：微服务异步消息消费层（JPA 版）。
+ * - 【作用与原理】
+ *   仅在配置项 {@code me.eneisyou.mq.enabled=true}（即环境变量 {@code MQ_ENABLED=true}）时生效，自动向 RabbitMQ 声明两套结构并启动监听：
+ *   1. {@link #handleVisitorInvite}：声明持久化的 JPA 专属主业务队列，配置死信交换机转发参数，并订阅主题交换机；
+ *   2. {@link #handleDeadLetter}：订阅死信队列，接收主队列中消费失败被拒或超时的异常消息并输出错误日志，
+ *      防止坏消息不断重试堵塞主业务队列。
+ * - 【依赖来源】
+ *   底层的 {@code RabbitListenerContainerFactory} 与 {@code ConnectionFactory} 由 Spring Boot 4 的
+ *   {@code spring-boot-starter-rabbitmq} 自动配置类（{@code RabbitAutoConfiguration}）依据 {@code application.yaml}
+ *   中的 {@code spring.rabbitmq.*} 配置自动注册为 Spring Bean，并在启动时自动扫描本类中的 {@code @RabbitListener} 方法。
+ * - 【调用链路】
+ *   {@code VisitorService#submitMessage} 提交数据库事务
+ *   -> {@link VisitorEventPublisher#onVisitorMessageSubmitted} 在事务提交后切入虚拟线程发送到主题交换机 {@code me.eneisyou.events.exchange}（路由键 {@code visitor.invite.created}）
+ *   -> RabbitMQ 按通配符 {@code visitor.invite.#} 路由至本类 {@link #handleVisitorInvite}；
+ *   若消费失败被拒或超时 -> RabbitMQ 自动经死信交换机 {@code me.eneisyou.dlx.exchange}（路由键 {@code visitor.invite.jpa.dlq}）转入死信队列
+ *   -> 本类 {@link #handleDeadLetter} 兜底记录错误日志供人工排查。
+ * - 【对比学习】
+ *   本服务的队列名带有 {@code sp-svc-visitor-jpa} 前缀，死信路由键为 {@code visitor.invite.jpa.dlq}；
+ *   {@code sp_svc_visitor_mybatis} 使用独立的前缀与死信路由键。即使两个对照服务同时连上同一台本地 RabbitMQ，
+ *   也能各自独立收到同一主题交换机发出的通知，既不会互相抢夺消息，也不会因为死信参数不同导致队列声明冲突。
  */
-// 【注解】@Slf4j：Lombok 编译期日志注解，生成 SLF4J 日志记录器用于在正常消费与死信兜底告警时打印结构化消息正文。
-//   当需要排查为什么某条访客邀约进入死信队列时，直接检索 [VisitorConsumer][JPA][DLQ] 就能迅速定位现场。
+// 【注解】@Slf4j（来自 Lombok）：自动生成 SLF4J 日志对象 `log`，用于在正常消费和死信兜底告警时打印消息内容。
 @Slf4j
-// 【注解】@Component：将本消费端注册为 Spring 容器管理的组件，供 Spring AMQP 启动监听容器来持续拉取 RabbitMQ 消息。
-//   配合下方的条件注解，本类只有在明确开启消息队列功能时才会被真正实例化，平时零内存与连接开销。
+// 【注解】@Component（来自 Spring Framework）：将本类注册为 Spring 单例 Bean，供 Spring AMQP 监听器处理器扫描并启动消息监听容器。
 @Component
-// 【注解】@ConditionalOnProperty：Spring Boot 条件装配开关，只有当配置项 me.eneisyou.mq.enabled 的值恰好等于 true 时才创建本 Bean。
-//   在单元测试或云端按量缩容至零的无服务环境中，默认值 false 会让整个消费者彻底静默，不会试图去连不存在的 RabbitMQ 而报错。
+// 【注解】@ConditionalOnProperty（来自 Spring Boot）：条件装配开关，只有当 `me.eneisyou.mq.enabled` 明确设为 `true` 时才创建本 Bean。
+// 【作用与原理】在单元测试或没有 RabbitMQ 的云端精简部署环境中，默认值 `false` 会让整个消费者跳过加载，避免应用启动时反复重连不存在的 RabbitMQ 报错。
+// 【规则级别】[架构取舍] 通过属性开关实现“本地零外部中间件可跑、开启 Docker Compose 后即刻连通真实 RabbitMQ”。
 @ConditionalOnProperty(prefix = "me.eneisyou.mq", name = "enabled", havingValue = "true")
 public class VisitorEventConsumer {
 
+    // =========================================================================
+    // 【分区】一、主业务队列消费者（订阅访客邀约事件并配置死信转发参数）
+    // =========================================================================
+
     /**
-     * 声明式创建持久化主业务队列、挂载死信转发参数并订阅主题交换机，消费提交成功后的访客邀约通知。
-     * 一旦消费逻辑抛出不可重试异常，RabbitMQ 服务端就会自动把这条消息转交到死信交换机，避免坏消息卡住后续正常消息。
+     * 【作用与原理】声明持久化主业务队列、配置死信转发参数并订阅主题交换机，接收数据库事务提交后发出的访客邀约通知。
+     * 当消费过程抛出不可重试异常时，RabbitMQ 会根据队列上的死信参数自动将该消息转发至死信交换机，避免坏消息卡住后续正常消息。
      */
-    // 【注解】@RabbitListener：Spring AMQP 核心消费监听注解，启动时自动拉起消息监听容器订阅下方声明的队列并把消息交给本方法处理。
-    //   里面嵌套的 @QueueBinding 省去了手写一堆 Queue/Exchange/Binding Bean 的繁琐代码，启动时即可幂等建好整套路由关系。
+    // 【注解】@RabbitListener（来自 Spring AMQP）：声明消息监听入口，应用启动时自动拉起后台监听容器从目标队列拉取消息并交给本方法处理。
+    // 【注解】@QueueBinding（来自 Spring AMQP）：用声明式注解一次性向 RabbitMQ 幂等创建队列、交换机及路由匹配规则，无需额外手写大量配置 Bean。
     @RabbitListener(bindings = @QueueBinding(
-            // 【注解】@Queue：声明持久化主队列 me.eneisyou.sp-svc-visitor-jpa.invite.queue（重启不丢队列），并在参数里挂上死信路由配置。
-            //   队列名称带入本微服务标识 sp-svc-visitor-jpa，确保和 MyBatis 对照组同时连上同一台 RabbitMQ 时各自独立收信互不抢占。
+            // 【注解】@Queue（来自 Spring AMQP）：声明持久化主业务队列 `me.eneisyou.sp-svc-visitor-jpa.invite.queue`（`durable = "true"` 保证 RabbitMQ 重启后队列不丢失）。
             value = @Queue(
                     value = "me.eneisyou.sp-svc-visitor-jpa.invite.queue",
                     durable = "true",
                     arguments = {
-                            // 【注解】@Argument：给主队列附加 AMQP 扩展参数 x-dead-letter-exchange，指明消息被拒或过期后转去哪个死信交换机。
-                            //   必须与下方死信监听方法声明的直连交换机名称完全一致，死信才能顺利流转过去而不会静默丢失。
+                            // 【注解】@Argument（来自 Spring AMQP）：为队列设置 AMQP 扩展参数 `x-dead-letter-exchange`，指定死信消息转交的死信交换机名称。
+                            // 【避坑提醒】此处名称必须与下方死信监听声明的交换机名称完全一致，否则死信会被 RabbitMQ 静默丢弃。
                             @Argument(name = "x-dead-letter-exchange", value = "me.eneisyou.dlx.exchange"),
-                            // 【注解】@Argument：给主队列附加 AMQP 扩展参数 x-dead-letter-routing-key，指定转入死信交换机时携带的精确路由键。
-                            //   通过给 JPA 版分配专属死信路由键 visitor.invite.jpa.dlq，可以把两套对照服务的异常死信彻底分开排查。
+                            // 【注解】@Argument（来自 Spring AMQP）：设置 AMQP 扩展参数 `x-dead-letter-routing-key`，指定转入死信交换机时携带的精确路由键。
                             @Argument(name = "x-dead-letter-routing-key", value = "visitor.invite.jpa.dlq")
                     }
             ),
-            // 【注解】@Exchange：声明主题类型（TOPIC）业务主交换机，名称支持通过配置项覆盖，默认叫 me.eneisyou.events.exchange。
-            //   主题交换机支持通配符匹配，未来扩展出 visitor.invite.approved 等新事件时无需改动底层交换机结构。
+            // 【注解】@Exchange（来自 Spring AMQP）：声明主题类型（`TOPIC`）业务主交换机，默认名称为 `me.eneisyou.events.exchange`，支持配置覆盖。
+            // 【作用与原理】主题交换机配合通配符路由键 `visitor.invite.#`，后续新增 `visitor.invite.approved` 等细分事件时无需修改交换机结构。
             exchange = @Exchange(value = "${me.eneisyou.mq.exchange:me.eneisyou.events.exchange}", type = ExchangeTypes.TOPIC),
             key = "visitor.invite.#"
     ))
@@ -62,17 +76,18 @@ public class VisitorEventConsumer {
         log.info("[VisitorConsumer][JPA] 收到访客邀约通知消息: {}", payload);
     }
 
+    // =========================================================================
+    // 【分区】二、死信队列（DLQ）兜底消费者
+    // =========================================================================
+
     /**
-     * 死信队列专属兜底消费者：专门处理从主队列流转过来的失败消息，打印高优先级错误日志供人工介入复盘。
+     * 【作用与原理】订阅 JPA 版专属死信队列，兜底接收从主队列转入的失败消息并打印高优先级错误日志，方便人工介入复盘和补偿处理。
      */
-    // 【注解】@RabbitListener：为死信队列注册独立消费者监听容器，确保每条处理失败的异常消息都有明确归宿而不会悄无声息蒸发。
-    //   配合外层的 @QueueBinding 一起声明死信队列和直连交换机，让任何生产业务队列都具备“主链路不卡死、失败可追溯”的兜底防线。
+    // 【注解】@RabbitListener + @QueueBinding（来自 Spring AMQP）：声明并监听死信队列与直连类型死信交换机的路由关系，确保每条失败消息都可追溯。
     @RabbitListener(bindings = @QueueBinding(
-            // 【注解】@Queue：声明持久化死信队列 me.eneisyou.sp-svc-visitor-jpa.invite.dlq，专门暂存 JPA 版消费失败的异常消息。
-            //   持久化配置保证即便 RabbitMQ 容器重启，等待人工排查的死信记录也依然安全保存在磁盘里。
+            // 【注解】@Queue（来自 Spring AMQP）：声明持久化死信队列 `me.eneisyou.sp-svc-visitor-jpa.invite.dlq`，保障等待人工排查的异常消息在重启后依然留存。
             value = @Queue(value = "me.eneisyou.sp-svc-visitor-jpa.invite.dlq", durable = "true"),
-            // 【注解】@Exchange：声明直连类型（DIRECT）死信交换机，只做路由键精确匹配，保证不同业务的死信各回各家不串台。
-            //   交换机名称默认读取 me.eneisyou.mq.dlx-exchange，与主队列 x-dead-letter-exchange 参数严格对应。
+            // 【注解】@Exchange（来自 Spring AMQP）：声明直连类型（`DIRECT`）死信交换机，按路由键精确匹配，保证不同服务的死信各进各的队列不串台。
             exchange = @Exchange(value = "${me.eneisyou.mq.dlx-exchange:me.eneisyou.dlx.exchange}", type = ExchangeTypes.DIRECT),
             key = "visitor.invite.jpa.dlq"
     ))

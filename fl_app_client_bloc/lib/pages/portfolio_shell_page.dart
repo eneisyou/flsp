@@ -1,20 +1,28 @@
 // =============================================================================
-// 【L1 文件定位】纯 Bloc 极薄页面胶水层（fl_app_client_bloc/lib/pages/portfolio_shell_page.dart）
+// 【文件定位】纯 Bloc 页面连接层（fl_app_client_bloc/lib/pages/portfolio_shell_page.dart）
 // -----------------------------------------------------------------------------
-// - 职责：作为 `go_router` `ShellRoute` 托管的持久化外壳页面，不再手写任何 3D 舞台、滚轮状态机
-//   或四专栏界面布局，而是专注示范 `flutter_bloc` 的四大核心消费组件（`BlocListener`、
-//   `BlocBuilder`、`BlocConsumer`、`BlocSelector`），把三大 Bloc 的状态快照和事件派发回调
-//   透传给 `fl_pkg_widget` 提供的零依赖共享视图 `PortfolioShellView`。
-// - 四大 Bloc 消费组件职责分工：
-//   1) `BlocListener<ResumeBloc, ResumeState>`：只在首次进入离线演示模式时执行一次性日志提示，绝不重绘子树；
-//   2) `BlocBuilder<ResumeBloc, ResumeState>`：订阅主简历包、聚合报表、加载态与技能筛选分类；
-//   3) `BlocConsumer<VisitorBloc, VisitorState>`：同时承担弹出表单提交 `SnackBar`（listener）与传递
-//      留言墙和点赞数据（builder）两项职责；
-//   4) `BlocSelector<TwinChatBloc, TwinChatState, bool>`：精准切片订阅 `isThinking` 单个布尔值，
-//      专门驱动左侧 3D 人物思考光环。
-// - 上下游联动：
-//   * 上游挂载方：`lib/router/app_router.dart` 中的 `ShellRoute.builder`；
-//   * 下游展示层：`fl_pkg_widget` 中的 `PortfolioShellView` 与 `ScopedProjectDetailView`。
+// - 所属层级：前端 Presentation 层 -> 页面装配层（pages/）。
+// - 【作用与原理】
+//   本文件作为 `go_router` `ShellRoute` 挂载的常驻页面，自己不写 3D 舞台动画和四栏视觉排版，
+//   而是集中示范 `flutter_bloc` 的四个核心消费组件（`BlocListener`、`BlocBuilder`、`BlocConsumer`、
+//   `BlocSelector`），把三个 Bloc 里的最新状态和事件回调传给 `fl_pkg_widget` 中的纯展示共享组件
+//   `PortfolioShellView` 与 `ScopedProjectDetailView`：
+//   1. `BlocListener<ResumeBloc, ResumeState>`：只在首次切入本地离线演示模式时打一次日志，不触发页面重绘；
+//   2. `BlocBuilder<ResumeBloc, ResumeState>`：订阅主简历包、统计报表、加载标志与当前选中的技能分类；
+//   3. `BlocConsumer<VisitorBloc, VisitorState>`：既在 `listener` 里弹出表单反馈 `SnackBar` 并清零提示，
+//      又在 `builder` 里把留言墙和点赞统计传给界面；
+//   4. `BlocSelector<TwinChatBloc, TwinChatState, bool>`：只订阅 `isThinking` 单个布尔值，专门联动左侧 3D 人物光环。
+// - 【依赖来源】
+//   * 三个 Bloc（`ResumeBloc`、`VisitorBloc`、`TwinChatBloc`）均已在 `lib/main.dart` 的 `MultiBlocProvider`
+//     中注册到顶层 `BuildContext`，本文件通过 `BlocBuilder` / `BlocListener` / `BlocConsumer` /
+//     `BlocSelector` 和 `context.read<...>()` 从上下文直接获取；
+//   * 共享纯展示视图 `PortfolioShellView` 与 `ScopedProjectDetailView` 来自兄弟包 `fl_pkg_widget`。
+// - 【调用链路】
+//   * 上游挂载方：`lib/router/app_router.dart` 中的 `ShellRoute.builder` 与 `/projects/:slug` 子路由；
+//   * 下游渲染方：`fl_pkg_widget` 中的 `PortfolioShellView` 与 `ScopedProjectDetailView`。
+// - 【数据流向】
+//   三大 Bloc 产出不可变状态 ──▶ 四个 `flutter_bloc` 订阅组件按需取出字段并交给 `PortfolioShellView` 渲染
+//   ──▶ 用户点击筛选、提交留言、点赞或向 AI 提问 ──▶ 回调里通过 `context.read<...>().add(...)` 发送新事件回到对应 Bloc。
 // =============================================================================
 
 import 'package:da_pkg_common/da_pkg_common.dart';
@@ -27,9 +35,11 @@ import '../features/resume/bloc/resume_bloc.dart';
 import '../features/twin/bloc/twin_chat_bloc.dart';
 import '../features/visitor/bloc/visitor_bloc.dart';
 
-/// 纯 Bloc 对照应用的持久化外壳胶水页面，把三大事件驱动状态机与共享 3D 叙事视图连接起来。
+// 【分区】一、常驻主画布连接页面
+
+/// 纯 Bloc 对照应用的常驻主页面，把三个事件驱动状态机和共享的 3D 滚轮展示组件衔接在一起。
 class PortfolioShellPage extends StatelessWidget {
-  /// 构造外壳胶水页面，接收当前激活的项目详情路由标识及可选子路由覆盖层。
+  /// 创建常驻主页面，接收当前项目详情路径参数、右侧详情子页面以及可选的自定义 3D 渲染器。
   const PortfolioShellPage({
     super.key,
     this.activeProjectSlug,
@@ -37,21 +47,21 @@ class PortfolioShellPage extends StatelessWidget {
     this.stageRenderer,
   });
 
-  /// 当前浏览器路径处于 `/projects/:slug` 时对应的项目标识，主画布 `/` 下为 `null`。
+  /// 当前浏览器地址位于 `/projects/:slug` 时对应的项目标识；停留在首页 `/` 时为 `null`。
   final String? activeProjectSlug;
 
-  /// 由 `ShellRoute` 注入的右侧项目详情子路由组件，非空时在右侧面板内原地替换四专栏视图。
+  /// 由 `ShellRoute` 传入的右侧项目详情子页面，非空时会在右侧面板原地替换四栏长卷。
   final Widget? detailChild;
 
-  /// 可选的自定义 3D 舞台渲染策略，便于测试或未来热切换真实 3D 引擎。
+  /// 可选的自定义 3D 舞台渲染实现，方便测试或后续切换其他 3D 渲染方案。
   final AvatarStageRenderer? stageRenderer;
 
-  // 【注解】`@override`（Dart 核心内置注解）：由编译器严格校验准确覆写 `StatelessWidget.build`，
-  // 依次嵌套四大 Bloc 消费组件并把聚合后的状态数据与事件派发函数传入共享 `PortfolioShellView`。
+  // 【注解】@override（Dart 内置注解）：覆写 `StatelessWidget.build`，依次组合四个 Bloc 订阅组件
+  //   并把聚合后的状态数据与事件派发函数交给共享视图 `PortfolioShellView`。
   @override
   Widget build(BuildContext context) {
-    // 【Widget】BlocListener<ResumeBloc, ResumeState>（flutter_bloc 副作用监听组件）：
-    // 只在状态从非降级首次切换到离线演示模式时打印诊断日志，不会触发任何额外界面重建。
+    // 【Widget】BlocListener<ResumeBloc, ResumeState>（`flutter_bloc` 副作用监听组件）：
+    // 只在首次从在线态切到离线演示模式时输出一条调试日志，完全不会引发多余的子树重建。
     return BlocListener<ResumeBloc, ResumeState>(
       listenWhen: (previous, current) =>
           current is ResumeLoaded &&
@@ -62,8 +72,8 @@ class PortfolioShellPage extends StatelessWidget {
           debugPrint('[flsp·Bloc] ${state.notice}');
         }
       },
-      // 【Widget】BlocBuilder<ResumeBloc, ResumeState>（flutter_bloc 状态订阅构建组件）：
-      // 监听简历聚合状态，在数据尚未返回前先以本地演示数据包铺底，确保首屏打开瞬间零白屏。
+      // 【Widget】BlocBuilder<ResumeBloc, ResumeState>（`flutter_bloc` 状态构建组件）：
+      // 订阅简历状态机；在首屏请求尚未回来前先用本地演示数据垫底，避免刚打开网页出现白屏。
       child: BlocBuilder<ResumeBloc, ResumeState>(
         builder: (context, resumeState) {
           final bundle = switch (resumeState) {
@@ -81,9 +91,9 @@ class PortfolioShellPage extends StatelessWidget {
             _ => null,
           };
 
-          // 【Widget】BlocConsumer<VisitorBloc, VisitorState>（flutter_bloc 监听与构建二合一组件）：
-          // 当访客表单提交完成后由 listener 弹出悬浮提示条并立即派发清零事件，同时由 builder 把最新
-          // 留言墙列表、点赞字典与已赞集合同步给界面渲染。
+          // 【Widget】BlocConsumer<VisitorBloc, VisitorState>（`flutter_bloc` 监听与构建二合一组件）：
+          // `listener` 负责在收到新的表单提示或回执时弹出底部悬浮提示条并立即派发清零事件，
+          // `builder` 负责把最新的留言墙、项目点赞表和已赞集合交给页面渲染。
           return BlocConsumer<VisitorBloc, VisitorState>(
             listenWhen: (previous, current) =>
                 current.feedbackMessage != null &&
@@ -93,31 +103,32 @@ class PortfolioShellPage extends StatelessWidget {
               if (message == null) return;
               final messenger = ScaffoldMessenger.maybeOf(context);
               if (messenger != null) {
-                // 【Widget】SnackBar（Flutter 官方底部悬浮轻提示条组件）：向访客反馈留言已入库或演示收录。
+                // 【Widget】SnackBar（Flutter 官方底部悬浮提示条）：向访客展示校验提醒或提交结果回执。
                 messenger.showSnackBar(
                   SnackBar(
-                    // 【Widget】Text（Flutter 官方文本渲染组件）：展示由访客仓储返回的统一中文回执文案。
+                    // 【Widget】Text（Flutter 官方文本组件）：渲染来自留言提交用例或仓储层的中文提示文字。
                     content: Text(message),
                     behavior: SnackBarBehavior.floating,
                   ),
                 );
               }
+              // 提示已经弹出，立刻派发清零事件，避免页面下次重建时再次弹出同一条消息。
               context.read<VisitorBloc>().add(
                 const VisitorEvent.feedbackCleared(),
               );
             },
             builder: (context, visitorState) {
-              // 【Widget】BlocSelector<TwinChatBloc, TwinChatState, bool>（flutter_bloc 单字段切片订阅组件）：
-              // 只提取 `isThinking` 布尔值用于驱动左侧 3D 人物思考光环，精准演示如何隔离高频状态切片。
+              // 【Widget】BlocSelector<TwinChatBloc, TwinChatState, bool>（`flutter_bloc` 单字段切片订阅组件）：
+              // 只提取 `isThinking` 单个布尔值用于驱动左侧 3D 人物思考光环，示范按需订阅单个字段的写法。
               return BlocSelector<TwinChatBloc, TwinChatState, bool>(
                 selector: (state) => state.isThinking,
                 builder: (context, isTwinThinking) {
-                  // 【Widget】BlocBuilder<TwinChatBloc, TwinChatState>（flutter_bloc 状态构建组件）：
-                  // 订阅数字分身的完整对话气泡流和快捷提问胶囊列表，透传给共享外壳视图。
+                  // 【Widget】BlocBuilder<TwinChatBloc, TwinChatState>（`flutter_bloc` 状态构建组件）：
+                  // 订阅数字分身的完整消息列表与推荐提问列表，传给共享外壳视图。
                   return BlocBuilder<TwinChatBloc, TwinChatState>(
                     builder: (context, twinState) {
-                      // 【Widget】PortfolioShellView（fl_pkg_widget 共享 3D 叙事外壳组件）：
-                      // 完全零状态管理依赖的纯展示层，统一负责渲染五层 Z 轴舞台、滚轮正倒放与四专栏杂志面板。
+                      // 【Widget】PortfolioShellView（`fl_pkg_widget` 共享 3D 叙事主视图）：
+                      // 不依赖任何状态管理框架和路由库，统一绘制五层 Z 轴 3D 舞台、滚轮正倒放动效和四栏杂志内容。
                       return PortfolioShellView(
                         bundle: bundle,
                         analytics: analytics,
@@ -167,21 +178,20 @@ class PortfolioShellPage extends StatelessWidget {
   }
 }
 
-/// 局域项目详情路由覆盖层胶水组件：供 `/projects/:slug` 子路由挂载到右侧杂志面板内部。
-///
-/// 本组件只负责从 `ResumeBloc` 和 `VisitorBloc` 取出当前项目的资料与实时点赞数，然后交给
-/// `fl_pkg_widget` 中的纯展示组件 `ScopedProjectDetailView` 完成全部排版渲染。
+// 【分区】二、右侧局域项目详情路由页面
+
+/// 局域项目详情连接组件：挂在 `/projects/:slug` 子路由下，把单个项目资料与点赞状态交给共享详情视图。
 class ProjectDetailRouteOverlay extends StatelessWidget {
-  /// 构造项目详情路由胶水组件，接收地址栏路径参数中的项目唯一标识 `slug`。
+  /// 创建项目详情路由页面，接收浏览器地址栏里的项目路由标识 `slug`。
   const ProjectDetailRouteOverlay({super.key, required this.slug});
 
-  /// 从 `/projects/:slug` 路径参数解析出的项目唯一业务标识。
+  /// 从 `/projects/:slug` 路径参数解析出来的项目唯一标识。
   final String slug;
 
-  // 【注解】`@override`（Dart 核心内置注解）：准确覆写 `StatelessWidget.build`，组装详情数据与交互回调。
+  // 【注解】@override（Dart 内置注解）：覆写 `StatelessWidget.build`，读取项目资料和点赞状态并交给展示组件。
   @override
   Widget build(BuildContext context) {
-    // 【Widget】BlocBuilder<ResumeBloc, ResumeState>（flutter_bloc 状态订阅组件）：读取项目列表按 slug 查找详情。
+    // 【Widget】BlocBuilder<ResumeBloc, ResumeState>（`flutter_bloc` 状态构建组件）：取出项目列表并按 `slug` 查找详情。
     return BlocBuilder<ResumeBloc, ResumeState>(
       builder: (context, resumeState) {
         final projects = switch (resumeState) {
@@ -190,11 +200,11 @@ class ProjectDetailRouteOverlay extends StatelessWidget {
         };
         final project = ScopedProjectDetailView.resolveProject(slug, projects);
 
-        // 【Widget】BlocBuilder<VisitorBloc, VisitorState>（flutter_bloc 状态订阅组件）：实时同步该项目的点赞数与已赞态。
+        // 【Widget】BlocBuilder<VisitorBloc, VisitorState>（`flutter_bloc` 状态构建组件）：实时同步该项目的点赞数和已赞状态。
         return BlocBuilder<VisitorBloc, VisitorState>(
           builder: (context, visitorState) {
-            // 【Widget】ScopedProjectDetailView（fl_pkg_widget 共享局域项目详情视图组件）：
-            // 纯展示渲染单个项目的架构高亮展板、工程决策正文及外链与点赞操作按钮。
+            // 【Widget】ScopedProjectDetailView（`fl_pkg_widget` 共享项目详情展示组件）：
+            // 纯展示呈现项目架构要点、详细介绍、仓库演示外链以及点赞与向 AI 追问按钮。
             return ScopedProjectDetailView(
               project: project,
               stats: visitorState.projectStats[project.slug],

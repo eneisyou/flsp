@@ -1,12 +1,14 @@
 <!--/*
   ==============================================================================
-  【L1 文件定位】精选作品集项目管理列表页（templates/projects/list.html）
+  【文件定位】作品集项目管理列表页（templates/projects/list.html）
   ------------------------------------------------------------------------------
-  - 职责：展示来自 sp_svc_resume 的全部作品集项目，并将每一行的渲染与删除交互委托给
-    同业务域下的行级碎片 templates/projects/project-row.html（th:fragment="row(project)"）。
-  - 上下游引用：
-    * 由 ResumeAdminController#listProjects 返回视图名 "projects/list" 渲染；
-    * 通过 `th:replace="~{projects/project-row :: row(${p})}"` 渲染每条项目行。
+  - 所属层级：前端 Thymeleaf 业务页面模板层（projects/）。
+  - 【作用与原理】
+    继承全站母版 common/layout.html，展示从 sp_svc_resume 拉取的全部作品集项目表格，
+    并把每一行的具体内容和删除交互交给同目录下的行级碎片 templates/projects/project-row.html 渲染。
+  - 【调用链路】
+    浏览器请求 GET /admin/projects -> ResumeAdminController#listProjects 调用 AdminGatewayService#fetchProjects
+    把项目列表写入 Model("projects") 并返回 "projects/list" -> 循环调用 th:replace="~{projects/project-row :: row(${p})}" 渲染每一行。
   ==============================================================================
 */-->
 <!DOCTYPE html>
@@ -50,7 +52,7 @@
                 </tr>
                 </thead>
                 <tbody class="divide-y divide-line">
-                <!--/* 委托同业务域碎片 projects/project-row.html 渲染每一行，保持列表主模板清爽可读 */-->
+                <!--/* 把每一行的渲染交给同目录碎片 projects/project-row.html，保持列表主模板结构清晰 */-->
                 <th:block th:each="p : ${projects}">
                     <tr th:replace="~{projects/project-row :: row(${p})}"></tr>
                 </th:block>

@@ -1,12 +1,15 @@
 // =============================================================================
-// 【L1 文件定位】纯 Bloc 对照应用端到端冒烟测试（fl_app_client_bloc/test/widget_test.dart）
+// 【文件定位】纯 Bloc 对照应用端到端冒烟测试（fl_app_client_bloc/test/widget_test.dart）
 // -----------------------------------------------------------------------------
-// - 职责：在 `1440×900` 桌面逻辑视口下挂载完整的 `FlspApp`（包含 `MultiBlocProvider`、
-//   `GoRouter`、`PortfolioShellPage` 与共享 `PortfolioShellView`），通过注入 Mock 仓储
-//   验证首屏零崩溃渲染、悬浮顶栏导航以及左下角 `STATE · Bloc` 状态管理路线角标。
-// - 上下游联动：
-//   * 被测根入口：`lib/main.dart` 中的 `FlspApp`；
-//   * 替身依赖：`da_pkg_common` 的 `ResumeRepository`、`VisitorRepository` 与 `TwinRepository`。
+// - 所属层级：前端测试层 -> 组件冒烟测试（test/）。
+// - 【作用与原理】
+//   在 `1440×900` 桌面逻辑窗口尺寸下完整挂载 `FlspApp`（包含 `MultiBlocProvider`、五个领域用例、
+//   三大 Bloc、`GoRouter`、`PortfolioShellPage` 以及共享的 `PortfolioShellView`），验证首屏能够顺利
+//   渲染出顶部导航栏、开场标题以及左下角的 `STATE · Bloc` 状态管理版本标识。
+// - 【依赖来源】
+//   使用 `mocktail` 创建三个仓储模拟对象并直接传给 `FlspApp`，跳过全局 `get_it` 容器与真实网络请求。
+// - 【调用链路】
+//   被测入口为 `lib/main.dart` 的 `FlspApp`，由 `flutter test` 自动执行。
 // =============================================================================
 
 import 'package:da_pkg_common/da_pkg_common.dart';
@@ -15,17 +18,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 
+// 【分区】仓储模拟替身定义
+
 class _MockResumeRepository extends Mock implements ResumeRepository {}
 
 class _MockVisitorRepository extends Mock implements VisitorRepository {}
 
 class _MockTwinRepository extends Mock implements TwinRepository {}
 
+// 【分区】桌面首屏组件冒烟测试
+
 void main() {
   testWidgets(
     'FlspApp (Bloc) renders 3D portfolio shell, navbar, intro title, and Bloc badge',
     (WidgetTester tester) async {
-      // 显式指定桌面端宽屏逻辑尺寸，确保顶部悬浮胶囊导航栏完整展开，并在用例结束时自动还原。
+      // 指定桌面端宽屏逻辑尺寸，让顶部悬浮胶囊导航栏完整展开，并在测试结束时恢复默认视口。
       tester.view.physicalSize = const Size(1440, 900);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -50,7 +57,7 @@ void main() {
         ),
       );
 
-      // 【Widget】FlspApp（纯 Bloc 对照应用根组件）：通过构造参数注入三个替身仓储完成离线冒烟挂载。
+      // 【Widget】FlspApp（纯 Bloc 对照应用根组件）：通过构造参数传入三个模拟仓储完成离线首屏挂载。
       await tester.pumpWidget(
         FlspApp(
           resumeRepository: resumeRepo,
@@ -58,7 +65,7 @@ void main() {
           twinRepository: twinRepo,
         ),
       );
-      // 3D 舞台背景呼吸动画是无限循环播放的，这里显式推进 100 毫秒帧而不是调用会超时的 `pumpAndSettle()`。
+      // 【避坑提醒】3D 舞台背景呼吸动画会无限循环播放，这里显式推进 100 毫秒帧，不能用会一直等待直到超时的 `pumpAndSettle()`。
       await tester.pump(const Duration(milliseconds: 100));
 
       expect(find.text('eneisyou'), findsOneWidget);

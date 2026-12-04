@@ -33,29 +33,42 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * 【L1 文件定位】纯 MyBatis 4.0.1 版简历与作品集核心业务编排层（Service 层）
+ * 【文件定位】纯 MyBatis 4.0.1 版简历核心业务逻辑层（sp_svc_resume_mybatis/.../service/ResumeMybatisService.java）
  * <p>
- * - 核心职责：与 {@code sp_svc_resume_jpa} 的 {@code ResumeJpaService} 保持 100% 相同的业务规则、缓存失效时机、事件广播与返回契约，
- *   但底层 100% 使用 4 个 MyBatis {@code @Mapper} 接口（{@link ProfileMapper}、{@link ExperienceMapper}、{@link ProjectMapper}、{@link SkillMapper}）
- *   执行显式 SQL，彻底不依赖任何 JPA 或 Hibernate 机制。
- * - 核心对照亮点：
- *   1) 新增写入时 MyBatis 会把数据库自增主键原地写回到入参 POJO 的 {@code id} 属性里，而 JPA 是返回一个新的受管实例；
- *   2) 更新和删除技能时 MyBatis 直接发一条定向 SQL 并根据受影响行数是否等于 0 决定是否抛 404，比 JPA 少一次前置查询；
- *   3) 更新精选项目时调用 {@link ProjectMapper#updateWithOptimisticLock} 执行手写 CAS SQL（{@code WHERE id = #{id} AND version = #{version}}），
- *      如果影响行数为 0 就抛出 409 乐观锁冲突异常，与 JPA 的 {@code @Version} 自动乐观锁形成硬核 1:1 教学对照！
- * - 上下游引用：由 {@link me.eneisyou.sp_svc_resume_mybatis.controller.ResumeController} 调用；标注 {@link AuditLog} 的方法由 {@code sp_lib_config} 审计切面记录耗时。
+ * - 所属层级：简历业务微服务（纯 MyBatis 实现） -> 业务逻辑（Service）层。
+ * - 【作用与原理】
+ *   负责完整简历聚合读取、个人档案修改、精选项目增删改查（含手写 CAS 乐观锁）、技能条件筛选与增删改查，
+ *   以及基于原生 {@code GROUP BY} 的统计报表；所有写操作在数据库成功后都会清除缓存并发送 RabbitMQ 变更通知。
+ * - 【依赖来源】
+ *   本类通过 Lombok {@code @RequiredArgsConstructor} 生成单构造器并由 Spring 自动注入 6 个依赖：
+ *   <ul>
+ *     <li>4 个数据访问接口（{@link ProfileMapper}、{@link ExperienceMapper}、{@link ProjectMapper}、{@link SkillMapper}）：
+ *         定义在 {@code mapper/} 包下，没有手写实现类，由 {@code mybatis-spring-boot-starter} 在启动时扫描 {@code @Mapper}，
+ *         借助 {@code MapperFactoryBean} 生成 JDK 动态代理 Bean 注册进容器；</li>
+ *     <li>{@link ResumeCacheManager}：定义在 {@code manager/} 包下的声明式缓存代理组件；</li>
+ *     <li>{@link ResumeEventPublisher}：定义在 {@code mq/} 包下的弱依赖 RabbitMQ 事件发送组件。</li>
+ *   </ul>
+ * - 【调用链路】
+ *   HTTP 请求 -> {@link me.eneisyou.sp_svc_resume_mybatis.controller.ResumeController} -> 本类业务方法
+ *   -> {@link ResumeCacheManager}（读缓存或写后删缓存） + 4 个 MyBatis {@code @Mapper}（JDBC 执行 SQL）
+ *   -> {@link ResumeEventPublisher}（写后发事件） -> 返回不可变 DTO 给控制器封装为 {@code ApiResponse} JSON。
+ * - 【对比学习】与 {@code sp_svc_resume_jpa} 的 {@code ResumeJpaService} 对比，重点差异有 3 处：
+ *   1. 新增记录时，MyBatis 会通过 {@code useGeneratedKeys = true} 原地把自增主键写回入参对象的 {@code id}，而 JPA {@code save()} 返回受管实体；
+ *   2. 更新和删除技能时，MyBatis 直接发一条 SQL 并通过受影响行数是否为 {@code 0} 判定 404，比 JPA 少一次前置查询；
+ *   3. 更新项目时，MyBatis 调用 {@link ProjectMapper#updateWithOptimisticLock} 执行显式 {@code WHERE id = #{id} AND version = #{version}}，
+ *      受影响行数为 {@code 0} 时手动抛出 409 冲突异常，与 JPA 的 {@code @Version} 自动检查形成直接对照。
  */
-// 【注解】@Service：将本类注册为 Spring 容器管理的业务逻辑层单例组件，使容器能够为本类自动启用 JDBC 声明式事务与 @AuditLog 审计日志拦截。
+// 【注解】@Service（Spring 业务层组件注解）：把本类注册为 Spring 单例 Bean，使其支持声明式事务（`@Transactional`）与 `@AuditLog` 切面拦截。
 @Service
-// 【注解】@RequiredArgsConstructor：Lombok 编译期自动为下方全部 private final 字段生成全参构造器，配合 Spring 单构造器自动装配机制实现不可变依赖注入。
+// 【注解】@RequiredArgsConstructor（Lombok 构造器注解）：为下方全部 `private final` 字段自动生成全参构造器，由 Spring 自动完成构造器注入。
 @RequiredArgsConstructor
 public class ResumeMybatisService {
 
-    // 乐观锁版本冲突对应的标准 HTTP 409 状态码（当手写 CAS SQL 影响行数为 0 时抛出，提醒调用方刷新最新版本号后重试）
+    // 乐观锁版本冲突对应的标准 HTTP 409 状态码（当手写 CAS SQL 受影响行数为 0 时抛出，提示调用方刷新最新版本后重试）
     private static final int HTTP_CONFLICT_CODE = 409;
 
     // =========================================================================
-    // 【L2 构造器注入依赖区（4 个纯 MyBatis Mapper + 缓存管理器 + 事件发布器）】
+    // 【分区】一、构造器注入依赖（4 个 MyBatis Mapper 动态代理 + 缓存管理 + 事件发布）
     // =========================================================================
 
     private final ProfileMapper profileMapper;
@@ -66,15 +79,17 @@ public class ResumeMybatisService {
     private final ResumeEventPublisher eventPublisher;
 
     // =========================================================================
-    // 【L2 首屏聚合查询链路（经独立缓存管理器读取，未命中时查四张表）】
+    // 【分区】二、首屏完整简历聚合查询（走独立缓存管理组件，未命中时查 4 张表）
     // =========================================================================
 
     /**
-     * 【作用】加载首屏所需的完整简历聚合包（档案、履历、技能与项目），优先命中声明式缓存，未命中时再通过四个 Mapper 查库组装。
+     * 【作用与原理】优先从 {@link ResumeCacheManager} 读取缓存好的完整简历数据包；
+     * 缓存未命中时依次调用 4 个 MyBatis Mapper 查询个人档案、履历、技能和项目并组装返回，随后自动写入缓存。
+     * 【数据流向】Redis/内存缓存（未命中时查 4 张表） -> 4 个实体列表转 DTO -> {@link ResumeBundleDto}。
      */
-    // 【注解】@AuditLog：来自 ja_lib_common 的操作审计注解，进入本方法时由 sp_lib_config 的审计切面自动记录模块名、操作名与耗时。
+    // 【注解】@AuditLog（来自 `ja_lib_common`）：由 `sp_lib_config` 自动注册的日志切面拦截，自动打印模块名、动作名、耗时和成功状态。
     @AuditLog(module = "resume-mybatis", action = "加载完整简历聚合数据")
-    // 【注解】@Transactional：开启只读 JDBC 事务（readOnly = true），通知数据库驱动与连接池本次聚合读取不会修改数据，保证四张表读取一致且开销最低。
+    // 【注解】@Transactional(readOnly = true)（Spring 事务注解）：开启只读 JDBC 事务，减少写锁和脏检查开销，并保证四张表读取一致。
     @Transactional(readOnly = true)
     public ResumeBundleDto getBundle() {
         return cacheManager.getOrLoadBundle(() -> {
@@ -90,10 +105,10 @@ public class ResumeMybatisService {
     }
 
     // =========================================================================
-    // 【L2 个人档案读写操作（纯 MyBatis 显式 INSERT / UPDATE 路由）】
+    // 【分区】三、个人档案读取与更新（显式区分首次插入与按主键更新）
     // =========================================================================
 
-    // 【注解】@Transactional：开启只读 JDBC 事务查询首条个人档案记录。
+    // 【注解】@Transactional(readOnly = true)：开启只读 JDBC 事务读取第一条个人档案记录。
     @Transactional(readOnly = true)
     public ProfileDto getProfile() {
         ProfileEntity entity = profileMapper.findFirstOrdered()
@@ -101,9 +116,15 @@ public class ResumeMybatisService {
         return toProfileDto(entity);
     }
 
-    // 【注解】@AuditLog：记录个人档案更新操作的所属模块、动作说明、执行耗时和成功状态，方便后续运维审计追踪。
+    /**
+     * 【作用与原理】更新站主个人档案；如果表里还没有记录则先插入并回填主键，已有记录则按主键定向更新，
+     * 写入成功后清除简历整包缓存并发送更新通知。
+     * 【避坑提醒】Spring 默认的 {@code @Transactional} 仅在遇到非受检异常（{@code RuntimeException}）时才回滚，
+     * 写明 {@code rollbackFor = Exception.class} 能保证所有受检异常也触发安全回滚。
+     */
+    // 【注解】@AuditLog：记录更新个人档案的操作审计日志与耗时。
     @AuditLog(module = "resume-mybatis", action = "更新个人档案")
-    // 【注解】@Transactional：开启全异常回滚的读写 JDBC 事务，保证档案写入的原子性。
+    // 【注解】@Transactional(rollbackFor = Exception.class)：开启全异常回滚的读写 JDBC 事务，确保数据库写入的原子性。
     @Transactional(rollbackFor = Exception.class)
     public ProfileDto updateProfile(UpsertProfileRequest req) {
         Optional<ProfileEntity> existing = profileMapper.findFirstOrdered();
@@ -120,7 +141,7 @@ public class ResumeMybatisService {
                 .updatedAt(Instant.now())
                 .build();
 
-        // 与 JPA 自动判定新增或更新不同，MyBatis 需要显式分支：空表走 INSERT 回填主键，已有记录走定向 UPDATE
+        // 与 JPA `save()` 自动判断新增或更新不同，MyBatis 需要显式分支：空表走 INSERT 回填主键，已有记录走定向 UPDATE
         if (entity.getId() == null) {
             profileMapper.insert(entity);
         } else {
@@ -133,19 +154,19 @@ public class ResumeMybatisService {
     }
 
     // =========================================================================
-    // 【L2 精选项目作品全套 CRUD（含手写 CAS SQL 乐观锁对照实现）】
+    // 【分区】四、精选项目作品增删改查（含手写 CAS SQL 乐观锁）
     // =========================================================================
 
-    // 【注解】@Transactional：开启只读 JDBC 事务有序读取全部精选项目列表。
+    // 【注解】@Transactional(readOnly = true)：开启只读 JDBC 事务按排序权重查询全部项目列表。
     @Transactional(readOnly = true)
     public List<ProjectDto> listProjects() {
         return projectMapper.findAllOrdered()
                 .stream().map(this::toProjectDto).toList();
     }
 
-    // 【注解】@AuditLog：审计按唯一标识 slug 查询单个项目详情的调用。
+    // 【注解】@AuditLog：记录按唯一标识查询项目详情的操作日志。
     @AuditLog(module = "resume-mybatis", action = "查询单个项目详情")
-    // 【注解】@Transactional：开启只读 JDBC 事务按唯一标识查询项目详情。
+    // 【注解】@Transactional(readOnly = true)：开启只读 JDBC 事务按 `slug` 查询项目详情。
     @Transactional(readOnly = true)
     public ProjectDto getProjectBySlug(String slug) {
         ProjectEntity entity = projectMapper.findBySlug(slug)
@@ -154,25 +175,25 @@ public class ResumeMybatisService {
     }
 
     /**
-     * 【作用】按主键查询单条项目底层持久化实体（包含乐观锁版本号 {@code version}），供集成测试或内部校验读取当前版本使用。
+     * 【作用与原理】按主键读取项目实体（含乐观锁版本号 {@code version}），供集成测试或内部流程核对当前版本号使用。
      */
-    // 【注解】@Transactional：开启只读 JDBC 事务读取项目实体及其当前乐观锁版本号。
+    // 【注解】@Transactional(readOnly = true)：开启只读 JDBC 事务读取项目实体及最新版本号。
     @Transactional(readOnly = true)
     public ProjectEntity getProjectEntityById(Long id) {
         return projectMapper.findById(id)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "项目不存在 id=" + id));
     }
 
-    // 【注解】@AuditLog：审计通过 MyBatis 新增项目作品的写操作并统计耗时。
+    // 【注解】@AuditLog：记录通过 MyBatis 新增项目作品的操作日志与耗时。
     @AuditLog(module = "resume-mybatis", action = "新增项目作品（MyBatis）")
-    // 【注解】@Transactional：开启全异常回滚读写事务，确保唯一性检查与插入处于同一数据库事务内。
+    // 【注解】@Transactional(rollbackFor = Exception.class)：开启全异常回滚的读写事务，保证查重与插入在同一事务中完成。
     @Transactional(rollbackFor = Exception.class)
     public ProjectDto createProject(UpsertProjectRequest req) {
         if (projectMapper.existsBySlug(req.slug())) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "项目 slug 已存在: " + req.slug());
         }
         ProjectEntity entity = buildProjectEntity(null, req, Instant.now(), 0L);
-        // 执行原生 INSERT 后，MyBatis 会通过 @Options(useGeneratedKeys = true) 原地把自增 ID 写回 entity.id
+        // 执行插入后，MyBatis 通过 `@Options(useGeneratedKeys = true)` 原地把自增主键写回 `entity.id`
         projectMapper.insert(entity);
         cacheManager.evictResumeBundle();
         eventPublisher.publishResumeUpdated("project_created:" + entity.getSlug());
@@ -180,29 +201,29 @@ public class ResumeMybatisService {
     }
 
     /**
-     * 【作用】手写 CAS SQL 乐观锁更新精选项目（与 JPA {@code @Version} 自动乐观锁形成 1:1 硬核对照）：
-     *         先确认目标项目存在，再把期望版本号塞进 {@link ProjectEntity#setVersion(Long)} 后调用
-     *         {@link ProjectMapper#updateWithOptimisticLock} 执行 {@code SET ..., version = version + 1 WHERE id = #{id} AND version = #{version}}；
-     *         只要数据库返回的影响行数为 {@code 0}，就说明版本号已经被并发请求改写，立刻抛出 409 乐观锁冲突异常阻止覆盖！
+     * 【作用与原理】执行手写 CAS SQL 乐观锁更新项目：先确认记录存在并校验修改后的 {@code slug} 是否重复，
+     * 再把期望版本号填入 {@link ProjectEntity#setVersion(Long)} 后调用 {@link ProjectMapper#updateWithOptimisticLock}；
+     * 当 SQL 返回受影响行数为 {@code 0} 时，说明版本号已被其他并发请求修改，立即抛出 409 冲突异常阻止旧数据覆盖新数据。
+     * 【对比学习】与 {@code sp_svc_resume_jpa} 中依赖 Hibernate {@code @Version} 自动拦截抛 {@code ObjectOptimisticLockingFailureException} 形成一一对照。
      */
-    // 【注解】@AuditLog：记录手写 CAS 乐观锁更新项目的操作耗时与结果状态。
+    // 【注解】@AuditLog：记录手写 CAS 乐观锁更新项目的操作耗时和结果。
     @AuditLog(module = "resume-mybatis", action = "更新项目作品（MyBatis 手写 CAS 乐观锁）")
-    // 【注解】@Transactional：开启全异常回滚读写事务，确保查重校验与 CAS 原子更新在同一事务中执行。
+    // 【注解】@Transactional(rollbackFor = Exception.class)：开启全异常回滚的读写事务，保护查重和 CAS 更新。
     @Transactional(rollbackFor = Exception.class)
     public ProjectDto updateProject(Long id, UpsertProjectRequest req, Long expectedVersion) {
         ProjectEntity current = projectMapper.findById(id)
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "项目不存在 id=" + id));
 
-        // 若本次修改了 slug，先检查新 slug 是否被其他项目占用，避免触发不友好的数据库唯一索引报错
+        // 若本次修改了 `slug`，先检查新值是否已被其他项目占用，提前返回清晰的 400 业务提示
         if (!current.getSlug().equals(req.slug()) && projectMapper.existsBySlug(req.slug())) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "项目 slug 已存在: " + req.slug());
         }
 
-        // 若调用方显式传了期望版本号就拿它去做 CAS 比对；未传时默认使用刚才读出的当前版本号，同样能防御写期间的并发抢改
+        // 若调用方显式传入期望版本号则按该版本做 CAS 比对；未传时使用刚才查到的当前版本号，同样能防止读后写期间被抢改
         long versionToMatch = (expectedVersion != null) ? expectedVersion : current.getVersion();
         ProjectEntity toUpdate = buildProjectEntity(id, req, current.getCreatedAt(), versionToMatch);
 
-        // 核心 CAS 乐观锁判断：把版本比对和版本加一完全交给单条原子 UPDATE SQL，返回 0 行说明发生并发冲突
+        // 核心 CAS 乐观锁校验：把版本比对和加 1 放到单条原子 UPDATE SQL 中，返回 0 行即说明发生并发冲突
         int affectedRows = projectMapper.updateWithOptimisticLock(toUpdate);
         if (affectedRows == 0) {
             throw new BusinessException(
@@ -219,12 +240,12 @@ public class ResumeMybatisService {
         return toProjectDto(toUpdate);
     }
 
-    // 【注解】@AuditLog：审计通过 MyBatis 按主键删除项目作品的操作。
+    // 【注解】@AuditLog：记录按主键删除项目作品的操作日志。
     @AuditLog(module = "resume-mybatis", action = "删除项目作品（MyBatis）")
-    // 【注解】@Transactional：开启全异常回滚读写事务保护项目删除操作。
+    // 【注解】@Transactional(rollbackFor = Exception.class)：开启全异常回滚读写事务保护删除操作。
     @Transactional(rollbackFor = Exception.class)
     public void deleteProject(Long id) {
-        // MyBatis 典型省查询写法：直接发一条 DELETE，通过影响行数为 0 判定目标不存在并抛 404
+        // 直接发一条 DELETE 并根据受影响行数是否为 0 判断记录是否存在，省去多余的前置 SELECT 查询
         int affectedRows = projectMapper.deleteById(id);
         if (affectedRows == 0) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "项目不存在 id=" + id);
@@ -234,10 +255,10 @@ public class ResumeMybatisService {
     }
 
     // =========================================================================
-    // 【L2 技能矩阵全套 CRUD、动态 SQL 检索与原生 GROUP BY 聚合报表】
+    // 【分区】五、技能条目增删改查、动态 SQL 筛选与原生 GROUP BY 统计报表
     // =========================================================================
 
-    // 【注解】@Transactional：开启只读 JDBC 事务执行 MyBatis <script><where><if> 动态条件筛选。
+    // 【注解】@Transactional(readOnly = true)：开启只读 JDBC 事务执行 `<script><where><if>` 动态条件查询。
     @Transactional(readOnly = true)
     public List<SkillDto> listSkills(String category, Integer minProficiency) {
         String normalizedCategory = (category == null || category.isBlank()) ? null : category.trim();
@@ -245,7 +266,7 @@ public class ResumeMybatisService {
                 .stream().map(this::toSkillDto).toList();
     }
 
-    // 【注解】@Transactional：开启只读 JDBC 事务按主键查询单条技能条目。
+    // 【注解】@Transactional(readOnly = true)：开启只读 JDBC 事务按主键查询单个技能条目。
     @Transactional(readOnly = true)
     public SkillDto getSkillById(Long id) {
         SkillEntity entity = skillMapper.findById(id)
@@ -253,9 +274,9 @@ public class ResumeMybatisService {
         return toSkillDto(entity);
     }
 
-    // 【注解】@AuditLog：审计通过 MyBatis 新增技能条目的操作与耗时。
+    // 【注解】@AuditLog：记录新增技能条目的操作日志与耗时。
     @AuditLog(module = "resume-mybatis", action = "新增技能条目（MyBatis）")
-    // 【注解】@Transactional：开启全异常回滚读写事务保护技能新增与主键回填。
+    // 【注解】@Transactional(rollbackFor = Exception.class)：开启全异常回滚读写事务保护技能插入与主键回填。
     @Transactional(rollbackFor = Exception.class)
     public SkillDto createSkill(UpsertSkillRequest req) {
         SkillEntity entity = SkillEntity.builder()
@@ -265,16 +286,16 @@ public class ResumeMybatisService {
                 .summary(req.summary())
                 .displayOrder(req.displayOrder())
                 .build();
-        // 执行插入后，entity.getId() 已被 MyBatis 自动填充为数据库生成的自增主键值
+        // 插入完成后，`entity.getId()` 已被 MyBatis 自动填入数据库生成的自增主键
         skillMapper.insert(entity);
         cacheManager.evictResumeBundle();
         eventPublisher.publishResumeUpdated("skill_created:" + entity.getId());
         return toSkillDto(entity);
     }
 
-    // 【注解】@AuditLog：审计通过 MyBatis 动态 <set> 语句更新技能条目的操作。
+    // 【注解】@AuditLog：记录使用 MyBatis 动态 `<set>` 语句更新技能条目的操作日志。
     @AuditLog(module = "resume-mybatis", action = "更新技能条目（MyBatis）")
-    // 【注解】@Transactional：开启全异常回滚读写事务确保技能更新原子生效。
+    // 【注解】@Transactional(rollbackFor = Exception.class)：开启全异常回滚读写事务保护技能更新。
     @Transactional(rollbackFor = Exception.class)
     public SkillDto updateSkill(Long id, UpsertSkillRequest req) {
         SkillEntity entity = SkillEntity.builder()
@@ -285,7 +306,7 @@ public class ResumeMybatisService {
                 .summary(req.summary())
                 .displayOrder(req.displayOrder())
                 .build();
-        // 直接发一条动态 UPDATE，如果影响行数为 0 说明主键不存在直接抛出 404，比先查后改少一次数据库往返
+        // 直接发送动态 UPDATE 并按受影响行数判断是否命中，受影响行数为 0 即抛出 404，比先查后改少一次数据库往返
         int affectedRows = skillMapper.updateDynamic(entity);
         if (affectedRows == 0) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "技能条目不存在 id=" + id);
@@ -295,9 +316,9 @@ public class ResumeMybatisService {
         return toSkillDto(entity);
     }
 
-    // 【注解】@AuditLog：审计通过 MyBatis 按主键删除技能条目的操作耗时与执行结果，确保关键删除动作全程留痕。
+    // 【注解】@AuditLog：记录按主键删除技能条目的操作日志。
     @AuditLog(module = "resume-mybatis", action = "删除技能条目（MyBatis）")
-    // 【注解】@Transactional：开启全异常回滚读写事务保护技能删除操作。
+    // 【注解】@Transactional(rollbackFor = Exception.class)：开启全异常回滚读写事务保护删除操作。
     @Transactional(rollbackFor = Exception.class)
     public void deleteSkill(Long id) {
         int affectedRows = skillMapper.deleteById(id);
@@ -309,12 +330,12 @@ public class ResumeMybatisService {
     }
 
     /**
-     * 【作用】纯 MyBatis 聚合分析报表：直接执行 {@link SkillMapper#aggregateByCategory} 原生 {@code GROUP BY} SQL 产出分类统计，
-     *         再联合 {@link ProjectMapper#countAll} 与 {@link ProjectMapper#countByHighlightTrue} 返回完整看板数据。
+     * 【作用与原理】调用 {@link SkillMapper#aggregateByCategory} 执行原生 {@code GROUP BY} 分组聚合 SQL，
+     * 再结合 {@link ProjectMapper#countAll} 与 {@link ProjectMapper#countByHighlightTrue} 汇总生成简历统计报表。
      */
-    // 【注解】@AuditLog：审计查询简历聚合分析报表的操作耗时与执行状态，便于监控 MyBatis 原生分组统计查询性能。
+    // 【注解】@AuditLog：记录查询简历聚合统计报表的耗时，方便观察 MyBatis 原生 `GROUP BY` 查询性能。
     @AuditLog(module = "resume-mybatis", action = "查询简历聚合分析统计（MyBatis GROUP BY）")
-    // 【注解】@Transactional：开启只读 JDBC 事务，使技能聚合与项目统计在同一事务读视图内口径一致。
+    // 【注解】@Transactional(readOnly = true)：开启只读 JDBC 事务，使多项统计查询在同一读视图下保持口径一致。
     @Transactional(readOnly = true)
     public ResumeAnalyticsDto getAnalytics() {
         long totalSkills = skillMapper.countAll();
@@ -325,7 +346,7 @@ public class ResumeMybatisService {
     }
 
     // =========================================================================
-    // 【L2 内部 POJO 组装、文本拆装与 DTO 转换辅助区】
+    // 【分区】六、内部实体组装、分隔字符串拆分与 DTO 转换辅助方法
     // =========================================================================
 
     private ProjectEntity buildProjectEntity(Long id, UpsertProjectRequest req, Instant createdAt, Long version) {

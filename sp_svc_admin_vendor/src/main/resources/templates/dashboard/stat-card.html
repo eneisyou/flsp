@@ -1,11 +1,13 @@
 <!--/*
   ==============================================================================
-  【L1 文件定位】仪表盘统计指标卡片碎片（templates/dashboard/stat-card.html）
+  【文件定位】仪表盘统计指标卡片碎片（templates/dashboard/stat-card.html）
   ------------------------------------------------------------------------------
-  - 职责：抽象可复用的单张 KPI 指标卡片（标题标签、数值展示与青/橙双色强调变体），
-    使 dashboard/index.html 无需重复编写多份相同的卡片容器样式。
-  - 上下游引用：
-    * 被 templates/dashboard/index.html 通过 `th:replace="~{dashboard/stat-card :: card(label, value, accent)}"` 复用 4 次。
+  - 所属层级：前端 Thymeleaf 业务组件模板层（dashboard/）。
+  - 【作用与原理】
+    抽出可复用的单张指标卡片结构（包含标签文字、大号数值以及青/橙两种强调色切换），
+    让 dashboard/index.html 通过传参复用同一份样式，不必重复粘贴四段卡片 HTML。
+  - 【调用链路】
+    被 templates/dashboard/index.html 通过 th:replace="~{dashboard/stat-card :: card(label, value, accent)}" 连续调用 4 次。
   ==============================================================================
 */-->
 <!DOCTYPE html>
@@ -14,7 +16,7 @@
 <div th:fragment="card(label, value, accent)"
      class="rounded-2xl border border-line bg-surface p-5 shadow-xl">
     <div class="text-xs font-medium tracking-wider text-muted uppercase" th:text="${label}">指标名称</div>
-    <!--/* th:text 会自动执行 HTML 转义以防 XSS；根据 accent 参数切换流光橙或科技青数字色调 */-->
+    <!--/* th:text 会自动执行 HTML 转义防止 XSS 注入；根据 accent 参数切换橙色或青色数字色调 */-->
     <div class="mt-2 text-3xl font-bold"
          th:classappend="${accent == 'orange'} ? ' text-orange-brand' : ' text-cyan-brand'"
          th:text="${value}">0</div>

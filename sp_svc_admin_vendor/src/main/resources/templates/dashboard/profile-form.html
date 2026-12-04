@@ -1,12 +1,15 @@
 <!--/*
   ==============================================================================
-  【L1 文件定位】仪表盘个人档案快捷编辑表单碎片（templates/dashboard/profile-form.html）
+  【文件定位】仪表盘个人档案快捷编辑表单碎片（templates/dashboard/profile-form.html）
   ------------------------------------------------------------------------------
-  - 职责：封装个人名片档案的双向读写编辑表单，既把后端数据回显到输入框，又把修改后的内容提交给后端更新 sp_svc_resume 数据库并刷新缓存。
-  - 上下游引用：
-    * 被 templates/dashboard/index.html 通过 `th:replace="~{dashboard/profile-form :: form}"` 嵌入；
-    * 表单对象 profileForm 由 AdminDashboardController#dashboard 填充；
-    * 提交目标 POST /admin/profile 由 ResumeAdminController#updateProfile 处理并走 PRG 重定向。
+  - 所属层级：前端 Thymeleaf 业务组件模板层（dashboard/）。
+  - 【作用与原理】
+    封装个人名片档案的展示与修改表单，既把后端查到的档案内容回显到各个输入框，
+    又在保存时将修改后的字段连同自动生成的 CSRF 隐藏令牌一起提交给后端。
+  - 【调用链路】
+    1. 被 templates/dashboard/index.html 通过 th:replace="~{dashboard/profile-form :: form}" 嵌入；
+    2. 初始表单对象 profileForm 由 AdminDashboardController#dashboard 放入 Model；
+    3. 点击「保存个人档案」发送 POST /admin/profile -> ResumeAdminController#updateProfile 校验并转发至 sp_svc_resume -> PRG 302 跳回 /admin 并显示 Flash 提示。
   ==============================================================================
 */-->
 <!DOCTYPE html>
@@ -24,7 +27,7 @@
         </a>
     </div>
 
-    <!--/* th:object 指定整个表单对应后端的 ProfileForm 对象，th:field 自动生成输入框的 id/name/value，并顺手为复选框补一个隐藏域保证取消勾选时也能把 false 传回后端 */-->
+    <!--/* th:action 自动生成隐藏的 _csrf 令牌；th:object 指定本表单对应后端 ProfileForm，th:field 自动生成 id/name/value 并为复选框补隐藏域确保取消勾选也能传 false */-->
     <form th:action="@{/admin/profile}" th:object="${profileForm}" method="post" class="space-y-4">
         <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div>

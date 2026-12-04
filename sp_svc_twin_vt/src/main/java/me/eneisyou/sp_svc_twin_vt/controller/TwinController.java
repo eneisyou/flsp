@@ -19,57 +19,75 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * 【L1 文件定位】现代虚拟线程路线数字分身对外 REST 接口控制器（集成 Java 25 {@link ScopedValue} 请求链路追踪）
+ * 【文件定位】现代虚拟线程路线数字分身对外 REST 接口控制器（sp_svc_twin_vt/.../controller/TwinController.java）
  * <p>
- * - 职责：对外暴露与传统路线 {@code sp_svc_twin_r4j} 完全一致的 REST 路径（{@code POST /api/v1/twin/chat} 与
- *   {@code GET /api/v1/twin/suggestions}），并在对话入口处通过 Java 25 {@code ScopedValue} 给当前请求临时挂上全链路追踪 ID 并写回响应。
- * - {@link ScopedValue} 实战流程：
- *   1) 读取网关或前端传入的 {@code X-Trace-Id} 请求头（若缺失则自动生成 {@code twin-xxxxxxxx}）；
- *   2) 通过 {@code ScopedValue.where(TwinTraceContext.TRACE_ID, traceId).call(...)} 在受控作用域内执行 {@code twinChatService.chat(request)}，
- *      使得整条调用链（Service、KnowledgeService、SessionManager）都能零形参读取同一个只读 {@code traceId}，并在方法退出时自动销毁零泄漏；
- *   3) 通过 {@link ApiResponse#ok(Object, String)} 将该 {@code traceId} 同步写回 JSON 响应信封的 {@code trace_id} 字段，方便前端与运维日志精准对齐。
- * - 上下游引用：
- *   * 上游调用方：{@code fl_app_client} 客户端或网关路由（默认 8183 端口）；
- *   * 下游编排方：{@link TwinChatService}（挂有 Spring 7 原生 {@code @ConcurrencyLimit(16)} 虚拟线程并发闸门）。
+ * - 所属层级：后端控制层（controller/）。
+ * - 【作用与原理】
+ *   负责接收外部 HTTP 请求、触发入参校验、在入口处用 Java 25 {@link ScopedValue} 给当前虚拟线程作用域挂上请求追踪号 {@code traceId}，
+ *   然后转交 {@link TwinChatService} 处理，最后把回答内容和同一个 {@code traceId} 一起放进公共库 {@link ApiResponse} 返回 JSON。
+ * - 【依赖来源】
+ *   构造器注入的 {@code twinChatService} 定义在 {@code service/TwinChatService.java}，
+ *   由 Spring 扫描 {@code @Service} 创建并在外层套好 {@code @AuditLog} 与 Spring 7 {@code @ConcurrencyLimit(16)} 代理后注入进来。
+ * - 【对比学习】
+ *   本控制器暴露的接口路径（{@code POST /api/v1/twin/chat}、{@code GET /api/v1/twin/suggestions}）和 JSON 格式与传统路线
+ *   {@code sp_svc_twin_r4j}（8083 端口）100% 一致；区别在于本模块每个请求都在独立 Java 25 虚拟线程中运行，
+ *   并在 {@link #chat} 入口额外接入了 {@code ScopedValue} 全链路追踪。
+ * - 【调用链路】
+ *   Flutter 前端或网关请求（端口 8183，独立虚拟线程）→ {@link #chat} 挂载 {@code ScopedValue(TRACE_ID)} →
+ *   {@link TwinChatService#chat}（{@code @AuditLog} → Spring 7 {@code @ConcurrencyLimit(16)}）→
+ *   {@code TwinKnowledgeService}（外层 Resilience4j {@code @CircuitBreaker} → 内层 Spring 7 {@code @Retryable} → {@code @HttpExchange}）→
+ *   {@code TwinSessionManager}（读取同一 {@code ScopedValue} 并写入 {@code StringRedisTemplate} + Jackson 3 JSON）→
+ *   返回带 {@code trace_id} 的 {@link ApiResponse}。
+ * - 【数据流向】
+ *   HTTP 请求头 {@code X-Trace-Id} + 请求体 JSON → 校验为 {@link TwinChatRequest} + 解析 {@code traceId} →
+ *   {@code ScopedValue.where(...).call(...)} 向下游传递上下文 → 组装 {@code ApiResponse<TwinChatResponseDto>} 序列化为 JSON 返回。
  */
-// 【注解】@RestController：Spring MVC 组合注解（@Controller + @ResponseBody），指示容器将本类所有端点返回值经 Jackson 3 序列化为标准 JSON 响应体。
+// 【注解】@RestController（来自 Spring MVC）：组合注解（`@Controller` + `@ResponseBody`），
+//   告诉 Spring MVC 本类所有方法的返回值直接由 Jackson 3 转成 JSON 写入 HTTP 响应体，而不是寻找页面模板。
 @RestController
-// 【注解】@RequestMapping：将本控制器下全部端点统一挂载到 "/api/v1/twin" 路径前缀下，确保与传统路线模块 sp_svc_twin_r4j 具备 100% 一致的外部 REST 契约。
+// 【注解】@RequestMapping("/api/v1/twin")（来自 Spring MVC）：为本控制器内全部接口统一加上 `/api/v1/twin` 路径前缀，
+//   保证与 `sp_svc_twin_r4j` 对外路径完全一致。
 @RequestMapping("/api/v1/twin")
-// 【注解】@RequiredArgsConstructor：Lombok 自动为 final 字段生成构造器，由 Spring 容器通过构造器注入受代理保护的 TwinChatService 实例。
+// 【注解】@RequiredArgsConstructor（来自 Lombok）：自动生成包含所有 `final` 字段的构造器，由 Spring 自动注入 `TwinChatService` 代理。
 @RequiredArgsConstructor
-// 【注解】@Tag：SpringDoc OpenAPI 3 文档分组注解，在 Swagger UI 页面中归类展示虚拟线程路线数字分身接口。
-@Tag(name = "Digital Twin API (Virtual Threads)", description = "个人数字分身对话（Java 25 虚拟线程 + ScopedValue + Spring 7 原生韧性混搭熔断 + StringRedisTemplate）与推荐提问接口")
+// 【注解】@Tag（来自 SpringDoc OpenAPI 3）：在 Swagger UI 页面中为虚拟线程路线数字分身接口设置分组标题和简介。
+@Tag(name = "Digital Twin API (Virtual Threads)", description = "个人数字分身对话（Java 25 虚拟线程 + ScopedValue + Spring 7 原生容错混搭熔断 + StringRedisTemplate）与推荐提问接口")
 public class TwinController {
 
+    // 【依赖来源】数字分身核心对话服务代理 Bean（定义在 `service/TwinChatService.java`，外层套有审计与 Spring 7 并发上限保护）
     private final TwinChatService twinChatService;
 
+    // =========================================================================
+    // 【分区】对外 REST 接口方法（ScopedValue 对话入口与推荐提问清单）
+    // =========================================================================
+
     /**
-     * 【作用】接收访客提问，通过 Java 25 {@link ScopedValue} 给当前请求临时挂上链路追踪号并在受控作用域内调度虚拟线程对话编排服务，最后将结果与追踪号一并封包返回。
+     * 【作用与原理】接收访客提问，读取或生成本次请求的 {@code traceId}，通过 Java 25 {@link ScopedValue}
+     * 在受控作用域内执行 {@link TwinChatService#chat(TwinChatRequest)}，并将结果与 {@code traceId} 一同包装返回。
      */
-    // 【注解】@PostMapping：将 HTTP POST /api/v1/twin/chat 对话请求映射到本方法，每次请求都会在独立 Java 25 虚拟线程中执行并写入会话快照。
+    // 【注解】@PostMapping("/chat")（来自 Spring MVC）：把 `POST /api/v1/twin/chat` 请求映射到当前方法，在独立虚拟线程中处理。
     @PostMapping("/chat")
-    // 【注解】@Operation：OpenAPI 3 单接口摘要与行为说明，标注本端点集成了 ScopedValue 链路追踪、Spring 7 并发限流重试与 Resilience4j 熔断补位。
-    @Operation(summary = "与个人数字分身对话（Java 25 虚拟线程路线）", description = "绑定 JDK 25 ScopedValue 链路追踪，受 Spring 7 @ConcurrencyLimit/@Retryable 与 Resilience4j @CircuitBreaker 协同保护")
+    // 【注解】@Operation（来自 SpringDoc OpenAPI 3）：在 Swagger UI 中展示本接口的中文摘要与保护机制说明。
+    @Operation(summary = "与个人数字分身对话（Java 25 虚拟线程路线）", description = "通过 JDK 25 ScopedValue 传递链路追踪号，受 Spring 7 @ConcurrencyLimit/@Retryable 与 Resilience4j @CircuitBreaker 协同保护")
     public ApiResponse<TwinChatResponseDto> chat(
-            // 【注解】@Valid：触发 Jakarta Bean Validation 参数校验，若提问为空或超长则交由全局异常处理器返回标准化 400 错误响应。
-            // 【注解】@RequestBody：指示 Spring MVC 使用 Jackson 3 将请求体 JSON 反序列化为不可变的 TwinChatRequest 记录对象。
+            // 【注解】@Valid（来自 Jakarta Bean Validation）：触发对 `TwinChatRequest` 上 `@NotBlank` 和 `@Size` 的校验，不合法时由全局异常处理器返回 HTTP 400。
+            // 【注解】@RequestBody（来自 Spring MVC）：指示 Spring MVC 用 Jackson 3 把请求体 JSON 解析为不可变的 `TwinChatRequest` 对象。
             @Valid @RequestBody TwinChatRequest request,
             HttpServletRequest httpRequest
     ) {
         String traceId = TwinTraceContext.resolveOrGenerate(httpRequest.getHeader("X-Trace-Id"));
-        // Java 25 ScopedValue 正式用法：把 traceId 临时挂在当前虚拟线程的受控作用域里，退出 lambda 代码块就会立刻自动清理，彻底告别 ThreadLocal 内存泄漏风险
+        // Java 25 ScopedValue 正式用法：把 traceId 放入当前虚拟线程的受控作用域里，lambda 退出瞬间由 JVM 自动清理，杜绝 ThreadLocal 内存泄漏
         TwinChatResponseDto response = ScopedValue.where(TwinTraceContext.TRACE_ID, traceId)
                 .call(() -> twinChatService.chat(request));
         return ApiResponse.ok(response, traceId);
     }
 
     /**
-     * 【作用】返回面向前端展示的引导提问建议清单，接口路径与响应数据结构与姐妹服务完全一致。
+     * 【作用与原理】返回前端聊天输入框上方的快捷推荐问题列表，路径和返回数据结构与传统路线服务完全一致。
      */
-    // 【注解】@GetMapping：将 HTTP GET /api/v1/twin/suggestions 幂等只读请求映射到本方法，返回预设的快捷引导提问词。
+    // 【注解】@GetMapping("/suggestions")（来自 Spring MVC）：把 `GET /api/v1/twin/suggestions` 幂等只读请求映射到当前方法。
     @GetMapping("/suggestions")
-    // 【注解】@Operation：给 Swagger UI 接口文档写上清楚的中文标题，告诉调试人员这个 GET 接口专门用来获取推荐提问引导列表。
+    // 【注解】@Operation（来自 SpringDoc OpenAPI 3）：在 Swagger UI 中标注当前接口用于获取推荐提问引导列表。
     @Operation(summary = "获取推荐提问引导列表")
     public ApiResponse<List<String>> suggestions() {
         return ApiResponse.ok(twinChatService.getSuggestions());

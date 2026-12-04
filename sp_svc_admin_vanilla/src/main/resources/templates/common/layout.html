@@ -1,13 +1,17 @@
 <!--/*
   ==============================================================================
-  【L1 文件定位】全站管理后台壳层母版（templates/common/layout.html）
+  【文件定位】全站管理后台公共页面母版（sp_svc_admin_vanilla/src/main/resources/templates/common/layout.html）
   ------------------------------------------------------------------------------
-  - 职责：组合 common/head、common/navbar 与 common/alerts 公共碎片，暴露 `layout:fragment="content"`
-    内容槽位，并内嵌供 static/js/confirm-dialog.js 驱动的浏览器原生 `<dialog>` 确认弹窗骨架。
-  - 上下游引用：
-    * 被 dashboard/index.html、projects/list.html、projects/form.html 与 visitors/list.html
-      通过 `layout:decorate="~{common/layout}"` 继承；
-    * 与 sp_svc_admin_vendor 采用完全对称的 5 个业务域模板目录结构。
+  - 所属层级：Thymeleaf 服务端渲染视图层 -> 公共母版层（配合 Thymeleaf Layout Dialect 使用）。
+  - 【作用与原理】
+    统一拼装全站共享的头部静态资源（common/head :: assets）、吸顶导航栏（common/navbar :: navbar）和消息横幅区域（common/alerts :: alerts），
+    通过 layout:fragment="content" 为业务子页面预留主内容插槽，并在页面底部内嵌全局复用的 HTML5 原生 <dialog id="flsp-confirm-dialog"> 二次确认弹窗。
+  - 【调用链路】
+    被 dashboard/index.html、projects/list.html、projects/form.html 与 visitors/list.html
+    通过 layout:decorate="~{common/layout}" 继承，子页面只需专注编写自己的 <title> 和 layout:fragment="content" 区域。
+  - 【对比学习】
+    本模块与 sp_svc_admin_vendor 采用完全一致的 5 个业务域模板目录结构（common / auth / dashboard / projects / visitors）；
+    区别在于本母版内嵌了一个零依赖的原生 <dialog> 表单弹窗，由 static/js/confirm-dialog.js 统一驱动，而 Vendor 版在各自表格行中用 Alpine.js 管理行内确认态。
   ==============================================================================
 */-->
 <!DOCTYPE html>
@@ -18,9 +22,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <!--/* 将子页面的 <title> 动态拼接至全局后缀前，例如「控制台总览 · flsp Admin (Vanilla)」 */-->
+    <!--/* 自动把子页面的 <title> 拼接到统一后缀前面，例如「控制台总览 · flsp Admin (Vanilla)」 */-->
     <title layout:title-pattern="$CONTENT_TITLE · flsp Admin (Vanilla)">flsp Admin (Vanilla)</title>
-    <!--/* 引入纯原生模块化 CSS、纯原生 ES JS 与 CSRF 元数据 */-->
+    <!--/* 统一引入纯原生 CSS、纯原生 JS 脚本以及 Spring Security CSRF 元数据 */-->
     <th:block th:replace="~{common/head :: assets}"></th:block>
 </head>
 <body>
@@ -31,7 +35,7 @@
     <div layout:fragment="content"></div>
 </main>
 
-<!--/* HTML5 原生 <dialog> 二次确认弹窗：由 static/js/confirm-dialog.js 调用 showModal() 唤起，零第三方弹窗库依赖 */-->
+<!--/* 【作用与原理】HTML5 原生 <dialog> 二次确认弹窗：使用 method="dialog" 提交按钮自带 value="cancel" / "confirm"，关闭时把结果写入 dialog.returnValue 供 static/js/confirm-dialog.js 读取 */-->
 <dialog id="flsp-confirm-dialog" class="confirm-dialog">
     <form method="dialog" class="confirm-dialog-body">
         <h3 class="confirm-dialog-title">确认执行危险操作</h3>

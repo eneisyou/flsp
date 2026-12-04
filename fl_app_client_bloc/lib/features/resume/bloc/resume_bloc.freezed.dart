@@ -386,12 +386,12 @@ return failure(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function()?  initial,TResult Function()?  loading,TResult Function( ResumeBundleDto bundle,  ResumeAnalyticsDto analytics,  String? selectedCategory,  bool usingDemoFallback,  String? notice)?  loaded,TResult Function( String message)?  failure,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function()?  initial,TResult Function()?  loading,TResult Function( ResumeBundleDto bundle,  ResumeAnalyticsDto analytics,  List<SkillDto> filteredSkills,  List<String> skillCategories,  String? selectedCategory,  bool usingDemoFallback,  String? notice)?  loaded,TResult Function( String message)?  failure,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case ResumeInitial() when initial != null:
 return initial();case ResumeLoading() when loading != null:
 return loading();case ResumeLoaded() when loaded != null:
-return loaded(_that.bundle,_that.analytics,_that.selectedCategory,_that.usingDemoFallback,_that.notice);case ResumeFailure() when failure != null:
+return loaded(_that.bundle,_that.analytics,_that.filteredSkills,_that.skillCategories,_that.selectedCategory,_that.usingDemoFallback,_that.notice);case ResumeFailure() when failure != null:
 return failure(_that.message);case _:
   return orElse();
 
@@ -410,12 +410,12 @@ return failure(_that.message);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function()  initial,required TResult Function()  loading,required TResult Function( ResumeBundleDto bundle,  ResumeAnalyticsDto analytics,  String? selectedCategory,  bool usingDemoFallback,  String? notice)  loaded,required TResult Function( String message)  failure,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function()  initial,required TResult Function()  loading,required TResult Function( ResumeBundleDto bundle,  ResumeAnalyticsDto analytics,  List<SkillDto> filteredSkills,  List<String> skillCategories,  String? selectedCategory,  bool usingDemoFallback,  String? notice)  loaded,required TResult Function( String message)  failure,}) {final _that = this;
 switch (_that) {
 case ResumeInitial():
 return initial();case ResumeLoading():
 return loading();case ResumeLoaded():
-return loaded(_that.bundle,_that.analytics,_that.selectedCategory,_that.usingDemoFallback,_that.notice);case ResumeFailure():
+return loaded(_that.bundle,_that.analytics,_that.filteredSkills,_that.skillCategories,_that.selectedCategory,_that.usingDemoFallback,_that.notice);case ResumeFailure():
 return failure(_that.message);}
 }
 /// A variant of `when` that fallback to returning `null`
@@ -430,12 +430,12 @@ return failure(_that.message);}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function()?  initial,TResult? Function()?  loading,TResult? Function( ResumeBundleDto bundle,  ResumeAnalyticsDto analytics,  String? selectedCategory,  bool usingDemoFallback,  String? notice)?  loaded,TResult? Function( String message)?  failure,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function()?  initial,TResult? Function()?  loading,TResult? Function( ResumeBundleDto bundle,  ResumeAnalyticsDto analytics,  List<SkillDto> filteredSkills,  List<String> skillCategories,  String? selectedCategory,  bool usingDemoFallback,  String? notice)?  loaded,TResult? Function( String message)?  failure,}) {final _that = this;
 switch (_that) {
 case ResumeInitial() when initial != null:
 return initial();case ResumeLoading() when loading != null:
 return loading();case ResumeLoaded() when loaded != null:
-return loaded(_that.bundle,_that.analytics,_that.selectedCategory,_that.usingDemoFallback,_that.notice);case ResumeFailure() when failure != null:
+return loaded(_that.bundle,_that.analytics,_that.filteredSkills,_that.skillCategories,_that.selectedCategory,_that.usingDemoFallback,_that.notice);case ResumeFailure() when failure != null:
 return failure(_that.message);case _:
   return null;
 
@@ -512,11 +512,25 @@ String toString() {
 
 
 class ResumeLoaded implements ResumeState {
-  const ResumeLoaded({required this.bundle, required this.analytics, this.selectedCategory, this.usingDemoFallback = false, this.notice});
+  const ResumeLoaded({required this.bundle, required this.analytics,  List<SkillDto> filteredSkills = const <SkillDto>[],  List<String> skillCategories = const <String>['全部'], this.selectedCategory, this.usingDemoFallback = false, this.notice}): _filteredSkills = filteredSkills,_skillCategories = skillCategories;
   
 
  final  ResumeBundleDto bundle;
  final  ResumeAnalyticsDto analytics;
+ final  List<SkillDto> _filteredSkills;
+@JsonKey() List<SkillDto> get filteredSkills {
+  if (_filteredSkills is EqualUnmodifiableListView) return _filteredSkills;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_filteredSkills);
+}
+
+ final  List<String> _skillCategories;
+@JsonKey() List<String> get skillCategories {
+  if (_skillCategories is EqualUnmodifiableListView) return _skillCategories;
+  // ignore: implicit_dynamic_type
+  return EqualUnmodifiableListView(_skillCategories);
+}
+
  final  String? selectedCategory;
 @JsonKey() final  bool usingDemoFallback;
  final  String? notice;
@@ -531,18 +545,18 @@ $ResumeLoadedCopyWith<ResumeLoaded> get copyWith => _$ResumeLoadedCopyWithImpl<R
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is ResumeLoaded&&(identical(other.bundle, bundle) || other.bundle == bundle)&&(identical(other.analytics, analytics) || other.analytics == analytics)&&(identical(other.selectedCategory, selectedCategory) || other.selectedCategory == selectedCategory)&&(identical(other.usingDemoFallback, usingDemoFallback) || other.usingDemoFallback == usingDemoFallback)&&(identical(other.notice, notice) || other.notice == notice));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is ResumeLoaded&&(identical(other.bundle, bundle) || other.bundle == bundle)&&(identical(other.analytics, analytics) || other.analytics == analytics)&&const DeepCollectionEquality().equals(other.filteredSkills, _filteredSkills)&&const DeepCollectionEquality().equals(other.skillCategories, _skillCategories)&&(identical(other.selectedCategory, selectedCategory) || other.selectedCategory == selectedCategory)&&(identical(other.usingDemoFallback, usingDemoFallback) || other.usingDemoFallback == usingDemoFallback)&&(identical(other.notice, notice) || other.notice == notice));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,bundle,analytics,selectedCategory,usingDemoFallback,notice);
+    return Object.hash(runtimeType,bundle,analytics,const DeepCollectionEquality().hash(_filteredSkills),const DeepCollectionEquality().hash(_skillCategories),selectedCategory,usingDemoFallback,notice);
 }
 
 @override
 String toString() {
-    return 'ResumeState.loaded(bundle: $bundle, analytics: $analytics, selectedCategory: $selectedCategory, usingDemoFallback: $usingDemoFallback, notice: $notice)';
+    return 'ResumeState.loaded(bundle: $bundle, analytics: $analytics, filteredSkills: $filteredSkills, skillCategories: $skillCategories, selectedCategory: $selectedCategory, usingDemoFallback: $usingDemoFallback, notice: $notice)';
 }
 
 
@@ -553,7 +567,7 @@ abstract mixin class $ResumeLoadedCopyWith<$Res> implements $ResumeStateCopyWith
   factory $ResumeLoadedCopyWith(ResumeLoaded value, $Res Function(ResumeLoaded) _then) = _$ResumeLoadedCopyWithImpl;
 @useResult
 $Res call({
- ResumeBundleDto bundle, ResumeAnalyticsDto analytics, String? selectedCategory, bool usingDemoFallback, String? notice
+ ResumeBundleDto bundle, ResumeAnalyticsDto analytics, List<SkillDto> filteredSkills, List<String> skillCategories, String? selectedCategory, bool usingDemoFallback, String? notice
 });
 
 
@@ -570,11 +584,13 @@ class _$ResumeLoadedCopyWithImpl<$Res>
 
 /// Create a copy of ResumeState
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') $Res call({Object? bundle = null,Object? analytics = null,Object? selectedCategory = freezed,Object? usingDemoFallback = null,Object? notice = freezed,}) {
+@pragma('vm:prefer-inline') $Res call({Object? bundle = null,Object? analytics = null,Object? filteredSkills = null,Object? skillCategories = null,Object? selectedCategory = freezed,Object? usingDemoFallback = null,Object? notice = freezed,}) {
   return _then(ResumeLoaded(
 bundle: null == bundle ? _self.bundle : bundle // ignore: cast_nullable_to_non_nullable
 as ResumeBundleDto,analytics: null == analytics ? _self.analytics : analytics // ignore: cast_nullable_to_non_nullable
-as ResumeAnalyticsDto,selectedCategory: freezed == selectedCategory ? _self.selectedCategory : selectedCategory // ignore: cast_nullable_to_non_nullable
+as ResumeAnalyticsDto,filteredSkills: null == filteredSkills ? _self._filteredSkills : filteredSkills // ignore: cast_nullable_to_non_nullable
+as List<SkillDto>,skillCategories: null == skillCategories ? _self._skillCategories : skillCategories // ignore: cast_nullable_to_non_nullable
+as List<String>,selectedCategory: freezed == selectedCategory ? _self.selectedCategory : selectedCategory // ignore: cast_nullable_to_non_nullable
 as String?,usingDemoFallback: null == usingDemoFallback ? _self.usingDemoFallback : usingDemoFallback // ignore: cast_nullable_to_non_nullable
 as bool,notice: freezed == notice ? _self.notice : notice // ignore: cast_nullable_to_non_nullable
 as String?,

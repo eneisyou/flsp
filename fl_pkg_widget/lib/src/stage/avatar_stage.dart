@@ -1,19 +1,23 @@
 // =============================================================================
-// 【L1 文件定位】双引擎解耦 3D 叙事舞台核心抽象与内置渲染实现（完整内化 `vision.md` 五节架构）
+// 【文件定位】3D 叙事舞台抽象接口与内置双渲染引擎（fl_pkg_widget/lib/src/stage/avatar_stage.dart）
 // -----------------------------------------------------------------------------
-// - 架构解耦核心（策略模式 `AvatarStageRenderer` + 不可变状态快照 `AvatarStageState`）：
-//   外层宿主页面（`fl_app_client/.../PortfolioShellPage`）只向舞台传递引擎无关的只读快照
-//   `AvatarStageState`，从而可在以下 3 套底层渲染引擎间一行代码热插拔，页面布局与滚轮逻辑零改动：
-//   1) `InteractiveStylizedAvatarStage`（当前默认内置）：7 层电影级 Canvas 矢量 3D 视差引擎，
-//      支持黑·青·橙流光背景、双散景氛围光、实时鼠标眼神/头部微动追踪、Stage 2 多机位特写环绕、
-//      Stage 3 拉远停靠左 28%（或移动端顶 30%）、AI 说话声波光环与零分配电影胶片颗粒；
-//   2) 未来 `FlutterSceneAvatarStage`：接入官方 `flutter_scene`（WebGL2 / Impeller）实时渲染 `.glb` 3D 模型；
-//   3) `FrameSequenceAvatarStage`（已内置适配器）：预加载 Blender 离线 `.webp` 序列帧引擎，
-//      彻底规避 `<video>` 帧间压缩（GOP/I-Frame）倒放卡顿，60fps O(1) 正倒放零闪烁！
-// - 上下游联动：
-//   * 进度源：`NarrativeScrollController` 输出的 `orbitProgress` / `dockProgress` / `cameraPreset`；
-//   * 交互源：`ScrollytellingViewport` 通过底层 `Listener` 捕获桌面滚轮信号，通过 `MouseRegion` 归一化指针向量；
-//   * AI 联动：`TwinChatBloc` 生成回答时传入 `isSpeaking = true`，即时唤醒人物口型律动与青橙声波光环。
+// - 所属层级：前端 UI 展示层 -> 3D 舞台层（stage/）。
+// - 【作用与原理】
+//   本文件通过「不可变状态快照 `AvatarStageState` + 纯渲染接口 `AvatarStageRenderer`」把页面逻辑与
+//   底层图形引擎彻底隔开。宿主页面只传递引擎无关的帧快照，就可以在不改页面布局和滚轮逻辑的前提下，
+//   在三套图形方案之间随时切换：
+//   1. `InteractiveStylizedAvatarStage`（当前内置默认方案）：7 层 Canvas 2.5D 视差舞台，包含黑·青·橙
+//      渐变背景、双散景氛围光、鼠标视线追踪、Stage 2 多机位特写环绕、Stage 3 拉远停靠到左侧 28%
+//      （移动端顶部 30%）、AI 说话脉冲光环以及电影胶片细颗粒；
+//   2. 未来可扩展的 `FlutterSceneAvatarStage`：接入 `flutter_scene` 实时渲染 `.glb` 3D 模型；
+//   3. `FrameSequenceAvatarStage`（已内置）：按进度下标直接绘制预加载到内存的 Blender `.webp` 序列帧，
+//      避开 `<video>` 倒放卡顿问题。
+// - 【依赖来源】
+//   * 舞台进度来自 `NarrativeScrollController` 的 `orbitProgress`、`dockProgress` 与 `cameraPreset`；
+//   * 滚轮增量与归一化指针坐标由本文件的 `ScrollytellingViewport` 捕获并回调给 `PortfolioShellView`；
+//   * `isSpeaking` 来自 `PortfolioShellView.isTwinThinking`（由 Bloc、Cubit 或 Riverpod 的 AI 状态提供）。
+// - 【调用链路】
+//   `PortfolioShellView` ──▶ `ScrollytellingViewport`（捕获滚轮和鼠标）──▶ `AvatarStageRenderer.buildStage(...)` ──▶ 底层 `CustomPaint`。
 // =============================================================================
 
 import 'dart:math' as math;
@@ -24,20 +28,19 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/flsp_theme.dart';
 
-/// 引擎无关的不可变 3D 舞台单帧状态快照（用于隔离业务逻辑与具体图形渲染引擎）。
+// 【分区】引擎无关的 3D 舞台状态快照与渲染接口
+
+/// 引擎无关的不可变 3D 舞台单帧状态快照，用来把业务状态和具体图形渲染实现分开。
 ///
-/// - 为什么单独抽成不可变值对象并覆写 `==` / `hashCode`？
-///   [性能关键] `_StylizedAvatarStagePainter.shouldRepaint` 可通过 `oldDelegate.state != state`
-///   做精准脏检查，避免外层无关 Widget 重建时白白重绘整张高复杂度 3D Canvas！
-// 【注解】@immutable（来自 Flutter foundation / `package:meta`）：
-//   【原理】在静态分析期强制本快照类全部字段为 `final` 不可变；
-//   【价值】1) 保障多线程/异步帧渲染期间状态快照不会被中途篡改；2) 支持 `const AvatarStageState(...)`
-//          编译期常量构造，与 Flutter `const` Widget 树及 `shouldRepaint` 值比较完美契合。
-//   【性质】[Flutter 状态快照最佳实践]
+/// 【作用与原理】之所以单独抽成不可变值对象并覆写 `==` 和 `hashCode`，是为了让 `_StylizedAvatarStagePainter.shouldRepaint`
+/// 直接通过 `oldDelegate.state != state` 精准判断画面有没有变化，防止外层无关组件刷新时重复重绘整张高复杂度 Canvas。
+// 【注解】@immutable（来自 Flutter foundation / `package:meta`）：要求静态分析器检查本类全部字段均为 `final` 只读，
+//   确保帧渲染期间状态不会被中途修改，同时支持在编译期用 `const AvatarStageState(...)` 创建常量快照。
+// 【规则级别】[工程规范] 传给 `CustomPainter` 的状态快照应当完全不可变并实现值相等比较。
 @immutable
-// 【Dart 3 修饰符 · `final class`】封闭值对象继承链，防止下游派生破坏 `==` 对称性与快照契约。
+// 用 Dart 3 的 `final class` 禁止外部继承本快照类，避免子类破坏 `==` 的对称性。
 final class AvatarStageState {
-  /// 构造单帧 3D 舞台状态快照（支持 `const` 构造）。
+  /// 创建一个不可变的单帧舞台状态快照，支持编译期 `const` 构造。
   const AvatarStageState({
     required this.orbitProgress,
     required this.dockProgress,
@@ -46,23 +49,22 @@ final class AvatarStageState {
     this.isSpeaking = false,
   });
 
-  /// Stage 2 环绕特写归一化进度：`0.0`（正脸开场）-> `1.0`（完成多关键帧侧颜环绕）。
+  /// Stage 2 环绕特写归一化进度：`0.0` 为正脸开场，`1.0` 为完成全部侧颜环绕。
   final double orbitProgress;
 
-  /// Stage 3 拉远停靠归一化进度：`0.0`（全屏居中舞台）-> `1.0`（拉远回中景并停靠至左 28% / 移动顶 30%）。
+  /// Stage 3 拉远停靠归一化进度：`0.0` 为全屏居中舞台，`1.0` 为拉远回中景并停靠至左 28%（移动端顶 30%）。
   final double dockProgress;
 
-  /// 当前激活的 3D 机位预设提示名（如 `intro_front` / `closeup_left` / `closeup_right` / `closeup_upward` / `docked_left`），
-  /// 供未来 `.glb` 3D 相机动画器直接读取切换关键帧。
+  /// 当前激活的 3D 机位预设名称（如 `intro_front`、`closeup_left`、`closeup_right`、`docked_left`），供真 3D 相机切换视角使用。
   final String cameraPreset;
 
-  /// 归一化屏幕指针偏移向量 `dx, dy ∈ [-1.0, 1.0]`（原点位于视口正中），驱动实时眼神与头部微动追踪。
+  /// 归一化屏幕指针偏移向量（`dx`、`dy` 均在 `[-1.0, 1.0]` 之间，屏幕中心为原点），驱动人物眼神与头部微动。
   final Offset pointerOffset;
 
-  /// 当 `04 AI 数字分身` 正在思考或流式输出回复时为 `true`，唤醒嘴部声波律动与全息脉冲光环。
+  /// 当 `04 AI 数字分身` 正在思考或生成回答时为 `true`，唤醒人物嘴部律动与青橙声波光环。
   final bool isSpeaking;
 
-  /// 不可变局部拷贝工厂：仅替换需要更新的字段，保持单向不可变数据流。
+  /// 返回一份只替换部分字段的新快照，保持单向不可变数据更新方式。
   AvatarStageState copyWith({
     double? orbitProgress,
     double? dockProgress,
@@ -79,8 +81,7 @@ final class AvatarStageState {
     );
   }
 
-  // 【注解】@override（Dart 核心内置注解）：让编译器严格检查本方法准确覆写 `Object.==`，
-  // 并按五个舞台状态字段的值逐一对比是否相等，帮助 `CustomPainter.shouldRepaint` 跳过没有变化的帧。
+  // 【注解】@override（Dart 内置注解）：覆写 `Object.==`，按五个字段的实际值判断是否相等，协助 `CustomPainter.shouldRepaint` 跳过无变化帧。
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -92,7 +93,7 @@ final class AvatarStageState {
           pointerOffset == other.pointerOffset &&
           isSpeaking == other.isSpeaking;
 
-  // 【注解】@override：覆写 `Object.hashCode`，与 `==` 保持哈希契约一致（使用 Dart 3 `Object.hash`）。
+  // 【注解】@override（Dart 内置注解）：与 `==` 配套覆写 `Object.hashCode`，用 `Object.hash` 计算一致的哈希值。
   @override
   int get hashCode => Object.hash(
     orbitProgress,
@@ -103,27 +104,25 @@ final class AvatarStageState {
   );
 }
 
-/// 【双引擎解耦适配器接口 · Dart 3 `abstract interface class`】
+/// 3D 舞台渲染引擎策略接口，用于隔离舞台外观渲染与外层页面布局。
 ///
-/// - 语法原理：`abstract interface class` 是 Dart 3.0 新增的纯粹接口修饰符（1:1 对标 Java `interface`）：
-///   允许任意渲染引擎通过 `implements AvatarStageRenderer` 实现契约，但禁止外部 `extends` 继承，
-///   确保策略模式抽象边界绝对干净，无隐藏基类状态泄漏！
-/// - 扩展方式：接入 `flutter_scene` 时只需新建 `class FlutterSceneAvatarStage implements AvatarStageRenderer`
-///   并实现 [buildStage]，在 `PortfolioShellPage` 替换一行实例化代码即可无缝升级真 3D `.glb` 渲染。
+/// 【对比学习】Dart 3 的 `abstract interface class` 相当于 Java 的 `interface`：
+/// 外部渲染引擎只能用 `implements AvatarStageRenderer` 实现方法，不能用 `extends` 继承，避免混入隐藏的基类状态。
+/// 以后接入 `flutter_scene` 时，只需新增一个实现类并覆写 `buildStage`，在宿主页面替换一行实例化代码即可切到真 3D 模型。
 abstract interface class AvatarStageRenderer {
-  /// 将当前帧只读状态快照 [state] 渲染为对应的舞台 Widget 子树。
+  /// 把当前帧只读状态快照 `state` 渲染为对应的舞台 Widget 子树。
   Widget buildStage(BuildContext context, AvatarStageState state);
 }
 
-/// 【Widget】`ScrollytellingViewport`（自定义全屏滚轮捕获与归一化指针追踪外壳）
+// 【分区】全屏滚轮捕获与归一化指针追踪容器
+
+/// 全屏滚轮事件捕获与归一化指针坐标追踪容器。
 ///
-/// - 为什么桌面端滚轮捕获必须用底层 `Listener` 而不是 `GestureDetector`？
-///   【原理 / Flutter Web 必知要点】[强制]
-///   `GestureDetector` 只参与点击/拖拽/缩放等手势竞技场（Gesture Arena），**完全不暴露鼠标滚轮信号**！
-///   只有底层原始指针监听器 `Listener.onPointerSignal` 才能拦截浏览器派发的 `PointerScrollEvent`
-///   并读取纵向滚轮像素增量 `scrollDelta.dy`！
-/// - 协同设计：内层叠加 `MouseRegion(opaque: false)`，在完全不阻断按钮点击的前提下把屏幕指针坐标
-///   实时归一化为 `[-1.0, 1.0]` 向量，驱动 3D 人物瞳孔与头部微动跟随访客视线。
+/// 【作用与原理】为什么桌面端捕获鼠标滚轮必须用底层的 `Listener` 而不是 `GestureDetector`？
+/// 因为 `GestureDetector` 只处理点击、拖拽和缩放等手势，根本不暴露鼠标滚轮信号；
+/// 只有 `Listener.onPointerSignal` 能接收到浏览器发来的 `PointerScrollEvent` 并读取纵向滚轮增量 `scrollDelta.dy`。
+/// 内层再叠加 `MouseRegion(opaque: false)`，在不挡住按钮点击的前提下把鼠标位置换算到 `[-1.0, 1.0]`，驱动 3D 人物眼神跟随。
+/// 【规则级别】[框架强制] 在 Flutter Web / 桌面端监听鼠标滚轮增量必须使用 `Listener.onPointerSignal`。
 class ScrollytellingViewport extends StatelessWidget {
   const ScrollytellingViewport({
     super.key,
@@ -133,23 +132,23 @@ class ScrollytellingViewport extends StatelessWidget {
     this.lockScroll = false,
   });
 
-  /// 原始滚轮/触控板纵向增量回调（正值向下正放，负值向上倒放）。
+  /// 原始滚轮或触控板纵向增量回调（正值向下正放，负值向上倒放）。
   final ValueChanged<double> onScrollDelta;
 
-  /// 归一化视口坐标 `Offset(nx, ny) ∈ [-1.0, 1.0]²` 悬停回调（用于驱动眼神追踪）。
+  /// 归一化视口坐标回调（范围 `[-1.0, 1.0]`），用于驱动 3D 人物眼神追踪。
   final ValueChanged<Offset>? onPointerNormalized;
 
-  /// 防冲突滚动锁：当用户正在滚动项目详情页、留言列表或 AI 聊天区时设为 `true`，主动放行不劫持主轴。
+  /// 外层滚动锁：当用户正在滚动项目详情页、留言墙或 AI 聊天区时设为 `true`，主动放行滚轮不干扰内层列表。
   final bool lockScroll;
 
-  /// 被全屏事件壳包裹的完整页面内容树。
+  /// 被全屏事件容器包裹的完整页面子树。
   final Widget child;
 
-  // 【注解】@override：覆写 `StatelessWidget.build`，组装 `Listener` 滚轮拦截与 `MouseRegion` 视线追踪双外壳。
+  // 【注解】@override（Dart 内置注解）：覆写 `StatelessWidget.build`，组装 `Listener` 滚轮监听与 `MouseRegion` 视线追踪两层容器。
   @override
   Widget build(BuildContext context) {
-    // 【Widget】Listener（Flutter 官方底层原始指针事件监听器）：绕过普通手势竞技场直接监听浏览器发来的鼠标滚轮信号 `PointerScrollEvent`，
-    // 同时把命中策略设为 `HitTestBehavior.translucent`，确保捕捉滚轮时不会挡住里面按钮的正常点击；`GestureDetector` 拿不到滚轮事件，因此这里必须选用它。
+    // 【Widget】Listener（Flutter 官方底层原始指针监听器）：直接捕获浏览器派发的鼠标滚轮 `PointerScrollEvent`，
+    // 同时把命中策略设为 `HitTestBehavior.translucent`，确保监听滚轮时不会挡住里面按钮的正常点击。
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerSignal: (signal) {
@@ -158,52 +157,45 @@ class ScrollytellingViewport extends StatelessWidget {
           onScrollDelta(signal.scrollDelta.dy);
         }
       },
-      // 【Widget】child（放在滚轮监听壳里面的全局鼠标悬停层）：不拦截任何点击操作，只负责把鼠标坐标换算后交给眼神追踪回调。
-      // 【Widget】MouseRegion（Flutter 官方桌面指针悬停感知器）：把 `opaque` 设为 `false` 让悬停事件继续穿透给子按钮自己的 `MouseRegion`，
-      // 同时在鼠标移动时把指针位置归一化到 `[-1.0, 1.0]` 并传给 `onPointerNormalized`，驱动 3D 人物目光跟随。
+      // 【Widget】MouseRegion（Flutter 官方桌面鼠标感知组件）：把 `opaque` 设为 `false` 让悬停事件继续传给子按钮自己的 `MouseRegion`，
+      // 同时在鼠标滑动时把屏幕坐标换算到 `[-1.0, 1.0]` 区间并回调给 `onPointerNormalized`，驱动 3D 人物视线追踪。
       child: MouseRegion(
         opaque: false,
         onHover: onPointerNormalized == null
             ? null
             : (event) {
-                // 【Widget】MediaQuery.sizeOf：精准读取视口宽高用于坐标归一化（零多余重建订阅）。
+                // 【Widget】MediaQuery.sizeOf（Flutter 官方细粒度视口尺寸读取）：只读取窗口宽高用来做坐标归一化，不订阅无关字段。
                 final size = MediaQuery.sizeOf(context);
                 if (size.width <= 0 || size.height <= 0) return;
-                // 【坐标归一化公式】将 `[0, width]` 线性映射至 `[-1.0, +1.0]`，使屏幕中心严格对应 `(0, 0)`
+                // 把 `[0, width]` 与 `[0, height]` 线性换算到 `[-1.0, +1.0]`，使屏幕正中心对应 `(0, 0)`。
                 final nx = ((event.position.dx / size.width) * 2.0 - 1.0)
                     .clamp(-1.0, 1.0);
                 final ny = ((event.position.dy / size.height) * 2.0 - 1.0)
                     .clamp(-1.0, 1.0);
                 onPointerNormalized!(Offset(nx, ny));
               },
-        // 【Widget】child（受滚轮与指针追踪壳包裹的完整叙事页面）：原样透传布局约束。
         child: child,
       ),
     );
   }
 }
 
-/// 【双引擎内置方案 A】开箱即用的电影感矢量 3D 视差人物与全息轨道舞台引擎。
-///
-/// - 完整视觉特性（1:1 对齐 `vision.md` 规范）：
-///   * 黑曜石 ↔ 深海松石青 ↔ 暖日落橙流动电影背景 + 双动态散景光斑；
-///   * 实时鼠标瞳孔追踪与头部微动（`pointerOffset`）；
-///   * Stage 2 多关键帧近景放大（`1.0 -> 1.44`）与左右侧颜环绕偏航（`orbitProgress`）；
-///   * Stage 3 拉远回中景并平滑停靠至左 28%（或移动端顶 30%）（`dockProgress`）；
-///   * AI 分身发言时的青->橙高频脉冲光环与口型律动（`isSpeaking`）；
-///   * 零内存分配确定性电影胶片细颗粒叠层。
+// 【分区】内置渲染方案 A：7 层 Canvas 电影感 2.5D 视差舞台
+
+/// 开箱即用的 7 层 Canvas 矢量 2.5D 视差人物舞台引擎，支持黑·青·橙渐变背景、双散景氛围光、
+/// 实时鼠标瞳孔追踪、Stage 2 多机位环绕特写、Stage 3 拉远停靠、AI 发言脉冲光环与电影胶片细颗粒。
 class InteractiveStylizedAvatarStage implements AvatarStageRenderer {
   const InteractiveStylizedAvatarStage({
     this.compactMobileDock = false,
   });
 
-  /// 当为 `true`（移动端 `<768px` Stage 4）时，将人物停靠至顶部居中 30% 视窗，而非桌面端左侧 28%。
+  /// 为 `true`（移动端 `<768px` 的 Stage 4）时，把人物停靠到顶部居中 30% 视窗，而不是桌面端左侧 28%。
   final bool compactMobileDock;
 
-  // 【注解】@override：实现策略接口 `AvatarStageRenderer.buildStage`，委托私有有状态画布驱动持续环境呼吸动画。
+  // 【注解】@override（Dart 内置注解）：实现策略接口 `AvatarStageRenderer.buildStage`，交给内部有状态画布维持持续呼吸动画。
   @override
   Widget buildStage(BuildContext context, AvatarStageState state) {
-    // 【Widget】_InteractiveStylizedAvatarCanvas（私有内置 Canvas 舞台宿主）：托管 8 秒循环呼吸动画控制器。
+    // 【Widget】_InteractiveStylizedAvatarCanvas（本文件私有舞台画布宿主）：持有 8 秒循环的环境呼吸动画控制器。
     return _InteractiveStylizedAvatarCanvas(
       state: state,
       compactMobileDock: compactMobileDock,
@@ -211,10 +203,7 @@ class InteractiveStylizedAvatarStage implements AvatarStageRenderer {
   }
 }
 
-/// 【Widget】`_InteractiveStylizedAvatarCanvas`（私有 3D 舞台呼吸动画宿主）
-///
-/// - 职责：即使访客不滚动鼠标，也通过 8 秒周期无限循环的 `_ambientController` 维持背景散景呼吸、
-///   人物自然微浮、全息卫星公转与 AI 说话脉冲律动，让整个舞台始终“活着”。
+/// 3D 舞台的环境呼吸动画宿主组件，即使访客停住滚轮，也通过 8 秒循环的 `_ambientController` 维持光影呼吸、人物微浮与卫星公转。
 class _InteractiveStylizedAvatarCanvas extends StatefulWidget {
   const _InteractiveStylizedAvatarCanvas({
     required this.state,
@@ -224,20 +213,19 @@ class _InteractiveStylizedAvatarCanvas extends StatefulWidget {
   final AvatarStageState state;
   final bool compactMobileDock;
 
-  // 【注解】@override：覆写 `StatefulWidget.createState`，创建持有环境呼吸 Ticker 的私有 State。
+  // 【注解】@override（Dart 内置注解）：覆写 `StatefulWidget.createState`，创建持有环境呼吸 Ticker 的私有 State。
   @override
   State<_InteractiveStylizedAvatarCanvas> createState() =>
       _InteractiveStylizedAvatarCanvasState();
 }
 
-// 【Mixin 说明】混入 `SingleTickerProviderStateMixin` 为 `_ambientController` 提供垂直同步信号，
-// 切走浏览器标签页时自动休眠暂停渲染，节省电量与 GPU 资源。
+// 混入 `SingleTickerProviderStateMixin` 为 `_ambientController` 提供屏幕刷新节拍，浏览器标签页切到后台时自动暂停渲染。
 class _InteractiveStylizedAvatarCanvasState
     extends State<_InteractiveStylizedAvatarCanvas>
     with SingleTickerProviderStateMixin {
   late final AnimationController _ambientController;
 
-  // 【注解】@override：覆写 `State.initState`，启动 8 秒周期无限循环的环境呼吸相位（`0.0 -> 1.0`）。
+  // 【注解】@override（Dart 内置注解）：覆写 `State.initState`，启动 8 秒周期循环的环境呼吸相位（`0.0 -> 1.0`）。
   @override
   void initState() {
     super.initState();
@@ -247,28 +235,27 @@ class _InteractiveStylizedAvatarCanvasState
     )..repeat();
   }
 
-  // 【注解】@override：覆写 `State.dispose`，释放环境动画控制器防止 Ticker 泄漏。
+  // 【注解】@override（Dart 内置注解）：覆写 `State.dispose`，释放环境动画控制器避免 Ticker 泄漏。
   @override
   void dispose() {
     _ambientController.dispose();
     super.dispose();
   }
 
-  // 【注解】@override：覆写 `State.build`，隔离独立光栅层并每帧驱动 7 层 `CustomPaint` 渲染。
+  // 【注解】@override（Dart 内置注解）：覆写 `State.build`，用独立绘制边界隔离 7 层 `CustomPaint` 的高频重绘。
   @override
   Widget build(BuildContext context) {
     final tokens = context.flspTokens;
-    // 【Widget】RepaintBoundary（Flutter 官方独立绘制缓存边界）：把这个每秒 60 到 120 帧持续呼吸重绘的 3D 舞台隔离到单独的 GPU 图层里，
-    // 防止背景动画每帧刷新时连带着让上方的悬浮胶囊导航栏、履历时间线和右侧杂志画廊一起跟着重绘。
+    // 【Widget】RepaintBoundary（Flutter 官方独立绘制缓存边界）：把这个每秒 60 到 120 帧持续呼吸重绘的 3D 舞台隔离到独立图层里，
+    // 防止背景动画刷新时连累上方的悬浮导航栏、履历时间线和右侧杂志画廊一起重绘。
     return RepaintBoundary(
-      // 【Widget】child（被独立图层边界隔离开的高频呼吸动画画布）：把每帧重绘的开销严格限制在当前舞台图层内部。
-      // 【Widget】AnimatedBuilder（Flutter 官方动画监听局部重建器）：监听 8 秒循环的 `_ambientController` 相位变化，
-      // 每次只重新构建里面的轻量 `CustomPaint` 描述，不打扰外层页面或兄弟组件。
+      // 【Widget】AnimatedBuilder（Flutter 官方动画局部重建器）：监听 8 秒循环的 `_ambientController` 相位变化，
+      // 每次只重建内部的轻量 `CustomPaint`，不打扰外层页面树。
       child: AnimatedBuilder(
         animation: _ambientController,
         builder: (context, _) {
-          // 【Widget】CustomPaint（Flutter 官方底层画布直绘组件）：把绘制工作直接交给 `_StylizedAvatarStagePainter`，
-          // 用一次性的路径与着色器命令画出七层电影光影和 3D 视差人物，比堆叠几十个普通容器流畅得多。
+          // 【Widget】CustomPaint（Flutter 官方底层画布直绘组件）：把绘制工作交给 `_StylizedAvatarStagePainter`，
+          // 用路径和着色器直接画出 7 层电影光影与 2.5D 视差人物，比堆叠大量容器更流畅。
           return CustomPaint(
             painter: _StylizedAvatarStagePainter(
               tokens: tokens,
@@ -276,8 +263,7 @@ class _InteractiveStylizedAvatarCanvasState
               ambientPhase: _ambientController.value,
               compactMobileDock: widget.compactMobileDock,
             ),
-            // 【Widget】child（用来给画布提供全屏尺寸的空占位节点）：把父容器的全部可用宽高传给 `CustomPaint` 作为画布大小。
-            // 【Widget】SizedBox.expand（Flutter 官方撑满父容器尺寸盒）：强制占满父级给出的最大宽高，避免 `CustomPaint` 没有子组件时宽高退化成零而什么都画不出来。
+            // 【Widget】SizedBox.expand（Flutter 官方撑满父容器尺寸盒）：强制占满父容器最大宽高，避免 `CustomPaint` 没有子组件时宽高退化为零。
             child: const SizedBox.expand(),
           );
         },
@@ -286,18 +272,14 @@ class _InteractiveStylizedAvatarCanvasState
   }
 }
 
-/// 7 层电影级黑·青·橙 3D 视差舞台核心 `CustomPainter` 绘制引擎。
-///
-/// 【逐层渲染管线（Painter's Algorithm 画家算法，由远及近叠绘）】
-/// - Layer 1：全屏黑曜石 -> 深海青 -> 暖日落橙五色流动线性渐变背板；
-/// - Layer 2：双动态大气径向散景光斑（左中荧光青呼吸光 + 右下暖橙背光，随 `dock` 与 `isSpeaking` 漂移增强）；
-/// - Layer 3：4 阶段摄影机数学解算（桌面左 28% / 移动顶 30% 锚点、近景正弦放大、多关键帧偏航/俯仰角）；
-/// - Layer 4：人物背后的倾斜双层全息轨道环 + 公转发光卫星节点（强化 3D 纵深与旋转空间感）；
-/// - Layer 5：2.5D 球面视差风格化半身像（呼吸光晕 -> 科技夹克与双色轮廓光 -> 颈部 -> 反向视差双耳
-///           -> 电影冷暖双面光头部与轮廓光 -> 贝塞尔发型与流光高光 -> 透视压扁双眼与鼠标瞳孔追踪
-///           -> 开发者极简眼镜 -> 鼻梁 -> 说话声波口型/呼吸微笑）；
-/// - Layer 6：Stage 2 右侧暗青渐晕护眼遮罩（确保无卡片 `Résumé` 暖白文字始终保持 AA+ 高可读性）；
-/// - Layer 7：基于 LCG 伪随机数的零分配确定性电影胶片细颗粒纹理。
+/// 7 层黑·青·橙 2.5D 视差舞台绘制器，按从远到近的画家算法依次绘制：
+/// - 第 1 层：黑曜石 -> 深海青 -> 暖日落橙五色流动渐变底板；
+/// - 第 2 层：双动态径向散景光斑（左中荧光青光 + 右下暖橙背光）；
+/// - 第 3 层：四阶段摄影机位置、景别缩放与多关键帧偏航/俯仰角计算；
+/// - 第 4 层：人物背后的双层倾斜全息轨道环与公转暖橙卫星光点；
+/// - 第 5 层：2.5D 球面视差人物半身像（光晕、夹克、颈部、双耳、冷暖双面光头部、发型、追焦双眼、眼镜、鼻梁与口型）；
+/// - 第 6 层：Stage 2 右侧暗青渐晕护眼遮罩，保证无卡片暖白文字清晰易读；
+/// - 第 7 层：基于线性同余伪随机数的确定性电影胶片细颗粒纹理。
 class _StylizedAvatarStagePainter extends CustomPainter {
   const _StylizedAvatarStagePainter({
     required this.tokens,
@@ -309,35 +291,34 @@ class _StylizedAvatarStagePainter extends CustomPainter {
   final FlspThemeTokens tokens;
   final AvatarStageState state;
 
-  /// 8 秒周期环境动画归一化相位 `∈ [0.0, 1.0)`。
+  /// 8 秒周期环境动画归一化相位（`0.0..1.0`）。
   final double ambientPhase;
   final bool compactMobileDock;
 
-  // 【注解】@override：覆写 `CustomPainter.paint`，按画家算法由背景至前景依次执行 7 层 Canvas 绘制指令。
+  // 【注解】@override（Dart 内置注解）：覆写 `CustomPainter.paint`，由远及近依次执行 7 层 Canvas 绘制指令。
   @override
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
     final orbit = state.orbitProgress.clamp(0.0, 1.0);
-    // 对 Stage 3 停靠进度施加 `easeInOutCubic` 缓动，使镜头拉远与平移动作如电影滑轨般起止柔和
+    // 对 Stage 3 停靠进度应用 `easeInOutCubic` 缓动，让镜头拉远和平移起止更柔和。
     final dock = Curves.easeInOutCubic.transform(
       state.dockProgress.clamp(0.0, 1.0),
     );
-    // 1 周期/8秒 柔和正弦呼吸波 ∈ [-1.0, +1.0]
+    // 每 8 秒一周期的柔和正弦呼吸波（`-1.0..+1.0`）。
     final breathe = math.sin(ambientPhase * math.pi * 2.0);
-    // AI 发言时触发 8 周期/8秒（1Hz）高频声波脉冲 ∈ [0.10, 1.0]，静默时严格为 0.0
+    // AI 发言时触发每秒 1 次的声波脉冲（`0.10..1.0`），静默时为 `0.0`。
     final speakingPulse = state.isSpeaking
         ? (0.55 + 0.45 * math.sin(ambientPhase * math.pi * 16.0))
         : 0.0;
 
     // =========================================================================
-    // Layer 1：电影感 黑曜石 -> 深海松石青 -> 暖日落橙 五色流动底板
+    // 第 1 层：黑曜石 -> 深海松石青 -> 暖日落橙五色流动底板
     // =========================================================================
     final bgPaint = Paint()..shader = tokens.stageGradient.createShader(rect);
     canvas.drawRect(rect, bgPaint);
 
     // =========================================================================
-    // Layer 2：双动态大气径向散景氛围光（左中青光 + 右下暖橙背光）
-    // 【原理】光心随 `dock` 左移保持紧跟停靠后的人物，随 `breathe` 微漂，并在 AI 发言时提升透明度脉冲！
+    // 第 2 层：双动态大气径向散景氛围光（光心随 `dock` 左移紧跟人物，并在 AI 发言时增强脉冲）
     // =========================================================================
     final cyanLightCenter = Offset(
       size.width * (0.28 - dock * 0.10 + breathe * 0.015),
@@ -374,11 +355,11 @@ class _StylizedAvatarStagePainter extends CustomPainter {
     canvas.drawRect(rect, orangeBokeh);
 
     // =========================================================================
-    // Layer 3：四阶段 3D 摄影机锚点、景别缩放与多关键帧偏航/俯仰（Yaw/Pitch）解算
+    // 第 3 层：四阶段摄影机中心位置、景别缩放与偏航/俯仰角计算
     // =========================================================================
-    // 水平锚点轨迹：
-    // - 桌面端：Stage 1 正中 (50%) -> Stage 2 让出右侧时间线移至偏左 (33%) -> Stage 3/4 精准停靠左 28% 视窗中心 (14.5%)
-    // - 移动端：始终保持水平居中 (50%)
+    // 水平位置轨迹：
+    // - 桌面端：Stage 1 居中 (50%) -> Stage 2 让出右侧时间线移向偏左 (33%) -> Stage 3/4 停靠左侧 28% 视窗中心 (14.5%)；
+    // - 移动端：始终保持水平居中 (50%)。
     final anchorX = compactMobileDock
         ? ui.lerpDouble(size.width * 0.50, size.width * 0.50, dock)!
         : ui.lerpDouble(
@@ -386,9 +367,9 @@ class _StylizedAvatarStagePainter extends CustomPainter {
             size.width * 0.145,
             dock,
           )!;
-    // 垂直锚点轨迹：
-    // - 桌面端：微幅上下调整，最终稳居中偏下 (52%) 避开顶部悬浮栏
-    // - 移动端：Stage 3/4 上提至顶 30% 视窗中心 (18%)，为下方 70% 内容抽屉让路
+    // 垂直位置轨迹：
+    // - 桌面端：小幅调整后停在中偏下 (52%) 避开顶部悬浮栏；
+    // - 移动端：Stage 3/4 上移到顶部 30% 视窗中心 (18%)，为下方 70% 内容面板让位。
     final anchorY = compactMobileDock
         ? ui.lerpDouble(
             ui.lerpDouble(size.height * 0.48, size.height * 0.44, orbit)!,
@@ -401,9 +382,9 @@ class _StylizedAvatarStagePainter extends CustomPainter {
             dock,
           )!;
 
-    // 基准头部半径取视口短边的 20%，天然适配横屏、竖屏与超宽屏比例
+    // 基准头部半径取视口短边的 20%，自然适配横屏、竖屏和超宽屏。
     final baseRadius = math.min(size.width, size.height) * 0.20;
-    // 景别缩放曲线：Stage 1 中景 (1.0) -> Stage 2 正弦拱形推进至特写峰值 (~1.44) -> Stage 3/4 拉远为停靠中景 (0.84 / 移动 0.52)
+    // 景别缩放：Stage 1 中景 (1.0) -> Stage 2 推进至特写峰值 (~1.44) -> Stage 3/4 拉远为停靠中景 (0.84 / 移动 0.52)。
     final closeupScale = 1.0 + math.sin(orbit * math.pi * 0.85) * 0.44;
     final scale = ui.lerpDouble(
       closeupScale,
@@ -411,9 +392,8 @@ class _StylizedAvatarStagePainter extends CustomPainter {
       dock,
     )!;
 
-    // 多关键帧偏航角（Yaw，负值朝左、正值朝右）：
-    // Stage 2 环绕期间适当衰减鼠标干扰权重（`pointerInfluence` 降至 0.55），让主镜头环绕保持电影稳定感；
-    // Stage 4 停靠左 28% 时默认偏向右侧 `+0.26` 望向右侧 72% 杂志面板，产生“数字分身注视内容”的巧妙构图！
+    // 多关键帧偏航角（负值朝左、正值朝右）：Stage 2 适当降低鼠标权重以保持环绕镜头稳定；
+    // Stage 4 停靠在左侧时默认朝右偏 `+0.26`，形成数字分身注视右侧内容面板的构图。
     final orbitYaw = _evaluateOrbitYaw(orbit);
     final pointerInfluence = 1.0 - orbit * 0.45;
     final yaw = ui.lerpDouble(
@@ -421,7 +401,7 @@ class _StylizedAvatarStagePainter extends CustomPainter {
       0.26 + state.pointerOffset.dx * 0.14,
       dock,
     )!;
-    // 俯仰角（Pitch，正值低头、负值抬头）：融合环绕轻点头、鼠标垂直追踪与 AI 说话微点头律动
+    // 俯仰角（正值低头、负值抬头）：融合环绕轻点头、鼠标垂直追踪以及 AI 发言时的轻微点头律动。
     final pitch = ui.lerpDouble(
       math.sin(orbit * math.pi * 1.5) * 0.12 +
           state.pointerOffset.dy * 0.18 * pointerInfluence,
@@ -429,12 +409,12 @@ class _StylizedAvatarStagePainter extends CustomPainter {
       dock,
     )!;
 
-    // 将 ±4px 轻缓呼吸浮动叠加到最终头像中心坐标
+    // 给最终头像中心叠加 `±4px` 的轻缓呼吸浮动。
     final center = Offset(anchorX, anchorY + breathe * 4.0);
     final headRadius = baseRadius * scale;
 
     // =========================================================================
-    // Layer 4：人物背后双层倾斜全息轨道环（强化 3D 空间深度与旋转参照物）
+    // 第 4 层：人物背后双层倾斜全息轨道环（强化空间纵深与旋转参照物）
     // =========================================================================
     _drawOrbitalRings(
       canvas: canvas,
@@ -446,7 +426,7 @@ class _StylizedAvatarStagePainter extends CustomPainter {
     );
 
     // =========================================================================
-    // Layer 5：2.5D 视差风格化人物半身像（肩颈、冷暖电影光头部、发型、追焦双眼、眼镜与口型）
+    // 第 5 层：2.5D 视差人物半身像（肩颈、冷暖双面光头部、发型、追焦双眼、眼镜与口型）
     // =========================================================================
     _drawStylizedCharacterBust(
       canvas: canvas,
@@ -459,8 +439,7 @@ class _StylizedAvatarStagePainter extends CustomPainter {
     );
 
     // =========================================================================
-    // Layer 6：Stage 2 右侧暗青渐晕护眼遮罩（仅在 orbit>0 且尚未停靠时线性显现）
-    // 【作用】为无卡片悬浮 `Résumé` 暖白文字压暗局部高光背景，确保任何屏宽下均满足 WCAG AA+ 对比度
+    // 第 6 层：Stage 2 右侧暗青渐晕遮罩（压暗右侧高光背景，保证无卡片暖白文字清晰可读）
     // =========================================================================
     final scrimStrength = (orbit * (1.0 - dock)).clamp(0.0, 1.0);
     if (scrimStrength > 0.01) {
@@ -477,7 +456,7 @@ class _StylizedAvatarStagePainter extends CustomPainter {
     }
 
     // =========================================================================
-    // Layer 7：轻量级确定性电影胶片细颗粒纹理（赋予纯矢量画布胶片呼吸质感）
+    // 第 7 层：轻量确定性电影胶片细颗粒纹理
     // =========================================================================
     _drawFineFilmGrain(canvas, size);
   }
@@ -567,14 +546,11 @@ class _StylizedAvatarStagePainter extends CustomPainter {
     canvas.restore();
   }
 
-  /// 绘制 Layer 5 2.5D 球面视差风格化人物半身像（从背景光晕到前景五官按深度顺序叠绘）。
+  /// 绘制第 5 层 2.5D 球面视差人物半身像（按深度顺序从后方光晕画到前景五官）。
   ///
-  /// 【2.5D 伪三维视差数学原理】
-  /// 将人脸近似为半径 `r` 的球面：不同深度（Z 轴）的部位乘以不同的水平视差系数 `featureShiftX = yaw * r * 0.42`：
-  /// - 位于后方的颈部/双耳乘以较小或反向系数（`0.12~0.15`，且背侧耳朵水平宽度按 `1 ± yaw` 透视收窄）；
-  /// - 位于正面的双眼乘以 `1.0`；
-  /// - 凸出于面部的鼻尖乘以更大系数 `1.08~1.24`；
-  /// 由此在纯 2D Canvas 上呈现出极其逼真的立体转头透视深度！
+  /// 【作用与原理】把人脸近似成半径 `r` 的球面，让不同前后的五官乘上不同的水平位移系数 `featureShiftX = yaw * r * 0.42`：
+  /// 靠后的颈部与双耳系数较小（`0.12~0.15`，背侧耳朵还会透视收窄）；正面的双眼为 `1.0`；突出的鼻尖为 `1.08~1.24`。
+  /// 这样在纯 2D Canvas 上也能呈现自然立体的转头透视效果。
   void _drawStylizedCharacterBust({
     required Canvas canvas,
     required Offset center,
@@ -1004,12 +980,10 @@ class _StylizedAvatarStagePainter extends CustomPainter {
     canvas.restore();
   }
 
-  /// 绘制 Layer 7 零额外堆分配的确定性电影胶片细颗粒纹理。
+  /// 绘制第 7 层确定性电影胶片细颗粒纹理。
   ///
-  /// 【算法与性能亮点】
-  /// 1) 使用固定初始种子 `1337` 的线性同余伪随机数生成器（LCG：`seed = (seed * 1103515245 + 12345) & 0x7fffffff`），
-  ///    确保每帧颗粒分布空间稳定不闪烁，且完全不依赖 `math.Random()` 分配对象；
-  /// 2) 循环外仅创建两个复用 `Paint`（极淡亮粒 + 极淡暗粒），以 `46px` 步距铺设稀疏颗粒，渲染耗时 < 0.2ms！
+  /// 【作用与原理】使用固定种子 `1337` 的线性同余伪随机数计算稀疏颗粒位置，不额外创建 `math.Random` 对象，
+  /// 循环外只复用一亮一暗两支画笔，以 `46px` 步距绘制，既保持画面颗粒空间稳定不闪烁，也把每帧耗时控制在毫秒以内。
   void _drawFineFilmGrain(Canvas canvas, Size size) {
     final lightDot = Paint()..color = const Color(0x09FFFFFF);
     final darkDot = Paint()..color = const Color(0x0B000000);
@@ -1029,7 +1003,7 @@ class _StylizedAvatarStagePainter extends CustomPainter {
     }
   }
 
-  // 【注解】@override：覆写 `CustomPainter.shouldRepaint`，仅当舞台快照、环境呼吸相位或移动端停靠模式变化时才重绘。
+  // 【注解】@override（Dart 内置注解）：覆写 `CustomPainter.shouldRepaint`，仅当舞台状态快照、呼吸相位或停靠模式发生变化时才重绘。
   @override
   bool shouldRepaint(covariant _StylizedAvatarStagePainter oldDelegate) {
     return oldDelegate.state != state ||
@@ -1038,59 +1012,57 @@ class _StylizedAvatarStagePainter extends CustomPainter {
   }
 }
 
-/// 【双引擎对照方案 B】零解码延迟的 Blender `.webp` 预加载序列帧渲染引擎。
+// 【分区】内置渲染方案 B：预加载 Blender 序列帧渲染引擎
+
+/// 基于预加载内存图像帧的 Blender `.webp` 序列帧渲染引擎。
 ///
-/// - 为什么 Apple 官网等顶级 3D 滚轮叙事页面在离线渲染路径下采用「序列帧」而非 `<video>` 标签？
-///   【原理 / 音视频编解码底层真相】[取舍]
-///   MP4/WebM 视频依赖帧间预测压缩（GOP / I-Frame + P/B-Frame），用户向下正放尚可顺序解码，
-///   但一旦**向上倒放滚轮**或顶栏快速回退，解码器必须频繁跳回前一个关键帧（I-Frame）重解整段 GOP，
-///   极易引发严重掉帧与黑屏闪烁！而把 Blender 导出的 120~180 张轻量 `.webp` 预解码为内存 `List<ui.Image>` 后，
-///   经 `CustomPaint` 按进度做 `O(1)` 数组下标直绘，正放、倒放与 Animated Scrub Jump 均稳锁 60fps 零闪烁！
-/// - 优雅降级设计：当资产目录尚未放入序列帧（`frames.isEmpty`）时，自动无缝回退至 [fallback] 矢量引擎。
+/// 【对比学习】为什么许多 3D 滚轮展示页在离线渲染路线下用「序列帧」而不是 `<video>` 视频标签？
+/// 因为 MP4/WebM 视频依赖帧间压缩（关键帧与预测帧），向下正放能顺序解码，但一旦向上滚轮倒放或快速跳转，
+/// 解码器必须反复跳回前一个关键帧重新解码整段画面，容易出现明显掉帧和黑屏闪烁；
+/// 把导出的 `.webp` 图片提前解码为内存 `List<ui.Image>` 后，按进度直接按数组下标绘制，正放和倒放都能稳定保持 60fps。
+/// 【规则级别】[架构取舍] 当资产目录还没放入序列帧（`frames.isEmpty`）时，自动回退到 `fallback` 矢量引擎。
 class FrameSequenceAvatarStage implements AvatarStageRenderer {
   const FrameSequenceAvatarStage({
     required this.frames,
     this.fallback = const InteractiveStylizedAvatarStage(),
   });
 
-  /// 预解码驻留内存的 `ui.Image` 序列帧列表（按时间轴由第 0 帧至末帧排序）。
+  /// 按时间轴从第 0 帧到末帧预解码驻留在内存中的 `ui.Image` 列表。
   final List<ui.Image> frames;
 
-  /// 当 `frames` 为空时的自动降级渲染引擎（默认无缝回退到 [InteractiveStylizedAvatarStage]）。
+  /// 当 `frames` 为空时的回退渲染引擎，默认使用 `InteractiveStylizedAvatarStage`。
   final AvatarStageRenderer fallback;
 
-  // 【注解】@override：实现策略接口 `AvatarStageRenderer.buildStage`，将进度轴 `O(1)` 映射到对应 `ui.Image` 帧。
+  // 【注解】@override（Dart 内置注解）：实现策略接口 `AvatarStageRenderer.buildStage`，把进度直接换算为对应图像帧下标。
   @override
   Widget buildStage(BuildContext context, AvatarStageState state) {
     if (frames.isEmpty) {
       return fallback.buildStage(context, state);
     }
-    // 组合 Stage 2 环绕权重（78%）与 Stage 3 停靠权重（22%）为连续归一化序列帧索引
+    // 组合 Stage 2 环绕权重（78%）与 Stage 3 停靠权重（22%）得到 `0.0..1.0` 的归一化帧索引。
     final normalized =
         (state.orbitProgress * 0.78 + state.dockProgress * 0.22).clamp(0.0, 1.0);
     final frameIndex = (normalized * (frames.length - 1)).round();
-    // 【Widget】RepaintBoundary：隔离全屏位图序列帧绘制层，避免触发上层 UI 叠层重绘。
+    // 【Widget】RepaintBoundary（Flutter 官方独立绘制缓存边界）：把全屏位图帧绘制隔离在独立图层内，避免连累上层文字和按钮重绘。
     return RepaintBoundary(
-      // 【Widget】child（受合成边界隔离的单帧位图直绘画布）：每帧仅做单次 GPU 纹理贴图。
-      // 【Widget】CustomPaint：挂载 [FrameSequencePainter] 将命中帧以 `BoxFit.cover` 铺满视口。
+      // 【Widget】CustomPaint（Flutter 官方底层画布直绘组件）：挂载 `FrameSequencePainter` 将命中的那一帧以 `BoxFit.cover` 铺满视口。
       child: CustomPaint(
         painter: FrameSequencePainter(frame: frames[frameIndex]),
-        // 【Widget】child（强制撑满父级视口约束的空占位节点）：确保 `FrameSequencePainter.paint` 拿到完整屏幕尺寸来铺绘序列帧。
-        // 【Widget】SizedBox.expand（Flutter 官方撑满父容器尺寸盒）：零绘制开销直接把父容器的最大宽高交给画布铺满全屏。
+        // 【Widget】SizedBox.expand（Flutter 官方撑满父容器尺寸盒）：把父容器的全部宽高传给画布铺满全屏。
         child: const SizedBox.expand(),
       ),
     );
   }
 }
 
-/// [FrameSequenceAvatarStage] 底层专用的极简高性能单帧 `ui.Image` 直绘 `CustomPainter`。
+/// `FrameSequenceAvatarStage` 专用的单帧 `ui.Image` 直绘 `CustomPainter`。
 class FrameSequencePainter extends CustomPainter {
   const FrameSequencePainter({required this.frame});
 
-  /// 当前滚轮进度命中的已解码内存纹理帧（可空以防御极端异步未就绪场景）。
+  /// 当前滚轮进度命中的已解码内存图像帧，允许为 `null` 以防异步未就绪。
   final ui.Image? frame;
 
-  // 【注解】@override：覆写 `CustomPainter.paint`，调用 Flutter 官方 `paintImage` 以 `BoxFit.cover` 零变形满屏铺绘当前帧。
+  // 【注解】@override（Dart 内置注解）：覆写 `CustomPainter.paint`，调用 `paintImage` 以 `BoxFit.cover` 等比铺满画布。
   @override
   void paint(Canvas canvas, Size size) {
     final image = frame;
@@ -1103,7 +1075,7 @@ class FrameSequencePainter extends CustomPainter {
     );
   }
 
-  // 【注解】@override：覆写 `CustomPainter.shouldRepaint`，仅当帧指针切换为另一张 `ui.Image` 时才触发重绘，同帧零重复提交 GPU！
+  // 【注解】@override（Dart 内置注解）：覆写 `CustomPainter.shouldRepaint`，只在命中的图像帧变成另一张时才重绘。
   @override
   bool shouldRepaint(covariant FrameSequencePainter oldDelegate) =>
       oldDelegate.frame != frame;

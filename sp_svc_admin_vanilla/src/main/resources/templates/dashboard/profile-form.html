@@ -1,11 +1,14 @@
 <!--/*
   ==============================================================================
-  【L1 文件定位】仪表盘个人档案快捷编辑表单碎片（templates/dashboard/profile-form.html）
+  【文件定位】仪表盘个人档案快捷编辑表单片段（sp_svc_admin_vanilla/src/main/resources/templates/dashboard/profile-form.html）
   ------------------------------------------------------------------------------
-  - 职责：封装对应 ProfileForm 对象的个人档案快捷编辑卡片，既回显原数据又接收修改，提交后同步更新 sp_svc_resume 并刷新缓存。
-  - 上下游引用：
-    * 被 templates/dashboard/index.html 通过 `th:replace="~{dashboard/profile-form :: form}"` 嵌入；
-    * 提交至 POST /admin/profile，由 ResumeAdminController#updateProfile 处理并 PRG 重定向。
+  - 所属层级：Thymeleaf 服务端渲染视图层 -> 仪表盘业务域片段。
+  - 【作用与原理】
+    使用 Thymeleaf 的 th:object="${profileForm}" 与 th:field="*{...}" 语法，把控制器放入 Model 的 ProfileForm 实例
+    双向映射到各个输入框和复选框：页面打开时自动回显下游当前档案，管理员修改后通过 POST /admin/profile 提交更新。
+  - 【调用链路】
+    * 页面组装：被 templates/dashboard/index.html 通过 th:replace="~{dashboard/profile-form :: form}" 引入；
+    * 表单提交：POST /admin/profile（由 th:action 自动补齐隐藏域 _csrf）-> ResumeAdminController#updateProfile 校验并调用下游简历服务 -> PRG 302 跳转回 /admin 展示 Flash 横幅。
   ==============================================================================
 */-->
 <!DOCTYPE html>

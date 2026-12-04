@@ -1,20 +1,19 @@
 // =============================================================================
-// 【L1 文件定位】Stage 4 共享专栏视图「02 技术栈与架构」（fl_pkg_widget/lib/src/views/skills_section_view.dart）
+// 【文件定位】Stage 4 共享专栏视图「02 技术栈与架构」（fl_pkg_widget/lib/src/views/skills_section_view.dart）
 // -----------------------------------------------------------------------------
-// - 职责：作为完全独立于任何状态管理框架的纯展示无状态组件，负责呈现后端 MyBatis 持久化的
-//   技能熟练度矩阵、可选的 MyBatis 分组聚合统计概览条、分类胶囊筛选器、交错淡入动画与声明式
-//   补间进度条，并在列表底部通过 `GlassCard` + `ResponsiveGrid` 展示前后端对称 Monorepo 拓扑表。
-// - 设计与组件亮点：
-//   1) 全部业务数据（`skills`、`analytics`、`selectedCategory`）与筛选回调（`onCategorySelected`）
-//      均从外部注入，使得 Bloc、Cubit、Riverpod 三套前端应用只需传递当前状态即可零代码复用；
-//   2) 同步消费 `ResumeRepository` 并发拉回的 `ResumeAnalyticsDto` 聚合统计，既保留原有的视觉节奏，
-//      又把后端 MyBatis `GROUP BY` 的真实统计指标直观展示给面试官；
-//   3) 综合示范 `Wrap`、`TweenAnimationBuilder` + `FractionallySizedBox`、`FadeSlideEntrance`、
-//      `GlassCard` 与容器级 `ResponsiveGrid` 等 Flutter 核心布局与动效组件。
-// - 上下游联动：
-//   * 上游挂载方：`PortfolioShellView`（桌面端第 2 栏及移动端底部抽屉第 2 个标签页）；
-//   * 上游数据模型：消费 `da_pkg_common` 中的 `SkillDto` 与 `ResumeAnalyticsDto`；
-//   * 下游视觉积木：组合复用本包内的 `EditorialColumn`、`FadeSlideEntrance`、`GlassCard`、`ResponsiveGrid`。
+// - 所属层级：前端 UI 展示层 -> 共享专栏视图（views/）。
+// - 【作用与原理】
+//   本组件是无状态的纯展示视图，负责渲染「02 技术栈与架构」专栏：
+//   顶部展示技能分类筛选胶囊和后端分组统计摘要条，中部用交错入场动画配合声明式进度条展示每项技能，
+//   底部再用磨砂卡片与自适应多列栅格展示前后端对称的 Monorepo 模块对照表。
+// - 【依赖来源】
+//   * `skills`、`analytics`、`selectedCategory` 均由 `PortfolioShellView` 从三套前端应用的状态层读取后传入；
+//   * `onCategorySelected` 回调由外层状态层接收，用来更新筛选分类并重新过滤技能列表。
+// - 【调用链路】
+//   `PortfolioShellView`（桌面第 2 栏 / 移动第 2 个标签页）──▶ `SkillsSectionView`
+//   ──▶ `EditorialColumn` + `_CategoryFilterChip` + `_AnalyticsSummaryStrip` + `FadeSlideEntrance` + `GlassCard` + `ResponsiveGrid`。
+// - 【数据流向】
+//   技能列表与统计报表向下流入组件渲染；用户点击分类胶囊时通过 `onCategorySelected` 把分类名或 `null` 回传给外层状态层。
 // =============================================================================
 
 import 'package:da_pkg_common/da_pkg_common.dart';
@@ -26,12 +25,14 @@ import '../components/glass_card.dart';
 import '../layout/responsive_container.dart';
 import '../theme/flsp_theme.dart';
 
-/// Stage 4 第二专栏「02 技术栈与架构」纯展示无状态共享视图组件。
+// 【分区】02 技术栈与架构共享专栏视图
+
+/// Stage 4 第二专栏「02 技术栈与架构」纯展示无状态共享视图。
 ///
-/// 分类筛选条件由外层状态管理层持有并通过 `selectedCategory` 与 `onCategorySelected` 双向驱动，
-/// 本组件保持百分之百纯函数式渲染，便于在任意架构版本与单元测试中直接复现不同筛选状态。
+/// 【作用与原理】本组件不保留任何内部可变状态，分类筛选值完全由外部通过 `selectedCategory` 和 `onCategorySelected` 控制，
+/// 方便三套前端应用直接复用，也方便单元测试直接验证不同筛选状态下的渲染结果。
 class SkillsSectionView extends StatelessWidget {
-  /// 构造技术栈与架构共享专栏视图，接收技能列表、可选聚合报表、当前筛选分类与切换回调。
+  /// 创建「02 技术栈与架构」专栏视图，接收技能列表、可选统计报表、当前筛选分类与切换回调。
   const SkillsSectionView({
     super.key,
     required this.skills,
@@ -41,59 +42,55 @@ class SkillsSectionView extends StatelessWidget {
     this.showRightDivider = true,
   });
 
-  /// 全量技能条目列表，由后端 MyBatis 持久层或离线演示常量集提供。
+  /// 全部技能列表，来自后端简历微服务或本地演示常量。
   final List<SkillDto> skills;
 
-  /// 可选的简历与技能分类聚合报表，非空时在筛选芯片下方展示精炼的统计概览条。
+  /// 可选的简历全局统计报表，非空时在筛选胶囊下方显示一行统计摘要条。
   final ResumeAnalyticsDto? analytics;
 
-  /// 当前激活的技能分类名称；为 `null` 时表示不设过滤条件并展示全部技能条目。
+  /// 当前选中的技能分类名称；为 `null` 时表示查看全部分类。
   final String? selectedCategory;
 
-  /// 用户点击分类筛选胶囊时触发的回调；传入 `null` 代表切回「全部」视图。
+  /// 用户点击分类筛选胶囊时触发的回调，传入 `null` 表示恢复查看全部技能。
   final ValueChanged<String?> onCategorySelected;
 
-  /// 是否在桌面端专栏右侧绘制一像素流光竖向分割线；移动端单栏模式下通常传 `false`。
+  /// 是否在桌面端右侧绘制 1 像素青橙渐变细竖线分隔邻栏；移动端标签页模式传 `false`。
   final bool showRightDivider;
 
-  // 【注解】@override（Dart 核心内置注解）：准确覆写 `StatelessWidget.build`，组装专栏外壳、
-  // 分类筛选芯片流、可选聚合指标条、交错技能熟练度列表以及底部对称架构拓扑卡片。
+  // 【注解】@override（Dart 内置注解）：覆写 `StatelessWidget.build`，组装专栏容器、分类胶囊流、统计摘要条、交错技能列表和架构对照卡片。
   @override
   Widget build(BuildContext context) {
     final tokens = context.flspTokens;
-    // 借助 Dart 集合字面量去重并严格保留后端返回的分类出现顺序，避免每次重绘打乱芯片排布。
+    // 用集合字面量去重并保持后端返回的分类顺序，避免每次重绘打乱筛选胶囊排列。
     final categories = <String>{for (final s in skills) s.category}.toList();
     final filtered = selectedCategory == null
         ? skills
         : skills.where((s) => s.category == selectedCategory).toList();
     final selectedStat = _findSelectedCategoryStat();
 
-    // 【Widget】EditorialColumn（本包自定义 Stage 4 杂志专栏骨架组件）：统一规范「02」序号、
-    // 标题排印层级、顶部悬浮顶栏安全留白以及右侧细分割线。
+    // 【Widget】EditorialColumn（本包自定义杂志画廊专栏容器）：统一排布「02」序号、主副标题、顶部避让留白与桌面右侧细分割线。
     return EditorialColumn(
       indexLabel: '02',
       title: '技术栈与架构',
       subtitle: 'Java 25 / Spring Boot 4 微服务基座 ↔ Flutter 3.50 / Dart 3.14 跨端工作区',
       showRightDivider: showRightDivider,
-      // 【Widget】Column（Flutter 官方垂直线性布局组件）：上方放置固定高度的分类芯片流与可选统计摘要，
-      // 下方通过 `Expanded` 把全部剩余高度交给可独立滚动的技能进度条与架构拓扑列表。
+      // 【Widget】Column（Flutter 官方垂直线性布局）：上方放分类筛选胶囊与可选统计摘要条，下方用 `Expanded` 把剩余高度交给滚动技能列表。
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          // 【Widget】Wrap（Flutter 官方流式自动换行布局组件）：在分类数量增加或面板宽度变窄时自动折行，
-          // 彻底避免使用 `Row` 拼接多个筛选胶囊造成的水平溢出异常。
+          // 【Widget】Wrap（Flutter 官方流式换行布局）：分类变多或面板变窄时自动折行，避免普通 `Row` 横向溢出。
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: <Widget>[
-              // 【Widget】_CategoryFilterChip（本文件私有分类筛选胶囊组件）：选中「全部」时传回 `null` 清除过滤。
+              // 【Widget】_CategoryFilterChip（本文件私有分类筛选胶囊）：点击「全部」时传回 `null` 清除过滤条件。
               _CategoryFilterChip(
                 label: '全部 (${skills.length})',
                 selected: selectedCategory == null,
                 onTap: () => onCategorySelected(null),
               ),
               for (final category in categories)
-                // 【Widget】_CategoryFilterChip（本文件私有分类筛选胶囊组件）：再次点击已激活分类自动取消筛选。
+                // 【Widget】_CategoryFilterChip（本文件私有分类筛选胶囊）：再次点击已选中的分类会自动取消筛选回到全部。
                 _CategoryFilterChip(
                   label: category,
                   selected: selectedCategory == category,
@@ -104,58 +101,53 @@ class SkillsSectionView extends StatelessWidget {
             ],
           ),
           if (analytics != null) ...<Widget>[
-            // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：筛选芯片流与聚合指标条间的 10 像素间距。
+            // 【Widget】SizedBox（Flutter 官方固定留白盒）：筛选胶囊流与统计摘要条之间的 10 像素间距。
             const SizedBox(height: 10),
-            // 【Widget】_AnalyticsSummaryStrip（本文件私有聚合指标条组件）：将后端 MyBatis 分组聚合产出
-            // 的技能总数、项目总数或当前选中分类的平均/最高熟练度以极简等宽徽标呈现出来。
+            // 【Widget】_AnalyticsSummaryStrip（本文件私有统计摘要条）：展示后端分组统计出的总数或当前分类均分与峰值。
             _AnalyticsSummaryStrip(
               analytics: analytics!,
               selectedCategoryStat: selectedStat,
             ),
           ],
-          // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：头部筛选区与下方滚动技能列表间的 18 像素留白。
+          // 【Widget】SizedBox（Flutter 官方固定留白盒）：头部筛选区与下方滚动技能列表之间的 18 像素留白。
           const SizedBox(height: 18),
-          // 【Widget】Expanded（Flutter 官方弹性空间分配组件）：为下方 `ListView` 提供精确的剩余有界高度，
-          // 保证技能列表与拓扑卡片能够在专栏内顺畅滚动且不触发无界高度报错。
+          // 【Widget】Expanded（Flutter 官方弹性空间分配组件）：为内部 `ListView` 提供扣除头部后的精确剩余高度，避免无界高度报错。
           Expanded(
-            // 【Widget】ListView（Flutter 官方垂直滚动列表组件）：此处包含有限条数的技能行以及底部的
-            // 异构对称架构卡片，直接使用子列表构造方式在结构可读性上更加清晰直观。
+            // 【Widget】ListView（Flutter 官方垂直滚动列表）：展示筛选后的全部技能行与底部的对称架构拓扑卡片。
             child: ListView(
               padding: EdgeInsets.zero,
               children: <Widget>[
                 for (var i = 0; i < filtered.length; i++) ...<Widget>[
-                  // 【Widget】FadeSlideEntrance（本包自定义显式交错入场动效组件）：按条目索引以 55 毫秒
-                  // 步长依次触发淡入与轻柔上浮，打造杂志目录瀑布流式的视觉节奏感。
+                  // 【Widget】FadeSlideEntrance（本包自定义显式交错入场组件）：按条目下标以 55 毫秒间隔依次淡入并轻盈上浮。
                   FadeSlideEntrance(
                     delay: Duration(milliseconds: i * 55),
-                    // 【Widget】_SkillProficiencyRow（本文件私有技能熟练度行组件）：展示单条技能名称、
-                    // 百分比数字、声明式补间填充进度条以及一句工程实战总结。
+                    // 【Widget】_SkillProficiencyRow（本文件私有技能熟练度行）：展示技能名、百分比、声明式动画进度条和工程总结。
                     child: _SkillProficiencyRow(skill: filtered[i]),
                   ),
-                  // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：相邻技能条目之间的 14 像素均匀间距。
+                  // 【Widget】SizedBox（Flutter 官方固定留白盒）：相邻技能条之间的 14 像素间距。
                   const SizedBox(height: 14),
                 ],
-                // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：技能条目与底部架构拓扑卡之间的额外 6 像素缓冲。
+                // 【Widget】SizedBox（Flutter 官方固定留白盒）：技能列表与底部拓扑卡片之间的额外 6 像素缓冲。
                 const SizedBox(height: 6),
-                // 【Widget】GlassCard（本包自定义磨砂玻璃悬停卡片组件）：承载前后端对称 Monorepo 模块映射表。
+                // 【Widget】GlassCard（本包自定义磨砂玻璃交互卡片）：展示前后端对称 Monorepo 模块对照表。
                 GlassCard(
                   padding: const EdgeInsets.all(16),
-                  // 【Widget】Column（Flutter 官方垂直线性布局组件）：上方放置卡片眉标行，下方挂载自适应双列网格。
+                  // 【Widget】Column（Flutter 官方垂直线性布局）：上方放图标与英文眉标，下方放容器级自适应双列栅格。
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
-                      // 【Widget】Row（Flutter 官方水平线性布局组件）：并排展示分层图标与等宽大写拓扑卡片眉标。
+                      // 【Widget】Row（Flutter 官方水平线性布局）：并排展示多层堆叠图标与等宽拓扑眉标。
                       Row(
                         children: <Widget>[
-                          // 【Widget】Icon（Flutter 官方矢量图标组件）：多层堆叠图标直观象征全栈分层工程体系。
+                          // 【Widget】Icon（Flutter 官方矢量图标组件）：分层图标直观表达全栈对称架构。
                           Icon(
                             Icons.layers_outlined,
                             size: 16,
                             color: tokens.accentCyan,
                           ),
-                          // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：图标与眉标文案间的 8 像素间距。
+                          // 【Widget】SizedBox（Flutter 官方固定留白盒）：图标与眉标之间的 8 像素间距。
                           const SizedBox(width: 8),
-                          // 【Widget】Text（Flutter 官方文本渲染组件）：科技青等宽体展示对称架构拓扑标题。
+                          // 【Widget】Text（Flutter 官方文本组件）：荧光青等宽字体渲染对称拓扑标题。
                           Text(
                             'FLSP SYMMETRIC MONOREPO TOPOLOGY',
                             style: tokens.monoStyle(
@@ -166,29 +158,28 @@ class SkillsSectionView extends StatelessWidget {
                           ),
                         ],
                       ),
-                      // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：眉标行与模块网格间的 12 像素留白。
+                      // 【Widget】SizedBox（Flutter 官方固定留白盒）：眉标与模块栅格之间的 12 像素留白。
                       const SizedBox(height: 12),
-                      // 【Widget】ResponsiveGrid（本包自定义容器级响应式网格组件）：依托内部 `LayoutBuilder`
-                      // 根据卡片自身可用宽度自动决定排成两列还是降级为单列，完全不依赖全局屏幕宽度断点。
+                      // 【Widget】ResponsiveGrid（本包自定义容器级多列栅格）：按卡片自身可用宽度自动决定排 2 列还是降为 1 列。
                       const ResponsiveGrid(
                         minItemWidth: 210,
                         maxColumns: 2,
                         spacing: 10,
                         runSpacing: 10,
                         children: <Widget>[
-                          // 【Widget】_ArchPairRow（本文件私有对称模块对照单元组件）：基础契约与仓储层前后端对照。
+                          // 【Widget】_ArchPairRow（本文件私有模块对照项）：纯数据模型与仓储层的前后端对照。
                           _ArchPairRow(
                             leftLabel: 'ja_lib_common',
                             rightLabel: 'da_pkg_common',
                             description: '零框架契约 DTO · Repository · 统一异常',
                           ),
-                          // 【Widget】_ArchPairRow（本文件私有对称模块对照单元组件）：基础设施增强层与共享 UI 层对照。
+                          // 【Widget】_ArchPairRow（本文件私有模块对照项）：后端公共配置包与前端共享界面包的对照。
                           _ArchPairRow(
                             leftLabel: 'sp_lib_config',
                             rightLabel: 'fl_pkg_widget',
                             description: 'Spring Starter 自动装配 ↔ 黑青橙 3D 共享视图',
                           ),
-                          // 【Widget】_ArchPairRow（本文件私有对称模块对照单元组件）：同类核心技术多方案并排实战对照。
+                          // 【Widget】_ArchPairRow（本文件私有模块对照项）：前后端多技术路线并排对照说明。
                           _ArchPairRow(
                             leftLabel: 'JPA + MyBatis / VT',
                             rightLabel: 'Bloc · Cubit · Riverpod',
@@ -207,7 +198,7 @@ class SkillsSectionView extends StatelessWidget {
     );
   }
 
-  /// 若当前选中了某个具体技能分类且聚合报表已就绪，则找出对应分类的统计记录供顶部指标条展示。
+  /// 如果当前选中了具体技能分类且统计报表已加载，则查找该分类对应的分组统计数据。
   SkillCategoryStatDto? _findSelectedCategoryStat() {
     final target = selectedCategory;
     final report = analytics;
@@ -219,7 +210,9 @@ class SkillsSectionView extends StatelessWidget {
   }
 }
 
-/// 精炼的聚合指标摘要条：以低视觉噪音的一行等宽文案呈现 MyBatis `GROUP BY` 统计亮点。
+// 【分区】统计摘要条、分类筛选胶囊、技能进度行与架构对照单元
+
+/// 一行精炼的等宽统计摘要条，用来展示后端分组聚合算出的全局计数或选中分类的平均/最高熟练度。
 class _AnalyticsSummaryStrip extends StatelessWidget {
   const _AnalyticsSummaryStrip({
     required this.analytics,
@@ -229,8 +222,7 @@ class _AnalyticsSummaryStrip extends StatelessWidget {
   final ResumeAnalyticsDto analytics;
   final SkillCategoryStatDto? selectedCategoryStat;
 
-  // 【注解】@override（Dart 核心内置注解）：准确覆写 `StatelessWidget.build`，按是否选中单个分类动态
-  // 切换展示全局统计总览或该分类的平均与最高熟练度指标。
+  // 【注解】@override（Dart 内置注解）：覆写 `StatelessWidget.build`，按是否选中单个分类动态切换统计文案。
   @override
   Widget build(BuildContext context) {
     final tokens = context.flspTokens;
@@ -243,7 +235,7 @@ class _AnalyticsSummaryStrip extends StatelessWidget {
               '${analytics.totalProjects} 个项目 · '
               '${analytics.highlightedProjects} 个精选';
 
-    // 【Widget】Container（Flutter 官方装饰盒组件）：使用极轻量的深青半透底板与细框承托一行聚合数据。
+    // 【Widget】Container（Flutter 官方装饰盒组件）：轻量深青半透圆角小底条，低调呈现一行统计摘要。
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
@@ -253,7 +245,7 @@ class _AnalyticsSummaryStrip extends StatelessWidget {
           color: tokens.accentCyan.withValues(alpha: 0.22),
         ),
       ),
-      // 【Widget】Text（Flutter 官方文本渲染组件）：以小号科技青等宽体展示聚合统计摘要文本。
+      // 【Widget】Text（Flutter 官方文本组件）：以小号荧光青等宽字体渲染统计指标文本。
       child: Text(
         summaryText,
         style: tokens.monoStyle(
@@ -265,7 +257,7 @@ class _AnalyticsSummaryStrip extends StatelessWidget {
   }
 }
 
-/// 技能分类筛选胶囊组件：提供桌面端手型指针提示与 200 毫秒隐式渐变选中态过渡动效。
+/// 单个技能分类筛选胶囊，桌面端悬停显示手型光标并在选中态切换时平滑过渡 200 毫秒。
 class _CategoryFilterChip extends StatelessWidget {
   const _CategoryFilterChip({
     required this.label,
@@ -277,18 +269,17 @@ class _CategoryFilterChip extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
 
-  // 【注解】@override（Dart 核心内置注解）：准确覆写 `StatelessWidget.build`，渲染单个分类筛选胶囊。
+  // 【注解】@override（Dart 内置注解）：覆写 `StatelessWidget.build`，绘制单个分类筛选胶囊。
   @override
   Widget build(BuildContext context) {
     final tokens = context.flspTokens;
-    // 【Widget】MouseRegion（Flutter 官方指针悬停感知组件）：在桌面与 Web 端悬停时显示手型点击指针。
+    // 【Widget】MouseRegion（Flutter 官方鼠标光标控制组件）：桌面端悬停时显示手型光标。
     return MouseRegion(
       cursor: SystemMouseCursors.click,
-      // 【Widget】GestureDetector（Flutter 官方手势识别组件）：捕获点击并回调父层切换选中分类。
+      // 【Widget】GestureDetector（Flutter 官方手势识别组件）：点击时回调外层切换选中分类。
       child: GestureDetector(
         onTap: onTap,
-        // 【Widget】AnimatedContainer（Flutter 官方隐式动画容器组件）：选中态变化时在 200 毫秒内平滑
-        // 过渡青橙高亮渐变底面、半透玻璃底色与描边透明度，无需额外声明动画控制器。
+        // 【Widget】AnimatedContainer（Flutter 官方隐式装饰过渡容器）：选中态改变时在 200 毫秒内平滑切换青橙高亮渐变和深青玻璃底色。
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -300,7 +291,7 @@ class _CategoryFilterChip extends StatelessWidget {
               color: selected ? Colors.transparent : tokens.panelCardBorder,
             ),
           ),
-          // 【Widget】Text（Flutter 官方文本渲染组件）：选中时采用深曜石黑粗体保证对比度，未选时用次级灰蓝。
+          // 【Widget】Text（Flutter 官方文本组件）：选中时采用深曜石黑粗体保证对比度，未选时用青灰次级色。
           child: Text(
             label,
             style: tokens.monoStyle(
@@ -315,29 +306,28 @@ class _CategoryFilterChip extends StatelessWidget {
   }
 }
 
-/// 单条技能熟练度展示行组件：依次呈现技能标题与百分比、声明式补间进度条以及工程实践简介。
+/// 单项技能熟练度展示行，依次展示技能名称与百分比、声明式补间进度条以及一句话实战说明。
 class _SkillProficiencyRow extends StatelessWidget {
   const _SkillProficiencyRow({required this.skill});
 
   final SkillDto skill;
 
-  // 【注解】@override（Dart 核心内置注解）：准确覆写 `StatelessWidget.build`，组合技能标题行、
-  // 声明式补间进度条与可选的实战摘要段落。
+  // 【注解】@override（Dart 内置注解）：覆写 `StatelessWidget.build`，组合名称行、声明式动画进度条与工程说明。
   @override
   Widget build(BuildContext context) {
     final tokens = context.flspTokens;
     final fraction = (skill.proficiency / 100.0).clamp(0.0, 1.0);
 
-    // 【Widget】Column（Flutter 官方垂直线性布局组件）：纵向紧凑排布标题行、进度条与实战简述。
+    // 【Widget】Column（Flutter 官方垂直线性布局）：纵向紧贴排布名称百分比行、进度条和可选说明。
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        // 【Widget】Row（Flutter 官方水平线性布局组件）：左侧弹性承载技能名称，右侧对齐暖橙色百分比。
+        // 【Widget】Row（Flutter 官方水平线性布局）：左侧弹性放置技能名，右侧对齐暖橙百分比数字。
         Row(
           children: <Widget>[
-            // 【Widget】Expanded（Flutter 官方弹性空间分配组件）：防止较长的组合技能名称把右侧百分比挤出边界。
+            // 【Widget】Expanded（Flutter 官方弹性空间分配组件）：防止较长技能名把右侧百分比挤出边界。
             Expanded(
-              // 【Widget】Text（Flutter 官方文本渲染组件）：暖米白半粗体绘制技能名称。
+              // 【Widget】Text（Flutter 官方文本组件）：暖米白半粗体展示技能名称。
               child: Text(
                 skill.name,
                 style: TextStyle(
@@ -347,7 +337,7 @@ class _SkillProficiencyRow extends StatelessWidget {
                 ),
               ),
             ),
-            // 【Widget】Text（Flutter 官方文本渲染组件）：暖日落橙加粗等宽体渲染熟练度百分比数值。
+            // 【Widget】Text（Flutter 官方文本组件）：暖日落橙加粗等宽字体渲染熟练度百分比。
             Text(
               '${skill.proficiency}%',
               style: tokens.monoStyle(
@@ -358,16 +348,16 @@ class _SkillProficiencyRow extends StatelessWidget {
             ),
           ],
         ),
-        // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：技能名称行与下方进度条间的 6 像素间距。
+        // 【Widget】SizedBox（Flutter 官方固定留白盒）：名称行与进度条之间隔出 6 像素间距。
         const SizedBox(height: 6),
-        // 【Widget】TweenAnimationBuilder<double>（Flutter 官方声明式隐式补间动画组件）：无需把组件改成
-        // `StatefulWidget` 或手动销毁动画控制器，挂载后自动按 `easeOutCubic` 曲线在 680 毫秒内平滑填充至目标比例。
+        // 【Widget】TweenAnimationBuilder<double>（Flutter 官方声明式补间动画组件）：不需要改写成 `StatefulWidget` 管理控制器，
+        // 挂载后自动在 680 毫秒内沿缓出曲线把填充比例从 0 平滑涨到目标熟练度。
         TweenAnimationBuilder<double>(
           tween: Tween<double>(begin: 0, end: fraction),
           duration: const Duration(milliseconds: 680),
           curve: Curves.easeOutCubic,
           builder: (context, value, _) {
-            // 【Widget】Container（Flutter 官方装饰盒组件）：5 像素高的半透明深黑圆角进度条底轨。
+            // 【Widget】Container（Flutter 官方装饰盒组件）：5 像素高的半透明深黑圆角进度底轨。
             return Container(
               height: 5,
               width: double.infinity,
@@ -375,8 +365,7 @@ class _SkillProficiencyRow extends StatelessWidget {
                 borderRadius: BorderRadius.circular(999),
                 color: tokens.obsidian.withValues(alpha: 0.55),
               ),
-              // 【Widget】FractionallySizedBox（Flutter 官方按父容器比例定宽组件）：直接消费 `[0.0, 1.0]`
-              // 的 `widthFactor` 实现相对轨道总宽的平滑伸缩，免去额外嵌套 `LayoutBuilder` 计算像素宽。
+              // 【Widget】FractionallySizedBox（Flutter 官方按父容器比例定宽组件）：直接用 `0.0..1.0` 的 `widthFactor` 控制进度条宽度，免去手算像素值。
               child: FractionallySizedBox(
                 alignment: Alignment.centerLeft,
                 widthFactor: value,
@@ -392,9 +381,9 @@ class _SkillProficiencyRow extends StatelessWidget {
           },
         ),
         if (skill.summary.isNotEmpty) ...<Widget>[
-          // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：进度条与实战简述之间的 6 像素间隔。
+          // 【Widget】SizedBox（Flutter 官方固定留白盒）：进度条与实战说明之间隔出 6 像素间距。
           const SizedBox(height: 6),
-          // 【Widget】Text（Flutter 官方文本渲染组件）：以青灰次级字色与 1.45 行高展示技能工程要点说明。
+          // 【Widget】Text（Flutter 官方文本组件）：以青灰辅助色和 `1.45` 行高展示技能工程要点说明。
           Text(
             skill.summary,
             style: TextStyle(
@@ -409,7 +398,7 @@ class _SkillProficiencyRow extends StatelessWidget {
   }
 }
 
-/// 对称架构拓扑映射单元组件：展示一对后端模块与前端模块的对应关系及其职责概述。
+/// 对称架构拓扑对照单元，展示一组后端模块和前端模块的对应关系与职责说明。
 class _ArchPairRow extends StatelessWidget {
   const _ArchPairRow({
     required this.leftLabel,
@@ -421,40 +410,40 @@ class _ArchPairRow extends StatelessWidget {
   final String rightLabel;
   final String description;
 
-  // 【注解】@override（Dart 核心内置注解）：准确覆写 `StatelessWidget.build`，构建单个双栈模块对照项。
+  // 【注解】@override（Dart 内置注解）：覆写 `StatelessWidget.build`，渲染单个前后端模块对照单元。
   @override
   Widget build(BuildContext context) {
     final tokens = context.flspTokens;
-    // 【Widget】Column（Flutter 官方垂直线性布局组件）：上方流式排布双模块标签，下方展示职责说明。
+    // 【Widget】Column（Flutter 官方垂直线性布局）：上方流式排布前后端模块名称，下方附上一行职责说明。
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        // 【Widget】Wrap（Flutter 官方流式自动换行布局组件）：在极窄列宽下自动折行避免模块名拼接超宽溢出。
+        // 【Widget】Wrap（Flutter 官方流式换行布局）：列宽极窄时自动换行，避免模块名称拼接溢出。
         Wrap(
           crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 6,
           runSpacing: 4,
           children: <Widget>[
-            // 【Widget】Text（Flutter 官方文本渲染组件）：科技青等宽体标识后端 Java / Spring 模块名。
+            // 【Widget】Text（Flutter 官方文本组件）：荧光青等宽字体显示后端模块名。
             Text(
               leftLabel,
               style: tokens.monoStyle(fontSize: 11, color: tokens.accentCyan),
             ),
-            // 【Widget】Text（Flutter 官方文本渲染组件）：暖橙双向箭头符号直观传达对称设计理念。
+            // 【Widget】Text（Flutter 官方文本组件）：暖橙双向箭头符号体现前后端结构对称。
             Text(
               '↔',
               style: tokens.monoStyle(fontSize: 11, color: tokens.accentOrange),
             ),
-            // 【Widget】Text（Flutter 官方文本渲染组件）：暖橙等宽体标识前端 Dart / Flutter 模块名。
+            // 【Widget】Text（Flutter 官方文本组件）：暖橙等宽字体显示前端模块名。
             Text(
               rightLabel,
               style: tokens.monoStyle(fontSize: 11, color: tokens.accentOrange),
             ),
           ],
         ),
-        // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：模块对照行与职责文字间的 2 像素微距。
+        // 【Widget】SizedBox（Flutter 官方固定留白盒）：模块对照行与职责文字之间的 2 像素微距。
         const SizedBox(height: 2),
-        // 【Widget】Text（Flutter 官方文本渲染组件）：次级灰蓝字体呈现该层模块的简要职责说明。
+        // 【Widget】Text（Flutter 官方文本组件）：青灰辅助字体说明这一对模块的共同职责。
         Text(
           description,
           style: TextStyle(color: tokens.textSecondary, fontSize: 12),

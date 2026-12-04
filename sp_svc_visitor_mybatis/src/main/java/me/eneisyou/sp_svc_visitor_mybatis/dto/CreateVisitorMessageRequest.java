@@ -5,69 +5,58 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 /**
- * 【L1 文件定位】访客提交留言或面试邀约的 HTTP 请求体 DTO（Java 25 不可变 {@code record}，MyBatis 版）
+ * 【文件定位】访客提交留言或面试邀约的 HTTP 请求体 DTO（sp_svc_visitor_mybatis/.../dto/CreateVisitorMessageRequest.java）
  * <p>
- * - 职责：与 {@code sp_svc_visitor_jpa} 保持 100% 相同的接口入参定义和校验规则，同时兼容前端蛇形 JSON 与内部服务驼峰 JSON，
- *   确保客户端在 8082（JPA）与 8182（MyBatis）之间切换端口时不需要改动任何一行请求代码。
- * - 上下游引用：由 {@code VisitorController#submitMessage} 经 {@code @Valid @RequestBody} 校验后交给 {@code VisitorService}。
- * <p>
- * - 【现代 Java 25 {@code record} vs 旧版 Lombok {@code @Value} 写法对照教学】
- *   在早期 Java 8/11 项目里，为了写一个不可变请求 DTO，往往依赖 Lombok 的 {@code @Value} 注解：
- *   <pre>{@code
- *   // 旧版等价写法（Lombok 编译期把所有字段改成 private final，并生成全参构造器、getter、equals、hashCode、toString）：
- *   @Value
- *   public class CreateVisitorMessageRequest {
- *       @JsonAlias("visitor_name") @NotBlank @Size(max = 64) String visitorName;
- *       @Size(max = 120) String company;
- *       @Size(max = 80) String role;
- *       @Size(max = 120) String contact;
- *       @JsonAlias("message_type") @Size(max = 32) String messageType;
- *       @NotBlank @Size(max = 2000) String content;
- *   }
- *   }</pre>
- *   在 Java 25 里，语言自带的 {@code record} 原生提供完全一样的不可变值对象语义，不再依赖编译期注解插件，
- *   而且 Jackson 3 与 GraalVM 原生镜像对 {@code record} 的支持都是头等公民。
+ * - 所属层级：访客互动微服务（MyBatis 版）-> 接口请求数据模型层（Java 25 不可变 {@code record}）。
+ * - 【作用与原理】
+ *   定义 {@code POST /api/v1/visitor/messages} 的请求 JSON 结构与字段校验规则，同时兼容前端发送的蛇形字段名
+ *   （如 {@code visitor_name}、{@code message_type}）以及内部微服务发送的驼峰字段名（如 {@code visitorName}、{@code messageType}）。
+ * - 【调用链路】
+ *   HTTP 请求 JSON -> {@code VisitorController#submitMessage} 的 {@code @Valid @RequestBody} 反序列化并校验
+ *   -> 若不合法由 {@code sp_lib_config/.../web/GlobalExceptionHandler} 直接返回 400 统一错误响应
+ *   -> 校验通过后传入 {@code VisitorService#submitMessage} 组装为 {@code VisitorMessageEntity} 写入数据库。
+ * - 【对比学习】
+ *   1. 与 {@code sp_svc_visitor_jpa} 中的同名请求类字段与校验规则完全一致，确保客户端在 8082 与 8182 端口切换时无需修改请求体；
+ *   2. Java 25 原生 {@code record} 替代旧版 Lombok {@code @Value}：早期 Java 8/11 需要写 {@code @Value public class CreateVisitorMessageRequest}
+ *      依靠编译期插件生成不可变字段、全参构造、getter、equals、hashCode 和 toString；
+ *      现在直接使用 {@code record} 由 Java 编译器原生生成，既不依赖 Lombok 插件，也对 Jackson 3 与 GraalVM 原生编译更加友好。
  */
 public record CreateVisitorMessageRequest(
-        // 【注解】@JsonAlias：告诉 Jackson 在解析请求 JSON 时既能识别驼峰键 visitorName，也能识别 Flutter 前端发来的蛇形键 visitor_name。
-        //   这样只需要一个请求对象就能同时服务跨端前端和内部 Spring 微服务，避免多写一层重复适配 DTO。
+        // 【注解】@JsonAlias("visitor_name")（Jackson 反序列化别名注解）：除默认字段名 visitorName 外，同时接受蛇形键名 visitor_name。
+        // 【作用与原理】一份请求模型即可同时服务 Flutter 前端（蛇形 JSON）和内部 Spring 微服务（驼峰 JSON），无需维护两套请求类。
         @JsonAlias("visitor_name")
-        // 【注解】@NotBlank：Jakarta 参数校验注解，要求访客姓名非空且去掉首尾空格后至少包含一个有效字符。
-        //   校验不通过时会由全局异常处理器直接拦截并返回状态码 400 和清晰的中文错误提示。
+        // 【注解】@NotBlank（Jakarta Bean Validation）：要求访客姓名不能为 null，且去掉首尾空格后长度必须大于 0。
+        // 【规则级别】[工程规范] 在接口入口挡住空白无效提交，由 GlobalExceptionHandler 统一返回 HTTP 400 与中文提示。
         @NotBlank(message = "访客姓名不能为空")
-        // 【注解】@Size：把访客姓名限制在 64 个字符以内，与数据库表 t_visitor_message.visitor_name 列宽保持严格一致，
-        //   防止超长脏数据穿透控制层到达 MyBatis SQL 执行阶段才抛出数据库截断异常。
+        // 【注解】@Size(max = 64)（Jakarta Bean Validation）：限制访客姓名不超过 64 个字符，与表 t_visitor_message.visitor_name 列宽一致。
+        // 【避坑提醒】入口长度校验能避免超长文本穿透到 MyBatis SQL 执行阶段才抛出数据库字段截断异常。
         @Size(max = 64, message = "访客姓名不能超过 64 字符")
         String visitorName,
 
-        // 【注解】@Size：访客公司名称允许留空，填写时上限为 120 个字符，与物理表 company VARCHAR(120) 对齐，
-        //   确保入库安全不溢出，空白字符串会在业务层自动规整为 null。
+        // 【注解】@Size(max = 120)（Jakarta Bean Validation）：公司名称允许留空，填写时不超过 120 个字符，对齐物理列 company VARCHAR(120)。
+        // 【作用与原理】若前端传入纯空格，下游 VisitorService#trimToNull 会将其规整为 null 后再存入数据库。
         @Size(max = 120)
         String company,
 
-        // 【注解】@Size：访客职位字段同样允许留空，填写时最长不超过 80 个字符，与物理表 role VARCHAR(80) 保持一致，
-        //   用于在前台或后台辅助展示来访者的身份背景。
+        // 【注解】@Size(max = 80)（Jakarta Bean Validation）：访客职位允许留空，填写时不超过 80 个字符，对齐物理列 role VARCHAR(80)。
         @Size(max = 80)
         String role,
 
-        // 【注解】@Size：访客联系方式为选填隐私信息，上限 120 字符匹配表字段 contact VARCHAR(120)，
-        //   落库时存入数据库供博主联系，但会在实体 @ToString(exclude = "contact") 里屏蔽防止日志外泄。
+        // 【注解】@Size(max = 120)（Jakarta Bean Validation）：访客联系方式为选填隐私信息，上限 120 个字符，对齐物理列 contact VARCHAR(120)。
+        // 【避坑提醒】该字段存入数据库供博主回联，但在实体类已通过 @ToString(exclude = "contact") 排除，且绝不放入消息事件与审计详情。
         @Size(max = 120)
         String contact,
 
-        // 【注解】@JsonAlias：允许请求 JSON 使用蛇形键名 message_type 或驼峰键名 messageType 两种格式传业务类型。
-        //   留空时 VisitorService 会默认按普通留言 GUESTBOOK 处理，不强制调用方每次必填。
+        // 【注解】@JsonAlias("message_type")（Jackson 反序列化别名注解）：同时识别蛇形键名 message_type 与驼峰键名 messageType。
+        // 【作用与原理】调用方不传或传空时，VisitorService 会默认归类为普通留言 GUESTBOOK。
         @JsonAlias("message_type")
-        // 【注解】@Size：限制留言类型标识最长 32 字符（如 GUESTBOOK / INTERVIEW_INVITE），与数据库列宽完全匹配，
-        //   杜绝恶意构造超长枚举字符串冲击数据库。
+        // 【注解】@Size(max = 32)（Jakarta Bean Validation）：限制留言类型标识不超过 32 个字符（如 GUESTBOOK 或 INTERVIEW_INVITE），匹配表列宽。
         @Size(max = 32)
         String messageType,
 
-        // 【注解】@NotBlank：强制要求留言或面试邀约正文不能为空白，保证每条提交进系统的记录都具备真实内容价值。
-        //   若前端表单漏填或只敲了空格，控制器入口校验会第一时间拦下并提示用户补填。
+        // 【注解】@NotBlank（Jakarta Bean Validation）：强制要求留言或面试邀约正文不能为空白，避免产生无意义空记录。
         @NotBlank(message = "留言或邀约内容不能为空")
-        // 【注解】@Size：把正文长度上限锁定在 2000 个字符以内，兼顾详细面试沟通需求与防范大报文攻击的双重目标，
-        //   让接口内存占用和网络传输大小始终处于可控范围。
+        // 【注解】@Size(max = 2000)（Jakarta Bean Validation）：将正文上限设为 2000 个字符，既满足详细面试沟通需要，又防止超大请求体消耗内存。
         @Size(max = 2000, message = "内容长度不能超过 2000 字符")
         String content
 ) {

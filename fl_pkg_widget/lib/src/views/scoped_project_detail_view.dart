@@ -1,19 +1,21 @@
 // =============================================================================
-// 【L1 文件定位】局域项目深度详情共享视图（fl_pkg_widget/lib/src/views/scoped_project_detail_view.dart）
+// 【文件定位】右侧面板局域项目深度详情共享视图（fl_pkg_widget/lib/src/views/scoped_project_detail_view.dart）
 // -----------------------------------------------------------------------------
-// - 职责：作为完全脱离状态管理框架与路由库（零 Bloc / Cubit / Riverpod / go_router 依赖）的
-//   纯展示详情页组件，严格渲染于 Stage 4 右侧 72% 杂志面板（或移动端底部 70% 抽屉）内部，完整
-//   展示返回导航链、项目标题与乐观点赞按钮、青橙交替技术栈标签、架构亮点视觉展板、工程决策
-//   毛玻璃长文卡片，以及 Live Demo / GitHub 复制和一键向 AI 数字分身追问的行动号召按钮组。
-// - 设计解耦思路：
-//   原版详情页在内部直接读取了 `ResumeBloc`、`VisitorCubit` 与 `context.go('/')`，导致任何替换
-//   状态管理或路由库的新应用都无法复用；重构为纯展示组件后，详情页只需接收当前 `project`、
-//   `stats`、`isLiked` 以及 `onBack` / `onLikeProject` / `onAskTwinAboutProject` 回调，三套前端
-//   应用既可以直接把它塞进 `ShellRoute` 的 `detailOverlay`，也能交由 `PortfolioShellView` 自动装配。
-// - 上下游联动：
-//   * 上游挂载方：`PortfolioShellView` 或各前端应用的局域详情路由页；
-//   * 上游数据模型：消费 `da_pkg_common` 中的 `ProjectDto`、`ProjectLikeStatsDto` 与 `DemoResumeData`；
-//   * 下游视觉积木：复用本包中的 `ResponsiveContainer`、`FadeSlideEntrance`、`GlassCard` 与主题令牌。
+// - 所属层级：前端 UI 展示层 -> 共享详情视图（views/）。
+// - 【作用与原理】
+//   本组件专门渲染在 Stage 4 右侧 72% 杂志面板（移动端底部 70% 面板）内部，展示单个作品集项目的
+//   返回链接、标题与点赞按钮、青橙交替技术栈标签、架构亮点视觉展板、工程决策玻璃长文卡片，以及
+//   Live Demo / GitHub 复制和一键向 AI 分身追问按钮组。
+//   它不依赖任何状态管理或路由库，全部数据和交互都通过参数传入，三套前端应用既可以把本组件放进
+//   `go_router` 的 `ShellRoute` 作为 `detailOverlay`，也可以只传 `activeProjectSlug` 交给 `PortfolioShellView` 自动渲染。
+// - 【依赖来源】
+//   * `project`、`stats`、`isLiked` 由 `PortfolioShellView` 或三套前端应用的项目详情路由页从状态层读取后传入；
+//   * `onBack`、`onLikeProject`、`onAskTwinAboutProject` 由外层页面接到各自的路由返回、点赞用例与 AI 对话入口上。
+// - 【调用链路】
+//   `PortfolioShellView`（或 `go_router` 子路由页）──▶ `ScopedProjectDetailView`
+//   ──▶ `ResponsiveContainer` + `FadeSlideEntrance` + `GlassCard` + `_DetailLikeButton` + `_GradientOutlineCta`。
+// - 【数据流向】
+//   单个 `ProjectDto` 与点赞统计向下流入渲染；用户点击返回、点赞或追问 AI 分身时通过回调回传给外层状态层和路由层。
 // =============================================================================
 
 import 'package:da_pkg_common/da_pkg_common.dart';
@@ -25,9 +27,11 @@ import '../components/glass_card.dart';
 import '../layout/responsive_container.dart';
 import '../theme/flsp_theme.dart';
 
-/// 局域项目深度详情纯展示视图组件，用于渲染单个作品集项目的架构亮点、工程决策与互动操作。
+// 【分区】右侧局域项目深度详情主视图
+
+/// 局域项目深度详情纯展示视图，用来呈现单个作品集项目的架构亮点、工程决策长文与互动按钮组。
 class ScopedProjectDetailView extends StatelessWidget {
-  /// 构造项目深度详情视图，直接接收已解析的项目数据、互动统计、点赞状态及交互回调函数。
+  /// 创建项目深度详情视图，接收已解析的项目数据、互动统计、点赞状态以及操作回调。
   const ScopedProjectDetailView({
     super.key,
     required this.project,
@@ -38,25 +42,25 @@ class ScopedProjectDetailView extends StatelessWidget {
     this.onAskTwinAboutProject,
   });
 
-  /// 当前要展示的项目完整数据模型，包含标题、副标题、摘要、深度正文、技术栈与仓库外链。
+  /// 当前要展示的项目完整数据（标题、副标题、摘要、详细正文、技术栈及外链地址）。
   final ProjectDto project;
 
-  /// 当前项目的点赞数与浏览量实时统计；若暂未拉取到后端统计数据则可传 `null` 安全兜底。
+  /// 当前项目的点赞数与浏览量实时统计，暂未拉取到时可传 `null`。
   final ProjectLikeStatsDto? stats;
 
-  /// 标识当前访客是否已在本次会话中为该项目点过赞，用于控制右上角点赞按钮的高亮配色。
+  /// 当前访客是否已在本会话为该项目点过赞，用来切换右上角点赞按钮的高亮样式。
   final bool isLiked;
 
-  /// 点击顶部「返回 01 精选项目」导航链接时触发的回调，由外层负责退回四专栏列表视图。
+  /// 点击顶部「返回 01 精选项目」时触发的回调，通知外层退回四专栏列表。
   final VoidCallback onBack;
 
-  /// 点击右上角点赞按钮时触发的回调，由外层状态管理层执行乐观点赞与后端计数同步。
+  /// 点击右上角点赞按钮时触发的回调，交由外层执行乐观点赞和后端同步。
   final VoidCallback onLikeProject;
 
-  /// 可选的一键向 AI 数字分身提问回调；传入非空函数时会在底部按钮组额外渲染专属追问胶囊。
+  /// 可选的一键向 AI 数字分身追问回调；非空时会在底部按钮组额外显示追问按钮。
   final VoidCallback? onAskTwinAboutProject;
 
-  /// 通用按 `slug` 解析项目辅助方法：优先在外部传入的实时列表中查找，缺失时回退本地演示首项防空崩溃。
+  /// 按 `slug` 查找对应项目的通用辅助方法：优先在实时项目列表里查找，找不到时回退到列表首项或本地演示首项，避免页面报空。
   static ProjectDto resolveProject(String slug, List<ProjectDto> projects) {
     for (final item in projects) {
       if (item.slug == slug) return item;
@@ -65,15 +69,14 @@ class ScopedProjectDetailView extends StatelessWidget {
     return DemoResumeData.projects.first;
   }
 
-  // 【注解】@override（Dart 核心内置注解）：准确覆写 `StatelessWidget.build`，构建带独立垂直滚动、
-  // 阅读宽度约束与显式淡入上浮入场动效的完整项目专题详情视图。
+  // 【注解】@override（Dart 内置注解）：覆写 `StatelessWidget.build`，构建可独立垂直滚动、限制最大阅读宽度并带淡入上浮动画的详情页。
   @override
   Widget build(BuildContext context) {
     final tokens = context.flspTokens;
     final isMobile = context.isMobileViewport;
 
-    // 【Widget】SingleChildScrollView（Flutter 官方单子垂直滚动容器）：项目详情由固定数目的结构化
-    // 板块组成，相比 `ListView` 更适合把整页作为一个连贯整体包裹进 `FadeSlideEntrance` 同步揭幕。
+    // 【Widget】SingleChildScrollView（Flutter 官方单子垂直滚动视口）：项目详情由固定几个图文板块组成，
+    // 用它把整页包进 `FadeSlideEntrance` 可以让全部内容作为一个整体同步淡入上浮。
     return SingleChildScrollView(
       padding: EdgeInsets.only(
         top: isMobile ? 20 : 94,
@@ -81,38 +84,35 @@ class ScopedProjectDetailView extends StatelessWidget {
         right: isMobile ? 12 : 20,
         bottom: 40,
       ),
-      // 【Widget】ResponsiveContainer（本包自定义容器级最大阅读宽组件）：将正文最大宽度封顶在 820px
-      // 并自动居中对齐，避免超宽显示器下长段落工程技术文字横向拉伸过长导致阅读疲劳。
+      // 【Widget】ResponsiveContainer（本包自定义最大阅读宽度居中容器）：把详情正文最宽封顶在 820 像素并居中，防止宽屏下文字行过长。
       child: ResponsiveContainer(
         maxWidth: 820,
-        // 【Widget】FadeSlideEntrance（本包自定义显式入场动效组件）：详情页首次挂载时在 340 毫秒内
-        // 执行平滑淡入与轻微上浮动画，营造杂志专题页缓缓展开的高级质感。
+        // 【Widget】FadeSlideEntrance（本包自定义显式入场动画组件）：进入详情页时在 340 毫秒内平滑淡入并轻微上浮。
         child: FadeSlideEntrance(
           duration: const Duration(milliseconds: 340),
-          // 【Widget】Column（Flutter 官方垂直线性布局组件）：自上而下依次排布返回链、标题与点赞行、
-          // 技术栈标签组、架构亮点展板、工程决策玻璃卡以及底部外链与分身追问按钮组。
+          // 【Widget】Column（Flutter 官方垂直线性布局）：自上而下排布返回链接、标题与点赞行、技术栈标签、架构亮点展板、工程决策玻璃卡及底部按钮组。
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              // 【Widget】MouseRegion（Flutter 官方指针悬停感知组件）：悬停在顶部返回链接时切换为手型光标。
+              // 【Widget】MouseRegion（Flutter 官方鼠标光标控制组件）：桌面端悬停在返回链接上时切为手型光标。
               MouseRegion(
                 cursor: SystemMouseCursors.click,
-                // 【Widget】GestureDetector（Flutter 官方手势识别组件）：点击触发 `onBack` 退回四专栏主界面。
+                // 【Widget】GestureDetector（Flutter 官方手势识别组件）：点击后调用 `onBack` 退回四专栏视图。
                 child: GestureDetector(
                   onTap: onBack,
-                  // 【Widget】Row（Flutter 官方水平线性布局组件）：`MainAxisSize.min` 仅紧凑包裹箭头与返回文字。
+                  // 【Widget】Row（Flutter 官方水平线性布局）：设为 `MainAxisSize.min` 紧包左箭头与返回文案。
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
-                      // 【Widget】Icon（Flutter 官方矢量图标组件）：绘制科技青向左返回箭头指示回退方向。
+                      // 【Widget】Icon（Flutter 官方矢量图标组件）：绘制荧光青向左返回箭头。
                       Icon(
                         Icons.arrow_back_rounded,
                         size: 16,
                         color: tokens.accentCyan,
                       ),
-                      // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：返回箭头与文案间的 8 像素间距。
+                      // 【Widget】SizedBox（Flutter 官方固定留白盒）：箭头和返回文字之间的 8 像素间距。
                       const SizedBox(width: 8),
-                      // 【Widget】Text（Flutter 官方文本渲染组件）：使用加粗青色等宽体展示「返回 01 精选项目」。
+                      // 【Widget】Text（Flutter 官方文本组件）：以加粗青色等宽字体渲染「返回 01 精选项目」。
                       Text(
                         '返回 01 精选项目',
                         style: tokens.monoStyle(
@@ -125,20 +125,19 @@ class ScopedProjectDetailView extends StatelessWidget {
                   ),
                 ),
               ),
-              // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：返回导航与项目主标题区之间的 22 像素留白。
+              // 【Widget】SizedBox（Flutter 官方固定留白盒）：返回链接与标题区之间的 22 像素垂直间距。
               const SizedBox(height: 22),
-              // 【Widget】Row（Flutter 官方水平线性布局组件）：左侧弹性排布项目标题信息，右侧顶部对齐点赞按钮。
+              // 【Widget】Row（Flutter 官方水平线性布局）：左侧弹性展示项目标题组，右侧顶部对齐点赞按钮。
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  // 【Widget】Expanded（Flutter 官方弹性空间分配组件）：为左侧标题列分配除去点赞按钮外的全部
-                  // 水平宽度，确保较长的项目标题可以自动换行而不会向右侧溢出报错。
+                  // 【Widget】Expanded（Flutter 官方弹性空间分配组件）：把扣除点赞按钮后的全部水平宽度交给标题列，防止长标题溢出。
                   Expanded(
-                    // 【Widget】Column（Flutter 官方垂直线性布局组件）：纵向紧凑排布眉标、主标题与副标题。
+                    // 【Widget】Column（Flutter 官方垂直线性布局）：左对齐竖直排布路由眉标、项目主标题和副标题。
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: <Widget>[
-                        // 【Widget】Text（Flutter 官方文本渲染组件）：暖橙色全大写等宽项目路由标识眉标。
+                        // 【Widget】Text（Flutter 官方文本组件）：暖橙色全大写等宽字体展示项目路由标识眉标。
                         Text(
                           'PROJECT / ${project.slug.toUpperCase()}',
                           style: tokens.monoStyle(
@@ -147,9 +146,9 @@ class ScopedProjectDetailView extends StatelessWidget {
                             letterSpacing: 1.4,
                           ),
                         ),
-                        // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：眉标与主标题之间的 8 像素间距。
+                        // 【Widget】SizedBox（Flutter 官方固定留白盒）：眉标与主标题之间的 8 像素间距。
                         const SizedBox(height: 8),
-                        // 【Widget】Text（Flutter 官方文本渲染组件）：按移动端与桌面端自适应字号渲染项目主标题。
+                        // 【Widget】Text（Flutter 官方文本组件）：按移动端和桌面端自适应字号渲染项目主标题。
                         Text(
                           project.title,
                           style: TextStyle(
@@ -159,9 +158,9 @@ class ScopedProjectDetailView extends StatelessWidget {
                             letterSpacing: -0.5,
                           ),
                         ),
-                        // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：主标题与副标题间的 6 像素间距。
+                        // 【Widget】SizedBox（Flutter 官方固定留白盒）：主标题与副标题之间的 6 像素间距。
                         const SizedBox(height: 6),
-                        // 【Widget】Text（Flutter 官方文本渲染组件）：以次级青灰色绘制项目副标题定位说明。
+                        // 【Widget】Text（Flutter 官方文本组件）：用青灰辅助色展示项目副标题。
                         Text(
                           project.subtitle,
                           style: TextStyle(
@@ -172,9 +171,9 @@ class ScopedProjectDetailView extends StatelessWidget {
                       ],
                     ),
                   ),
-                  // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：标题列与右上角点赞按钮间的 12 像素间隔。
+                  // 【Widget】SizedBox（Flutter 官方固定留白盒）：标题列与点赞按钮之间的 12 像素间隔。
                   const SizedBox(width: 12),
-                  // 【Widget】_DetailLikeButton（本文件私有详情页点赞按钮组件）：相比列表胶囊拥有更大点击热区。
+                  // 【Widget】_DetailLikeButton（本文件私有详情页点赞按钮）：提供更宽敞的点击热区和暖橙已赞状态反馈。
                   _DetailLikeButton(
                     count: stats?.likeCount ?? 0,
                     liked: isLiked,
@@ -182,16 +181,15 @@ class ScopedProjectDetailView extends StatelessWidget {
                   ),
                 ],
               ),
-              // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：头部信息行与技术栈标签组间的 18 像素留白。
+              // 【Widget】SizedBox（Flutter 官方固定留白盒）：头部信息与技术栈标签组之间的 18 像素留白。
               const SizedBox(height: 18),
-              // 【Widget】Wrap（Flutter 官方流式自动换行布局组件）：按 8 像素间距流式排布青橙交替描边的
-              // 技术栈标签组，无论技术标签数量多少都能在不同屏幕宽度下优雅折行无溢出。
+              // 【Widget】Wrap（Flutter 官方流式换行布局）：按 8 像素间距流式排布青橙交替描边的全部技术栈标签，窄屏自动折行。
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
                 children: <Widget>[
                   for (var i = 0; i < project.techStack.length; i++)
-                    // 【Widget】Container（Flutter 官方装饰盒组件）：单枚技术栈圆角标签，奇偶交替呼应青橙双主色。
+                    // 【Widget】Container（Flutter 官方装饰盒组件）：单枚圆角技术栈标签，奇偶交替呼应青橙双主色。
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 10,
@@ -206,7 +204,7 @@ class ScopedProjectDetailView extends StatelessWidget {
                               : tokens.accentOrange.withValues(alpha: 0.46),
                         ),
                       ),
-                      // 【Widget】Text（Flutter 官方文本渲染组件）：以等宽体清晰呈现单项技术栈名称。
+                      // 【Widget】Text（Flutter 官方文本组件）：用等宽字体渲染单项技术栈名称。
                       child: Text(
                         project.techStack[i],
                         style: tokens.monoStyle(
@@ -217,10 +215,9 @@ class ScopedProjectDetailView extends StatelessWidget {
                     ),
                 ],
               ),
-              // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：技术栈标签组与架构亮点展板间的 22 像素间距。
+              // 【Widget】SizedBox（Flutter 官方固定留白盒）：技术栈标签与架构亮点展板之间的 22 像素间距。
               const SizedBox(height: 22),
-              // 【Widget】Container（Flutter 官方装饰盒组件）：通栏三段渐变圆角视觉展板，突出呈现项目核心
-              // 架构摘要，强化专题详情页的第一视觉焦点。
+              // 【Widget】Container（Flutter 官方装饰容器）：通栏三段对角渐变圆角展板，突出展示项目的核心架构摘要。
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(22),
@@ -239,22 +236,22 @@ class ScopedProjectDetailView extends StatelessWidget {
                     color: tokens.accentCyan.withValues(alpha: 0.28),
                   ),
                 ),
-                // 【Widget】Column（Flutter 官方垂直线性布局组件）：纵向排列架构亮点眉标行与核心摘要文字。
+                // 【Widget】Column（Flutter 官方垂直线性布局）：上方放图标与眉标行，下方展示核心架构概要正文。
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    // 【Widget】Row（Flutter 官方水平线性布局组件）：并排展示网络拓扑图标与全大写等宽小节标题。
+                    // 【Widget】Row（Flutter 官方水平线性布局）：并排展示拓扑节点图标与全大写等宽小节标题。
                     Row(
                       children: <Widget>[
-                        // 【Widget】Icon（Flutter 官方矢量图标组件）：网络拓扑节点图标强化后端与分布式架构语境。
+                        // 【Widget】Icon（Flutter 官方矢量图标组件）：网络拓扑图标点题系统架构语境。
                         Icon(
                           Icons.hub_outlined,
                           size: 18,
                           color: tokens.accentCyan,
                         ),
-                        // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：图标与小节标题间的 8 像素间距。
+                        // 【Widget】SizedBox（Flutter 官方固定留白盒）：图标与小节标题之间的 8 像素间距。
                         const SizedBox(width: 8),
-                        // 【Widget】Text（Flutter 官方文本渲染组件）：青色全大写等宽架构亮点小节眉标。
+                        // 【Widget】Text（Flutter 官方文本组件）：荧光青全大写等宽架构亮点小节眉标。
                         Text(
                           'ARCHITECTURE HIGHLIGHTS',
                           style: tokens.monoStyle(
@@ -265,9 +262,9 @@ class ScopedProjectDetailView extends StatelessWidget {
                         ),
                       ],
                     ),
-                    // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：眉标行与摘要正文之间的 12 像素间隔。
+                    // 【Widget】SizedBox（Flutter 官方固定留白盒）：眉标行与摘要正文之间的 12 像素间隔。
                     const SizedBox(height: 12),
-                    // 【Widget】Text（Flutter 官方文本渲染组件）：采用 1.65 宽松行高呈现项目架构提炼概要。
+                    // 【Widget】Text（Flutter 官方文本组件）：以 `1.65` 宽松行高呈现项目核心架构概要。
                     Text(
                       project.summary,
                       style: TextStyle(
@@ -280,16 +277,15 @@ class ScopedProjectDetailView extends StatelessWidget {
                   ],
                 ),
               ),
-              // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：架构亮点展板与工程正文玻璃卡间的 20 像素留白。
+              // 【Widget】SizedBox（Flutter 官方固定留白盒）：架构亮点展板与工程正文卡片之间的 20 像素间距。
               const SizedBox(height: 20),
-              // 【Widget】GlassCard（本包自定义磨砂玻璃悬停卡片组件）：提供统一暗色半透玻璃质感与微浮起
-              // 交互反馈，用来稳重承托项目的深度工程设计与架构权衡长文。
+              // 【Widget】GlassCard（本包自定义磨砂玻璃交互卡片）：用统一半透明深青玻璃卡片稳妥展示项目的工程设计与架构权衡长文。
               GlassCard(
-                // 【Widget】Column（Flutter 官方垂直线性布局组件）：垂直排布「工程设计与关键决策」小节标题与正文。
+                // 【Widget】Column（Flutter 官方垂直线性布局）：纵向排布「工程设计与关键决策」小节标题和正文内容。
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: <Widget>[
-                    // 【Widget】Text（Flutter 官方文本渲染组件）：用高亮加粗字体醒目展示「工程设计与关键决策」小节主标题，引出下方的详细设计说明。
+                    // 【Widget】Text（Flutter 官方文本组件）：加粗呈现「工程设计与关键决策」小节标题。
                     Text(
                       '工程设计与关键决策',
                       style: TextStyle(
@@ -298,10 +294,9 @@ class ScopedProjectDetailView extends StatelessWidget {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：标题与长文段落间的 10 像素间距。
+                    // 【Widget】SizedBox（Flutter 官方固定留白盒）：标题与长文段落之间的 10 像素间距。
                     const SizedBox(height: 10),
-                    // 【Widget】Text（Flutter 官方文本渲染组件）：采用 1.75 舒适阅读行高渲染深度正文，当正文
-                    // 字段为空时安全回退展示 `project.summary` 避免出现空白卡片。
+                    // 【Widget】Text（Flutter 官方文本组件）：以 `1.75` 舒适行高展示详细正文；若正文为空则回退显示 `project.summary` 避免出现空白卡片。
                     Text(
                       project.content.isNotEmpty
                           ? project.content
@@ -315,17 +310,15 @@ class ScopedProjectDetailView extends StatelessWidget {
                   ],
                 ),
               ),
-              // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：正文玻璃卡与底部操作按钮组间的 22 像素间隔。
+              // 【Widget】SizedBox（Flutter 官方固定留白盒）：正文卡片与底部按钮组之间的 22 像素间距。
               const SizedBox(height: 22),
-              // 【Widget】Wrap（Flutter 官方流式自动换行布局组件）：按 12 像素横纵间距排布 Live Demo、
-              // GitHub 源码复制以及可选的 AI 分身追问按钮，在窄屏下自动折行防止挤压。
+              // 【Widget】Wrap（Flutter 官方流式换行布局）：按 12 像素间距排布外链复制按钮和可选的 AI 分身追问按钮，窄屏自动折行。
               Wrap(
                 spacing: 12,
                 runSpacing: 12,
                 children: <Widget>[
                   if (project.demoUrl != null && project.demoUrl!.isNotEmpty)
-                    // 【Widget】_GradientOutlineCta（本文件私有渐变胶囊行动按钮组件）：实心青橙渐变主按钮，
-                    // 点击将项目在线演示链接写入系统剪贴板并弹出轻提示。
+                    // 【Widget】_GradientOutlineCta（本文件私有渐变胶囊按钮）：实心青橙渐变主按钮，点击复制在线演示地址并弹轻提示。
                     _GradientOutlineCta(
                       label: 'Live Demo',
                       icon: Icons.open_in_new_rounded,
@@ -337,8 +330,7 @@ class ScopedProjectDetailView extends StatelessWidget {
                       ),
                     ),
                   if (project.repoUrl != null && project.repoUrl!.isNotEmpty)
-                    // 【Widget】_GradientOutlineCta（本文件私有渐变胶囊行动按钮组件）：镂空渐变描边次按钮，
-                    // 点击复制项目开源仓库地址并弹出非阻塞提示条。
+                    // 【Widget】_GradientOutlineCta（本文件私有渐变胶囊按钮）：渐变描边次按钮，点击复制项目源码仓库地址并弹轻提示。
                     _GradientOutlineCta(
                       label: 'GitHub 源码',
                       icon: Icons.code_rounded,
@@ -350,8 +342,7 @@ class ScopedProjectDetailView extends StatelessWidget {
                       ),
                     ),
                   if (onAskTwinAboutProject != null)
-                    // 【Widget】_GradientOutlineCta（本文件私有渐变胶囊行动按钮组件）：可选的一键追问入口，
-                    // 点击后将项目主题自动发往「04 AI 数字分身」并平滑跳转至对话专栏。
+                    // 【Widget】_GradientOutlineCta（本文件私有渐变胶囊按钮）：点击后把当前项目自动发给「04 AI 数字分身」并平滑跳往对话栏。
                     _GradientOutlineCta(
                       label: '问问 AI 分身',
                       icon: Icons.auto_awesome_rounded,
@@ -367,16 +358,15 @@ class ScopedProjectDetailView extends StatelessWidget {
     );
   }
 
-  /// 将项目外链地址写入系统剪贴板，并在当前上下文存在 `ScaffoldMessenger` 时弹出悬浮复制确认条。
+  /// 把项目外链复制到系统剪贴板，并在当前页面存在 `ScaffoldMessenger` 时弹出悬浮复制确认条。
   void _copyLinkSnack(BuildContext context, String label, String url) {
     Clipboard.setData(ClipboardData(text: url));
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (messenger == null) return;
-    // 【Widget】SnackBar（Flutter 官方底部轻提示条组件）：以悬浮样式呈现简短的链接复制确认回执，
-    // 几秒后自动淡出而不会粗暴阻断用户继续阅读项目文档。
+    // 【Widget】SnackBar（Flutter 官方底部轻提示条）：以悬浮样式确认链接已复制，几秒后自动收起不打断阅读。
     messenger.showSnackBar(
       SnackBar(
-        // 【Widget】Text（Flutter 官方文本渲染组件）：展示本次复制到剪贴板的链接类别与完整网址。
+        // 【Widget】Text（Flutter 官方文本组件）：显示本次复制的链接名称和完整地址。
         content: Text('已复制 $label 链接：$url'),
         behavior: SnackBarBehavior.floating,
       ),
@@ -384,7 +374,9 @@ class ScopedProjectDetailView extends StatelessWidget {
   }
 }
 
-/// 项目详情页右上角点赞按钮组件：以更大点击面积和暖橙高亮态提供清晰的互动计数反馈。
+// 【分区】详情页点赞按钮与渐变描边行动按钮
+
+/// 详情页右上角点赞按钮，拥有更宽敞的点击区域，并按已赞与否切换暖橙高亮或深青玻璃底色。
 class _DetailLikeButton extends StatelessWidget {
   const _DetailLikeButton({
     required this.count,
@@ -396,17 +388,17 @@ class _DetailLikeButton extends StatelessWidget {
   final bool liked;
   final VoidCallback onTap;
 
-  // 【注解】@override（Dart 核心内置注解）：准确覆写 `StatelessWidget.build`，构建圆角矩形点赞按钮。
+  // 【注解】@override（Dart 内置注解）：覆写 `StatelessWidget.build`，渲染圆角矩形点赞按钮。
   @override
   Widget build(BuildContext context) {
     final tokens = context.flspTokens;
-    // 【Widget】MouseRegion（Flutter 官方指针悬停感知组件）：桌面与 Web 悬停时切换为手型点击光标。
+    // 【Widget】MouseRegion（Flutter 官方鼠标光标控制组件）：桌面端悬停时切为手型光标。
     return MouseRegion(
       cursor: SystemMouseCursors.click,
-      // 【Widget】GestureDetector（Flutter 官方手势识别组件）：捕获点击并回调父层执行点赞操作。
+      // 【Widget】GestureDetector（Flutter 官方手势识别组件）：响应点击并调用外部 `onTap` 触发点赞。
       child: GestureDetector(
         onTap: onTap,
-        // 【Widget】Container（Flutter 官方装饰盒组件）：根据已赞与否切换暖橙高亮半透底板或默认深青玻璃底板。
+        // 【Widget】Container（Flutter 官方装饰容器）：按 `liked` 状态切换暖橙半透明底色或深青玻璃底色。
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
@@ -418,19 +410,19 @@ class _DetailLikeButton extends StatelessWidget {
               color: liked ? tokens.accentOrange : tokens.panelCardBorder,
             ),
           ),
-          // 【Widget】Row（Flutter 官方水平线性布局组件）：`MainAxisSize.min` 紧凑排布爱心图标与点赞总数。
+          // 【Widget】Row（Flutter 官方水平线性布局）：设为 `MainAxisSize.min` 紧包爱心图标和点赞总数。
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              // 【Widget】Icon（Flutter 官方矢量图标组件）：已赞展示实心暖橙爱心，未赞展示镂空青色爱心。
+              // 【Widget】Icon（Flutter 官方矢量图标组件）：已赞显示实心暖橙爱心，未赞显示镂空荧光青爱心。
               Icon(
                 liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
                 size: 16,
                 color: liked ? tokens.accentOrange : tokens.accentCyan,
               ),
-              // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：爱心与计数之间的 6 像素水平间隔。
+              // 【Widget】SizedBox（Flutter 官方固定留白盒）：爱心图标与数字之间的 6 像素间距。
               const SizedBox(width: 6),
-              // 【Widget】Text（Flutter 官方文本渲染组件）：使用加粗等宽体渲染当前累计点赞数量。
+              // 【Widget】Text（Flutter 官方文本组件）：以加粗等宽字体渲染当前累计点赞数。
               Text(
                 '$count',
                 style: tokens.monoStyle(
@@ -447,7 +439,7 @@ class _DetailLikeButton extends StatelessWidget {
   }
 }
 
-/// 青橙渐变实心或描边胶囊行动按钮组件：通过内外双层嵌套容器精确呈现渐变圆角边框。
+/// 青橙渐变实心或描边胶囊行动按钮，通过内外双层容器嵌套实现渐变圆角边框。
 class _GradientOutlineCta extends StatelessWidget {
   const _GradientOutlineCta({
     required this.label,
@@ -461,25 +453,24 @@ class _GradientOutlineCta extends StatelessWidget {
   final bool filled;
   final VoidCallback onTap;
 
-  // 【注解】@override（Dart 核心内置注解）：准确覆写 `StatelessWidget.build`，绘制实心渐变或镂空描边胶囊。
+  // 【注解】@override（Dart 内置注解）：覆写 `StatelessWidget.build`，绘制实心青橙渐变或暗底渐变描边胶囊按钮。
   @override
   Widget build(BuildContext context) {
     final tokens = context.flspTokens;
-    // 【Widget】MouseRegion（Flutter 官方指针悬停感知组件）：桌面端悬停时切换为手型点击光标。
+    // 【Widget】MouseRegion（Flutter 官方鼠标光标控制组件）：桌面端悬停时切换为手型点击光标。
     return MouseRegion(
       cursor: SystemMouseCursors.click,
-      // 【Widget】GestureDetector（Flutter 官方手势识别组件）：捕获按钮点击并调用外部传入的操作回调。
+      // 【Widget】GestureDetector（Flutter 官方手势识别组件）：捕获按钮点击并执行 `onTap` 回调。
       child: GestureDetector(
         onTap: onTap,
-        // 【Widget】Container（Flutter 官方装饰盒组件）：外层设置 1.2 像素内边距并铺设全圆角青橙渐变，
-        // 为内层深黑按钮露出均匀细腻的流光渐变外描边。
+        // 【Widget】Container（Flutter 官方装饰容器）：外层留 `1.2` 像素内边距并铺设全圆角青橙渐变，为暗底按钮露出渐变描边。
         child: Container(
           padding: const EdgeInsets.all(1.2),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(999),
             gradient: tokens.topBarCtaGradient,
           ),
-          // 【Widget】Container（Flutter 官方装饰盒组件）：内层按 `filled` 标志决定铺满高亮渐变或半透深黑底色。
+          // 【Widget】Container（Flutter 官方装饰容器）：内层按 `filled` 决定铺满青橙渐变或半透明黑底。
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
             decoration: BoxDecoration(
@@ -487,19 +478,19 @@ class _GradientOutlineCta extends StatelessWidget {
               gradient: filled ? tokens.topBarCtaGradient : null,
               color: filled ? null : tokens.obsidian.withValues(alpha: 0.85),
             ),
-            // 【Widget】Row（Flutter 官方水平线性布局组件）：紧凑并排前置图标与加粗按钮文案。
+            // 【Widget】Row（Flutter 官方水平线性布局）：紧凑并排前置图标与加粗按钮文字。
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                // 【Widget】Icon（Flutter 官方矢量图标组件）：实心渐变底配深曜石黑图标，镂空暗底配暖米白图标。
+                // 【Widget】Icon（Flutter 官方矢量图标组件）：实心渐变配深曜石黑图标，描边暗底配暖米白图标。
                 Icon(
                   icon,
                   size: 16,
                   color: filled ? const Color(0xFF091114) : tokens.textPrimary,
                 ),
-                // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：前置图标与文案之间的 8 像素间距。
+                // 【Widget】SizedBox（Flutter 官方固定留白盒）：图标与按钮文字之间的 8 像素间距。
                 const SizedBox(width: 8),
-                // 【Widget】Text（Flutter 官方文本渲染组件）：绘制高对比度加粗按钮行动号召文案。
+                // 【Widget】Text（Flutter 官方文本组件）：渲染高对比度加粗行动按钮文案。
                 Text(
                   label,
                   style: TextStyle(

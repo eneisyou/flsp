@@ -8,47 +8,51 @@ import lombok.NoArgsConstructor;
 import java.time.Instant;
 
 /**
- * 【L1 文件定位】访客独立子事务审计流水纯 MyBatis POJO 实体（对应表 {@code visitor.t_visitor_audit_log}，零 JPA 注解）
+ * 【文件定位】访客独立子事务审计流水纯 MyBatis 数据实体（sp_svc_visitor_mybatis/.../entity/VisitorAuditLogEntity.java）
  * <p>
- * - 核心教学角色：与 {@code sp_svc_visitor_jpa} 一样，本类对应 Liquibase 003 号变更集创建的独立审计表，
- *   用来在纯 MyBatis + Spring JDBC {@code DataSourceTransactionManager} 架构下，演示 {@code Propagation.REQUIRES_NEW}
- *   如何在外层主事务因 429 限流或异常回滚时，依然把独立审计流水稳稳落盘留证。
- * - 上下游引用：由 {@code VisitorAuditLogMapper} 执行 SQL 插入与查询，由独立 Bean {@code VisitorAuditManager} 在新事务里调用。
+ * - 所属层级：访客互动微服务（MyBatis 版）-> 持久层数据对象（对应物理表 {@code visitor.t_visitor_audit_log}，不含任何 JPA 注解）。
+ * - 【作用与原理】
+ *   对应 Liquibase 003 变更集创建的独立审计表，用于在纯 MyBatis + Spring JDBC（{@code DataSourceTransactionManager}）架构下，
+ *   保存由 {@code VisitorAuditManager} 在 {@code Propagation.REQUIRES_NEW} 独立子事务中提交的受理与限流拦截记录。
+ *   即便外层留言主事务因 429 限流或异常发生回滚，写入本表的审计记录依然完整保留。
+ * - 【数据流向】
+ *   {@code VisitorAuditManager#recordAudit} 构造本实体 -> {@code VisitorAuditLogMapper#insert} 在独立新连接上写入 {@code t_visitor_audit_log} 并回填主键 {@code id}
+ *   -> 运维排查或自动化测试通过 {@code VisitorAuditLogMapper} 按 {@code trace_id} 或 {@code client_key} 查回本实体列表核验。
+ * - 【避坑提醒】
+ *   审计表用于风控追踪和日志核对，刻意不设 {@code contact} 列，{@code detail} 字段中也严禁拼接访客手机号或邮箱，避免隐私泄漏。
  */
-// 【注解】@Data：Lombok 组合注解，为纯 MyBatis 审计 POJO 生成全套 getter、setter、equals、hashCode 和可读的 toString 方法。
-//   本表刻意不存任何访客隐私联系方式，因此直接输出全部字段既安全又方便测试断言与故障排查。
+// 【注解】@Data（Lombok 组合注解）：自动生成全部字段的 getter、setter、equals、hashCode 和可读的 toString。
+// 【作用与原理】本表不包含任何访客隐私联系方式，输出全部字段既安全又便于排查故障与编写测试断言。
 @Data
-// 【注解】@Builder：Lombok 建造者注解，让 VisitorAuditManager 拼装审计记录时能用清晰的链式语法传入动作、结果、来源与追踪码。
-//   减少手写冗长 setter 块的同时，也杜绝了多个字符串参数位置写反的低级失误。
+// 【注解】@Builder（Lombok 建造者注解）：让 VisitorAuditManager 用清晰的链式写法组装动作、结果、来源与追踪编号，防止多个字符串参数传反顺序。
 @Builder
-// 【注解】@NoArgsConstructor：显式提供无参构造器，供 MyBatis 结果集映射引擎在查询审计表后通过反射实例化 POJO 并填充各列字段。
-//   缺少它会导致 MyBatis 查库封装对象时抛出对象工厂构造异常，因此与 @Builder 务必成对出现。
+// 【注解】@NoArgsConstructor（Lombok）：显式保留无参构造器，供 MyBatis 查询审计表后通过反射实例化对象并填充字段。
+// 【规则级别】[框架强制] 搭配 @Builder 时必须显式提供无参构造器，否则 MyBatis 结果集映射会抛出对象构造异常。
 @NoArgsConstructor
-// 【注解】@AllArgsConstructor：显式提供全参构造器供 @Builder 内部调用，与 @NoArgsConstructor 共同构成纯 MyBatis POJO 的标准 Lombok 组合。
-//   所有字段通过蛇形转驼峰配置自动和 t_visitor_audit_log 物理表列名一一对应。
+// 【注解】@AllArgsConstructor（Lombok）：显式提供全参构造器供 @Builder 内部调用，与 @NoArgsConstructor 组成纯 MyBatis 实体的标准写法。
 @AllArgsConstructor
 public class VisitorAuditLogEntity {
 
-    // 审计流水自增主键，调用 VisitorAuditLogMapper#insert 后由 JDBC 自动回填，用于证实独立子事务落库成功。
+    // 【作用与原理】审计流水自增主键，调用 VisitorAuditLogMapper#insert 后由 JDBC 自动回填，可用于验证独立子事务提交成功。
     private Long id;
 
-    // 业务动作标识（如 SUBMIT_MESSAGE），对应数据库列 action。
+    // 【作用与原理】业务动作标识（例如 SUBMIT_MESSAGE），对应数据库列 action。
     private String action;
 
-    // 处理结果状态（如 ACCEPTED 或 REJECTED_RATE_LIMIT），对应数据库列 outcome，是验证独立事务留痕的关键筛选字段。
+    // 【作用与原理】处理结果状态（例如 ACCEPTED 或 REJECTED_RATE_LIMIT），对应数据库列 outcome，是核验限流拦截留痕的核心字段。
     private String outcome;
 
-    // 请求来源客户端标识，自动对应数据库蛇形列 client_key。
+    // 【作用与原理】请求来源客户端标识，经蛇形转驼峰自动对应数据库列 client_key。
     private String clientKey;
 
-    // 从 Java 25 ScopedValue 读取出的全链路追踪码，自动对应数据库带索引列 trace_id。
+    // 【作用与原理】从 Java 25 ScopedValue 读取的全链路追踪编号，自动对应数据库带索引列 trace_id。
     private String traceId;
 
-    // 脱敏后的中文说明（严禁包含访客隐私联系方式），对应数据库列 detail。
+    // 【作用与原理】脱敏后的中文说明摘要（最长 500 字符，严禁包含访客隐私联系方式），对应数据库列 detail。
     private String detail;
 
-    // 【注解】@Builder.Default：保证通过 builder() 创建审计流水且未手动指定创建时间时，自动填入当前零时区 Instant 而不至于触发非空约束报错。
-    //   物理表 t_visitor_audit_log.created_at 设为非空，本默认值确保任何途径构造的对象都能安全入库。
+    // 【注解】@Builder.Default（Lombok）：确保通过 builder() 构造对象且未手动指定 createdAt 时自动填入当前 UTC 时间。
+    // 【避坑提醒】物理表 t_visitor_audit_log.created_at 定义了非空约束（nullable: false），此默认值可防止漏传时间触发插入失败。
     @Builder.Default
     private Instant createdAt = Instant.now();
 }

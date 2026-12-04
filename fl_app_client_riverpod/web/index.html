@@ -1,31 +1,29 @@
 <!-- ==========================================================================
-  【L1 文件定位】Flutter Web SPA 宿主 HTML 入口（fl_app_client_riverpod/web/index.html）
+  【文件定位】Flutter Web 单页应用宿主 HTML 入口（fl_app_client_riverpod/web/index.html）
   ----------------------------------------------------------------------------
-  - 职责：承载 `fl_app_client_riverpod`（纯 Riverpod + `@riverpod` 代码生成对照应用）
-    渲染画布的单页宿主文档，负责声明页面标题与 SEO 元信息、挂载 PWA 清单、铺设与 3D 舞台
-    同源的首屏防白屏渐变，并异步引导加载 `flutter_bootstrap.js`。
-  - 上下游联动：
+  - 所属层级：Web 浏览器承载入口（web/）。
+  - 【作用与原理】
+    当浏览器打开纯 Riverpod 对照应用时，先加载本 HTML 文件，设置页面标题、移动端视口与 PWA 清单，
+    并提前给 `html, body` 铺上与 3D 舞台一致的黑·青·橙渐变背景、关闭浏览器原生滚动条，
+    最后异步加载 `flutter_bootstrap.js` 启动 Flutter 渲染引擎，消除首屏刚打开时的白屏闪烁。
+  - 【调用链路】
     * 构建阶段：执行 `flutter build web --base-href /subpath/` 时自动替换 `$FLUTTER_BASE_HREF`；
-    * 运行阶段：`flutter_bootstrap.js` 启动 `lib/main.dart` 的 `main()`，并结合
-      `usePathUrlStrategy()` 接管浏览器地址栏（`/` 与 `/projects/:slug`）。
-  - 首屏无缝防白屏技巧：
-    在 Flutter Web 渲染引擎初始化的最初几百毫秒内，浏览器会先绘制 `<body>` 背景；提前铺上与
-    `FlspThemeTokens.cinematic.stageGradient` 完全同源的黑·青·橙线性渐变，并关闭原生滚动条
-    避免与 Flutter 3D 滚轮争抢事件，从而消除冷启动白屏闪烁。
+    * 运行阶段：`flutter_bootstrap.js` 启动 `lib/main.dart` 的 `main()`，再由 `usePathUrlStrategy()`
+      接管地址栏中的 `/` 与 `/projects/:slug` 路径。
 =========================================================================== -->
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-  <!-- 【强制】Flutter Web 构建占位符，确保子路径部署时静态资源与 Path URL 路由基准正确 -->
+  <!-- 【规则级别】[框架强制] Flutter Web 构建占位符，部署到子路径时会自动替换为真实基准路径，保证资源和路由不失效。 -->
   <base href="$FLUTTER_BASE_HREF">
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <!-- 【规范】viewport-fit=cover 用于适配全面屏与刘海屏安全区，配合 Flutter SafeArea 一起生效 -->
+  <!-- 【规则级别】[工程规范] 声明移动端视口缩放和 `viewport-fit=cover`，配合 Flutter SafeArea 适配刘海屏安全区。 -->
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="description" content="flsp · 3D Portfolio (Riverpod) — 纯 Riverpod 3 与 @riverpod 代码生成对照应用，内置编译期安全依赖注入与衍生组合状态。">
 
-  <!-- 【PWA / 移动端主屏】配置添加到主屏幕后的沉浸式深色状态栏与多尺寸应用图标 -->
+  <!-- 【分区】移动端添加到主屏幕（PWA）与图标配置 -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="flsp · Riverpod">
@@ -33,7 +31,7 @@
   <link rel="icon" type="image/png" href="favicon.png"/>
 
   <title>flsp · 3D Portfolio (Riverpod)</title>
-  <!-- PWA Web App Manifest：声明当前 Riverpod 对照应用名称、主题色与图标资源 -->
+  <!-- 引入同目录 PWA 应用清单，声明应用名称、深色主题色和各尺寸图标 -->
   <link rel="manifest" href="manifest.json">
   <style>
     html, body {
@@ -41,15 +39,15 @@
       padding: 0;
       width: 100%;
       height: 100%;
-      /* 【强制】禁用浏览器原生滚动条，让鼠标滚轮与触控滑动事件完整交给 Flutter 的 3D 叙事视口处理 */
+      /* 【规则级别】[架构取舍] 关闭浏览器原生滚动条，把鼠标滚轮与触控滑动完整交给 Flutter 的 3D 叙事视口处理。 */
       overflow: hidden;
-      /* 【视觉同源】与 fl_pkg_widget 中的黑·青·橙舞台渐变保持一致，避免引擎启动瞬间出现白屏 */
+      /* 【作用与原理】提前铺上与 fl_pkg_widget 舞台完全相同的黑·青·橙渐变，避免引擎加载前几百毫秒出现白屏。 */
       background: linear-gradient(135deg, #0A1115 0%, #113C46 42%, #1E7A82 68%, #D97736 100%);
     }
   </style>
 </head>
 <body>
-  <!-- 【Flutter 现代引导脚本】自动探测当前浏览器能力并择优加载 Skwasm 或 CanvasKit 渲染引擎 -->
+  <!-- 【作用与原理】Flutter 现代异步引导脚本，自动判断当前浏览器能力并选择 Skwasm 或 CanvasKit 渲染引擎。 -->
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

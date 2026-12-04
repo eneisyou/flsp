@@ -1,87 +1,86 @@
 # ==============================================================================
-# 【L1 文件定位】持续集成流水线（Continuous Integration — .github/workflows/ci.yaml）
+# 【文件定位】持续集成自动化检查流水线（.github/workflows/ci.yaml）
 # ------------------------------------------------------------------------------
-# - 职责：作为全栈代码质量门禁（Quality Gate），在每次向 main 推送或发起 PR 时，
-#   自动验证全部 15 个模块（10 个后端模块 + 5 个前端包）的编译、代码生成、静态分析与测试，
-#   确保任何带缺陷的代码都无法合入主干：
-#   1) backend-test：Java 25 + Spring Boot 4.2 全量单测、集成测试与 AOT 测试编译（10 个模块）；
-#   2) frontend-test-and-web-build：Dart 3.14 Pub Workspace 依赖解析 + 4 个包的 build_runner
-#      代码生成校验 + 5 个包的零告警 dart analyze + 5 套测试 + 3 套前端 Web Release 生产构建。
-# - 为什么要拆分成 `ci.yaml`（持续集成）与 `cd.yaml`（持续部署）？[企业 DevOps 最佳实践]
-#   1) 权限最小化隔离：CI 只需要只读源码权限（`contents: read`），绝不碰任何云端发布密钥；
-#   2) 快速反馈：PR 评审几分钟即可拿到测试绿灯，不必等待十几分钟的 GraalVM Native 镜像编译；
-#   3) 上下游联动：真实发版蓝图（8 微服务镜像双推 GHCR + 云镜像仓 + Serverless 部署）见同目录 `cd.yaml`。
+# - 所属层级：仓库根目录 -> GitHub Actions 质量门禁配置。
+# - 【作用与原理】
+#   每次向 `main` 分支推送代码或提交 Pull Request 时，自动并行运行两项全栈校验，确保有问题的代码无法合入主分支：
+#   1. `backend-test`：在 JDK 25 下跑完全部 10 个后端模块的单元测试、集成测试以及 Spring Boot 4.2 AOT 测试编译；
+#   2. `frontend-test-and-web-build`：用 Dart 3.14 Pub Workspace 拉取依赖，检查 4 个需要代码生成的前端包，
+#      要求全部 5 个前端包静态分析零告警、5 套测试全部通过，并验证 3 套 Flutter Web 应用都能打通正式发行构建。
+# - 【对比学习】为什么要拆成 `ci.yaml`（持续集成）和 `cd.yaml`（持续部署）两个文件？
+#   1. 权限隔离：CI 只需要读取源码的最低权限（`contents: read`），绝对不碰任何云厂商部署密钥；
+#   2. 反馈更快：提 PR 时几分钟就能跑完测试拿到结果，不用干等十几分钟的 GraalVM 原生容器镜像编译；
+#   3. 职责清晰：真正的容器镜像推送和云端发版模板独立放在同目录的 `cd.yaml` 里。
 # ==============================================================================
 
-# 【作用】在 GitHub Actions 页面里显示的流水线标题
+# 【作用与原理】在 GitHub Actions 网页列表里展示的流水线名称
 name: flsp CI (15-Module Test & Verify)
 
 # ==============================================================================
-# 【L2 触发条件（on）】
+# 【分区】触发条件（on）
 # ==============================================================================
 on:
-  # 每次直接推送或合并到 main 分支时自动跑全量回归
+  # 代码推送或合并到 main 分支时自动运行全量回归验证
   push:
     branches: [main]
-  # 每次向 main 发起或更新 Pull Request 时自动拦截带 Bug 的代码
+  # 提交或更新指向 main 分支的 Pull Request 时自动拦住出错代码
   pull_request:
     branches: [main]
-  # 允许开发者随时在 GitHub 网页上手动点一次运行调试
+  # 允许开发者随时在 GitHub 网页上手动点一次运行
   workflow_dispatch:
 
 # ==============================================================================
-# 【L2 并发控制（concurrency）】
-# 【作用】同一个 PR 或分支连续提交多次时，自动取消前面还没跑完的旧任务，始终只验证最新提交。
+# 【分区】并发去重控制（concurrency）
+# 【作用与原理】如果同一个 PR 连续推送多次，自动取消前面尚未跑完的旧构建，只验证最新一次提交，节省 CI 算力。
 # ==============================================================================
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 # ==============================================================================
-# 【L2 最小权限原则（Principle of Least Privilege）】
-# 【性质】[安全规范] CI 阶段只读代码跑测试，严禁申请 `packages: write` 或 `id-token: write`。
+# 【分区】最小权限声明（permissions）
+# 【规则级别】[工程规范] CI 阶段只需要只读拉取代码，禁止申请 `packages: write` 或 `id-token: write` 等写权限。
 # ==============================================================================
 permissions:
   contents: read
 
 # ==============================================================================
-# 【L2 并行任务列表（jobs）】
-# 【原理】下方两个 Job 之间没有 `needs:` 依赖，GitHub Actions 会分配两台虚拟主机完全并行执行。
+# 【分区】并行执行任务列表（jobs）
+# 【作用与原理】下面两个 Job 之间没有写 `needs:` 依赖，GitHub Actions 会分配两台虚拟主机同时并行执行，缩短总等待时间。
 # ==============================================================================
 jobs:
   # ----------------------------------------------------------------------------
-  # Job 1：后端 10 个模块全量测试（ja_lib_common + sp_lib_config + 8 个对照微服务）
+  # 【分区】Job 1：全部 10 个后端模块编译与测试
   # ----------------------------------------------------------------------------
   backend-test:
     name: Java 25 & Spring Boot 4 Tests (10 Modules)
     runs-on: ubuntu-latest
-    # 防止某个集成测试死锁导致白白耗尽默认 6 小时配额
+    # 设定 20 分钟超时上限，防止个别测试死锁白白耗光默认的 6 小时额度
     timeout-minutes: 20
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      # 安装 Eclipse Temurin JDK 25，与根 build.gradle.kts 的 Java Toolchain 保持版本一致
+      # 安装 Eclipse Temurin JDK 25，与根目录 build.gradle.kts 锁定的 Java 版本保持一致
       - name: Setup JDK 25 (Temurin)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "25"
 
-      # 官方 Gradle Action：自动缓存 ~/.gradle 依赖库，大幅缩短第二次运行耗时
+      # 官方 Gradle Action：自动缓存 ~/.gradle 下的依赖包，大幅加快二次运行速度
       - name: Setup Gradle & Dependency Cache
         uses: gradle/actions/setup-gradle@v4
 
-      # 【未来拆仓提示】若将来在 settings.gradle.kts 取消注释了 GitHub Packages 私有 Maven 源，
-      # 可在下方 step 补充 env 传入 GITHUB_ACTOR 与具备 read:packages 的令牌。
+      # 【避坑提醒】将来拆仓并启用 `settings.gradle.kts` 里的 GitHub Packages 私有 Maven 源时，
+      # 记得在下方 step 的 `env` 中补充 `GITHUB_ACTOR` 和带 `read:packages` 权限的访问令牌。
       - name: Run All 10 Backend Module Tests
-        # 执行全部 10 个后端模块的单元测试、MockMvc、@DataJpaTest、Resilience4j AOP 与 AOT 编译；
-        # Testcontainers 用例开启了 disabledWithoutDocker=true，无 Docker 时会自动跳过。
-        # CI 容器用完即毁，加 `--no-daemon` 避免后台守护进程浪费内存。
+        # 运行全部 10 个后端模块的单元测试、切片测试、Resilience4j 集成测试和 AOT 编译检查；
+        # Testcontainers 用例配置了无 Docker 自动跳过；CI 虚拟机用完即毁，加上 `--no-daemon` 避免后台守护进程占内存。
         run: ./gradlew test --no-daemon
 
   # ----------------------------------------------------------------------------
-  # Job 2：前端 5 个包代码生成、零告警分析、5 套测试与 3 套 Web 生产构建校验
+  # 【分区】Job 2：全部 5 个前端包代码生成、静态分析、测试与 Web 发布构建验证
   # ----------------------------------------------------------------------------
   frontend-test-and-web-build:
     name: Flutter Web Analyze, Test & Build (5 Packages)
@@ -91,21 +90,20 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      # 安装最新稳定版 Flutter SDK（内置 Dart 3.14+ 工具链）并开启 SDK 缓存
+      # 安装最新稳定版 Flutter SDK（内置 Dart 3.14+）并开启缓存
       - name: Setup Flutter (Stable)
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
 
-      # 【未来拆仓提示】若将来通过 Git Tag 依赖私有 GitHub 仓库的 Dart 包，
-      # 需在 flutter pub get 之前用 `git config --global url."https://TOKEN@github.com/".insteadOf ...` 注入认证。
+      # 【避坑提醒】将来如果拆仓通过 Git Tag 依赖私有仓库的 Dart 包，需要在 `flutter pub get` 之前配置 Git 令牌认证。
       - name: Install Dart Pub Workspace Dependencies
-        # 读取根目录 pubspec.yaml 的 workspace 列表，一次性解析并链接全部 5 个前端包
+        # 读取根目录 `pubspec.yaml` 的 workspace 清单，一次性安装并本地链接全部 5 个前端包
         run: flutter pub get
 
       - name: Verify Code Generation (Freezed / JsonSerializable / Injectable / Riverpod)
-        # 逐包验证生成产物与手写代码一致，使用子 Shell `(cd ...)` 防止污染当前工作目录
+        # 逐包执行代码生成校验；使用小括号 `(cd ...)` 启动子 Shell，避免目录切换影响后续命令
         run: |
           (cd da_pkg_common && dart run build_runner build)
           (cd fl_app_client_bloc && dart run build_runner build)
@@ -113,7 +111,7 @@ jobs:
           (cd fl_app_client_riverpod && dart run build_runner build)
 
       - name: Static Analysis & All 5 Package Test Suites
-        # 要求全部 5 个前端包零 error / 零 warning / 零 info，并跑通全部纯 Dart、Widget、Bloc、Cubit 与 Riverpod 测试
+        # 要求全部 5 个前端包做到 0 错误、0 警告，并且全部 5 套单元测试和组件测试全绿
         run: |
           dart analyze da_pkg_common fl_pkg_widget fl_app_client_bloc fl_app_client_cubit fl_app_client_riverpod
           (cd da_pkg_common && dart test)
@@ -123,7 +121,7 @@ jobs:
           (cd fl_app_client_riverpod && flutter test)
 
       - name: Build All 3 Flutter Web Release Bundles (Dry-Run Verify)
-        # 验证三套控制变量前端应用（Bloc / Cubit / Riverpod）均能产出干净的 Web Release 生产包
+        # 验证 3 套控制变量前端应用（Bloc / Cubit / Riverpod）都能顺利打出可上线的 Web 发行包
         run: |
           (cd fl_app_client_bloc && flutter build web --release)
           (cd fl_app_client_cubit && flutter build web --release)

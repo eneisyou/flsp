@@ -1,17 +1,20 @@
 # ==============================================================================
-# 【L1 文件定位】fl_app_client_cubit 纯 Cubit 应用静态分析配置
+# 【文件定位】纯 Cubit 应用静态代码分析配置（fl_app_client_cubit/analysis_options.yaml）
 # ------------------------------------------------------------------------------
-# - 职责：继承根目录共享的 Dart/Flutter 静态检查规则，同时排除构建产物、Web 壳目录以及
-#   `build_runner` 自动生成的代码文件，保证 `dart analyze` 既严格又高效。
-# - 上下游联动：
-#   * 上游规则源：继承仓库根目录的 `../analysis_options.yaml`；
-#   * 生效范围：覆盖 `fl_app_client_cubit/lib/**` 与 `fl_app_client_cubit/test/**` 下的手写源码。
+# - 所属层级：前端代码质量配置层（analysis_options.yaml），控制 `dart analyze` 的检查规则与忽略目录。
+# - 【作用与原理】
+#   直接继承仓库根目录统一维护的 `../analysis_options.yaml` 静态检查规则，
+#   同时把编译输出目录、网页静态目录以及 `build_runner` 自动生成的文件排除在检查范围之外，
+#   让静态分析只聚焦在手写业务源码与测试源码上，既严格又避免对生成文件产生误报。
+# - 【调用链路】
+#   * 上游规则源：仓库根目录 `../analysis_options.yaml`；
+#   * 生效范围：检查 `fl_app_client_cubit/lib/**` 和 `fl_app_client_cubit/test/**` 下全部手写 Dart 文件。
 # ==============================================================================
 
 include: ../analysis_options.yaml
 
 analyzer:
-  # 【作用】跳过构建输出、浏览器外壳与自动生成文件，避免静态分析对生成代码误报告警
+  # 【作用与原理】跳过构建产物、浏览器静态目录与代码生成器产物，避免静态分析对生成代码重复告警。
   exclude:
     - build/**
     - web/**

@@ -1,14 +1,17 @@
 <!--/*
   ==============================================================================
-  【L1 文件定位】单个精选项目表格行碎片（templates/projects/project-row.html）
+  【文件定位】单个作品集项目表格行片段（sp_svc_admin_vanilla/src/main/resources/templates/projects/project-row.html）
   ------------------------------------------------------------------------------
-  - 职责：封装单行项目展示与渐进增强删除表单 `th:fragment="row(project)"`。
-  - 渐进增强机制：
-    表单上附加了 `data-async-action="delete"` 与 `data-confirm="确定要永久删除该项目吗？"`；
-    浏览器开启 JS 时由 static/js/visitor-actions.js 与 confirm-dialog.js 通过原生 <dialog> 确认并发起带 CSRF 头的 fetch()；
-    若禁用 JS，标准 `<form th:action="..." method="post">` 依然能走传统 PRG 流程正常删除。
-  - 上下游引用：
-    * 被 templates/projects/list.html 通过 `th:replace="~{projects/project-row :: row(${p})}"` 调用。
+  - 所属层级：Thymeleaf 服务端渲染视图层 -> 作品集业务域单行片段。
+  - 【作用与原理】
+    封装单条作品集项目的全部列展示与渐进增强删除表单（th:fragment="row(project)"）。
+    删除按钮包裹在标准 HTML <form th:action="..." method="post"> 中，同时附带两个自定义属性：
+    data-async-action="delete" 与 data-confirm="..."，从而一套 HTML 同时兼容有 JS 与无 JS 两种运行环境。
+  - 【调用链路】
+    * 页面组装：被 templates/projects/list.html 通过 th:replace="~{projects/project-row :: row(${p})}" 逐行引入；
+    * 有 JS 交互：点击删除 -> static/js/visitor-actions.js 拦截 submit -> confirm-dialog.js 唤起原生 <dialog> 确认 ->
+      admin-csrf.js 读取 <meta name="_csrf"> 组装请求头 -> fetch() 发送 POST（带 X-Requested-With: fetch）命中 ResumeAdminController#deleteProjectFetch -> 成功后渐隐移除本行 DOM；
+    * 无 JS 回退：浏览器直接提交标准表单（携带 Thymeleaf 生成的隐藏域 _csrf）-> 命中 ResumeAdminController#deleteProject -> 302 重定向刷新列表页。
   ==============================================================================
 */-->
 <!DOCTYPE html>
@@ -36,7 +39,7 @@
             <span th:unless="${project.highlight()}" class="badge badge-muted">普通</span>
         </td>
         <td>
-            <!--/* 安全删除表单：同时兼容原生 fetch() 无刷新删除与无 JS 传统 POST 表单提交 */-->
+            <!--/* 【数据流向】渐进增强安全删除表单：有 JS 时由 visitor-actions.js 走 fetch() 无刷新删除，禁用 JS 时走标准 POST 表单提交与 PRG 重定向 */-->
             <form th:action="@{/admin/projects/{id}/delete(id=${project.id()})}"
                   method="post"
                   class="inline-form"

@@ -1,31 +1,31 @@
 <!-- ==========================================================================
-  【L1 文件定位】Flutter Web SPA 宿主 HTML 入口（fl_app_client_cubit/web/index.html）
+  【文件定位】Flutter Web 单页应用宿主 HTML 入口（fl_app_client_cubit/web/index.html）
   ----------------------------------------------------------------------------
-  - 职责：承载 `fl_app_client_cubit`（纯 Cubit 方法驱动对照应用）渲染画布的单页宿主文档，
-    负责声明页面标题与 SEO 元信息、挂载 PWA 清单、铺设与 3D 舞台同源的首屏防白屏渐变，
-    并异步引导加载 `flutter_bootstrap.js`。
-  - 上下游联动：
-    * 构建阶段：执行 `flutter build web --base-href /subpath/` 时自动替换 `$FLUTTER_BASE_HREF`；
-    * 运行阶段：`flutter_bootstrap.js` 启动 `lib/main.dart` 的 `main()`，并结合
-      `usePathUrlStrategy()` 接管浏览器地址栏（`/` 与 `/projects/:slug`）。
-  - 首屏无缝防白屏技巧：
-    在 Flutter Web 渲染引擎初始化的最初几百毫秒内，浏览器会先绘制 `<body>` 背景；提前铺上与
-    `FlspThemeTokens.cinematic.stageGradient` 完全同源的黑·青·橙线性渐变，并关闭原生滚动条
-    避免与 Flutter 3D 滚轮争抢事件，从而消除冷启动白屏闪烁。
+  - 所属层级：前端浏览器宿主层（web/index.html），负责承载 Flutter Web 渲染画布。
+  - 【作用与原理】
+    本文件声明页面标题与搜索描述、挂载 PWA 清单文件、在 Flutter 引擎尚未启动完成的前几百毫秒里
+    预先铺上和 3D 舞台一致的黑·青·橙线性渐变背景以防止冷启动白屏闪烁，并异步加载 `flutter_bootstrap.js`。
+  - 【调用链路】
+    * 构建阶段：执行 `flutter build web --base-href /subpath/` 时，构建工具会自动替换 `$FLUTTER_BASE_HREF`；
+    * 运行阶段：浏览器先渲染渐变背景，再由 `flutter_bootstrap.js` 启动 `lib/main.dart` 中的 `main()`，
+      随后由 `usePathUrlStrategy()` 与 `GoRouter` 接管 `/` 和 `/projects/:slug` 路径。
+  - 【避坑提醒】
+    必须给 `html, body` 设置 `overflow: hidden` 关闭浏览器原生滚动条，否则桌面鼠标滚轮和触控滑动会与
+    Flutter 内部的 3D 滚轮控制器争抢滚动事件。
 =========================================================================== -->
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-  <!-- 【强制】Flutter Web 构建占位符，确保子路径部署时静态资源与 Path URL 路由基准正确 -->
+  <!-- 【规则级别】[框架强制] Flutter Web 构建占位符，确保部署到子路径时静态资源与路由基准路径正确解析。 -->
   <base href="$FLUTTER_BASE_HREF">
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <!-- 【规范】viewport-fit=cover 用于适配全面屏与刘海屏安全区，配合 Flutter SafeArea 一起生效 -->
+  <!-- 【规则级别】[工程规范] 使用 `viewport-fit=cover` 适配全面屏与刘海屏安全区，配合 Flutter `SafeArea` 一起生效。 -->
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="description" content="flsp · 3D Portfolio (Cubit) — 纯方法驱动 Cubit 状态管理对照应用，运行于 Flutter Web 与 Java 25 / Spring Boot 4 微服务之上。">
 
-  <!-- 【PWA / 移动端主屏】配置添加到主屏幕后的沉浸式深色状态栏与多尺寸应用图标 -->
+  <!-- 【分区】移动端主屏与 PWA 图标元数据 -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
   <meta name="apple-mobile-web-app-title" content="flsp · Cubit">
@@ -33,7 +33,7 @@
   <link rel="icon" type="image/png" href="favicon.png"/>
 
   <title>flsp · 3D Portfolio (Cubit)</title>
-  <!-- PWA Web App Manifest：声明当前 Cubit 对照应用名称、主题色与图标资源 -->
+  <!-- 挂载 Web App Manifest 清单，向浏览器提供当前 Cubit 对照应用的名称、主题色与图标资源。 -->
   <link rel="manifest" href="manifest.json">
   <style>
     html, body {
@@ -41,15 +41,15 @@
       padding: 0;
       width: 100%;
       height: 100%;
-      /* 【强制】禁用浏览器原生滚动条，让鼠标滚轮与触控滑动事件完整交给 Flutter 的 3D 叙事视口处理 */
+      /* 【规则级别】[框架强制] 禁用浏览器原生滚动条，把鼠标滚轮和触控滑动事件完整交给 Flutter 3D 视口处理。 */
       overflow: hidden;
-      /* 【视觉同源】与 fl_pkg_widget 中的黑·青·橙舞台渐变保持一致，避免引擎启动瞬间出现白屏 */
+      /* 【作用与原理】提前铺上与 `FlspThemeTokens.cinematic.stageGradient` 一致的黑·青·橙背景渐变，消除引擎冷启动白屏。 */
       background: linear-gradient(135deg, #0A1115 0%, #113C46 42%, #1E7A82 68%, #D97736 100%);
     }
   </style>
 </head>
 <body>
-  <!-- 【Flutter 现代引导脚本】自动探测当前浏览器能力并择优加载 Skwasm 或 CanvasKit 渲染引擎 -->
+  <!-- 【作用与原理】Flutter 现代异步引导脚本，会自动检测当前浏览器能力并择优加载 Skwasm 或 CanvasKit 渲染引擎。 -->
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

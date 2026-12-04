@@ -1,14 +1,16 @@
 // =============================================================================
-// 【L1 文件定位】`fl_pkg_widget` 设计系统组件与物理阻尼单元测试套件（前端测试金字塔第二层）
+// 【文件定位】共享界面组件库与物理阻尼控制器的测试套件（fl_pkg_widget/test/fl_pkg_widget_test.dart）
 // -----------------------------------------------------------------------------
-// - 职责：在无头 Flutter Test 渲染环境中快速验证 `fl_pkg_widget` 的四大核心模块：
-//   1) `FlspThemeTokens`：`ThemeExtension` 注册完整性、黑·青·橙色值与 `lerp` 渐变插值；
-//   2) `NarrativeScrollController`：滚轮向下正放 + 等量向上 100% 原路精确倒放、Animated Scrub Jump
-//      途经中间帧验证与人手打断接管、以及 `lockScroll` 滚动防冲突锁；
-//   3) `FloatingCapsuleNavbar`：桌面宽屏（1440x900）章节渲染与点击回调派发；
-//   4) 设计系统组合组件：`ResponsiveContainer` + `ResponsiveGrid` + `FadeSlideEntrance`（显式入场）
-//      + `GlassCard`（隐式悬停与点击回调）端到端协同渲染。
-// - 执行命令：在 `fl_pkg_widget/` 目录下运行 `flutter test`。
+// - 所属层级：前端 UI 展示层 -> 组件与单元测试（test/）。
+// - 【作用与原理】
+//   本测试文件在无头 `flutter_test` 环境中验证 `fl_pkg_widget` 的五大核心模块：
+//   1. `FlspThemeTokens`：自定义 `ThemeExtension` 注册、黑·青·橙色值与 `lerp` 渐变插值；
+//   2. `NarrativeScrollController`：向下正放与等量向上精确原路倒放、顶栏快进跳转经过中间帧并允许人手打断、以及 `lockScroll` 滚动锁；
+//   3. `FloatingCapsuleNavbar`：桌面宽屏（`1440x900`）章节渲染和点击回调触发；
+//   4. 布局与动效组合组件：`ResponsiveContainer`、`ResponsiveGrid`、`FadeSlideEntrance` 和 `GlassCard` 协同渲染与定时器回收；
+//   5. `PortfolioShellView` 与 `ScopedProjectDetailView`：不依赖状态管理库的主视图与局域项目详情覆盖层冒烟测试。
+// - 【调用链路】
+//   在 `fl_pkg_widget/` 目录下运行 `flutter test` 即可执行全部用例。
 // =============================================================================
 
 import 'package:da_pkg_common/da_pkg_common.dart';
@@ -16,15 +18,13 @@ import 'package:fl_pkg_widget/fl_pkg_widget.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// 组件与引擎测试总入口。
+/// 组件与滚轮物理引擎测试总入口。
 void main() {
-  // ---------------------------------------------------------------------------
-  // 测试组 1：电影三色流光主题扩展（ThemeExtension）
-  // ---------------------------------------------------------------------------
+  // 【分区】测试组 1：电影三色主题扩展（ThemeExtension）
   group('FlspThemeTokens', () {
     test('buildFlspTheme registers unified Black-Cyan-Orange cinematic tokens', () {
       final theme = buildFlspTheme();
-      // 验证自定义 `ThemeExtension<FlspThemeTokens>` 已正确挂载到 `ThemeData.extensions`
+      // 验证自定义 `FlspThemeTokens` 已挂载到 `ThemeData.extensions`
       final tokens = theme.extension<FlspThemeTokens>();
 
       expect(tokens, isNotNull);
@@ -34,25 +34,23 @@ void main() {
       expect(tokens.stageGradient.colors.length, 5);
       expect(tokens.panelSurface.colors.length, 4);
 
-      // 验证 `lerp` 线性插值方法无空指针异常且同色板中点插值保持不变
+      // 验证 `lerp` 线性插值无空指针异常，且同色板中点插值结果不变
       final lerped = tokens.lerp(FlspThemeTokens.cinematic, 0.5);
       expect(lerped.accentCyan, tokens.accentCyan);
     });
   });
 
-  // ---------------------------------------------------------------------------
-  // 测试组 2：四阶段 3D 叙事单轴物理阻尼状态机（确定性虚拟帧推进）
-  // ---------------------------------------------------------------------------
+  // 【分区】测试组 2：四阶段 3D 叙事单轴物理阻尼控制器
   group('NarrativeScrollController', () {
     test('supports forward and exact reverse wheel scrolling with Lerp damping', () {
       final controller = NarrativeScrollController();
-      // 【测试规范】注册 `addTearDown` 确保无论断言成功与否都自动释放 ChangeNotifier，防止测试间句柄泄漏
+      // 【规则级别】[工程规范] 用 `addTearDown` 确保测试无论通过还是失败都会释放控制器，避免句柄泄漏。
       addTearDown(controller.dispose);
 
       expect(controller.masterProgress, 0.0);
       expect(controller.currentStage, NarrativeStage.stage1Intro);
 
-      // 向下滚动正放：以 60fps（16ms/帧）确定性推进 60 帧，验证平滑穿越边界进入 Stage 2
+      // 向下滚动正放：按 60fps（16ms/帧）推进 60 帧，验证平滑进入 Stage 2
       controller.handleScrollDelta(200);
       for (var i = 0; i < 60; i++) {
         controller.stepFrame(const Duration(milliseconds: 16));
@@ -61,7 +59,7 @@ void main() {
       expect(forwardProgress, greaterThan(0.25));
       expect(controller.currentStage, NarrativeStage.stage2Resume);
 
-      // 向上等量滚回：推进 80 帧，验证 100% 原路精确倒放回 Stage 1 开场（0.00）
+      // 向上等量滚回：推进 80 帧，验证精确倒放回到 Stage 1 起点（0.00）
       controller.handleScrollDelta(-200);
       for (var i = 0; i < 80; i++) {
         controller.stepFrame(const Duration(milliseconds: 16));
@@ -74,11 +72,11 @@ void main() {
       final controller = NarrativeScrollController();
       addTearDown(controller.dispose);
 
-      // 触发顶栏点击直达末栏 `AI 分身`，验证进入自动飞行状态
+      // 点击顶栏跳转到末栏 `AI 分身`，验证进入自动飞行模式
       controller.animateToChapter(NarrativeChapter.twin);
       expect(controller.isScrubJumping, isTrue);
 
-      // 推进至飞行中段（~1.04s / 2.2s），验证正在途经中间动画帧而非生硬瞬移
+      // 推进到飞行中段（约 1.04s / 2.2s），验证确实在经过中间动画帧而不是直接跳到终点
       for (var i = 0; i < 65; i++) {
         controller.stepFrame(const Duration(milliseconds: 16));
       }
@@ -87,7 +85,7 @@ void main() {
       expect(midProgress, lessThan(NarrativeChapter.twin.targetProgress));
       expect(controller.isScrubJumping, isTrue);
 
-      // 飞行中途用户反向滚动滚轮 -> 断言立即打断自动飞行并无缝交还手动控制权
+      // 飞行中途用户反向转动滚轮，验证立即打断自动飞行并把控制权交回给用户
       controller.handleScrollDelta(-120);
       expect(controller.isScrubJumping, isFalse);
       expect(controller.targetProgress, lessThan(midProgress));
@@ -97,7 +95,7 @@ void main() {
       final controller = NarrativeScrollController(initialProgress: 1.90);
       addTearDown(controller.dispose);
 
-      // 模拟进入 `/projects/:slug` 详情页或悬停于聊天列表：加锁后滚轮输入必须被彻底屏蔽
+      // 模拟打开项目详情页或鼠标停在聊天列表上：加锁后滚轮输入必须被屏蔽
       controller.lockScroll = true;
       controller.handleScrollDelta(200);
       controller.stepFrame(const Duration(milliseconds: 32));
@@ -113,14 +111,12 @@ void main() {
     });
   });
 
-  // ---------------------------------------------------------------------------
-  // 测试组 3：悬浮磨砂胶囊导航栏 Widget 集成测试
-  // ---------------------------------------------------------------------------
+  // 【分区】测试组 3：顶部悬浮磨砂胶囊导航栏 Widget 测试
   group('FloatingCapsuleNavbar', () {
     testWidgets('renders chapters and dispatches callbacks on tap', (
       WidgetTester tester,
     ) async {
-      // 显式将无头测试视口设为桌面宽屏 `1440x900`（DPR=1.0），触发桌面端全章节展开态
+      // 把无头测试视口设为桌面宽屏 `1440x900`（DPR = 1.0），确保展开全部桌面章节按钮
       tester.view.physicalSize = const Size(1440, 900);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
@@ -128,12 +124,12 @@ void main() {
 
       NarrativeChapter? selected;
       await tester.pumpWidget(
-        // 【Widget】MaterialApp（测试宿主应用根容器）：提供 `Theme`、`MediaQuery` 与 `Directionality` 上下文。
+        // 【Widget】MaterialApp（Flutter 测试根应用）：提供主题、视口尺寸和文字方向上下文。
         MaterialApp(
           theme: buildFlspTheme(),
-          // 【Widget】Scaffold（Material 页面骨架）：为 `InkWell` 等组件提供必需的 `Material` 祖先画布。
+          // 【Widget】Scaffold（Flutter 页面基础框架）：为内部的 `InkWell` 提供必需的 `Material` 祖先。
           home: Scaffold(
-            // 【Widget】FloatingCapsuleNavbar（被测悬浮胶囊导航栏）：注入初始激活章节与选择监听器。
+            // 【Widget】FloatingCapsuleNavbar（被测悬浮胶囊导航栏）：传入初始章节与回调验证点击事件。
             body: FloatingCapsuleNavbar(
               activeChapter: NarrativeChapter.intro,
               onChapterSelected: (chapter) => selected = chapter,
@@ -146,7 +142,7 @@ void main() {
       expect(find.text('01 项目'), findsOneWidget);
       expect(find.text('AI 分身'), findsOneWidget);
 
-      // 模拟点击中央章节按钮与右侧主 CTA 按钮，验证准确派发对应 `NarrativeChapter` 枚举值
+      // 模拟点击章节按钮与右侧主行动按钮，验证回调收到正确的 `NarrativeChapter`
       await tester.tap(find.text('01 项目'));
       await tester.pump();
       expect(selected, NarrativeChapter.projects);
@@ -157,37 +153,31 @@ void main() {
     });
   });
 
-  // ---------------------------------------------------------------------------
-  // 测试组 4：设计系统核心组合组件（布局 + 显式入场 + 隐式玻璃卡片）Widget 测试
-  // ---------------------------------------------------------------------------
+  // 【分区】测试组 4：布局容器、显式入场与玻璃卡片组合测试
   group('Design System Components (ResponsiveGrid, GlassCard, FadeSlideEntrance)', () {
     testWidgets('renders ResponsiveContainer + GlassCard + FadeSlideEntrance cleanly', (
       WidgetTester tester,
     ) async {
       var tapped = false;
       await tester.pumpWidget(
-        // 【Widget】MaterialApp（Flutter 测试根应用容器）：把全站的黑青橙电影主题挂到测试环境里，让子组件可以正常读取主题色。
+        // 【Widget】MaterialApp（Flutter 测试根应用）：挂载黑青橙配色主题供被测组件读取。
         MaterialApp(
           theme: buildFlspTheme(),
-          // 【Widget】Scaffold（Flutter 官方页面基础脚手架）：提供测试画布和 Material 交互环境，用来装载下方的设计系统组合组件。
+          // 【Widget】Scaffold（Flutter 页面基础框架）：提供测试画布承载组合组件。
           home: Scaffold(
-            // 【Widget】ResponsiveContainer（本包自定义响应式限宽容器）：验证外层容器能按屏幕宽度收窄内容并给出合理的左右留白。
+            // 【Widget】ResponsiveContainer（本包自定义最大阅读宽度容器）：验证按可用宽度居中限宽和留白。
             body: ResponsiveContainer(
-              // 【Widget】child（放入响应式容器里的内容子项）：把经过最大宽度限制后的可用空间直接交给里面的流式栅格去排版。
-              // 【Widget】ResponsiveGrid（本包自定义自适应多列栅格）：验证栅格可以根据父容器给出的可用宽度自动算好列宽并换行。
+              // 【Widget】ResponsiveGrid（本包自定义自适应多列栅格）：验证按父容器宽度算好列宽并排布子卡片。
               child: ResponsiveGrid(
                 minItemWidth: 200,
-                // 【Widget】children（栅格里摆放的卡片列表）：放入一张包着入场动效的磨砂卡片，一次性验证三个设计系统组件联动正常。
                 children: <Widget>[
-                  // 【Widget】FadeSlideEntrance（本包自定义显式淡入上浮组件）：验证延迟 40 毫秒后启动动画、结束后正常释放定时器不泄漏。
+                  // 【Widget】FadeSlideEntrance（本包自定义显式淡入上浮组件）：验证延迟 40ms 启动动画并在结束后不留挂起定时器。
                   FadeSlideEntrance(
                     delay: const Duration(milliseconds: 40),
-                    // 【Widget】child（接受入场动画驱动的子卡片）：把磨砂玻璃卡片包在动画层里，验证动画结束后点击事件能顺利传到卡片回调。
-                    // 【Widget】GlassCard（本包自定义磨砂玻璃卡片）：验证半透明深青背景能正常渲染，并且点击后会触发传入的 `onTap` 回调把 `tapped` 置为真。
+                    // 【Widget】GlassCard（本包自定义磨砂玻璃交互卡片）：验证卡片正常绘制并在点击时触发 `onTap` 回调。
                     child: GlassCard(
                       onTap: () => tapped = true,
-                      // 【Widget】child（卡片内部放置的示例内容）：用一段清晰的文字作为测试里的查找标记和模拟点击的目标位置。
-                      // 【Widget】Text（Flutter 官方文本组件）：渲染编译期常量测试文案，供下方 `find.text` 查找并触发点击验证。
+                      // 【Widget】Text（Flutter 官方文本组件）：渲染测试文案供查找和点击断言。
                       child: const Text('Java 25 + MyBatis'),
                     ),
                   ),
@@ -198,8 +188,8 @@ void main() {
         ),
       );
 
-      // 【WidgetTester 关键技巧】使用 `pumpAndSettle` 推进 40ms Timer 与 420ms 显式动画直至完全落定，
-      // 既验证动画自然结束无挂起 Timer 泄漏（若忘记 `cancel` 定时器测试会在此报错），又确保元素可点击！
+      // 【避坑提醒】用 `pumpAndSettle` 推进 40ms 延迟计时器与 420ms 入场动画直至彻底静止，
+      // 如果组件忘了取消挂起的 `Timer`，`flutter_test` 会在这里直接报错。
       await tester.pumpAndSettle(const Duration(milliseconds: 600));
       expect(find.text('Java 25 + MyBatis'), findsOneWidget);
 
@@ -209,24 +199,22 @@ void main() {
     });
   });
 
-  // ---------------------------------------------------------------------------
-  // 测试组 5：共享业务视图壳层 PortfolioShellView 组件冒烟测试（零状态管理依赖）
-  // ---------------------------------------------------------------------------
+  // 【分区】测试组 5：共享主视图 PortfolioShellView 与项目详情冒烟测试
   group('PortfolioShellView', () {
     testWidgets('renders Stage 1 intro, floating navbar, and optional state architecture badge', (
       WidgetTester tester,
     ) async {
-      // 显式将无头测试视口设置为桌面宽屏 1440x900，确保完整展开顶栏章节并检验左下角架构徽章。
+      // 将测试视口设为桌面宽屏 `1440x900`，展开全部顶栏章节并检查左下角版本角标
       tester.view.physicalSize = const Size(1440, 900);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
 
       await tester.pumpWidget(
-        // 【Widget】MaterialApp（Flutter 测试根应用容器）：为共享壳层注入黑青橙电影主题与方向上下文。
+        // 【Widget】MaterialApp（Flutter 测试根应用）：提供电影主题与基础上下文。
         MaterialApp(
           theme: buildFlspTheme(),
-          // 【Widget】PortfolioShellView（被测零状态依赖全视口 3D 叙事外壳组件）：直接通过纯参数注入离线演示快照。
+          // 【Widget】PortfolioShellView（被测全视口 3D 叙事主视图）：直接传入本地演示数据快照与空回调验证渲染。
           home: PortfolioShellView(
             bundle: DemoResumeData.bundle,
             analytics: DemoResumeData.analytics,
@@ -248,7 +236,8 @@ void main() {
         ),
       );
 
-      // 显式推进固定时长帧而非调用 pumpAndSettle，避免 3D 舞台无限循环呼吸动画导致测试超时。
+      // 【避坑提醒】此处必须用固定时长 `pump(...)` 而不能调用 `pumpAndSettle()`，
+      // 因为底层 3D 舞台有一个无限循环的 8 秒呼吸动画，调用 `pumpAndSettle()` 会一直等到超时失败。
       await tester.pump(const Duration(milliseconds: 120));
 
       expect(find.text('About Eneisyou'), findsOneWidget);
@@ -270,10 +259,10 @@ void main() {
       var closed = false;
 
       await tester.pumpWidget(
-        // 【Widget】MaterialApp（Flutter 测试根应用容器）：提供电影主题与轻提示宿主环境。
+        // 【Widget】MaterialApp（Flutter 测试根应用）：提供主题和轻提示宿主环境。
         MaterialApp(
           theme: buildFlspTheme(),
-          // 【Widget】PortfolioShellView（被测共享叙事外壳）：传入 `activeProjectSlug` 模拟直链打开右侧局域详情。
+          // 【Widget】PortfolioShellView（被测全视口 3D 叙事主视图）：传入 `activeProjectSlug` 模拟直接打开右侧项目详情页。
           home: PortfolioShellView(
             bundle: DemoResumeData.bundle,
             analytics: DemoResumeData.analytics,
@@ -296,7 +285,7 @@ void main() {
         ),
       );
 
-      // 推进足够帧数以完成 ScopedProjectDetailView 内部的 340ms FadeSlideEntrance 入场过渡。
+      // 推进足够帧数以播完 `ScopedProjectDetailView` 内 340ms 的 `FadeSlideEntrance` 入场动画
       await tester.pump(const Duration(milliseconds: 420));
 
       expect(find.text('返回 01 精选项目'), findsOneWidget);

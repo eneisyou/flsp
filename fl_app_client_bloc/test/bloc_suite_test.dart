@@ -1,37 +1,49 @@
 // =============================================================================
-// 【L1 文件定位】纯 Bloc 三域完整单元测试套件（fl_app_client_bloc/test/bloc_suite_test.dart）
+// 【文件定位】纯 Bloc 三域完整单元测试套件（fl_app_client_bloc/test/bloc_suite_test.dart）
 // -----------------------------------------------------------------------------
-// - 职责：使用 `bloc_test` 与零代码生成的 `mocktail` 替身库，完整验证纯 Bloc 对照应用中的
-//   三个事件驱动状态机（`ResumeBloc`、`VisitorBloc`、`TwinChatBloc`）的核心状态流转，包括
-//   在线加载、离线演示降级、技能分类筛选、访客留言提交、项目乐观点赞校准以及 AI 多轮问答与重置。
-// - 测试边界设计：
-//   由于并发请求与断网兜底已下沉到 `da_pkg_common` 的三大 Repository，本测试套件直接面向
-//   Repository 接口打桩，只检验状态机本身的事件编排与不可变状态迁移，定位问题一目了然。
-// - 上下游联动：
-//   * 被测源码：`ResumeBloc`、`VisitorBloc`、`TwinChatBloc`；
-//   * 替身依赖：`da_pkg_common` 中的 `ResumeRepository`、`VisitorRepository` 与 `TwinRepository`。
+// - 所属层级：前端测试层 -> 状态机单元测试（test/）。
+// - 【作用与原理】
+//   使用 `bloc_test` 和 `mocktail` 验证本应用的三个事件驱动状态机（`ResumeBloc`、`VisitorBloc`、
+//   `TwinChatBloc`）与五个领域用例协同工作时的完整状态变化，覆盖：
+//   1. 简历在线加载、离线演示模式标记、技能排序、`skillCategories` 提取与按分类筛选 `filteredSkills`；
+//   2. 访客首屏加载、空表单提交拦截、合法留言提交与提示清理、项目先加一后同步后端的点赞流程；
+//   3. AI 数字分身问答期间的 `isThinking` 开关切换、气泡追加、会话编号保持与重置会话。
+// - 【依赖来源】
+//   使用 `mocktail` 替换 `da_pkg_common` 中的三大仓储，再组装真实的五个领域用例注入对应的 Bloc，
+//   既隔离外部网络，又把用例与状态机的真实配合路径一起测透。
+// - 【调用链路】
+//   被测源码为 `ResumeBloc`、`VisitorBloc`、`TwinChatBloc` 及 `lib/domain/usecases/` 下的全部 5 个用例。
 // =============================================================================
 
 import 'package:bloc_test/bloc_test.dart';
 import 'package:da_pkg_common/da_pkg_common.dart';
+import 'package:fl_app_client_bloc/domain/usecases/ask_digital_twin_use_case.dart';
+import 'package:fl_app_client_bloc/domain/usecases/filter_skills_by_category_use_case.dart';
+import 'package:fl_app_client_bloc/domain/usecases/load_resume_overview_use_case.dart';
+import 'package:fl_app_client_bloc/domain/usecases/submit_visitor_inquiry_use_case.dart';
+import 'package:fl_app_client_bloc/domain/usecases/toggle_project_like_use_case.dart';
 import 'package:fl_app_client_bloc/features/resume/bloc/resume_bloc.dart';
 import 'package:fl_app_client_bloc/features/twin/bloc/twin_chat_bloc.dart';
 import 'package:fl_app_client_bloc/features/visitor/bloc/visitor_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
-/// 简历数据仓储的 Mock 替身类，用来隔离真实网络并按测试场景返回在线或离线快照。
+// 【分区】仓储模拟替身定义
+
+/// 简历数据仓储的模拟替身，用来隔离真实网络并按测试场景返回在线或离线快照。
 class MockResumeRepository extends Mock implements ResumeRepository {}
 
-/// 访客互动数据仓储的 Mock 替身类，用来模拟首屏加载、留言提交与点赞同步返回。
+/// 访客互动数据仓储的模拟替身，用来模拟首屏加载、留言提交和点赞同步结果。
 class MockVisitorRepository extends Mock implements VisitorRepository {}
 
-/// AI 数字分身数据仓储的 Mock 替身类，用来模拟单轮问答响应并避免真实等待延迟。
+/// AI 数字分身数据仓储的模拟替身，用来模拟单轮问答返回并跳过真实网络等待。
 class MockTwinRepository extends Mock implements TwinRepository {}
+
+// 【分区】三大 Bloc 状态流转测试套件
 
 void main() {
   setUpAll(() {
-    // 为 `mocktail` 的 `any()` 匹配器注册自定义值对象兜底样例，防止参数匹配阶段报错。
+    // 为 `mocktail` 的 `any()` 匹配器注册自定义值对象样例，避免参数匹配阶段报错。
     registerFallbackValue(
       const ProjectLikeStatsDto(projectSlug: 'fallback-project'),
     );
@@ -47,6 +59,20 @@ void main() {
   late MockVisitorRepository visitorRepository;
   late MockTwinRepository twinRepository;
 
+  ResumeBloc buildResumeBloc() => ResumeBloc(
+    LoadResumeOverviewUseCase(resumeRepository),
+    const FilterSkillsByCategoryUseCase(),
+  );
+
+  VisitorBloc buildVisitorBloc() => VisitorBloc(
+    visitorRepository,
+    SubmitVisitorInquiryUseCase(visitorRepository),
+    ToggleProjectLikeUseCase(visitorRepository),
+  );
+
+  TwinChatBloc buildTwinChatBloc() =>
+      TwinChatBloc(AskDigitalTwinUseCase(twinRepository));
+
   setUp(() {
     resumeRepository = MockResumeRepository();
     visitorRepository = MockVisitorRepository();
@@ -55,7 +81,7 @@ void main() {
 
   group('ResumeBloc', () {
     blocTest<ResumeBloc, ResumeState>(
-      'emits [loading, loaded] with online snapshot when loadResumeSnapshot returns live data',
+      'emits [loading, loaded] with sorted overview, skillCategories, and filteredSkills',
       build: () {
         when(() => resumeRepository.loadResumeSnapshot()).thenAnswer(
           (_) async => const ResumeLoadResult(
@@ -64,7 +90,7 @@ void main() {
             isDemoMode: false,
           ),
         );
-        return ResumeBloc(resumeRepository);
+        return buildResumeBloc();
       },
       act: (bloc) => bloc.add(const ResumeEvent.started()),
       expect: () => <dynamic>[
@@ -75,6 +101,16 @@ void main() {
               (s) => s.analytics.totalProjects,
               'totalProjects',
               DemoResumeData.analytics.totalProjects,
+            )
+            .having(
+              (s) => s.skillCategories.first,
+              'first category',
+              '全部',
+            )
+            .having(
+              (s) => s.filteredSkills.length,
+              'initial filteredSkills length',
+              DemoResumeData.bundle.skills.length,
             )
             .having((s) => s.usingDemoFallback, 'usingDemoFallback', isFalse),
       ],
@@ -91,7 +127,7 @@ void main() {
             notice: ResumeRepository.demoFallbackNotice,
           ),
         );
-        return ResumeBloc(resumeRepository);
+        return buildResumeBloc();
       },
       act: (bloc) => bloc.add(const ResumeEvent.started()),
       expect: () => <dynamic>[
@@ -107,7 +143,7 @@ void main() {
     );
 
     blocTest<ResumeBloc, ResumeState>(
-      'updates selectedCategory immutably when skillFilterChanged is dispatched',
+      'updates selectedCategory and recomputes filteredSkills when skillFilterChanged is dispatched',
       build: () {
         when(() => resumeRepository.loadResumeSnapshot()).thenAnswer(
           (_) async => const ResumeLoadResult(
@@ -116,26 +152,38 @@ void main() {
             isDemoMode: false,
           ),
         );
-        return ResumeBloc(resumeRepository);
+        return buildResumeBloc();
       },
       act: (bloc) async {
+        final targetCategory = DemoResumeData.bundle.skills.first.category;
         bloc.add(const ResumeEvent.started());
         await Future<void>.delayed(Duration.zero);
-        bloc.add(const ResumeEvent.skillFilterChanged('Java / Spring'));
+        bloc.add(ResumeEvent.skillFilterChanged(targetCategory));
       },
-      expect: () => <dynamic>[
-        const ResumeState.loading(),
-        isA<ResumeLoaded>().having(
-          (s) => s.selectedCategory,
-          'selectedCategory',
-          isNull,
-        ),
-        isA<ResumeLoaded>().having(
-          (s) => s.selectedCategory,
-          'selectedCategory',
-          'Java / Spring',
-        ),
-      ],
+      expect: () {
+        final targetCategory = DemoResumeData.bundle.skills.first.category;
+        return <dynamic>[
+          const ResumeState.loading(),
+          isA<ResumeLoaded>().having(
+            (s) => s.selectedCategory,
+            'selectedCategory',
+            isNull,
+          ),
+          isA<ResumeLoaded>()
+              .having(
+                (s) => s.selectedCategory,
+                'selectedCategory',
+                targetCategory,
+              )
+              .having(
+                (s) => s.filteredSkills.every(
+                  (skill) => skill.category == targetCategory,
+                ),
+                'all filtered skills match selected category',
+                isTrue,
+              ),
+        ];
+      },
     );
   });
 
@@ -150,7 +198,7 @@ void main() {
             isDemoMode: false,
           ),
         );
-        return VisitorBloc(visitorRepository);
+        return buildVisitorBloc();
       },
       act: (bloc) => bloc.add(const VisitorEvent.started()),
       expect: () => <dynamic>[
@@ -166,6 +214,31 @@ void main() {
               (s) => s.projectStats.containsKey('flsp-monorepo'),
               'has flsp-monorepo stats',
               isTrue,
+            ),
+      ],
+    );
+
+    blocTest<VisitorBloc, VisitorState>(
+      'emits validation feedback without appending a message when request is invalid',
+      build: buildVisitorBloc,
+      act: (bloc) => bloc.add(
+        const VisitorEvent.messageSubmitted(
+          SubmitVisitorMessageRequest(visitorName: '   ', content: '测试留言'),
+        ),
+      ),
+      expect: () => <dynamic>[
+        isA<VisitorState>().having(
+          (s) => s.isSubmitting,
+          'isSubmitting',
+          isTrue,
+        ),
+        isA<VisitorState>()
+            .having((s) => s.isSubmitting, 'isSubmitting', isFalse)
+            .having((s) => s.messages, 'messages remain empty', isEmpty)
+            .having(
+              (s) => s.feedbackMessage,
+              'validation feedback',
+              SubmitVisitorInquiryUseCase.missingVisitorNameMessage,
             ),
       ],
     );
@@ -188,7 +261,7 @@ void main() {
             feedbackMessage: VisitorRepository.remoteSubmitFeedback,
           ),
         );
-        return VisitorBloc(visitorRepository);
+        return buildVisitorBloc();
       },
       act: (bloc) async {
         bloc.add(
@@ -240,7 +313,7 @@ void main() {
             viewCount: 120,
           ),
         );
-        return VisitorBloc(visitorRepository);
+        return buildVisitorBloc();
       },
       act: (bloc) => bloc.add(const VisitorEvent.projectLiked('flsp-monorepo')),
       expect: () => <dynamic>[
@@ -279,7 +352,7 @@ void main() {
             toolsUsed: <String>['queryResumeBundle'],
           ),
         );
-        return TwinChatBloc(twinRepository);
+        return buildTwinChatBloc();
       },
       act: (bloc) =>
           bloc.add(const TwinChatEvent.questionAsked('介绍一下 flsp 架构？')),
@@ -317,7 +390,7 @@ void main() {
             isDemoMode: true,
           ),
         );
-        return TwinChatBloc(twinRepository);
+        return buildTwinChatBloc();
       },
       act: (bloc) async {
         bloc.add(const TwinChatEvent.questionAsked('你好'));

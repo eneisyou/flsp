@@ -1,12 +1,14 @@
 <!--/*
   ==============================================================================
-  【L1 文件定位】访客留言与面试邀约审核列表页（templates/visitors/list.html）
+  【文件定位】访客留言与面试邀约审核列表页（templates/visitors/list.html）
   ------------------------------------------------------------------------------
-  - 职责：展示来自 sp_svc_visitor 的全量留言记录，并将单条留言的展示、HTMX 无刷新审核通过
-    以及 Alpine 二次确认删除全部封装到同业务域碎片 templates/visitors/visitor-row.html 中。
-  - 上下游引用：
-    * 由 VisitorAdminController#listVisitors 返回视图名 "visitors/list" 渲染；
-    * 通过 `th:replace="~{visitors/visitor-row :: row(${m})}"` 渲染每条访客留言行。
+  - 所属层级：前端 Thymeleaf 业务页面模板层（visitors/）。
+  - 【作用与原理】
+    继承全站母版 common/layout.html，展示从 sp_svc_visitor 拉取的全部留言与邀约记录，
+    并将每条留言的字段渲染、HTMX 无刷新审核通过和 Alpine 二次确认删除全部交由同目录碎片 templates/visitors/visitor-row.html 处理。
+  - 【调用链路】
+    浏览器请求 GET /admin/visitors -> VisitorAdminController#listVisitors 调用 AdminGatewayService#fetchAllMessages
+    把留言列表写入 Model("messages") 并返回 "visitors/list" -> 循环通过 th:replace="~{visitors/visitor-row :: row(${m})}" 渲染各行。
   ==============================================================================
 */-->
 <!DOCTYPE html>
@@ -45,7 +47,7 @@
                 </tr>
                 </thead>
                 <tbody class="divide-y divide-line">
-                <!--/* 委托同业务域碎片 visitors/visitor-row.html 渲染单行，审核通过时 Controller 直接复用同一碎片局部返回 */-->
+                <!--/* 把每一行的渲染交给同目录碎片 visitors/visitor-row.html，审核通过时控制器也会直接复用同一份碎片局部返回 */-->
                 <th:block th:each="m : ${messages}">
                     <tr th:replace="~{visitors/visitor-row :: row(${m})}"></tr>
                 </th:block>

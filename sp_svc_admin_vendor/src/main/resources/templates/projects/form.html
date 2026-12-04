@@ -1,12 +1,14 @@
 <!--/*
   ==============================================================================
-  【L1 文件定位】新建/编辑作品集项目 SSR 表单页（templates/projects/form.html）
+  【文件定位】新建作品集项目服务端渲染表单页（templates/projects/form.html）
   ------------------------------------------------------------------------------
-  - 职责：演示 Spring MVC @Valid + BindingResult 与 Thymeleaf `th:object` / `th:field` / `th:errors`
-    的完整服务端校验与原地错误回显闭环，校验通过后走 PRG 重定向防 F5 重复提交。
-  - 上下游引用：
-    * GET /admin/projects/new 由 ResumeAdminController#newProjectForm 渲染；
-    * POST /admin/projects 由 ResumeAdminController#createProject 处理。
+  - 所属层级：前端 Thymeleaf 业务页面模板层（projects/）。
+  - 【作用与原理】
+    演示 Spring MVC @Valid + BindingResult 与 Thymeleaf th:object / th:field / th:errors 配合完成的服务端表单校验：
+    校验不通过时留在当前页原样回显输入内容并在字段下方显示红字错误，校验通过后执行 PRG 重定向防止刷新重复提交。
+  - 【调用链路】
+    1. GET /admin/projects/new -> ResumeAdminController#newProjectForm 准备空 ProjectForm 并渲染本页；
+    2. POST /admin/projects -> ResumeAdminController#createProject 校验、转为 ProjectCreatePayload 调下游服务并 302 跳回 /admin/projects。
   ==============================================================================
 */-->
 <!DOCTYPE html>
@@ -31,14 +33,14 @@
     </div>
 
     <div class="rounded-2xl border border-line bg-surface p-6 shadow-xl">
-        <!--/* th:action 自动注入隐藏 CSRF 令牌；th:object 将 ProjectForm 设为星号表达式作用域 */-->
+        <!--/* th:action 自动生成隐藏的 _csrf 令牌；th:object 把 ProjectForm 设为下方 *{...} 星号表达式的对象作用域 */-->
         <form th:action="@{/admin/projects}" th:object="${projectForm}" method="post" class="space-y-4">
             <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
                     <label for="slug" class="mb-1.5 block text-xs font-medium text-muted">项目标识 Slug *</label>
                     <input id="slug" type="text" th:field="*{slug}" placeholder="my-awesome-project"
                            class="w-full rounded-lg border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder-muted/60 focus:border-cyan-brand focus:ring-2 focus:ring-cyan-brand/25 focus:outline-none">
-                    <!--/* 当 ProjectForm 上 @NotBlank 或 @Pattern 校验失败时原地输出红字说明 */-->
+                    <!--/* 当 ProjectForm 上 @NotBlank 或 @Pattern 校验失败时，在对应输入框下方显示红字错误提示 */-->
                     <div class="mt-1 text-xs text-red-300" th:if="${#fields.hasErrors('slug')}" th:errors="*{slug}"></div>
                 </div>
 

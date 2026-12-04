@@ -4,37 +4,39 @@ import org.springframework.aot.hint.RuntimeHints;
 import org.springframework.aot.hint.RuntimeHintsRegistrar;
 
 /**
- * 【L1 文件定位】GraalVM Native Image AOT 运行期资源白名单注册器
+ * 【文件定位】GraalVM 原生镜像静态资源白名单注册器（sp_lib_config/.../aot/SpLibConfigRuntimeHints.java）
  * <p>
- * - 职责：在 Spring Boot 4 AOT 提前编译阶段，显式告知 GraalVM 编译器把哪些非 {@code .class} 静态资源
- *   打进原生可执行二进制文件中，避免本地 JVM 运行正常、打成 Native 镜像后却报 “找不到变更集/模板文件”。
- * - 上下游引用：
+ * - 所属层级：后端基础设施公共库 -> Spring AOT / GraalVM 原生编译适配层。
+ * - 【作用与原理】
+ *   当我们在本地用普通 JVM 运行微服务时，程序可以随时按目录路径扫描 {@code src/main/resources} 里的 YAML 和 HTML 文件；
+ *   但在打包 GraalVM 原生二进制文件（Native Image）时，编译器默认假设“只有被 Java 代码静态引用到的类才需要保留”，
+ *   运行期按路径读取的数据库变更脚本和网页模板会被全部丢弃。
+ *   本类专门向 Spring AOT 引擎报备这些资源路径通配符，确保打包后的原生程序依然能正常找到所有脚本和网页模板。
+ * - 【规则级别】[框架强制] 凡是计划编译成 GraalVM 原生可执行文件、且在运行期读取类路径资源的 Spring Boot 4 项目，
+ *   都必须通过 {@link RuntimeHintsRegistrar} 显式声明资源白名单。
+ * - 【调用链路】
  *   <ul>
- *     <li>注册方：{@link me.eneisyou.sp_lib_config.autoconfigure.WebCommonAutoConfiguration} 通过 {@code @ImportRuntimeHints} 挂载；</li>
- *     <li>消费方：Gradle {@code nativeCompile} / {@code bootBuildImage} 与 {@code docker/native.Dockerfile}；</li>
- *     <li>保护对象：{@code sp_svc_resume} / {@code sp_svc_visitor} 的 Liquibase YAML 以及 {@code sp_svc_admin} 的 Thymeleaf 模板。</li>
+ *     <li>挂载位置：{@link me.eneisyou.sp_lib_config.autoconfigure.WebCommonAutoConfiguration} 上通过 {@code @ImportRuntimeHints(SpLibConfigRuntimeHints.class)} 注册；</li>
+ *     <li>触发时机：执行 Gradle {@code processAot} / {@code nativeCompile} 或构建 {@code docker/native.Dockerfile} 时，
+ *         Spring AOT 引擎自动调用本类的 {@link #registerHints}，并写出 {@code META-INF/native-image/.../resource-config.json}；</li>
+ *     <li>保护范围：简历双服务与访客双服务的 Liquibase YAML 数据库脚本，以及管理后台双服务的全部 Thymeleaf 网页模板。</li>
  *   </ul>
- * - 为什么 GraalVM Native 需要白名单？
- *   【原理】GraalVM 采用“封闭世界假设（Closed-World Assumption）”，编译期只把代码静态引用到的类打包进二进制，
- *   对运行期按路径扫描的 YAML/HTML 资源和动态反射默认全部丢弃！必须通过 {@link RuntimeHintsRegistrar} 显式声明。
- *   【性质】[Spring Boot 4 + GraalVM Native 强制规范]
  */
 public class SpLibConfigRuntimeHints implements RuntimeHintsRegistrar {
 
     // =========================================================================
-    // 【L2 AOT 静态资源通配符注册入口】
+    // 【分区】静态资源通配符注册方法
     // =========================================================================
 
-    // 【注解】@Override：Java 标准编译期校验注解，声明当前方法实现自接口 RuntimeHintsRegistrar#registerHints。
-    // 【原理】若未来 Spring AOT 升级改动接口签名，编译器会立刻报错阻止静默退化为普通未回调方法。
-    // 【性质】[Java 规范] 覆写父类或实现接口方法时一律标注 @Override。
-    // 【联动】在 Gradle `processAot` / `nativeCompile` 阶段被 Spring AOT 引擎自动回调，生成 `META-INF/native-image/.../resource-config.json`。
+    // 【注解】@Override（Java 标准编译期检查注解）：确认当前方法准确实现了 `RuntimeHintsRegistrar#registerHints`。
+    // 【作用与原理】如果将来升级 Spring 版本导致接口方法签名变化，编译器会立刻报错提醒，避免悄悄失效。
+    // 【规则级别】[工程规范] 实现接口方法或覆写父类方法时一律标注 `@Override`。
     @Override
     public void registerHints(RuntimeHints hints, ClassLoader classLoader) {
-        // 【联动】确保 sp_svc_resume / sp_svc_visitor 的 Liquibase 主编排与全部增量变更集被打包进原生镜像
+        // 保护简历双服务（sp_svc_resume_jpa / mybatis）与访客双服务（sp_svc_visitor_jpa / mybatis）的 Liquibase 数据库变更脚本
         hints.resources().registerPattern("db/changelog/*");
         hints.resources().registerPattern("db/changelog/changes/*");
-        // 【联动】确保 sp_svc_admin 的 Thymeleaf 根目录模板（layout/login/dashboard）与子目录模板（projects/visitors）可读
+        // 保护管理后台双服务（sp_svc_admin_vendor / vanilla）在 templates/ 下各个业务目录（common/auth/dashboard/projects/visitors）里的 HTML 模板
         hints.resources().registerPattern("templates/*");
         hints.resources().registerPattern("templates/**/*");
     }

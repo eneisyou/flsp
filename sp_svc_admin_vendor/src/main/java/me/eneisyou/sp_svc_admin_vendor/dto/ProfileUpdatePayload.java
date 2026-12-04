@@ -1,14 +1,19 @@
 package me.eneisyou.sp_svc_admin_vendor.dto;
 
 /**
- * 【L1 文件定位】管理后台发往 {@code sp_svc_resume} 的更新个人档案不可变 JSON 载荷（对应 {@code PUT /api/v1/resume/profile}）
+ * 【文件定位】发往 {@code sp_svc_resume} 的更新个人档案不可变请求数据（sp_svc_admin_vendor/.../dto/ProfileUpdatePayload.java）
  * <p>
- * - 上下游联动：由 {@link ProfileForm#toPayload()} 构造生成，经 {@code ResumeAdminClient#updateProfile} 序列化发往 8081 简历服务。
- * - 现代 Java 25 {@code record} vs 旧版 Lombok {@code @Value} 教学对照：
- *   在 Java 8/11 时代，为了表达“全字段 private final + 全参构造器 + equals/hashCode/toString”的不可变值对象，开发者通常会给普通 class 标注
- *   Lombok {@code @Value}；但在 Java 25 + Spring Boot 4 时代，语言原生 {@code record} 直接在字节码和反射元数据层提供同等不可变语义，
- *   无需注解处理器改写 AST，且 Jackson 3 与 GraalVM Native Image 对原生 Record 零额外配置即可高效编解码——因此不可变传输载荷一律首选 {@code record}，
- *   而把 Lombok {@code @Getter/@Setter} 仅保留给需要无参构造与可变赋值的 {@link ProfileForm} 等视图表单对象！
+ * - 所属层级：后端跨服务请求数据传输对象层（dto/）。
+ * - 【作用与原理】
+ *   对应下游简历服务的 {@code PUT /api/v1/resume/profile} 请求体，以不可变 Java 25 {@code record} 结构承载已通过校验的个人档案字段。
+ * - 【数据流向】
+ *   {@link ProfileForm#toPayload()} 构造本对象 -> {@code ResumeAdminClient#updateProfile} 通过 Jackson 序列化为 JSON ->
+ *   发往 8081 简历服务更新数据库并刷新缓存。
+ * - 【对比学习】
+ *   在 Java 8/11 时期，开发者常给普通类加 Lombok {@code @Value} 来模拟不可变值对象；
+ *   而在 Java 25 + Spring Boot 4 中，原生 {@code record} 直接在语言和字节码层面提供全字段 {@code private final}、全参构造器与
+ *   {@code equals/hashCode/toString}，且无需注解处理器改写源码，Jackson 3 与 GraalVM Native Image 都能零配置直接编解码。
+ *   因此跨服务不可变请求数据首选 {@code record}，仅把 Lombok {@code @Getter/@Setter} 留给需要可变赋值的表单对象 {@link ProfileForm}。
  */
 public record ProfileUpdatePayload(
         // 候选人显示姓名
@@ -23,9 +28,9 @@ public record ProfileUpdatePayload(
         String email,
         // GitHub 个人主页链接
         String githubUrl,
-        // 前台 3D 虚拟形象资产路径（GLB）
+        // 前台 3D 虚拟形象模型路径（GLB）
         String avatarModelUrl,
-        // 是否开放求职与面试沟通状态标识
+        // 是否开放求职与面试邀约
         boolean openToWork
 ) {
 }

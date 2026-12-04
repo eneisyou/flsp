@@ -8,52 +8,65 @@ import org.springframework.stereotype.Component;
 import java.util.function.Supplier;
 
 /**
- * 【L1 文件定位】通用业务缓存管理层（Manager 层 —— 声明式 Spring Cache 统一收口组件）
+ * 【文件定位】简历聚合数据缓存管理器（sp_svc_resume_jpa/.../manager/ResumeCacheManager.java）
  * <p>
- * - 核心职责：把高频读取的「首屏简历全量聚合包」缓存读写与写后失效策略从 {@code ResumeJpaService} 中抽离出来集中维护，
- *   确保所有缓存键名称和淘汰规则只在一处定义，不会在多个业务方法里写错名字导致旧数据残留。
- * - 为什么企业规范强烈建议单独抽一个 {@code ResumeCacheManager} 组件，而不是直接把 {@code @Cacheable} 写在 {@code ResumeJpaService} 里？
- *   因为 Spring Cache 底层依赖动态代理拦截外部调用：如果同一个类里方法 A 直接用 {@code this.方法B()} 调用本类的缓存方法，请求会绕过 Spring 代理对象，
- *   导致 {@code @Cacheable} 静默失效；把它独立拆成另一个 Spring 组件后，Service 调用 Manager 每次都会穿过代理对象，缓存拦截 100% 稳定生效！
- * - 上下游引用：由 {@code ResumeJpaService} 注入并调用；由 {@code config/ResumeCacheConfig} 上的 {@code @EnableCaching} 总开关激活。
+ * - 所属层级：通用业务管理层（Manager 层），集中负责声明式 Spring Cache 读写与失效。
+ * - 【作用与原理】
+ *   将高频访问的「首屏完整简历数据包」的缓存查询与写后清理逻辑独立放到本组件中：
+ *   所有缓存区名称常量、读取规则和清除规则都集中维护在这里，避免在多个 Service 方法里手写字符串拼错导致旧缓存清不掉。
+ * - 【调用链路】
+ *   {@code config/ResumeCacheConfig} 上的 {@code @EnableCaching} 打开缓存拦截开关 ->
+ *   Spring 自动为本 Bean 创建缓存代理，并把底层存取委托给容器里的 {@code CacheManager}（按 {@code spring.cache.type} 决定是内存 {@code ConcurrentMapCacheManager} 还是 {@code RedisCacheManager}） ->
+ *   {@code ResumeJpaService} 在查询首屏时调用 {@link #getOrLoadBundle}，在任何档案/项目/技能写操作后调用 {@link #evictResumeBundle}。
+ * - 【避坑提醒】为什么不直接把 {@code @Cacheable} 写在 {@code ResumeJpaService} 的方法上，而要单独拆出本 Manager？
+ *   Spring 声明式缓存（以及 {@code @Transactional}）底层依赖 Spring AOP 动态代理拦截外部调用：
+ *   如果同一个 Service 类里方法 A 用 {@code this.方法B()} 调用本类的 {@code @Cacheable} 方法，这次调用不会经过 Spring 代理对象，
+ *   缓存注解会静默失效！把缓存方法拆到独立的 Spring Bean 后，{@code ResumeJpaService} 通过注入的代理对象调用本类，缓存拦截必然生效。
  */
-// 【注解】@Component：把本缓存管理类注册为 Spring 容器里的独立单例组件，让 Spring Cache 代理能够包裹它，从而保证外部 Service 调用本类方法时缓存读取与缓存清除 100% 生效。
+// 【注解】@Component（来自 Spring Framework）：将本类注册为 Spring 容器中的独立单例 Bean，
+//   让 Spring Cache 自动为它生成代理对象；外部 `ResumeJpaService` 注入的是这个代理对象，从而保证 `@Cacheable` 和 `@CacheEvict` 稳定生效。
 @Component
 public class ResumeCacheManager {
 
     // =========================================================================
-    // 【L2 缓存命名空间常量（统一单一真相源，杜绝拼写不一致导致的脏读）】
+    // 【分区】缓存区域名称常量（统一维护，避免多处手写拼错）
     // =========================================================================
 
-    /** 声明首屏简历聚合包专用的缓存区域名称，同时被读取注解和清除注解引用，防止手写字符串拼错 */
+    /** 首屏完整简历聚合包专用的缓存区域名，同时被 `@Cacheable` 和 `@CacheEvict` 引用。 */
     public static final String CACHE_RESUME_BUNDLE = "resumeBundle";
 
     // =========================================================================
-    // 【L2 声明式缓存读取与写后清除方法（Cache-Aside 旁路缓存模式）】
+    // 【分区】声明式缓存读取与写后清除方法（旁路缓存 Cache-Aside 模式）
     // =========================================================================
 
     /**
-     * 【作用】优先尝试从缓存中读取键名为 {@code resumeBundle::default} 的完整简历包；如果缓存命中就直接返回，
-     *         只有缓存未命中时才会真正执行传入的 {@code loader.get()} 查询四张 JPA 数据表，并把查询结果自动写进缓存供后续请求复用。
-     * 【原理】{@code key = "'default'"} 里的单引号表示固定字符串字面量，不能省略；{@code unless = "#result == null"} 表示如果查出空值就不写入缓存，
-     *         防止偶发异常空结果把缓存锁死。
+     * 【作用与原理】
+     * 先按缓存键 {@code resumeBundle::default} 查找已缓存的完整简历包：
+     * - 缓存命中时直接返回缓存里的 {@link ResumeBundleDto}，完全不执行 {@code loader} 也不查询数据库；
+     * - 缓存未命中时才调用 {@code loader.get()} 去数据库查询四张 JPA 表，并把非空结果自动写入缓存供后续请求复用。
+     * 【避坑提醒】
+     * {@code key = "'default'"} 外层是双引号、内层是单引号，表示 SpEL 里的固定字符串字面量 {@code "default"}；
+     * 如果漏掉内层单引号，SpEL 会试图找一个名为 {@code default} 的属性而直接报错。
+     * {@code unless = "#result == null"} 确保意外返回空值时不会写进缓存把后续请求卡住。
      */
-    // 【注解】@Cacheable：Spring 声明式缓存读取注解，在方法执行前先按 resumeBundle::default 查找缓存，命中时直接返回缓存值不再查库，未命中时执行方法体查库并自动把非空返回值存入缓存。
+    // 【注解】@Cacheable（来自 Spring Framework Cache）：声明式读缓存注解；方法执行前先查 `resumeBundle::default`，
+    //   命中就直接返回，未命中才执行方法体并把非空返回值自动存进底层 `CacheManager`。
     @Cacheable(value = CACHE_RESUME_BUNDLE, key = "'default'", unless = "#result == null")
     public ResumeBundleDto getOrLoadBundle(Supplier<ResumeBundleDto> loader) {
-        // 只有缓存未命中时才会执行到这里，通过调用方传入的 Lambda 去数据库聚合最新四表数据
+        // 只有缓存未命中时才会进入方法体，执行调用方传入的查询回调组装最新四表数据
         return loader.get();
     }
 
     /**
-     * 【作用】每当个人档案、项目作品或技能条目完成数据库写入（新增、修改或删除）后调用本方法，立刻清空简历聚合包缓存，
-     *         让下一次首页请求重新查询数据库读取最新内容，保证缓存和数据库之间的数据一致性。
-     * 【原理】采用经典的「先成功写数据库、再删除旧缓存」策略；由于默认 {@code beforeInvocation = false}，只有本方法正常返回后才会清缓存，
-     *         若前面写数据库报错回滚就不会白白把好好的缓存删掉。
+     * 【作用与原理】
+     * 当个人档案、项目作品或技能条目完成新增、更新或删除后调用本方法，立即清空 {@code resumeBundle} 缓存区的全部旧条目，
+     * 让下一次首屏查询重新从数据库读取最新数据。
+     * 采用「先成功写数据库、再删旧缓存」顺序，并且默认 {@code beforeInvocation = false}（仅在本方法正常返回后才清缓存），
+     * 如果前面写数据库抛异常回滚，不会白白删掉原本正常的缓存。
      */
-    // 【注解】@CacheEvict：Spring 声明式缓存清除注解，设置 allEntries = true 会在方法成功返回后一次性清空 resumeBundle 区域下的全部缓存条目，简单可靠且不易遗漏旧键。
+    // 【注解】@CacheEvict（来自 Spring Framework Cache）：声明式清缓存注解；`allEntries = true` 表示方法正常返回后清空 `resumeBundle` 下的所有缓存条目。
     @CacheEvict(value = CACHE_RESUME_BUNDLE, allEntries = true)
     public void evictResumeBundle() {
-        // 方法体无需写任何删除代码，Spring Cache 拦截器会在方法顺利返回后自动执行底层缓存清空操作
+        // 方法体留空即可，真正的缓存删除动作由 Spring Cache 代理拦截器在方法正常返回后自动完成
     }
 }

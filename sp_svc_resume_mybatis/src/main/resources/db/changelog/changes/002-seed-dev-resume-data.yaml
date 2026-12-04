@@ -1,9 +1,12 @@
 # ==============================================================================
-# 【L1 文件定位】Liquibase 变更集 002：开发环境隔离种子数据（仅 context=dev 生效）
-# ------------------------------------------------------------------------------
-# - 职责：在本地开发和测试环境启动时自动写入一套完整演示数据（1 条档案、3 段履历、4 项技能、3 个项目），
-#   让服务拉下来就能立刻跑通全部接口和自动化测试；线上生产传 LIQUIBASE_CONTEXTS=prod 时自动跳过。
-# - 共享 Schema 幂等保障：显式锁定 logicalFilePath，确保 JPA 版与 MyBatis 版共享同一库时不会重复写入。
+# 【文件定位】Liquibase 变更集 002：开发环境示例数据（002-seed-dev-resume-data.yaml）
+#
+# - 所属层级：简历业务微服务（纯 MyBatis 实现） -> 数据库版本化迁移层。
+# - 【作用与原理】
+#   仅在 `context: dev` 时向 4 张表写入一套初始演示数据（1 条档案、3 段履历、4 项技能、3 个项目），
+#   让服务拉取到本地后无需手动录数据就能直接验证全部接口和自动化测试；上线生产传入 `LIQUIBASE_CONTEXTS=prod` 时会自动跳过。
+# - 【避坑提醒】
+#   显式固定 `logicalFilePath` 并与 `sp_svc_resume_jpa` 保持插入数据完全一致，防止两套服务共用同一库时重复插入或校验和报错。
 # ==============================================================================
 databaseChangeLog:
   - logicalFilePath: db/changelog/changes/002-seed-dev-resume-data.yaml
@@ -14,9 +17,9 @@ databaseChangeLog:
       context: dev
       comment: 仅在 dev 环境写入示例简历数据（上线生产库时通过 contexts=prod 自动跳过）
       changes:
-        # ----------------------------------------------------------------------
-        # 【L2 种子分组 1：个人档案主记录（t_profile）】
-        # ----------------------------------------------------------------------
+        # ======================================================================
+        # 【分区】一、个人档案初始数据（t_profile）
+        # ======================================================================
         - insert:
             tableName: t_profile
             columns:
@@ -28,9 +31,9 @@ databaseChangeLog:
               - column: { name: github_url, value: "https://github.com/eneisyou/flsp" }
               - column: { name: avatar_model_url, value: "assets/models/avatar.glb" }
               - column: { name: open_to_work, valueBoolean: true }
-        # ----------------------------------------------------------------------
-        # 【L2 种子分组 2：3 段履历时间线（t_experience）】
-        # ----------------------------------------------------------------------
+        # ======================================================================
+        # 【分区】二、履历时间线初始数据（t_experience，共 3 条）
+        # ======================================================================
         - insert:
             tableName: t_experience
             columns:
@@ -61,9 +64,9 @@ databaseChangeLog:
               - column: { name: highlights_csv, value: "构建 flsp 平铺式双栈 Monorepo，打通 GraalVM Native Serverless 与 Flutter Web 3D 叙事交互|探索 Spring AI 2.0 Tool Calling 与个人数字分身工程实践" }
               - column: { name: camera_preset, value: "closeup_upward" }
               - column: { name: display_order, valueNumeric: 3 }
-        # ----------------------------------------------------------------------
-        # 【L2 种子分组 3：4 项跨领域技能条目（t_skill）】
-        # ----------------------------------------------------------------------
+        # ======================================================================
+        # 【分区】三、技能栈初始数据（t_skill，共 4 条）
+        # ======================================================================
         - insert:
             tableName: t_skill
             columns:
@@ -96,9 +99,9 @@ databaseChangeLog:
               - column: { name: proficiency, valueNumeric: 85 }
               - column: { name: summary, value: "Buildpacks 原生镜像、GitHub Actions CI/CD、Cloud Run/FC 无状态架构与 Tool Calling" }
               - column: { name: display_order, valueNumeric: 4 }
-        # ----------------------------------------------------------------------
-        # 【L2 种子分组 4：3 个精选项目作品（t_project）】
-        # ----------------------------------------------------------------------
+        # ======================================================================
+        # 【分区】四、精选项目初始数据（t_project，共 3 条）
+        # ======================================================================
         - insert:
             tableName: t_project
             columns:
@@ -139,9 +142,9 @@ databaseChangeLog:
               - column: { name: repo_url, value: "https://github.com/eneisyou/flsp" }
               - column: { name: highlight, valueBoolean: false }
               - column: { name: display_order, valueNumeric: 3 }
-      # ------------------------------------------------------------------------
-      # 【L2 种子数据回滚策略】
-      # ------------------------------------------------------------------------
+      # ========================================================================
+      # 【分区】五、示例数据回滚策略（按逆序清空 4 张表的演示记录）
+      # ========================================================================
       rollback:
         - delete: { tableName: t_project }
         - delete: { tableName: t_skill }

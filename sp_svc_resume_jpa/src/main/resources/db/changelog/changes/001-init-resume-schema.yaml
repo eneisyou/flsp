@@ -1,10 +1,13 @@
 # ==============================================================================
-# 【L1 文件定位】Liquibase 变更集 001：初始化简历域四张核心业务表与索引
+# 【文件定位】Liquibase 变更集 001：初始化简历域四张业务表与索引（sp_svc_resume_jpa/.../001-init-resume-schema.yaml）
 # ------------------------------------------------------------------------------
-# - 职责：使用与数据库方言无关的 YAML 声明式语法创建 t_profile、t_experience、t_skill 与 t_project，
-#   同一份脚本既能在生产 PostgreSQL 17 上顺利执行，也能在测试内存数据库 H2 上无缝跑通。
-# - 共享 Schema 幂等保障：文件顶层与 changeSet 内部均显式写明相同的 logicalFilePath，
-#   确保 sp_svc_resume_jpa 与 sp_svc_resume_mybatis 共用同一 PostgreSQL resume Schema 时零冲突。
+# - 所属层级：数据库版本迁移脚本层。
+# - 【作用与原理】
+#   使用与具体数据库方言无关的 Liquibase YAML 声明语法创建 `t_profile`、`t_experience`、`t_skill` 和 `t_project`，
+#   同一份脚本既可以在生产 PostgreSQL 17 上运行，也可以在测试内存库 H2 上顺利执行。
+# - 【避坑提醒】
+#   文件顶层和 `changeSet` 内部都显式固定了相同的 `logicalFilePath`，保证 `sp_svc_resume_jpa` 和
+#   `sp_svc_resume_mybatis` 连接同一个 PostgreSQL `resume` Schema 时校验和完全一致、不会冲突。
 # ==============================================================================
 databaseChangeLog:
   - logicalFilePath: db/changelog/changes/001-init-resume-schema.yaml
@@ -14,7 +17,7 @@ databaseChangeLog:
       logicalFilePath: db/changelog/changes/001-init-resume-schema.yaml
       comment: 初始化个人档案、经历时间线、技能栈与精选项目表
       # ------------------------------------------------------------------------
-      # 【L2 前置幂等检查：仅当 t_profile 尚未建表时才执行，已存在则标记为已运行避免重复建表报错】
+      # 【分区】前置幂等检查（仅当 t_profile 尚不存在时执行；若已存在则标记为已运行）
       # ------------------------------------------------------------------------
       preConditions:
         - onFail: MARK_RAN
@@ -22,10 +25,10 @@ databaseChangeLog:
             tableExists:
               tableName: t_profile
       # ------------------------------------------------------------------------
-      # 【L2 四张业务表结构与排序索引定义】
+      # 【分区】四张核心业务表结构与排序索引定义
       # ------------------------------------------------------------------------
       changes:
-        # 1. 个人档案主表（对应 JPA ProfileEntity 与 MyBatis ProfileEntity）
+        # 【作用与原理】1. 个人档案主表（对应 JPA `ProfileEntity` 与 MyBatis `ProfileEntity`）。
         - createTable:
             tableName: t_profile
             columns:
@@ -39,7 +42,7 @@ databaseChangeLog:
               - column: { name: avatar_model_url, type: VARCHAR(255) }
               - column: { name: open_to_work, type: BOOLEAN, defaultValueBoolean: true, constraints: { nullable: false } }
               - column: { name: updated_at, type: TIMESTAMP, defaultValueComputed: CURRENT_TIMESTAMP }
-        # 2. 履历时间线表（对应 JPA ExperienceEntity 与 MyBatis ExperienceEntity）
+        # 【作用与原理】2. 履历时间线表（对应 JPA `ExperienceEntity` 与 MyBatis `ExperienceEntity`）。
         - createTable:
             tableName: t_experience
             columns:
@@ -51,7 +54,7 @@ databaseChangeLog:
               - column: { name: highlights_csv, type: TEXT }
               - column: { name: camera_preset, type: VARCHAR(40), defaultValue: "orbit_left" }
               - column: { name: display_order, type: INT, defaultValueNumeric: 0, constraints: { nullable: false } }
-        # 3. 技能矩阵表（对应 JPA SkillEntity 与 MyBatis SkillEntity）
+        # 【作用与原理】3. 技能矩阵表（对应 JPA `SkillEntity` 与 MyBatis `SkillEntity`）。
         - createTable:
             tableName: t_skill
             columns:
@@ -61,7 +64,7 @@ databaseChangeLog:
               - column: { name: proficiency, type: INT, defaultValueNumeric: 85, constraints: { nullable: false } }
               - column: { name: summary, type: VARCHAR(255) }
               - column: { name: display_order, type: INT, defaultValueNumeric: 0, constraints: { nullable: false } }
-        # 4. 精选项目作品表（对应 JPA ProjectEntity 与 MyBatis ProjectEntity，slug 建有唯一约束）
+        # 【作用与原理】4. 精选项目作品表（对应 JPA `ProjectEntity` 与 MyBatis `ProjectEntity`，`slug` 列带有唯一约束）。
         - createTable:
             tableName: t_project
             columns:
@@ -79,14 +82,14 @@ databaseChangeLog:
               - column: { name: highlight, type: BOOLEAN, defaultValueBoolean: false, constraints: { nullable: false } }
               - column: { name: display_order, type: INT, defaultValueNumeric: 0, constraints: { nullable: false } }
               - column: { name: created_at, type: TIMESTAMP, defaultValueComputed: CURRENT_TIMESTAMP }
-        # 5. 为高频排序列 display_order 创建普通索引，提升项目列表有序查询性能
+        # 【作用与原理】5. 为项目列表常用的排序列 `display_order` 建立普通索引，加速有序列表查询。
         - createIndex:
             indexName: idx_project_display_order
             tableName: t_project
             columns:
               - column: { name: display_order }
       # ------------------------------------------------------------------------
-      # 【L2 声明式回滚策略：按建表逆序安全删表】
+      # 【分区】声明式回滚策略（按建表逆序安全删除四张表）
       # ------------------------------------------------------------------------
       rollback:
         - dropTable: { tableName: t_project }

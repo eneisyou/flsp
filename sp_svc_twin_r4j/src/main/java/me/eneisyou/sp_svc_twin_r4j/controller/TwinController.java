@@ -17,47 +17,61 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * 【L1 文件定位】传统 Resilience4j 路线数字分身对外 REST 接口控制器
+ * 【文件定位】传统 Resilience4j 路线数字分身对外 REST 接口控制器（sp_svc_twin_r4j/.../controller/TwinController.java）
  * <p>
- * - 职责：对外暴露与姐妹模块 {@code sp_svc_twin_vt} 100% 完全一致的 HTTP 路径、请求入参和统一响应信封契约，
- *   使前端 Flutter 应用或网关只需切换目标端口（8083 vs 8183）即可无缝在两套后端架构之间灰度验证与压测对比。
- * - 上下游引用：
- *   * 上游调用方：{@code fl_app_client} 客户端驱动「04 AI 数字分身」互动页面或 Swagger UI 在线调试；
- *   * 下游编排方：{@link TwinChatService}（挂有 Resilience4j 限流与信号量舱壁保护）。
+ * - 所属层级：后端控制层（controller/）。
+ * - 【作用与原理】
+ *   负责接收外部 HTTP 请求、触发入参合法性校验、把任务转交给业务层 {@link TwinChatService}，
+ *   最后把结果包进公共库的 {@link ApiResponse} 统一返回 JSON。控制层本身不写任何业务规则或容错逻辑，保持轻薄清晰。
+ * - 【依赖来源】
+ *   构造器注入的 {@code twinChatService} 类型定义在 {@code service/TwinChatService.java}，
+ *   由 Spring 扫描 {@code @Service} 实例化并在外层包好 Resilience4j {@code @RateLimiter}/{@code @Bulkhead} 及 {@code @AuditLog} 动态代理后注入进来。
+ * - 【对比学习】
+ *   本控制器暴露的路径（{@code POST /api/v1/twin/chat}、{@code GET /api/v1/twin/suggestions}）和 JSON 结构与姐妹服务
+ *   {@code sp_svc_twin_vt}（8183 端口）100% 一致，前端只需改端口号即可在两套后端路线间无缝切换对照。
+ * - 【数据流向】
+ *   Flutter 前端（{@code TwinRepository}）或 Swagger UI 发出 HTTP 请求 → 本控制器反序列化并校验 {@link TwinChatRequest} →
+ *   调用 {@link TwinChatService} 生成回复 → 包装为 {@code ApiResponse<TwinChatResponseDto>} 序列化成 JSON 返回。
  */
-// 【注解】@RestController：Spring MVC 组合注解（等价于 @Controller + @ResponseBody），表示本类所有端点返回值都会经由 Jackson 3 直接序列化为标准 JSON 响应体。
+// 【注解】@RestController（来自 Spring MVC）：组合注解（`@Controller` + `@ResponseBody`），
+//   告诉 Spring MVC 本类所有接口方法的返回值都直接由 Jackson 3 转成 JSON 写入 HTTP 响应体，而不是寻找 HTML 模板。
 @RestController
-// 【注解】@RequestMapping：将本控制器全部对外接口统一锚定在 "/api/v1/twin" 版本化路由前缀下，与姐妹模块 sp_svc_twin_vt 保持完全一致的外部契约。
+// 【注解】@RequestMapping("/api/v1/twin")（来自 Spring MVC）：为本控制器内所有接口统一加上 `/api/v1/twin` 路径前缀。
 @RequestMapping("/api/v1/twin")
-// 【注解】@RequiredArgsConstructor：Lombok 自动生成包含所有 final 字段的构造器，由 Spring 容器通过构造器注入不可变的 TwinChatService 代理对象。
+// 【注解】@RequiredArgsConstructor（来自 Lombok）：自动生成只包含 `final` 字段的构造器，由 Spring 容器自动完成不可变构造器注入。
 @RequiredArgsConstructor
-// 【注解】@Tag：SpringDoc OpenAPI 3 分组标注注解，用于在 Swagger UI 页面中归类展示本服务提供的数字分身对话与引导提问接口。
+// 【注解】@Tag（来自 SpringDoc OpenAPI 3）：为 Swagger UI 界面设置接口分组标题与简介。
 @Tag(name = "Digital Twin API (Resilience4j)", description = "个人数字分身对话（经典平台线程 + Resilience4j 完整四件套 + StringRedisTemplate）与推荐提问接口")
 public class TwinController {
 
+    // 【依赖来源】数字分身核心业务服务代理 Bean（定义在 `service/TwinChatService.java`，外层套有审计、限流与信号量舱壁切面）
     private final TwinChatService twinChatService;
 
+    // =========================================================================
+    // 【分区】对外 REST 接口方法（发起对话与获取推荐提问）
+    // =========================================================================
+
     /**
-     * 【作用】接收前端提交的访客提问，触发入参合法性校验并交由受 Resilience4j 保护的核心对话编排服务生成回答。
+     * 【作用与原理】接收前端发来的访客提问并交由 {@link TwinChatService#chat} 处理，返回 AI 或规则引擎生成的回答。
      */
-    // 【注解】@PostMapping：将 HTTP POST /api/v1/twin/chat 请求映射到本对话写端点（每次调用会触发外部工具编排与 Redis 会话记录续期）。
+    // 【注解】@PostMapping("/chat")（来自 Spring MVC）：把 `POST /api/v1/twin/chat` 请求路由到当前方法。
     @PostMapping("/chat")
-    // 【注解】@Operation：OpenAPI 3 单接口摘要与行为说明注解，帮助前端开发者与测试同学快速理解接口背后的限流、舱壁与熔断策略。
+    // 【注解】@Operation（来自 SpringDoc OpenAPI 3）：在 Swagger UI 中展示当前接口的中文摘要与保护机制说明。
     @Operation(summary = "与个人数字分身对话（Resilience4j 路线）", description = "入口受 Resilience4j 限流与信号量舱壁保护，下游简历拉取受断路器与重试保护")
     public ApiResponse<TwinChatResponseDto> chat(
-            // 【注解】@Valid：激活 Jakarta Bean Validation 级联校验，一旦 TwinChatRequest 违反 @NotBlank 或 @Size 规则即由全局异常处理器统一返回 400 JSON。
-            // 【注解】@RequestBody：指示 Spring MVC 使用 Jackson 3 将 HTTP POST 请求体中的 JSON 载荷反序列化为不可变的 TwinChatRequest 记录对象。
+            // 【注解】@Valid（来自 Jakarta Bean Validation）：触发对 `TwinChatRequest` 上 `@NotBlank` 和 `@Size` 的检查，不通过时由 `GlobalExceptionHandler` 返回 HTTP 400。
+            // 【注解】@RequestBody（来自 Spring MVC）：指示 Jackson 3 把 HTTP 请求体 JSON 解析成 `TwinChatRequest` 对象。
             @Valid @RequestBody TwinChatRequest request
     ) {
         return ApiResponse.ok(twinChatService.chat(request));
     }
 
     /**
-     * 【作用】返回前端对话输入框上方的快捷引导提问清单，帮助初次访问的面试官快速发起多维度提问。
+     * 【作用与原理】返回前端聊天输入框上方的快捷推荐问题列表，帮助访客一键点选提问。
      */
-    // 【注解】@GetMapping：将 HTTP GET /api/v1/twin/suggestions 幂等只读请求映射到本方法，返回预设的引导提问词列表。
+    // 【注解】@GetMapping("/suggestions")（来自 Spring MVC）：把 `GET /api/v1/twin/suggestions` 幂等只读请求路由到当前方法。
     @GetMapping("/suggestions")
-    // 【注解】@Operation：在 Swagger UI 中展示推荐提问接口的简明用途说明。
+    // 【注解】@Operation（来自 SpringDoc OpenAPI 3）：在 Swagger UI 中展示推荐提问接口的用途说明。
     @Operation(summary = "获取推荐提问引导列表")
     public ApiResponse<List<String>> suggestions() {
         return ApiResponse.ok(twinChatService.getSuggestions());

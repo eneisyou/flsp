@@ -3,44 +3,59 @@ package me.eneisyou.sp_svc_twin_vt.context;
 import java.util.UUID;
 
 /**
- * 【L1 文件定位】Java 25 正式特性 {@link ScopedValue} 数字分身全链路追踪上下文（取代传统 {@code ThreadLocal}）
+ * 【文件定位】Java 25 正式特性 {@link ScopedValue} 全链路追踪上下文（sp_svc_twin_vt/.../context/TwinTraceContext.java）
  * <p>
- * - 职责：在 HTTP 请求抵达 {@code TwinController} 入口时，给当前虚拟线程作用域临时挂上本次对话的只读追踪码 {@code traceId}；
- *   此后无论调用链深入到 {@code TwinChatService}、{@code TwinKnowledgeService} 还是 {@code TwinSessionManager}，
- *   都不需要把 {@code traceId} 像接力棒一样一层层塞进方法形参列表，随时可以安全读取当前请求的链路编号。
- * - 为什么在 Java 25 虚拟线程时代必须使用 {@code ScopedValue}（JEP 506 正式转正）而不是老式 {@code ThreadLocal}？
- *   1) <b>彻底根治内存泄漏与线程串号</b>：{@code ThreadLocal} 是可变容器，必须在 {@code finally} 里手工调用 {@code remove()}，
- *      一旦漏写就会导致上下文泄露甚至把 A 用户的追踪信息串给 B 用户；而 {@code ScopedValue} 的有效期严格限定在
- *      {@code ScopedValue.where(...).call(...)} 代码块内，代码块结束瞬间由 JVM 自动清理销毁；
- *   2) <b>天然契合百万级轻量虚拟线程</b>：每个虚拟线程如果都维护一份可写的 {@code ThreadLocal} 哈希表会带来可观的内存开销，
- *      而 {@code ScopedValue} 天生不可变（Immutable），不仅内存占用极低，而且可以零拷贝安全继承给结构化并发子任务！
- * - 上下游引用：
- *   * 写入入口：{@link me.eneisyou.sp_svc_twin_vt.controller.TwinController#chat} 从请求头 {@code X-Trace-Id} 提取或自动生成后挂到当前作用域；
- *   * 消费读取：{@link me.eneisyou.sp_svc_twin_vt.service.TwinChatService#chat} 与 {@link me.eneisyou.sp_svc_twin_vt.manager.TwinSessionManager#recordTurn}
- *     在日志与会话快照中记录当前 {@code traceId}，形成完整的端到端可观测链路。
+ * - 所属层级：后端通用上下文工具层（context/）。
+ * - 【作用与原理】
+ *   当 HTTP 请求进入 {@code TwinController} 时，把本次对话的只读请求追踪号 {@code traceId} 放进当前虚拟线程的 {@link ScopedValue} 作用域中；
+ *   随后整条调用链（{@code TwinChatService} → {@code TwinKnowledgeService} → {@code TwinSessionManager}）都可以直接调用
+ *   {@link #currentTraceId()} 读取同一个追踪号，无需在每个业务方法上层层多传一个 {@code traceId} 形参。
+ * - 【对比学习】为什么在 Java 25 虚拟线程时代要用正式转正的 {@code ScopedValue}（JEP 506）替代老式 {@code ThreadLocal}？
+ *   <ul>
+ *     <li><b>自动清理、彻底杜绝内存泄漏和串号</b>：{@code ThreadLocal} 是可变容器，用完必须在 {@code finally} 里手工调用 {@code remove()}，
+ *         在线程池复用场景下一旦漏写就会内存泄漏，甚至把 A 用户的追踪信息串给 B 用户；而 {@code ScopedValue} 的生命周期严格限定在
+ *         {@code ScopedValue.where(...).call(...)} 代码块之内，代码块退出瞬间 JVM 自动销毁，不可能忘记清理；</li>
+ *     <li><b>天然适合高并发虚拟线程</b>：百万级虚拟线程如果各自维护一份可写 {@code ThreadLocal} 哈希表开销很大，
+ *         而 {@code ScopedValue} 天生只读不可变，内存占用极低，还能零拷贝地安全传递给结构化并发子任务。</li>
+ *   </ul>
+ * - 【调用链路】
+ *   写入入口：{@link me.eneisyou.sp_svc_twin_vt.controller.TwinController#chat} 解析 {@code X-Trace-Id} 请求头后写入作用域 →
+ *   读取消费：{@link me.eneisyou.sp_svc_twin_vt.service.TwinChatService#chat}、{@link me.eneisyou.sp_svc_twin_vt.service.TwinKnowledgeService}
+ *   与 {@link me.eneisyou.sp_svc_twin_vt.manager.TwinSessionManager#recordTurn} 直接读取并写入日志与 Redis 会话快照。
  */
 public final class TwinTraceContext {
 
+    // =========================================================================
+    // 【分区】全局 ScopedValue 槽位与防实例化构造器
+    // =========================================================================
+
     /**
-     * 【作用】声明全局唯一的不可变作用域值槽位，用来在单次虚拟线程请求作用域内存放当前链路追踪 ID。
-     * 【规范】Java 25 官方要求 {@link ScopedValue} 实例必须声明为 {@code public static final} 常量，供写入方与读取方共享同一个键引用。
+     * 【作用与原理】声明全局唯一的不可变作用域值槽位，用来在单次虚拟线程请求作用域内存放当前请求的链路追踪号。
+     * 【规则级别】[工程规范] Java 25 官方推荐把 {@link ScopedValue} 实例声明为 {@code public static final} 常量，
+     * 让入口写入方和下游读取方共享同一个不可变键引用。
      */
     public static final ScopedValue<String> TRACE_ID = ScopedValue.newInstance();
 
-    // 私有化工具类构造器，防止外部误创建多余实例，所有能力统一通过静态常量与静态方法访问
+    // 私有化工具类构造器，禁止外部误创建对象，统一通过静态常量与静态方法访问
     private TwinTraceContext() {
     }
 
+    // =========================================================================
+    // 【分区】安全读取与请求头解析方法
+    // =========================================================================
+
     /**
-     * 【作用】安全读取当前虚拟线程作用域里存放的 {@code traceId}；如果在未经过 Controller 的纯单元测试或后台线程中调用，
-     * 则温柔返回默认值 {@code "local-test"}，绝不抛出 {@code NoSuchElementException} 打断业务执行。
+     * 【作用与原理】安全读取当前虚拟线程作用域中的 {@code traceId}；
+     * 如果在未经过控制器的纯单元测试或后台线程里调用（作用域未设置值），则返回默认值 {@code "local-test"}，
+     * 绝不会抛出 {@code NoSuchElementException} 打断正常业务。
      */
     public static String currentTraceId() {
         return TRACE_ID.orElse("local-test");
     }
 
     /**
-     * 【作用】优先复用上游网关或前端透传过来的 {@code X-Trace-Id} 请求头，实现跨服务统一链路串联；若请求头为空则自动生成短随机追踪码。
+     * 【作用与原理】优先沿用上游网关或前端传来的 {@code X-Trace-Id} 请求头，把跨服务日志串联起来；
+     * 如果调用方没有传这个请求头，则自动生成一个 {@code twin-xxxxxxxx} 格式的短随机追踪号。
      */
     public static String resolveOrGenerate(String headerTraceId) {
         if (headerTraceId != null && !headerTraceId.isBlank()) {

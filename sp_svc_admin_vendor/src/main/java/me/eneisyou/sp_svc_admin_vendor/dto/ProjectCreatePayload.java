@@ -3,16 +3,20 @@ package me.eneisyou.sp_svc_admin_vendor.dto;
 import java.util.List;
 
 /**
- * 【L1 文件定位】管理后台发往 {@code sp_svc_resume} 的新建作品项目不可变 JSON 载荷（对应 {@code POST /api/v1/resume/projects}）
+ * 【文件定位】发往 {@code sp_svc_resume} 的新建作品项目不可变请求数据（sp_svc_admin_vendor/.../dto/ProjectCreatePayload.java）
  * <p>
- * - 上下游联动：由 {@link ProjectForm#toPayload()} 将逗号分隔文本转为 {@code List<String>} 后构建，
- *   经 {@code ResumeAdminClient#createProject} 发送至 8081 简历服务入库并刷新缓存。
- * - 现代 Java 25 {@code record} vs 旧版 Lombok {@code @Value} 教学对照：
- *   旧项目常通过 Lombok {@code @Value} 为数据传输对象生成只读字段与构造器；而在 Java 25 中使用原生 {@code record}
- *   可以直接消除第三方编译期黑盒改写，拥有最紧凑的不可变数据结构、语义清晰的组件访问器，以及 Jackson 3 / GraalVM Native Image 的一级原生支持。
+ * - 所属层级：后端跨服务请求数据传输对象层（dto/）。
+ * - 【作用与原理】
+ *   对应下游简历服务的 {@code POST /api/v1/resume/projects} 请求体，承载校验并清洗完成后的新建项目结构化字段。
+ * - 【数据流向】
+ *   {@link ProjectForm#toPayload()} 把逗号分隔的技术栈字符串清洗拆分为 {@code List<String>} 并构建本对象 ->
+ *   {@code ResumeAdminClient#createProject} 序列化为 JSON 发送给 8081 简历服务保存并刷新缓存。
+ * - 【对比学习】
+ *   旧项目常通过 Lombok {@code @Value} 为传输对象生成只读字段与构造器；在 Java 25 中改用原生 {@code record}
+ *   可以直接省去第三方编译期代码生成步骤，数据结构更紧凑清晰，并且得到 Jackson 3 与 GraalVM Native Image 的原生支持。
  */
 public record ProjectCreatePayload(
-        // 项目 URL 友好唯一标识（小写字母、数字与连字符）
+        // 项目 URL 友好唯一标识（仅允许小写字母、数字与连字符）
         String slug,
         // 项目主标题
         String title,

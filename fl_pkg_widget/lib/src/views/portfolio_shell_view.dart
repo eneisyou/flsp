@@ -1,23 +1,25 @@
 // =============================================================================
-// 【L1 文件定位】全视口四阶段 3D 滚轮叙事共享外壳视图（fl_pkg_widget/lib/src/views/portfolio_shell_view.dart）
+// 【文件定位】全视口四阶段 3D 滚轮叙事共享主视图（fl_pkg_widget/lib/src/views/portfolio_shell_view.dart）
 // -----------------------------------------------------------------------------
-// - 职责：将原 `PortfolioShellPage` 的全部五层 Z 轴 3D 滚轮叙事舞台、顶部常驻悬浮毛玻璃
-//   胶囊导航栏、Stage 1 底部无卡片开场文案、Stage 2 右侧悬浮履历时间线、Stage 4 右侧 72%
-//   （移动端底部 70%）黑·青·橙杂志滑动面板与局域项目详情覆盖层完整无损地抽离为**零状态管理
-//   依赖、零路由库依赖**的纯展示壳层组件，供 Bloc、Cubit、Riverpod 三个独立前端应用 100% 共享！
-// - 架构解耦价值：
-//   1) 所有业务快照（`bundle`、`analytics`、`visitorMessages`、`projectStats`、`likedSlugs`、
-//      `twinMessages` 等）与用户意图事件（`onCategorySelected`、`onLikeProject`、`onSubmitVisitorMessage`、
-//      `onAskTwin`、`onResetTwin`、`onOpenProjectDetail`、`onCloseProjectDetail` 等）均通过纯参数注入；
-//   2) 既支持由外部 `go_router` `ShellRoute` 直接注入自定义 `detailOverlay`，也支持在仅传入
-//      `activeProjectSlug` 时自动渲染内置 `ScopedProjectDetailView`，灵活适配多路由与纯状态切换场景；
-//   3) 新增可选的 `stateBadgeLabel`（例如 `'Bloc'` / `'Cubit'` / `'Riverpod'`）架构角标，以极简
-//      磨砂微胶囊展示在左侧 3D 舞台左下角，方便面试官与评审者一眼识别当前运行的前端状态管理版本。
-// - 上下游联动：
-//   * 上游状态层：由各独立前端应用（Bloc / Cubit / Riverpod）负责订阅状态并传入本组件；
-//   * 下游子视图：组装本包 `views/` 下的 `ProjectsSectionView`、`SkillsSectionView`、`VisitorSectionView`、
-//     `TwinChatSectionView`、`ScopedProjectDetailView`，以及 `AvatarStage`、`NarrativeScrollController`、
-//     `ResumeTimelineOverlay`、`FloatingCapsuleNavbar`。
+// - 所属层级：前端 UI 展示层 -> 顶层共享页面视图（views/）。
+// - 【作用与原理】
+//   本组件把五层前后叠加的 3D 滚轮叙事舞台、顶部常驻悬浮胶囊导航栏、Stage 1 开场文案、
+//   Stage 2 悬浮履历时间线、Stage 4 右侧 72%（移动端底部 70%）黑·青·橙杂志滑动面板以及右侧局域项目详情覆盖层，
+//   全部封装成一个不依赖 Bloc、Cubit、Riverpod 或 go_router 的纯展示页面组件，让三套前端应用 100% 复用同一套交互体验。
+// - 【依赖来源】
+//   * 所有只读数据（`bundle`、`analytics`、`visitorMessages`、`projectStats`、`likedSlugs`、`twinMessages` 等）
+//     均由 `fl_app_client_bloc`、`fl_app_client_cubit`、`fl_app_client_riverpod` 各自的 `PortfolioShellPage` 订阅状态后传入；
+//   * 所有回调（`onCategorySelected`、`onLikeProject`、`onSubmitVisitorMessage`、`onAskTwin`、`onResetTwin`、
+//     `onOpenProjectDetail`、`onCloseProjectDetail`）由外层页面接到各自的 Bloc 事件、Cubit 方法、Riverpod Notifier 或路由跳转上；
+//   * `detailOverlay` 可由外部 `go_router` 的 `ShellRoute` 直接传入，若未传但传入了 `activeProjectSlug`，本组件会自动渲染内置 `ScopedProjectDetailView`。
+// - 【调用链路】
+//   三套前端应用的 `PortfolioShellPage` ──▶ `PortfolioShellView`
+//   ──▶ `AvatarStageRenderer` + `ResumeTimelineOverlay` + `FloatingCapsuleNavbar`
+//       + 四专栏视图（`ProjectsSectionView`、`SkillsSectionView`、`VisitorSectionView`、`TwinChatSectionView`）
+//       + `ScopedProjectDetailView`。
+// - 【数据流向】
+//   只读业务 DTO 自顶向下传入 `PortfolioShellView` 再分发给四个子专栏和详情页；
+//   用户点击点赞、筛选、留言、提问或打开详情时，通过回调函数逐层回传给外层 Bloc/Cubit/Riverpod 页面去更新状态。
 // =============================================================================
 
 import 'dart:math' as math;
@@ -37,13 +39,15 @@ import 'skills_section_view.dart';
 import 'twin_chat_section_view.dart';
 import 'visitor_section_view.dart';
 
-/// 全视口四阶段 3D 滚轮叙事共享持久化外壳视图组件（零状态管理框架与路由库依赖）。
+// 【分区】全视口四阶段 3D 叙事主视图
+
+/// 全视口四阶段 3D 滚轮叙事共享主视图，不依赖任何状态管理或路由库。
 ///
-/// 内部仅维护纯粹的交互动效与视口状态（单轴物理阻尼滚轮控制器 `_scrollController`、鼠标归一化
-/// 视差向量 `_pointerOffset`、嵌套滚轮悬停锁 `_innerScrollHovered` 以及移动端底部抽屉标签索引
-/// `_mobilePanelTab`），确保无论外层采用何种状态管理架构，3D 滚轮正倒放与面板滑入动效始终丝滑如一。
+/// 【作用与原理】内部只保存纯视觉与视口交互状态（滚轮阻尼控制器 `_scrollController`、鼠标归一化向量 `_pointerOffset`、
+/// 内层列表悬停滚轮锁 `_innerScrollHovered` 以及移动端底部标签下标 `_mobilePanelTab`），
+/// 确保无论外层使用 Bloc、Cubit 还是 Riverpod，3D 滚轮正倒放和面板滑入表现完全一致。
 class PortfolioShellView extends StatefulWidget {
-  /// 构造四阶段 3D 滚轮叙事共享外壳视图，通过纯数据参数与语义化回调与外层状态管理层完全解耦。
+  /// 创建四阶段 3D 叙事共享主视图，通过只读数据和回调函数与外层状态管理代码完全解耦。
   const PortfolioShellView({
     super.key,
     required this.bundle,
@@ -70,81 +74,78 @@ class PortfolioShellView extends StatefulWidget {
     this.stateBadgeLabel,
   });
 
-  /// 首屏全量简历聚合包，驱动 Stage 1 名片、Stage 2 履历时间线、01 作品集与 02 技术栈专栏。
+  /// 首屏主简历数据，用来渲染 Stage 1 名片、Stage 2 履历时间线、01 项目栏和 02 技能栏。
   final ResumeBundleDto bundle;
 
-  /// 可选的简历技能与项目聚合分析报表，非空时透传给 `SkillsSectionView` 展示 MyBatis 分组指标。
+  /// 可选的简历技能与项目统计报表，非空时传给 `SkillsSectionView` 展示分类汇总卡片。
   final ResumeAnalyticsDto? analytics;
 
-  /// 标识主数据是否仍在首次加载中；为 `true` 时在视口最顶端展示一条不阻塞交互的细微加载流光线。
+  /// 主数据是否仍在首次加载；为 `true` 时在屏幕最顶边显示一条细进度线，不遮挡现有内容。
   final bool isLoading;
 
-  /// 当前在「02 技术栈与架构」选中的技能分类过滤值；为 `null` 时表示展示全量技能。
+  /// 「02 技术栈与架构」当前选中的技能分类过滤值，为 `null` 时表示查看全部分类。
   final String? selectedCategory;
 
-  /// 用户点击技能分类筛选胶囊时触发的回调，交由外层状态层更新当前选中分类。
+  /// 用户点击技能分类筛选胶囊时的回调，交由外层状态层更新当前选中分类。
   final ValueChanged<String?> onCategorySelected;
 
-  /// 当前公开展示的访客留言与面试邀约列表，透传给「03 访客留言与邀约」专栏渲染。
+  /// 公开展示的访客留言与面试邀约列表，传给「03 访客留言与邀约」专栏渲染。
   final List<VisitorMessageDto> visitorMessages;
 
-  /// 按项目 `slug` 建立索引的实时点赞数与浏览量映射表，供作品集列表与详情页共享展示。
+  /// 按项目 `slug` 建立索引的实时点赞数与浏览量映射表，供作品集列表和详情页共同读取。
   final Map<String, ProjectLikeStatsDto> projectStats;
 
-  /// 当前会话已点赞的项目 `slug` 集合，用于保持列表与详情页点赞高亮状态完全一致。
+  /// 当前会话已经点过赞的项目 `slug` 集合，保持列表行和详情页的点赞高亮状态一致。
   final Set<String> likedSlugs;
 
-  /// 标识访客留言表单是否正在异步提交中，用于置灰提交按钮并展示加载圈。
+  /// 访客留言表单是否正在提交中，用于禁用提交按钮并展示加载圈。
   final bool isSubmittingVisitor;
 
-  /// 访客留言表单校验通过并点击发送时触发的回调，交由外层执行提交与提示反馈。
+  /// 访客留言表单通过校验并点击提交时的回调，交由外层执行提交请求。
   final ValueChanged<SubmitVisitorMessageRequest> onSubmitVisitorMessage;
 
-  /// 用户在作品集列表或项目详情页点击点赞时触发的回调，传入对应项目 `slug`。
+  /// 用户在作品集列表或项目详情页点击点赞时的回调，传入对应项目的 `slug`。
   final ValueChanged<String> onLikeProject;
 
-  /// 「04 AI 数字分身」当前多轮会话消息列表，使用 `da_pkg_common` 统一的 `TwinChatEntry` 值对象。
+  /// 「04 AI 数字分身」当前多轮对话记录列表，使用 `da_pkg_common` 中的 `TwinChatEntry`。
   final List<TwinChatEntry> twinMessages;
 
-  /// 标识 AI 数字分身是否正在思考组织回答；同时驱动对话流加载气泡与左侧 3D 人物思考光环联动。
+  /// AI 数字分身是否正在思考回复；同时控制对话流加载气泡和左侧 3D 人物说话光环。
   final bool isTwinThinking;
 
-  /// 渲染在 AI 对话流上方的推荐快捷提问引导词列表。
+  /// 显示在 AI 对话流上方的快捷推荐问题列表。
   final List<String> suggestedQuestions;
 
-  /// 用户向 AI 数字分身发问（或从项目详情页一键追问）时触发的回调。
+  /// 用户向 AI 数字分身发问（或从项目详情页点击一键追问）时触发的回调。
   final ValueChanged<String> onAskTwin;
 
-  /// 用户点击 AI 专栏页眉重置按钮时触发的回调，用于清空会话历史并恢复欢迎语。
+  /// 用户点击 AI 专栏右上角重置按钮时的回调，用于清空历史对话并恢复欢迎语。
   final VoidCallback onResetTwin;
 
-  /// 当前打开的局域项目详情唯一标识；为 `null` 且 `detailOverlay` 为空时展示四专栏杂志面板。
+  /// 当前打开的右侧局域项目详情标识；为 `null` 且 `detailOverlay` 为空时展示四专栏画廊。
   final String? activeProjectSlug;
 
-  /// 可选的外部路由详情覆盖层（例如由 `go_router` `ShellRoute` 注入的子路由页面）；若未提供但
-  /// 传入了 `activeProjectSlug`，本组件会自动基于当前数据渲染内置的 `ScopedProjectDetailView`。
+  /// 可选的外部详情覆盖组件（例如由 `go_router` 的 `ShellRoute` 传入）；若未提供但传了 `activeProjectSlug`，会自动渲染内置 `ScopedProjectDetailView`。
   final Widget? detailOverlay;
 
-  /// 用户在「01 精选项目」点击预览横幅或项目行时触发的回调，由外层导航或更新激活详情标识。
+  /// 用户在「01 精选项目」点击封面横幅或项目行时触发的回调，交由外层打开详情。
   final ValueChanged<ProjectDto> onOpenProjectDetail;
 
-  /// 用户从项目详情返回四专栏或点击顶栏章节离开详情时触发的回调，由外层关闭详情路由/状态。
+  /// 用户从项目详情返回四专栏或点击顶栏章节离开详情时触发的回调，交由外层关闭详情。
   final VoidCallback onCloseProjectDetail;
 
-  /// 可选的自定义 3D 舞台渲染策略实现（实现 `AvatarStageRenderer`），便于单测或热插拔真 3D 引擎。
+  /// 可选的自定义 3D 舞台渲染实现，方便单元测试替换或日后接入真 3D 引擎。
   final AvatarStageRenderer? stageRenderer;
 
-  /// 可选的前端状态管理路线角标文案（如 `'Bloc'`、`'Cubit'`、`'Riverpod'`），非空时在左下角渲染
-  /// 精致磨砂架构徽章，方便面试官直观对比同一套 3D 界面背后的不同状态管理实现。
+  /// 可选的前端状态管理版本标识（如 `'Bloc'`、`'Cubit'`、`'Riverpod'`），非空时在左下角展示一枚小型磨砂角标。
   final String? stateBadgeLabel;
 
-  // 【注解】@override（Dart 核心内置注解）：由编译器严格校验准确覆写 `StatefulWidget.createState`，
-  // 创建专门持有滚轮阻尼控制器与帧同步 Ticker 的私有状态对象 `_PortfolioShellViewState`。
+  // 【注解】@override（Dart 内置注解）：覆写 `StatefulWidget.createState`，创建持有滚轮控制器和帧同步 Ticker 的私有状态类。
   @override
   State<PortfolioShellView> createState() => _PortfolioShellViewState();
 }
 
-/// 持久化 3D 叙事外壳状态类：混入 `SingleTickerProviderStateMixin` 为 `NarrativeScrollController` 供帧。
+/// 主视图状态类，混入 `SingleTickerProviderStateMixin` 为 `NarrativeScrollController` 提供屏幕刷新节拍。
 class _PortfolioShellViewState extends State<PortfolioShellView>
     with SingleTickerProviderStateMixin {
   late final NarrativeScrollController _scrollController;
@@ -152,12 +153,11 @@ class _PortfolioShellViewState extends State<PortfolioShellView>
   bool _innerScrollHovered = false;
   int _mobilePanelTab = 0;
 
-  /// 判断当前是否处于局域项目详情展开态（兼容外部注入 `detailOverlay` 或仅传 `activeProjectSlug`）。
+  /// 当前是否正处于右侧项目详情展开状态（兼容外部传 `detailOverlay` 或只传 `activeProjectSlug` 两种用法）。
   bool get _hasActiveDetail =>
       widget.detailOverlay != null || widget.activeProjectSlug != null;
 
-  // 【注解】@override（Dart 核心内置注解）：准确覆写 `State.initState`，根据首屏是否直链进入项目详情
-  // 决定初始叙事进度，挂载物理阻尼帧循环并同步外层滚轮锁。
+  // 【注解】@override（Dart 内置注解）：覆写 `State.initState`，根据首屏是否直达项目详情决定初始叙事进度，并启动滚轮控制器。
   @override
   void initState() {
     super.initState();
@@ -171,8 +171,7 @@ class _PortfolioShellViewState extends State<PortfolioShellView>
     _syncScrollLock();
   }
 
-  // 【注解】@override（Dart 核心内置注解）：准确覆写 `State.didUpdateWidget`，当外部切换局域项目详情
-  // 路由或详情标识时，自动把右侧杂志面板滑入到位并实时同步外层 3D 滚轮锁状态。
+  // 【注解】@override（Dart 内置注解）：覆写 `State.didUpdateWidget`，当外部打开或切换项目详情时，自动把右侧面板滑入到位并更新滚轮锁。
   @override
   void didUpdateWidget(covariant PortfolioShellView oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -187,27 +186,26 @@ class _PortfolioShellViewState extends State<PortfolioShellView>
     }
   }
 
-  // 【注解】@override（Dart 核心内置注解）：准确覆写 `State.dispose`，及时销毁滚轮控制器及其持有的
-  // 动画 Ticker，防止页面卸载后后台帧回调继续运行引发资源泄漏。
+  // 【注解】@override（Dart 内置注解）：覆写 `State.dispose`，销毁滚轮控制器及其持有的 Ticker，防止页面退出后继续回调。
   @override
   void dispose() {
     _scrollController.dispose();
     super.dispose();
   }
 
-  /// 同步外层 3D 叙事主轴滚轮锁：只要正处于项目详情页或鼠标正悬停在内部滚动列表上，就锁定外层滚轮。
+  /// 同步外层 3D 主轴滚轮锁：只要当前打开了项目详情页，或者鼠标停在内部可滚动列表上，就锁定外层滚轮。
   void _syncScrollLock() {
     _scrollController.lockScroll = _hasActiveDetail || _innerScrollHovered;
   }
 
-  /// 响应「03 留言墙」与「04 AI 对话流」的鼠标悬停状态变化，动态启停外层滚轮锁避免滚轮争抢。
+  /// 响应「03 留言墙」和「04 AI 对话流」的鼠标悬停状态变化，动态启停外层滚轮锁避免滚轮争抢。
   void _handleInnerScrollHover(bool hovered) {
     if (_innerScrollHovered == hovered) return;
     _innerScrollHovered = hovered;
     _syncScrollLock();
   }
 
-  /// 处理顶栏章节导航点击：若当前停留在项目详情页先通知外层退回主视图，再平滑滑行至目标章节。
+  /// 处理顶栏章节导航点击：如果正停在项目详情页就先通知外层关闭详情，再平滑快进或倒放到目标章节。
   void _handleChapterSelected(NarrativeChapter chapter) {
     if (_hasActiveDetail) {
       widget.onCloseProjectDetail();
@@ -226,38 +224,37 @@ class _PortfolioShellViewState extends State<PortfolioShellView>
       setState(() => _mobilePanelTab = mobileTab);
     }
 
-    // 借助 Animated Scrub Jump 连续播完途经的全部 3D 环绕、停靠与横移过渡帧，而非生硬瞬移。
+    // 通过 Animated Scrub Jump 连续播完途经的全部 3D 环绕、停靠与横移画面，避免生硬瞬移。
     _scrollController.animateToChapter(chapter);
   }
 
-  /// 处理详情页「问问 AI 分身」一键追问：关闭详情覆盖层、飞往 04 AI 专栏并自动派发项目提问。
+  /// 处理详情页「问问 AI 分身」一键追问：关闭详情页、飞往 04 AI 专栏并自动发出项目提问。
   void _handleAskTwinAboutProject(ProjectDto project) {
     _handleChapterSelected(NarrativeChapter.twin);
     widget.onAskTwin('请详细介绍项目《${project.title}》的核心架构与工程亮点？');
   }
 
-  /// 处理顶栏 GitHub 图标点击：复制开源仓库地址到系统剪贴板并弹出非阻塞悬浮提示条。
+  /// 处理顶栏 GitHub 图标点击：把源码仓库链接复制到剪贴板并弹出悬浮轻提示条。
   void _handleGithubTap(ProfileDto profile) {
     final url = profile.githubUrl ?? 'https://github.com/eneisyou/flsp';
     Clipboard.setData(ClipboardData(text: url));
     final messenger = ScaffoldMessenger.maybeOf(context);
     if (messenger == null) return;
-    // 【Widget】SnackBar（Flutter 官方底部轻提示条组件）：以悬浮风格向用户确认仓库地址已成功复制。
+    // 【Widget】SnackBar（Flutter 官方底部轻提示条）：以悬浮样式通知用户仓库地址已复制成功。
     messenger.showSnackBar(
       SnackBar(
-        // 【Widget】Text（Flutter 官方文本渲染组件）：展示已复制到剪贴板的完整仓库链接。
+        // 【Widget】Text（Flutter 官方文本组件）：展示已复制到剪贴板的完整仓库链接。
         content: Text('已复制 GitHub 仓库地址：$url'),
         behavior: SnackBarBehavior.floating,
       ),
     );
   }
 
-  // 【注解】@override（Dart 核心内置注解）：准确覆写 `State.build`，以 `ListenableBuilder` 驱动 60/120Hz
-  // 五层 Z 轴 3D 叙事视口、Stage 1 开场、Stage 2 履历时间线、Stage 4 杂志滑动面板与顶栏胶囊。
+  // 【注解】@override（Dart 内置注解）：覆写 `State.build`，用 `ListenableBuilder` 驱动五层 3D 叙事视口、Stage 1–4 内容与悬浮顶栏。
   @override
   Widget build(BuildContext context) {
     final tokens = context.flspTokens;
-    // 使用 `MediaQuery.sizeOf(context)` 仅订阅视口尺寸切片，避免软键盘或亮度变化引发整树重建。
+    // 只订阅窗口宽高变化，避免软键盘弹出或系统亮度变化触发整棵主视图树重建。
     final size = MediaQuery.sizeOf(context);
     final isMobile = context.isMobileViewport;
     final renderer =
@@ -267,12 +264,12 @@ class _PortfolioShellViewState extends State<PortfolioShellView>
         .map((e) => e.cameraPreset)
         .toList(growable: false);
 
-    // 【Widget】Scaffold（Flutter 官方 Material 页面脚手架组件）：提供曜石黑底板、`ScaffoldMessenger`
-    // 轻提示宿主以及安全区基础环境；由于采用沉浸式悬浮胶囊顶栏，此处不配置传统 `appBar`。
+    // 【Widget】Scaffold（Flutter 官方页面基础框架）：提供曜石黑背景色、`ScaffoldMessenger` 提示条宿主和基础安全区环境；
+    // 因为顶部采用悬浮胶囊导航栏，所以不设置传统 `appBar`。
     return Scaffold(
       backgroundColor: tokens.obsidian,
-      // 【Widget】ListenableBuilder（Flutter 3.10+ 官方轻量局部监听组件）：直接订阅 `_scrollController`
-      // 阻尼进度的逐帧更新，仅重绘内部视口层，完全不触发外层业务状态树的额外计算。
+      // 【Widget】ListenableBuilder（Flutter 官方轻量局部监听组件）：直接监听 `_scrollController` 的逐帧变化，
+      // 只重绘内部视口层，不引起外层业务状态树的额外重建。
       body: ListenableBuilder(
         listenable: _scrollController,
         builder: (context, _) {
@@ -283,7 +280,7 @@ class _PortfolioShellViewState extends State<PortfolioShellView>
           final dockProgress = _scrollController.dockProgress;
           final panelProgress = _scrollController.panelProgress;
 
-          // Stage 2 时间线在进度 0.22 后渐现，并在 Stage 3 停靠超过 55% 前平滑淡出以防与面板重叠。
+          // Stage 2 时间线在进度超过 0.22 后渐现，并在 Stage 3 停靠到 55% 前完全淡出，避免与滑入的面板重叠。
           final timelineIn = ((progress - 0.22) / 0.16).clamp(0.0, 1.0);
           final timelineOut = (1.0 - (dockProgress / 0.55)).clamp(0.0, 1.0);
           final timelineVisibility = timelineIn * timelineOut;
@@ -296,28 +293,27 @@ class _PortfolioShellViewState extends State<PortfolioShellView>
             isSpeaking: widget.isTwinThinking,
           );
 
-          // 【Widget】ScrollytellingViewport（本包自定义全视口滚轮与指针捕获外壳组件）：统一拦截桌面端
-          // 鼠标滚轮增量、移动端垂直拖拽手势以及归一化指针坐标，实现丝滑的双向滚轮正倒放叙事。
+          // 【Widget】ScrollytellingViewport（本包自定义全屏滚轮与指针追踪容器）：捕获桌面滚轮增量和归一化鼠标坐标，驱动 3D 正倒放和眼神跟随。
           return ScrollytellingViewport(
             lockScroll: _scrollController.lockScroll,
             onScrollDelta: _scrollController.handleScrollDelta,
             onPointerNormalized: (offset) {
-              // 引入微小死区阈值过滤静止时的亚像素抖动，节省高刷新率屏幕的无谓重绘预算。
+              // 过滤鼠标静止时的极小坐标抖动，减少高刷屏下的无谓重建。
               if ((offset - _pointerOffset).distanceSquared > 0.0004) {
                 setState(() => _pointerOffset = offset);
               }
             },
-            // 【Widget】Stack（Flutter 官方 Z 轴层叠布局组件）：设置 `StackFit.expand` 令底层舞台铺满
-            // 视口，并严格按视觉层级自底向上叠加 3D 舞台、Stage 1、Stage 2、Stage 4、角标与悬浮顶栏。
+            // 【Widget】Stack（Flutter 官方层叠布局组件）：设为 `StackFit.expand` 让底层舞台铺满整个视口，
+            // 再从下往上依次叠放 3D 舞台、Stage 1、Stage 2、Stage 4 面板、状态角标和顶部导航栏。
             child: Stack(
               fit: StackFit.expand,
               children: <Widget>[
-                // 第 1 层（最底层）：永不卸载的双引擎解耦 3D 舞台，响应滚轮进度、鼠标视差与 AI 说话态。
+                // 第 1 层（最底层）：始终常驻不卸载的 3D 舞台，响应滚轮进度、鼠标视线与 AI 说话状态。
                 renderer.buildStage(context, stageState),
 
-                // 第 2 层（Stage 1 开场文案）：底部居中无卡片大标题与简介，近乎完全淡出时移除省去绘制。
+                // 第 2 层（Stage 1 开场文案）：底部居中无卡片大标题与简介，几乎完全透明时直接移除省去绘制。
                 if (introOpacity > 0.01)
-                  // 【Widget】_Stage1IntroOverlay（本文件私有开场覆盖层组件）：呈现大号衬线标题、标语与下拉引导。
+                  // 【Widget】_Stage1IntroOverlay（本文件私有开场文案叠层）：展示大号衬线标题、标语与向下滚动引导。
                   _Stage1IntroOverlay(
                     profile: widget.bundle.profile,
                     opacity: introOpacity,
@@ -327,15 +323,14 @@ class _PortfolioShellViewState extends State<PortfolioShellView>
                   ),
 
                 // 第 3 层（Stage 2 悬浮履历时间线）：
-                // 【Widget】ResumeTimelineOverlay（本包自定义无卡片履历时间线组件）：随环绕进度逐条点亮
-                // 成长里程碑并在停靠阶段前优雅淡出，绝不遮挡画面中央的 3D 人物主体。
+                // 【Widget】ResumeTimelineOverlay（本包自定义无卡片时间线叠层）：按环绕进度高亮履历里程碑并在停靠前柔和淡出。
                 ResumeTimelineOverlay(
                   experiences: widget.bundle.experiences,
                   orbitProgress: orbitProgress,
                   visibility: timelineVisibility,
                 ),
 
-                // 第 4 层（Stage 4 杂志滑动面板）：停靠进度超过 0.01 后按需挂载，支持 4 专栏与详情原地切换。
+                // 第 4 层（Stage 4 杂志滑动面板）：停靠进度大于 0.01 时才挂载，支持四专栏与项目详情原地切换。
                 if (dockProgress > 0.01)
                   _buildSlidingPanel(
                     context: context,
@@ -345,30 +340,29 @@ class _PortfolioShellViewState extends State<PortfolioShellView>
                     panelProgress: panelProgress,
                   ),
 
-                // 可选状态管理路线标识徽章（常驻左下角 3D 舞台安全区域，纯装饰不拦截任何点击与滚轮）。
+                // 可选前端状态管理版本角标，固定在左下角 3D 舞台安全区域，不拦截任何点击和滚轮。
                 if (widget.stateBadgeLabel != null &&
                     widget.stateBadgeLabel!.isNotEmpty)
-                  // 【Widget】Positioned（Flutter 官方 Stack 绝对定位组件）：将架构路线角标固定在左下角。
+                  // 【Widget】Positioned（Flutter 官方层叠绝对定位组件）：把架构版本角标固定在左下角。
                   Positioned(
                     left: isMobile ? 14 : 20,
                     bottom: isMobile ? 14 : 20,
-                    // 【Widget】IgnorePointer（Flutter 官方命中透传组件）：确保标识徽章完全透传指针与滚轮事件。
+                    // 【Widget】IgnorePointer（Flutter 官方指针穿透组件）：确保角标完全放行鼠标和滚轮事件。
                     child: IgnorePointer(
-                      // 【Widget】_StateArchitectureBadge（本文件私有架构标识角标组件）：直观呈现当前运行的状态管理方案。
+                      // 【Widget】_StateArchitectureBadge（本文件私有版本角标组件）：展示当前运行的前端状态管理方案名称。
                       child: _StateArchitectureBadge(
                         label: widget.stateBadgeLabel!,
                       ),
                     ),
                   ),
 
-                // 第 5 层（最顶层常驻悬浮导航）：
-                // 【Widget】Positioned（Flutter 官方 Stack 绝对定位组件）：将悬浮胶囊导航栏锚定在视口最顶端。
+                // 第 5 层（最顶层常驻悬浮导航栏）：
+                // 【Widget】Positioned（Flutter 官方层叠绝对定位组件）：把悬浮胶囊导航栏固定在屏幕最上方全宽区域内居中。
                 Positioned(
                   top: 0,
                   left: 0,
                   right: 0,
-                  // 【Widget】FloatingCapsuleNavbar（本包自定义悬浮毛玻璃胶囊导航栏组件）：高亮当前章节，
-                  // 点击任意入口触发 Animated Scrub Jump 完整播放中间 3D 帧。
+                  // 【Widget】FloatingCapsuleNavbar（本包自定义常驻悬浮胶囊导航栏）：高亮当前章节，点击后平滑快进或倒放到目标章节。
                   child: FloatingCapsuleNavbar(
                     activeChapter: _hasActiveDetail
                         ? NarrativeChapter.projects
@@ -379,15 +373,14 @@ class _PortfolioShellViewState extends State<PortfolioShellView>
                   ),
                 ),
 
-                // 顶部极细非阻塞首屏加载流光线：仅在外部主数据仍在首屏拉取时闪现，绝不制造全屏白屏遮罩。
+                // 顶部 2 像素非阻塞加载细线：只在首次同步后端数据时短暂显示，不制造全屏加载遮罩。
                 if (widget.isLoading)
-                  // 【Widget】Positioned（Flutter 官方 Stack 绝对定位组件）：紧贴视口最顶边铺设 2 像素高度进度条。
+                  // 【Widget】Positioned（Flutter 官方层叠绝对定位组件）：贴着屏幕最顶边铺开 2 像素高的进度条。
                   Positioned(
                     top: 0,
                     left: 0,
                     right: 0,
-                    // 【Widget】LinearProgressIndicator（Flutter 官方 Material 线性进度条组件）：以低干扰青色
-                    // 细线提示后端数据正在异步同步，同时页面已无缝展示演示骨架。
+                    // 【Widget】LinearProgressIndicator（Flutter 官方线性进度条组件）：以细青色动效提示数据正在同步。
                     child: LinearProgressIndicator(
                       minHeight: 2,
                       color: tokens.accentCyan,
@@ -402,7 +395,7 @@ class _PortfolioShellViewState extends State<PortfolioShellView>
     );
   }
 
-  /// 构建 Stage 4 滑动杂志面板：使用 `AnimatedSwitcher` 平滑切换四专栏与详情覆盖层，并用 GPU 平移滑入。
+  /// 构建 Stage 4 滑动杂志面板：用 `AnimatedSwitcher` 淡入淡出切换四专栏与详情页，并用矩阵平移滑入屏幕。
   Widget _buildSlidingPanel({
     required BuildContext context,
     required Size viewportSize,
@@ -414,23 +407,20 @@ class _PortfolioShellViewState extends State<PortfolioShellView>
     final slideCurve = Curves.easeOutCubic.transform(dockProgress);
     final resolvedDetail = _resolveDetailWidget();
 
-    // 【Widget】AnimatedSwitcher（Flutter 官方子组件交叉淡变切换容器）：通过对比新旧子树携带的
-    // `ValueKey`，在 280 毫秒内丝滑完成「四专栏杂志画廊」与「单项目深度详情」之间的原地淡入淡出。
+    // 【Widget】AnimatedSwitcher（Flutter 官方子组件交叉淡变切换器）：通过对比 `ValueKey`，在 280 毫秒内平滑切换四专栏画廊和单项目详情。
     final panelContent = AnimatedSwitcher(
       duration: const Duration(milliseconds: 280),
       switchInCurve: Curves.easeOutCubic,
       switchOutCurve: Curves.easeInCubic,
       child: resolvedDetail != null
-          // 【Widget】KeyedSubtree（Flutter 官方无额外布局开销的 Key 包装器）：给详情覆盖层配上一个稳定的
-          // 唯一键，确保在不同项目详情之间或详情与列表之间切换时准确触发淡变动画。
+          // 【Widget】KeyedSubtree（Flutter 官方键值包装器）：给详情视图挂上与项目 slug 对应的 `ValueKey`，切换项目或关闭详情时准确触发过渡动画。
           ? KeyedSubtree(
               key: ValueKey<String>(
                 'detail-${widget.activeProjectSlug ?? 'overlay'}',
               ),
               child: resolvedDetail,
             )
-          // 【Widget】KeyedSubtree（Flutter 官方无额外布局开销的 Key 包装器）：为四专栏主内容赋予固定键，
-          // 保证关闭项目详情退回列表时触发干净利落的交叉淡入效果。
+          // 【Widget】KeyedSubtree（Flutter 官方键值包装器）：为四专栏主内容分配固定键值，关闭详情退回列表时触发干净的淡入过渡。
           : KeyedSubtree(
               key: const ValueKey<String>('editorial-columns'),
               child: isMobile
@@ -445,18 +435,16 @@ class _PortfolioShellViewState extends State<PortfolioShellView>
       final sheetHeight = viewportSize.height * 0.70;
       final translateY = (1.0 - slideCurve) * sheetHeight;
 
-      // 【Widget】Positioned（Flutter 官方 Stack 绝对定位组件）：移动端把杂志面板锚定于屏幕底部 70%
-      // 高度区域，上方保留 30% 视口持续展示停靠状态的 3D 形象舞台。
+      // 【Widget】Positioned（Flutter 官方层叠绝对定位组件）：移动端把面板固定在屏幕下方 70% 高度，上方留出 30% 继续展示 3D 舞台。
       return Positioned(
         left: 0,
         right: 0,
         bottom: 0,
         height: sheetHeight,
-        // 【Widget】Transform.translate（Flutter 官方 GPU 合成层平移组件）：在绘制阶段直接施加位移矩阵，
-        // 避免每帧修改布局定位参数触发昂贵重排，保证高刷新率抽屉滑入极其顺滑。
+        // 【Widget】Transform.translate（Flutter 官方矩阵平移组件）：在绘制阶段完成底部面板上滑动画，避免每帧触发布局重算。
         child: Transform.translate(
           offset: Offset(0, translateY),
-          // 【Widget】_EditorialPanelBackdrop（本文件私有杂志面板背景外壳组件）：铺设深海渐变底与青橙光晕。
+          // 【Widget】_EditorialPanelBackdrop（本文件私有面板背景容器）：铺设深海青黑渐变底色与双角柔和光斑。
           child: _EditorialPanelBackdrop(
             borderTop: true,
             tokens: tokens,
@@ -466,20 +454,20 @@ class _PortfolioShellViewState extends State<PortfolioShellView>
       );
     }
 
-    // 桌面端：左侧 28% 持久化 3D 视口保持常驻，右侧 72% 黑·青·橙杂志面板自右边缘平滑推入。
+    // 桌面端：左侧 28% 3D 舞台保持常驻，右侧 72% 杂志面板从右边缘平滑滑入。
     final panelWidth = viewportSize.width * 0.72;
     final translateX = (1.0 - slideCurve) * panelWidth;
 
-    // 【Widget】Positioned（Flutter 官方 Stack 绝对定位组件）：桌面端将杂志面板钉在右侧并占据 72% 宽度。
+    // 【Widget】Positioned（Flutter 官方层叠绝对定位组件）：桌面端把面板固定在屏幕右侧并占据 72% 宽度。
     return Positioned(
       top: 0,
       bottom: 0,
       right: 0,
       width: panelWidth,
-      // 【Widget】Transform.translate（Flutter 官方 GPU 合成层平移组件）：零布局重排驱动桌面端右侧横推入场。
+      // 【Widget】Transform.translate（Flutter 官方矩阵平移组件）：只改绘制平移矩阵驱动桌面端右侧横推入场，不触发布局重排。
       child: Transform.translate(
         offset: Offset(translateX, 0),
-        // 【Widget】_EditorialPanelBackdrop（本文件私有杂志面板背景外壳组件）：采用左侧青色发光边界与双角光晕。
+        // 【Widget】_EditorialPanelBackdrop（本文件私有面板背景容器）：铺设左缘青色发光边界与渐变底面。
         child: _EditorialPanelBackdrop(
           borderTop: false,
           tokens: tokens,
@@ -489,7 +477,7 @@ class _PortfolioShellViewState extends State<PortfolioShellView>
     );
   }
 
-  /// 解析右侧详情覆盖层：优先使用外层路由传入的 `detailOverlay`，否则根据 `activeProjectSlug` 自动渲染内置详情页。
+  /// 解析右侧详情内容：优先使用外部路由传入的 `detailOverlay`，否则根据 `activeProjectSlug` 自动渲染内置 `ScopedProjectDetailView`。
   Widget? _resolveDetailWidget() {
     if (widget.detailOverlay != null) return widget.detailOverlay;
     final slug = widget.activeProjectSlug;
@@ -499,8 +487,7 @@ class _PortfolioShellViewState extends State<PortfolioShellView>
       slug,
       widget.bundle.projects,
     );
-    // 【Widget】ScopedProjectDetailView（本包共享局域项目详情视图组件）：当外部仅通过状态字段驱动
-    // `activeProjectSlug` 时自动挂载完整项目详情页，并与点赞、返回及一键追问回调无缝接通。
+    // 【Widget】ScopedProjectDetailView（本包共享项目详情视图）：外部仅通过 `activeProjectSlug` 控制详情时，自动挂载完整详情页并接通点赞、返回与 AI 追问回调。
     return ScopedProjectDetailView(
       project: project,
       stats: widget.projectStats[project.slug],
@@ -511,10 +498,9 @@ class _PortfolioShellViewState extends State<PortfolioShellView>
     );
   }
 
-  /// 构建桌面端水平四专栏长卷：将纵向滚轮进度 `panelProgress` 线性映射为横向无重排视差平移。
+  /// 构建桌面端横向四专栏长卷：把纵向滚轮进度 `panelProgress` 线性换算成四栏整体向左平移距离。
   Widget _buildDesktopHorizontalColumns({required double panelProgress}) {
-    // 【Widget】LayoutBuilder（Flutter 官方父级约束感知构建器）：读取右侧 72% 面板的实际像素宽度而非
-    // 全局屏幕宽度，据此动态推算单栏宽与四栏总长，确保缩放浏览器窗口时横向滚动边界始终精准。
+    // 【Widget】LayoutBuilder（Flutter 官方布局期约束感知组件）：读取右侧 72% 面板的实际宽度，动态计算单栏宽度与四栏总长，缩放窗口时滚动边界始终准确。
     return LayoutBuilder(
       builder: (context, constraints) {
         final panelWidth = constraints.maxWidth;
@@ -525,29 +511,27 @@ class _PortfolioShellViewState extends State<PortfolioShellView>
         final maxOffset = math.max(0.0, totalWidth - panelWidth);
         final scrollOffset = panelProgress.clamp(0.0, 1.0) * maxOffset;
 
-        // 【Widget】ClipRect（Flutter 官方矩形裁剪组件）：严格裁切超出右侧 72% 面板边界的横卷内容，
-        // 防止向左滑出的专栏穿透遮挡左侧 28% 常驻 3D 人物舞台。
+        // 【Widget】ClipRect（Flutter 官方矩形裁剪组件）：严格裁掉滑出右侧 72% 面板左边界的内容，防止盖住左侧 28% 的 3D 舞台。
         return ClipRect(
-          // 【Widget】OverflowBox（Flutter 官方约束放宽容器）：允许内部四栏 `Row` 获得大于可视面板宽度
-          // 的总宽 `totalWidth`，避免引入嵌套水平滚动视图与外层叙事滚轮争抢手势。
+          // 【Widget】OverflowBox（Flutter 官方放宽尺寸限制容器）：让内部四栏 `Row` 拿到大于可视面板宽度的真实总宽 `totalWidth`，
+          // 从而不用嵌套水平 `ScrollView`，避免与外层单轴叙事滚轮互相冲突。
           child: OverflowBox(
             alignment: Alignment.centerLeft,
             minWidth: totalWidth,
             maxWidth: totalWidth,
             minHeight: constraints.maxHeight,
             maxHeight: constraints.maxHeight,
-            // 【Widget】Transform.translate（Flutter 官方 GPU 合成层平移组件）：按 `-scrollOffset` 平滑
-            // 横向推动四专栏长卷，实现标志性的“纵向滚轮驱动横向翻阅”电影画廊交互体验。
+            // 【Widget】Transform.translate（Flutter 官方矩阵平移组件）：按 `-scrollOffset` 平滑横移四专栏长卷，实现纵向滚轮驱动横向翻阅的效果。
             child: Transform.translate(
               offset: Offset(-scrollOffset, 0),
-              // 【Widget】Row（Flutter 官方水平线性布局组件）：设置交叉轴拉伸，令四栏等高撑满面板纵轴。
+              // 【Widget】Row（Flutter 官方水平线性布局）：设置交叉轴拉伸，让四栏等高占满面板垂直高度。
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
-                  // 【Widget】SizedBox（Flutter 官方固定尺寸约束盒）：锁定第 1 栏精确宽度 `columnWidth`。
+                  // 【Widget】SizedBox（Flutter 官方固定尺寸盒）：把第 1 栏宽度固定为 `columnWidth`。
                   SizedBox(
                     width: columnWidth,
-                    // 【Widget】ProjectsSectionView（本包共享「01 精选项目」专栏视图组件）：展示项目预览与列表。
+                    // 【Widget】ProjectsSectionView（本包共享「01 精选项目」专栏视图）：展示悬停预览横幅与项目列表。
                     child: ProjectsSectionView(
                       projects: widget.bundle.projects,
                       projectStats: widget.projectStats,
@@ -556,10 +540,10 @@ class _PortfolioShellViewState extends State<PortfolioShellView>
                       onLikeProject: widget.onLikeProject,
                     ),
                   ),
-                  // 【Widget】SizedBox（Flutter 官方固定尺寸约束盒）：锁定第 2 栏精确宽度 `columnWidth`。
+                  // 【Widget】SizedBox（Flutter 官方固定尺寸盒）：把第 2 栏宽度固定为 `columnWidth`。
                   SizedBox(
                     width: columnWidth,
-                    // 【Widget】SkillsSectionView（本包共享「02 技术栈与架构」专栏视图组件）：展示技能矩阵与统计。
+                    // 【Widget】SkillsSectionView（本包共享「02 技术栈与架构」专栏视图）：展示分类筛选、统计摘要与技能卡片。
                     child: SkillsSectionView(
                       skills: widget.bundle.skills,
                       analytics: widget.analytics,
@@ -567,10 +551,10 @@ class _PortfolioShellViewState extends State<PortfolioShellView>
                       onCategorySelected: widget.onCategorySelected,
                     ),
                   ),
-                  // 【Widget】SizedBox（Flutter 官方固定尺寸约束盒）：锁定第 3 栏精确宽度 `columnWidth`。
+                  // 【Widget】SizedBox（Flutter 官方固定尺寸盒）：把第 3 栏宽度固定为 `columnWidth`。
                   SizedBox(
                     width: columnWidth,
-                    // 【Widget】VisitorSectionView（本包共享「03 访客留言与邀约」专栏视图组件）：展示表单与留言墙。
+                    // 【Widget】VisitorSectionView（本包共享「03 访客留言与邀约」专栏视图）：展示提交表单与留言墙。
                     child: VisitorSectionView(
                       messages: widget.visitorMessages,
                       isSubmitting: widget.isSubmittingVisitor,
@@ -578,10 +562,10 @@ class _PortfolioShellViewState extends State<PortfolioShellView>
                       onToggleScrollLock: _handleInnerScrollHover,
                     ),
                   ),
-                  // 【Widget】SizedBox（Flutter 官方固定尺寸约束盒）：锁定第 4 栏精确宽度 `columnWidth`。
+                  // 【Widget】SizedBox（Flutter 官方固定尺寸盒）：把第 4 栏宽度固定为 `columnWidth`。
                   SizedBox(
                     width: columnWidth,
-                    // 【Widget】TwinChatSectionView（本包共享「04 AI 数字分身」专栏视图组件）：展示实时问答流。
+                    // 【Widget】TwinChatSectionView（本包共享「04 AI 数字分身」专栏视图）：展示推荐提问与实时对话流。
                     child: TwinChatSectionView(
                       messages: widget.twinMessages,
                       isThinking: widget.isTwinThinking,
@@ -600,28 +584,27 @@ class _PortfolioShellViewState extends State<PortfolioShellView>
     );
   }
 
-  /// 构建移动端底部抽屉的四标签页切换布局：以顶部分段胶囊替代桌面横卷，显著提升小屏触控操作体验。
+  /// 构建移动端底部面板的四标签切换布局：用顶部分段胶囊替代桌面横滑长卷，更贴合小屏单手触控习惯。
   Widget _buildMobileTabbedColumns() {
     final tokens = context.flspTokens;
     const labels = <String>['01 项目', '02 技能', '03 邀约', '04 分身'];
 
-    // 【Widget】Column（Flutter 官方垂直线性布局组件）：上方放置固定高度分段胶囊栏，下方弹性承托当前专栏。
+    // 【Widget】Column（Flutter 官方垂直线性布局）：顶部放四枚等宽分段标签胶囊，下方弹性区域展示当前选中的单个专栏。
     return Column(
       children: <Widget>[
-        // 【Widget】Padding（Flutter 官方留白容器组件）：为移动端顶部分段胶囊栏提供四周舒适呼吸边距。
+        // 【Widget】Padding（Flutter 官方留白组件）：给顶部分段胶囊栏留出四周呼吸边距。
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-          // 【Widget】Row（Flutter 官方水平线性布局组件）：将四个分段标签胶囊在同一行内均匀等分排布。
+          // 【Widget】Row（Flutter 官方水平线性布局）：把四枚分段标签胶囊水平均分排在一行内。
           child: Row(
             children: <Widget>[
               for (var i = 0; i < labels.length; i++)
-                // 【Widget】Expanded（Flutter 官方弹性空间分配组件）：为四枚胶囊等权分配宽度，防止窄屏溢出。
+                // 【Widget】Expanded（Flutter 官方弹性空间分配组件）：让四枚标签等分水平宽度，防止窄屏溢出。
                 Expanded(
-                  // 【Widget】GestureDetector（Flutter 官方手势识别组件）：点击立即切换当前激活的移动端标签索引。
+                  // 【Widget】GestureDetector（Flutter 官方手势识别组件）：点击时把 `_mobilePanelTab` 切换到对应栏位。
                   child: GestureDetector(
                     onTap: () => setState(() => _mobilePanelTab = i),
-                    // 【Widget】AnimatedContainer（Flutter 官方隐式动画容器组件）：200 毫秒内平滑过渡选中
-                    // 胶囊的青橙高亮渐变与未选中胶囊的暗色玻璃底板。
+                    // 【Widget】AnimatedContainer（Flutter 官方隐式装饰过渡容器）：在 200 毫秒内平滑切换选中青橙渐变与未选中暗青玻璃底色。
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 200),
                       margin: const EdgeInsets.symmetric(horizontal: 3),
@@ -635,7 +618,7 @@ class _PortfolioShellViewState extends State<PortfolioShellView>
                             ? null
                             : tokens.panelCardSurface,
                       ),
-                      // 【Widget】Text（Flutter 官方文本渲染组件）：居中绘制分段标签文字，选中态切为深黑粗体。
+                      // 【Widget】Text（Flutter 官方文本组件）：居中绘制标签名称，选中态切换为深黑粗体提高可读性。
                       child: Text(
                         labels[i],
                         textAlign: TextAlign.center,
@@ -653,8 +636,7 @@ class _PortfolioShellViewState extends State<PortfolioShellView>
             ],
           ),
         ),
-        // 【Widget】Expanded（Flutter 官方弹性空间分配组件）：把扣除顶部分段胶囊行之后剩余的全部抽屉高度直接交给
-        // 当前激活的单一专栏视图使用，让里面的列表拿到有界高度并顺畅上下滚动。
+        // 【Widget】Expanded（Flutter 官方弹性空间分配组件）：把扣除顶部标签栏后剩下的全部垂直高度交给当前激活的专栏，让内部列表顺畅上下滚动。
         Expanded(
           child: switch (_mobilePanelTab) {
             0 => ProjectsSectionView(
@@ -695,7 +677,9 @@ class _PortfolioShellViewState extends State<PortfolioShellView>
   }
 }
 
-/// Stage 1 底部无卡片电影风开场文案层组件：随滚轮前段进度平滑淡出并在近乎透明时自动透传交互。
+// 【分区】Stage 1 开场文案、架构角标与面板背景子组件
+
+/// Stage 1 底部无卡片开场文案叠层，随前段滚轮进度淡出并在透明度过低时自动放行指针事件。
 class _Stage1IntroOverlay extends StatelessWidget {
   const _Stage1IntroOverlay({
     required this.profile,
@@ -707,25 +691,22 @@ class _Stage1IntroOverlay extends StatelessWidget {
   final double opacity;
   final VoidCallback onExploreTap;
 
-  // 【注解】@override（Dart 核心内置注解）：准确覆写 `StatelessWidget.build`，构建受滚轮进度驱动的
-  // 底部居中大号衬线开场标题、科技青职业标语、两行个人简介与向下探索引导入口。
+  // 【注解】@override（Dart 内置注解）：覆写 `StatelessWidget.build`，渲染底部居中的衬线主标题、职业定位标语、简介与向下滚动提示。
   @override
   Widget build(BuildContext context) {
     final tokens = context.flspTokens;
     final isMobile = context.isMobileViewport;
 
-    // 【Widget】IgnorePointer（Flutter 官方命中测试拦截开关组件）：当透明度低于 0.2 时令本层不再拦截
-    // 指针事件，防止几乎看不见的淡出残影阻挡用户操作下层元素。
+    // 【Widget】IgnorePointer（Flutter 官方指针穿透开关）：透明度低于 0.2 时不再拦截点击，防止快消失的残影挡住底层交互。
     return IgnorePointer(
       ignoring: opacity < 0.2,
-      // 【Widget】Opacity（Flutter 官方实时透明度组件）：直接应用外部逐帧驱动的连续透明度值，避免与
-      // 隐式 `AnimatedOpacity` 产生双层插值叠加导致画面拖影。
+      // 【Widget】Opacity（Flutter 官方实时透明度组件）：直接应用外部按帧计算的连续透明度，避免叠加隐式动画造成拖影。
       child: Opacity(
         opacity: opacity,
-        // 【Widget】Align（Flutter 官方单子对齐定位组件）：将开场文案精准锚定在全视口底部水平居中位置。
+        // 【Widget】Align（Flutter 官方单子对齐定位组件）：把开场文案定位在屏幕底部水平居中位置。
         child: Align(
           alignment: Alignment.bottomCenter,
-          // 【Widget】Padding（Flutter 官方留白容器组件）：按移动与桌面视口区分设置底部呼吸边距与左右留白。
+          // 【Widget】Padding（Flutter 官方留白组件）：按移动端和桌面端分别设置底部和左右安全边距。
           child: Padding(
             padding: EdgeInsets.fromLTRB(
               24,
@@ -733,15 +714,14 @@ class _Stage1IntroOverlay extends StatelessWidget {
               24,
               isMobile ? 34 : 52,
             ),
-            // 【Widget】ConstrainedBox（Flutter 官方尺寸上限约束组件）：将开场简介区域最宽封顶为 680px，
-            // 防止超宽屏幕下文字拉得过长破坏电影首屏构图平衡。
+            // 【Widget】ConstrainedBox（Flutter 官方尺寸上限约束器）：把开场简介区域最宽封顶在 680 像素，保持宽屏构图平衡。
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 680),
-              // 【Widget】Column（Flutter 官方垂直线性布局组件）：设置 `MainAxisSize.min` 仅紧凑包裹开场文案高度。
+              // 【Widget】Column（Flutter 官方垂直线性布局）：设为 `MainAxisSize.min` 紧凑包裹开场标题、简介和滚动提示。
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
-                  // 【Widget】Text（Flutter 官方文本渲染组件）：大号斜体衬线体呈现品牌首屏标题 `About <Name>`。
+                  // 【Widget】Text（Flutter 官方文本组件）：以大号斜体衬线字体呈现首屏标题 `About <Name>`。
                   Text(
                     'About ${profile.fullName}',
                     textAlign: TextAlign.center,
@@ -750,9 +730,9 @@ class _Stage1IntroOverlay extends StatelessWidget {
                       fontStyle: FontStyle.italic,
                     ),
                   ),
-                  // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：大标题与职业定位副标题间的 12 像素间隔。
+                  // 【Widget】SizedBox（Flutter 官方固定留白盒）：大标题与职业定位副标题之间的 12 像素间距。
                   const SizedBox(height: 12),
-                  // 【Widget】Text（Flutter 官方文本渲染组件）：科技青等宽体展示全栈技术定位标语。
+                  // 【Widget】Text（Flutter 官方文本组件）：荧光青等宽字体展示个人全栈定位标语。
                   Text(
                     profile.headline,
                     textAlign: TextAlign.center,
@@ -762,9 +742,9 @@ class _Stage1IntroOverlay extends StatelessWidget {
                       letterSpacing: 0.9,
                     ),
                   ),
-                  // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：副标题与简介正文之间的 8 像素间距。
+                  // 【Widget】SizedBox（Flutter 官方固定留白盒）：副标题与个人简介之间的 8 像素间距。
                   const SizedBox(height: 8),
-                  // 【Widget】Text（Flutter 官方文本渲染组件）：限制最多两行省略展示的简短个人介绍。
+                  // 【Widget】Text（Flutter 官方文本组件）：最多两行展示个人简介，超出部分以省略号收尾。
                   Text(
                     profile.bio,
                     textAlign: TextAlign.center,
@@ -776,19 +756,19 @@ class _Stage1IntroOverlay extends StatelessWidget {
                       height: 1.6,
                     ),
                   ),
-                  // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：简介与底部滚轮引导之间的 18 像素留白。
+                  // 【Widget】SizedBox（Flutter 官方固定留白盒）：简介与向下滚动提示之间的 18 像素间距。
                   const SizedBox(height: 18),
-                  // 【Widget】MouseRegion（Flutter 官方指针悬停感知组件）：桌面与 Web 端悬停引导语切换手型光标。
+                  // 【Widget】MouseRegion（Flutter 官方鼠标光标控制组件）：桌面端悬停在引导语上时切为手型光标。
                   MouseRegion(
                     cursor: SystemMouseCursors.click,
-                    // 【Widget】GestureDetector（Flutter 官方手势识别组件）：点击引导入口平滑推进至 Stage 2 履历。
+                    // 【Widget】GestureDetector（Flutter 官方手势识别组件）：点击引导语后平滑推进到 Stage 2 履历幕。
                     child: GestureDetector(
                       onTap: onExploreTap,
-                      // 【Widget】Row（Flutter 官方水平线性布局组件）：紧凑横向排布引导文字与暖橙向下双箭头。
+                      // 【Widget】Row（Flutter 官方水平线性布局）：紧凑并排引导文案与暖橙向下双箭头图标。
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: <Widget>[
-                          // 【Widget】Text（Flutter 官方文本渲染组件）：提示用户向下滚动开启 3D 叙事旅程。
+                          // 【Widget】Text（Flutter 官方文本组件）：提示访客向下滚动开启 3D 叙事旅程。
                           Text(
                             '向下滚动开启 3D 叙事旅程',
                             style: tokens.monoStyle(
@@ -796,9 +776,9 @@ class _Stage1IntroOverlay extends StatelessWidget {
                               color: tokens.textSecondary,
                             ),
                           ),
-                          // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：提示语与双箭头图标间的 6 像素间距。
+                          // 【Widget】SizedBox（Flutter 官方固定留白盒）：引导文字与双箭头之间的 6 像素间距。
                           const SizedBox(width: 6),
-                          // 【Widget】Icon（Flutter 官方矢量图标组件）：暖日落橙向下双箭头强化滚轮交互暗示。
+                          // 【Widget】Icon（Flutter 官方矢量图标组件）：暖日落橙向下双箭头强化向下滚动提示。
                           Icon(
                             Icons.keyboard_double_arrow_down_rounded,
                             size: 16,
@@ -818,18 +798,17 @@ class _Stage1IntroOverlay extends StatelessWidget {
   }
 }
 
-/// 左下角可选前端状态管理路线架构标识徽章：以低干扰磨砂微胶囊展示当前运行的架构版本名。
+/// 左下角可选前端状态管理版本标识微胶囊，展示当前运行的是 Bloc、Cubit 还是 Riverpod 版本。
 class _StateArchitectureBadge extends StatelessWidget {
   const _StateArchitectureBadge({required this.label});
 
   final String label;
 
-  // 【注解】@override（Dart 核心内置注解）：准确覆写 `StatelessWidget.build`，构建带青橙发光圆点的架构微胶囊。
+  // 【注解】@override（Dart 内置注解）：覆写 `StatelessWidget.build`，渲染带青橙发光圆点的版本标识微胶囊。
   @override
   Widget build(BuildContext context) {
     final tokens = context.flspTokens;
-    // 【Widget】Container（Flutter 官方装饰盒组件）：半透明曜石黑圆角胶囊与青色细描边，确保在暗色 3D
-    // 舞台上清晰可读同时绝不喧宾夺主。
+    // 【Widget】Container（Flutter 官方装饰容器）：半透明曜石黑圆角胶囊与淡青边框，在暗色 3D 背景上清晰又不喧宾夺主。
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
       decoration: BoxDecoration(
@@ -839,11 +818,11 @@ class _StateArchitectureBadge extends StatelessWidget {
           color: tokens.accentCyan.withValues(alpha: 0.34),
         ),
       ),
-      // 【Widget】Row（Flutter 官方水平线性布局组件）：紧凑并排发光状态指示圆点与等宽架构标签文案。
+      // 【Widget】Row（Flutter 官方水平线性布局）：紧凑并排发光状态圆点与等宽架构名称文字。
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          // 【Widget】Container（Flutter 官方装饰盒组件）：6x6 像素青橙渐变圆形发光指示点。
+          // 【Widget】Container（Flutter 官方装饰盒组件）：绘制 `6x6` 青橙渐变圆形指示点。
           Container(
             width: 6,
             height: 6,
@@ -852,9 +831,9 @@ class _StateArchitectureBadge extends StatelessWidget {
               gradient: tokens.topBarCtaGradient,
             ),
           ),
-          // 【Widget】SizedBox（Flutter 官方轻量留白占位组件）：圆点与标签文字之间的 7 像素水平间距。
+          // 【Widget】SizedBox（Flutter 官方固定留白盒）：圆点与标签文字之间的 7 像素间距。
           const SizedBox(width: 7),
-          // 【Widget】Text（Flutter 官方文本渲染组件）：使用等宽体展示 `STATE · <label>` 架构路线标识。
+          // 【Widget】Text（Flutter 官方文本组件）：以等宽字体显示 `STATE · <label>` 状态方案标识。
           Text(
             'STATE · $label',
             style: tokens.monoStyle(
@@ -870,7 +849,7 @@ class _StateArchitectureBadge extends StatelessWidget {
   }
 }
 
-/// Stage 4 杂志滑动面板专属背景外壳组件：统一铺设深海黑青渐变底面、青色边界光带与双角氛围光晕。
+/// Stage 4 杂志滑动面板背景容器，统一铺设深海青黑渐变底面、单边发光分隔线以及两层不拦截交互的双角径向光斑。
 class _EditorialPanelBackdrop extends StatelessWidget {
   const _EditorialPanelBackdrop({
     required this.borderTop,
@@ -882,11 +861,10 @@ class _EditorialPanelBackdrop extends StatelessWidget {
   final FlspThemeTokens tokens;
   final Widget child;
 
-  // 【注解】@override（Dart 核心内置注解）：准确覆写 `StatelessWidget.build`，组装面板渐变外壳、单边
-  // 发光分隔线以及两层不拦截交互的青橙径向氛围光晕。
+  // 【注解】@override（Dart 内置注解）：覆写 `StatelessWidget.build`，组装面板渐变底色、单侧发光边框和两层氛围光斑。
   @override
   Widget build(BuildContext context) {
-    // 【Widget】Container（Flutter 官方装饰盒组件）：聚合渐变底色、移动端顶部圆角、单侧青色发光边界与深色投影。
+    // 【Widget】Container（Flutter 官方装饰容器）：绘制面板主渐变背景、移动端顶部圆角、单侧青色发光分隔线与柔和深色阴影。
     return Container(
       decoration: BoxDecoration(
         gradient: tokens.panelSurface,
@@ -912,14 +890,13 @@ class _EditorialPanelBackdrop extends StatelessWidget {
           ),
         ],
       ),
-      // 【Widget】Stack（Flutter 官方 Z 轴层叠布局组件）：铺满面板区域，在真实业务内容背后叠加两层氛围光斑。
+      // 【Widget】Stack（Flutter 官方层叠布局组件）：设为 `StackFit.expand` 铺满面板，在内容背后叠加两层氛围光斑。
       child: Stack(
         fit: StackFit.expand,
         children: <Widget>[
-          // 【Widget】IgnorePointer（Flutter 官方命中透传组件）：确保装饰性右下暖橙径向光晕不拦截任何交互。
+          // 【Widget】IgnorePointer（Flutter 官方指针穿透组件）：确保右下暖橙装饰光斑不拦截任何点击或滚轮。
           IgnorePointer(
-            // 【Widget】DecoratedBox（Flutter 官方纯绘制装饰盒组件）：仅绘制右下角径向暖橙氛围渐变，
-            // 相比 `Container` 省去多余的尺寸与内边距节点开销。
+            // 【Widget】DecoratedBox（Flutter 官方纯绘制装饰盒）：只绘制右下角暖橙径向光晕，比 `Container` 少一层多余包装。
             child: DecoratedBox(
               decoration: BoxDecoration(
                 gradient: RadialGradient(
@@ -933,10 +910,9 @@ class _EditorialPanelBackdrop extends StatelessWidget {
               ),
             ),
           ),
-          // 【Widget】IgnorePointer（Flutter 官方命中透传组件）：确保装饰性左上冷青径向光晕完全透传手势。
+          // 【Widget】IgnorePointer（Flutter 官方指针穿透组件）：确保左上冷青装饰光斑不拦截任何点击或滚轮。
           IgnorePointer(
-            // 【Widget】DecoratedBox（Flutter 官方纯绘制装饰盒组件）：在面板左上方铺设低饱和冷青氛围光晕，
-            // 与左侧 28% 常驻 3D 舞台的电影光影自然衔接。
+            // 【Widget】DecoratedBox（Flutter 官方纯绘制装饰盒）：在面板左上方铺设柔和冷青径向光晕，与左侧 28% 3D 舞台光影自然呼应。
             child: DecoratedBox(
               decoration: BoxDecoration(
                 gradient: RadialGradient(
@@ -950,7 +926,7 @@ class _EditorialPanelBackdrop extends StatelessWidget {
               ),
             ),
           ),
-          // 最上层承载真实的四专栏杂志画廊或局域项目深度详情内容。
+          // 最上层放置四专栏画廊或项目深度详情页。
           child,
         ],
       ),

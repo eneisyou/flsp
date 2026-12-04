@@ -7,61 +7,65 @@ import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
 
 /**
- * 【L1 文件定位】统一操作审计 AOP 切面（Spring Boot 4 AspectJ 动态代理实战）
+ * 【文件定位】统一操作审计日志切面（sp_lib_config/.../aspect/AuditAspect.java）
  * <p>
- * - 职责：无侵入拦截所有微服务中标注了 {@link AuditLog} 的方法，在方法执行前后自动计时并输出统一格式的结构化日志。
- * - 上下游引用：
+ * - 所属层级：后端基础设施公共库 -> Spring AOP 横切逻辑层。
+ * - 【作用与原理】
+ *   本类配合纯 Java 公共库里的 {@link AuditLog} 注解一起工作：只要某个微服务的业务方法上方贴了
+ *   {@code @AuditLog(module = "...", action = "...")}，Spring 容器在启动时就会为该业务类生成动态代理；
+ *   每次外部调用那个方法时，请求都会先经过这里的 {@link #logExecution}，自动完成“开始计时 → 执行原业务方法 →
+ *   计算毫秒耗时并输出结构化日志”的全过程，业务方法本身完全不用掺杂计时和日志代码。
+ * - 【依赖来源】
+ *   本类上面刻意**没有**写 {@code @Component}。它的类型定义在本文件，而它的唯一容器实例是在
+ *   {@link me.eneisyou.sp_lib_config.autoconfigure.AuditAopAutoConfiguration#auditAspect()} 方法里通过 {@code @Bean} 创建并注册进 Spring 容器的。
+ *   这样做的好处是：下游微服务既可以在 {@code application.yaml} 里配置 {@code me.eneisyou.sp-lib-config.audit.enabled=false} 一键关闭它，
+ *   也可以自己注册一个自定义 {@code AuditAspect} Bean 来替换默认实现。
+ * - 【调用链路】
  *   <ul>
- *     <li>契约注解：{@code ja_lib_common/.../AuditLog}；</li>
- *     <li>自动装配：{@link me.eneisyou.sp_lib_config.autoconfigure.AuditAopAutoConfiguration} 按条件注册为 Bean；</li>
- *     <li>拦截目标：{@code ResumeService}、{@code VisitorService}、{@code TwinChatService} 等核心业务方法。</li>
+ *     <li>自动注册方：{@code AutoConfiguration.imports} → {@code AuditAopAutoConfiguration#auditAspect()}；</li>
+ *     <li>被拦截的业务方法：简历、访客、AI 分身、管理后台中所有贴有 {@code @AuditLog} 的 Service 方法。</li>
  *   </ul>
- * - 为什么类上没有加 {@code @Component}？
- *   【原理/Starter 最佳实践】公共自动配置库中的组件不应靠 {@code @ComponentScan} 扫描注册，
- *   而应交由 {@code @AutoConfiguration} 中的 {@code @Bean} + {@code @ConditionalOnMissingBean} 精准装配，
- *   这样下游微服务既能用配置开关一键关闭（{@code audit.enabled=false}），也能自行定义同名 Bean 覆盖默认行为！
- *   【性质】[Spring Boot 自动配置规范]
  */
-// 【注解】@Slf4j：Lombok 日志门面注入注解，编译期自动生成 `private static final Logger log = LoggerFactory.getLogger(AuditAspect.class);`。
-// 【原理】业务代码只调用 SLF4J 统一日志接口，不直接写死具体日志框架（底层默认对接 Logback 实现），方便统一按级别过滤并异步写入文件。
-// 【性质】[生产规范] 严禁在服务端代码中使用 System.out.println（全局同步锁阻塞且无法分级采集）。
+// 【注解】@Slf4j（来自 Lombok）：编译期自动生成 `private static final org.slf4j.Logger log = LoggerFactory.getLogger(AuditAspect.class);`。
+// 【作用与原理】业务代码只面向 SLF4J 日志接口编程，底层由 Spring Boot 默认接管给 Logback 实现，方便统一按级别过滤、轮转文件和采集到云端日志平台。
+// 【避坑提醒】服务端代码严禁使用 `System.out.println`，因为它带全局同步锁会拖慢高并发吞吐，而且无法分级别管理。
 @Slf4j
-// 【注解】@Aspect：AspectJ 切面声明注解，标识本类包含横切关注点的切点（Pointcut）与通知（Advice）。
-// 【原理】Spring Boot 自动配置的 AnnotationAwareAspectJAutoProxyCreator 在容器初始化后扫描所有 @Aspect Bean，
-//         为匹配切点的目标 Bean 自动生成 CGLIB / JDK 动态代理对象。
-// 【性质】[Spring AOP 强制] 依赖 `spring-boot-starter-aspectj`（Spring Boot 4 中已由旧 `-aop` 更名为 `-aspectj`）。
-// 【联动】由 AuditAopAutoConfiguration 在类路径存在 Aspect.class 且审计开关开启时条件装配为 Bean。
+// 【注解】@Aspect（来自 AspectJ）：告诉 Spring AOP 代理生成器，当前类是一个切面，里面包含切点规则和拦截逻辑。
+// 【规则级别】[框架强制] 使用本注解需要依赖 `spring-boot-starter-aspectj`（注意：Spring Boot 4 中官方已把旧名字 `spring-boot-starter-aop` 改名为 `spring-boot-starter-aspectj`）。
 @Aspect
 public class AuditAspect {
 
     // =========================================================================
-    // 【L2 环绕通知：统一采集 @AuditLog 方法耗时与执行状态】
+    // 【分区】环绕通知方法：统一计时并记录 @AuditLog 方法的执行结果
     // =========================================================================
 
     /**
-     * 【作用】环绕通知（Around Advice）：在目标方法执行前记录起点、放行执行、执行后或抛异常时计算耗时并落盘日志。
-     * 【原理/直接接收注解对象的技巧】
-     *   表达式 {@code @annotation(auditLog)} 中的 {@code auditLog} 精确匹配形参名 {@code AuditLog auditLog}，
-     *   Spring AOP 会自动把目标方法上标注的 {@code @AuditLog} 实例注入进来，避免手写繁琐的反射 {@code Method.getAnnotation(...)}！
-     * 【注意事项/高频踩坑】
-     *   Spring AOP 基于代理实现，同一个类内部 {@code this.otherMethod()} 自调用不会经过代理，因此不会触发本切面。
-     * 【性质】[AspectJ 语法规范] 环绕通知必须接收 {@link ProceedingJoinPoint} 并返回 {@code joinPoint.proceed()} 的结果。
+     * 【作用与原理】环绕拦截所有贴了 {@link AuditLog} 注解的方法，在真正执行业务代码前后记录耗时，
+     * 成功时打印 {@code INFO} 日志，失败时打印 {@code WARN} 日志并把原异常继续向上抛出。
+     * 【数据流向】调用方请求 → Spring 动态代理拦截 → 本方法记录纳秒起点 → {@code joinPoint.proceed()} 执行真实业务方法 →
+     * 拿到返回值或捕获异常 → 打印 {@code key=value} 格式的结构化日志 → 返回业务结果或原样重抛异常。
+     * 【避坑提醒】
+     * 1. Spring AOP 是通过外层代理对象拦截的，如果同一个 Service 类内部直接写 {@code this.otherMethod()} 调用自己的另一个方法，
+     *    调用没有经过代理对象，因此不会触发这里的审计日志；
+     * 2. {@code catch} 块里绝对不能吞掉异常！必须执行 {@code throw ex;} 原样重抛，否则外层的 {@code @Transactional} 数据库事务回滚
+     *    以及 {@code GlobalExceptionHandler} 统一错误响应都会彻底失效。
      */
-    // 【注解】@Around：AspectJ 环绕通知注解，用来在匹配 `@annotation(auditLog)` 的业务方法执行前后自动包一层统一计时和打日志的逻辑。
-    // 【原理】只要方法参数名 `auditLog` 和切点表达式里的名字保持一致，Spring AOP 就会直接把业务方法上贴着的 `@AuditLog` 注解实例传进这个参数里，省去手写反射去查注解的麻烦。
-    // 【性质】[Spring AOP 最佳实践] 唯一能在同一处统一控制“前置计时 -> 放行执行 -> 正常返回日志 / 异常告警并原样重抛”的通知类型。
+    // 【注解】@Around("@annotation(auditLog)")（来自 AspectJ）：环绕通知注解，拦截所有方法上贴了 `@AuditLog` 的调用。
+    // 【作用与原理】表达式括号里的名字 `auditLog` 和下面方法参数 `AuditLog auditLog` 的参数名完全一致，
+    //   Spring AOP 会自动把目标方法上贴的那个 `@AuditLog` 注解实例直接传进参数里，省去手动写反射去读注解的麻烦。
+    // 【规则级别】[框架强制] 环绕通知必须接收 `ProceedingJoinPoint` 参数，并在内部调用 `joinPoint.proceed()` 放行原方法。
     @Around("@annotation(auditLog)")
     public Object logExecution(ProceedingJoinPoint joinPoint, AuditLog auditLog) throws Throwable {
-        // 【原理】计时必须用单调递增的 System.nanoTime()，绝不用 System.currentTimeMillis()（后者受 NTP 时钟回拨影响会出现负耗时）
+        // 必须使用单调递增的 System.nanoTime() 计算耗时；不能用 System.currentTimeMillis()，因为系统对时（NTP）可能造成时间回拨算出负数
         long startNs = System.nanoTime();
-        // 【作用】获取简洁签名如 "ResumeService.getBundle()"，便于日志系统按方法聚合统计
+        // 提取简短的方法签名（例如 "ResumeService.getBundle()"），方便后期在日志系统里按方法名检索统计
         String method = joinPoint.getSignature().toShortString();
         try {
-            // 【核心】显式推进代理链，真正执行目标业务方法（若不调用 proceed()，业务方法会被彻底短路！）
+            // 放行并真正执行被拦截的目标业务方法；如果忘记调用 proceed()，原业务方法根本不会被执行
             Object result = joinPoint.proceed();
-            // 纳秒转毫秒（1ms = 1_000_000ns）
+            // 把纳秒差值换算为毫秒（1 毫秒 = 1,000,000 纳秒）
             long elapsedMs = (System.nanoTime() - startNs) / 1_000_000L;
-            // 【规范】使用 key=value 结构化日志格式，天然兼容阿里云 SLS / GCP Cloud Logging / Loki 日志索引
+            // 采用 key=value 结构化格式输出，方便云端日志平台（如 Loki、Cloud Logging、SLS）直接按字段索引查询
             log.info("[AuditLog] module={} action={} method={} elapsed={}ms status=OK",
                     auditLog.module(), auditLog.action(), method, elapsedMs);
             return result;
@@ -69,8 +73,7 @@ public class AuditAspect {
             long elapsedMs = (System.nanoTime() - startNs) / 1_000_000L;
             log.warn("[AuditLog] module={} action={} method={} elapsed={}ms status=FAILED error={}",
                     auditLog.module(), auditLog.action(), method, elapsedMs, ex.getMessage());
-            // 【性质】[框架强制] 审计切面只负责观测，绝不能吞掉异常！必须原样重新抛出，
-            // 否则上层的 @Transactional 回滚与 GlobalExceptionHandler 全部会失效！
+            // 原样把异常继续向外抛出，保证事务回滚和全局异常处理链正常工作
             throw ex;
         }
     }

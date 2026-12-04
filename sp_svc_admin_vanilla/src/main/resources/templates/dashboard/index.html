@@ -1,11 +1,15 @@
 <!--/*
   ==============================================================================
-  【L1 文件定位】管理后台控制台总览首页（templates/dashboard/index.html）
+  【文件定位】管理后台控制台总览首页模板（sp_svc_admin_vanilla/src/main/resources/templates/dashboard/index.html）
   ------------------------------------------------------------------------------
-  - 职责：继承全站母版 common/layout.html，展示下游微服务在线状态徽章，
-    并通过业务域碎片组合 4 张 dashboard/stat-card.html 卡片与 dashboard/profile-form.html 表单。
-  - 上下游引用：
-    * 由 AdminDashboardController#dashboard 返回视图名 "dashboard/index" 渲染。
+  - 所属层级：Thymeleaf 服务端渲染视图层 -> 仪表盘业务域。
+  - 【作用与原理】
+    继承全站母版 common/layout.html，顶部展示下游 sp_svc_resume（8081）和 sp_svc_visitor（8082）的实时在线状态徽章，
+    中部通过 th:replace 复用 4 张 dashboard/stat-card.html 指标卡片展示核心数据统计，
+    底部引入 dashboard/profile-form.html 卡片供管理员直接在总览页快捷修改个人档案。
+  - 【调用链路】
+    浏览器 GET /admin -> AdminDashboardController#dashboard 拉取两路下游数据并填充 Model ->
+    返回视图名 "dashboard/index" -> Thymeleaf 按 layout:decorate="~{common/layout}" 与三处 th:replace 组装完整 HTML。
   ==============================================================================
 */-->
 <!DOCTYPE html>

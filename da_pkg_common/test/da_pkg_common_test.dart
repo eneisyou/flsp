@@ -1,14 +1,16 @@
 // =============================================================================
-// 【L1 文件定位】`da_pkg_common` 纯 Dart 单元测试套件（前端测试金字塔最底层，零 Flutter 引擎依赖）
+// 【文件定位】da_pkg_common 纯 Dart 单元测试套件（da_pkg_common/test/da_pkg_common_test.dart）
 // -----------------------------------------------------------------------------
-// - 职责：在纯 Dart VM 下毫秒级验证跨端共享核心层的关键契约：
-//   1) `ApiException`：格式化返回值（`@useResult`）、值相等 `==` / `hashCode` 以及测试专用工厂
-//      （`@visibleForTesting`）的合法调用；
-//   2) `DemoResumeData`：离线降级数据集与后端 Liquibase dev 种子数据的一致性守门；
-//   3) JSON 编解码契约：Freezed 3 + `json_serializable` 蛇形键（`snake_case`）双向往返序列化、
-//      MyBatis `GROUP BY` 聚合报表解析以及泛型 `ApiResponse<T>` 信封拆包。
-// - 上下游联动：通过公共桶文件 `package:da_pkg_common/da_pkg_common.dart` 导入，同时验证桶文件导出完整性；
-//   在 `da_pkg_common/` 目录下执行 `dart test` 即可运行。
+// - 所属层级：前端测试金字塔最底层（纯 Dart 单元测试，不启动 Flutter 图形引擎，几百毫秒跑完）。
+// - 【作用与原理】
+//   集中验证纯 Dart 数据层的所有关键行为：
+//   1. `ApiException` 的文字格式化（`@useResult`）、按值比较与测试专用模拟方法（`@visibleForTesting`）；
+//   2. `local/demo_resume_data.dart` 中本地演示数据的完整性，防止路由演示用的 slug 丢失；
+//   3. Freezed 3 与 `json_serializable` 的蛇形 JSON 往返转换以及泛型 `ApiResponse<T>` 解包；
+//   4. `ResumeRepository`、`VisitorRepository`、`TwinRepository` 在后端正常与后端断网两种情况下的真实表现。
+// - 【调用链路】
+//   通过包的总出口 `package:da_pkg_common/da_pkg_common.dart` 导入被测代码（同时顺便验证了导出清单没有遗漏）；
+//   在 `da_pkg_common/` 目录下执行 `dart test` 即可运行，同时被 `.github/workflows/ci.yaml` 自动执行。
 // =============================================================================
 
 import 'dart:convert';
@@ -18,16 +20,18 @@ import 'package:da_pkg_common/da_pkg_common.dart';
 import 'package:dio/dio.dart';
 import 'package:test/test.dart';
 
-/// 测试专用轻量 HTTP 适配器：拦截 Dio 请求并按回调返回确定性 JSON 或抛出模拟网络错误。
+// 【分区】测试专用模拟网络适配器（免真实后端即可测试完整 HTTP 解包与断网切换）
+
+/// 轻量测试替身适配器：拦截 Dio 发出的每一个 HTTP 请求，直接交给测试回调返回固定 JSON 或模拟断网异常。
 ///
-/// 借助该替身类，无需在测试依赖中引入额外 Mock 框架，就能在纯 Dart VM 下毫秒级端到端验证
-/// `FlspApiClient` 拆包逻辑与三大 Repository 的正常返回及断网平滑降级行为。
+/// 【作用与原理】通过把本类挂到 `dio.httpClientAdapter` 再传入 `FlspApiClient(dio: dio)`，
+/// 我们不需要引入额外的 Mock 库，也不需要启动真实后端服务，就能端到端验证请求路径、JSON 解析和异常切换逻辑。
 class _StubHttpClientAdapter implements HttpClientAdapter {
   _StubHttpClientAdapter(this._handler);
 
   final Future<ResponseBody> Function(RequestOptions options) _handler;
 
-  // 【注解】@override（Dart 核心内置注解）：准确覆写 Dio `HttpClientAdapter.fetch`，将所有模拟请求转交给测试回调。
+  // 【注解】@override（Dart 内置注解）：覆写 Dio 的 `HttpClientAdapter.fetch`，把实际发网动作替换成测试回调函数。
   @override
   Future<ResponseBody> fetch(
     RequestOptions options,
@@ -35,12 +39,12 @@ class _StubHttpClientAdapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) => _handler(options);
 
-  // 【注解】@override（Dart 核心内置注解）：覆写适配器关闭方法，本内存测试替身无底层连接池需释放。
+  // 【注解】@override（Dart 内置注解）：覆写适配器关闭方法；这个内存替身没有真正打开系统 Socket，因此无需额外清理。
   @override
   void close({bool force = false}) {}
 }
 
-/// 构造标准后端 `ApiResponse.ok` JSON 响应体，供 Repository 在线模式单元测试直接复现真实链路。
+/// 辅助函数：把业务数据按后端 `ApiResponse.ok` 的真实 JSON 格式包成 HTTP 200 响应体，供在线测试复用。
 ResponseBody _okEnvelopeResponse(Object data) {
   final payload = jsonEncode(<String, dynamic>{
     'code': 200,
@@ -58,7 +62,7 @@ ResponseBody _okEnvelopeResponse(Object data) {
   );
 }
 
-/// 构造始终抛出断网连接错误的客户端实例，用于验证三大 Repository 在后端离线时的兜底行为。
+/// 辅助函数：构造一个永远抛出“连接被拒绝”异常的 `FlspApiClient`，用来测试后端未启动时仓储层能否平稳切到本地演示数据。
 FlspApiClient _buildOfflineApiClient() {
   final dio = Dio();
   dio.httpClientAdapter = _StubHttpClientAdapter((options) async {
@@ -71,23 +75,21 @@ FlspApiClient _buildOfflineApiClient() {
   return FlspApiClient(dio: dio);
 }
 
-/// 单元测试总入口：覆盖异常模型、离线种子数据、JSON 契约以及三大 Data 仓储层完整测试组。
+/// 单元测试主入口，共包含 6 个测试分组。
 void main() {
-  // ---------------------------------------------------------------------------
-  // 测试组 1：统一异常模型（验证 @immutable、@useResult、@visibleForTesting 与值相等）
-  // ---------------------------------------------------------------------------
+  // 【分区】测试组 1：统一异常类 `ApiException`（验证常量构造、提示格式化、按值相等与测试专用工厂）
   group('ApiException', () {
     test('formats user-friendly message and supports value equality', () {
-      // 验证 `const` 编译期构造可用（依托 `@immutable` 全 final 字段约束）
+      // 验证带有 `@immutable` 的异常类支持编译期 `const` 构造。
       const error = ApiException(
         code: 404,
         message: '项目不存在',
         traceId: 'trace-abc',
         statusCode: 404,
       );
-      // 消费带 `@useResult` 标注的格式化返回值，验证输出严格遵循 `[code] message` 规范
+      // 必须接收并断言 `@useResult` 方法的返回值，验证输出格式符合 `[错误码] 中文提示`。
       expect(error.toUserFriendlyMessage(), '[404] 项目不存在');
-      // 验证覆写的 `operator ==` 与 `hashCode` 按字段值判定相等，确保 Bloc/Cubit 状态去重准确
+      // 验证覆写后的 `==` 与 `hashCode` 按四个字段的实际值判断相等。
       expect(
         error,
         equals(
@@ -102,8 +104,7 @@ void main() {
     });
 
     test('mockServerError creates deterministic 500 error for tests', () {
-      // 【注解契约验证】在 `test/` 目录下调用带 `@visibleForTesting` 标注的工厂方法完全合法；
-      // 若在 `lib/` 生产代码中误调，`dart analyze` 会立刻产生静态告警拦截。
+      // 在 `test/` 目录里调用带 `@visibleForTesting` 的模拟工厂是合法的；如果在 `lib/` 正式代码里误用会被分析器拦截。
       final mockError = ApiException.mockServerError();
       expect(mockError.code, 500);
       expect(mockError.statusCode, 500);
@@ -111,12 +112,9 @@ void main() {
     });
   });
 
-  // ---------------------------------------------------------------------------
-  // 测试组 2：离线降级兜底数据（防前后端种子数据漂移的契约守门测试）
-  // ---------------------------------------------------------------------------
+  // 【分区】测试组 2：本地离线演示数据 `DemoResumeData`（防止本地演示条目数量和关键路由标识被误删）
   group('DemoResumeData', () {
     test('matches backend seed data integrity', () {
-      // 验证首屏聚合包可在编译期作为 `const` 直接引用，且数量严格对齐后端 Liquibase 种子表
       const bundle = DemoResumeData.bundle;
       expect(bundle.profile.fullName, 'Eneisyou');
       expect(bundle.profile.openToWork, isTrue);
@@ -124,7 +122,7 @@ void main() {
       expect(bundle.skills.length, 4);
       expect(bundle.projects.length, 3);
       expect(DemoResumeData.analytics.categoryStats.length, 3);
-      // 断言 3 个核心项目 slug 存在，保证局域路由 `/projects/:slug` 深链演示在离线模式下永不 404
+      // 确保 3 个核心项目的 `slug` 全部存在，保证离线打开 `/projects/:slug` 详情页时不会找不到项目。
       expect(
         bundle.projects.map((p) => p.slug),
         containsAll(<String>[
@@ -137,12 +135,10 @@ void main() {
     });
   });
 
-  // ---------------------------------------------------------------------------
-  // 测试组 3：零反射 JSON 契约往返测试（对齐后端 Java Jackson `@JsonProperty` 蛇形字段）
-  // ---------------------------------------------------------------------------
+  // 【分区】测试组 3：零反射 JSON 双向转换与泛型 `ApiResponse<T>` 解包测试
   group('JSON serialization & ApiResponse', () {
     test('round-trips ProjectDto with snake_case keys matching Java contracts', () {
-      // 模拟后端 `sp_svc_resume` JPA 接口返回的真实蛇形 JSON 载荷
+      // 模拟后端简历微服务返回的蛇形命名 JSON 数据。
       final json = <String, dynamic>{
         'id': 1,
         'slug': 'flsp-monorepo',
@@ -159,13 +155,13 @@ void main() {
         'display_order': 1,
       };
 
-      // 正向反序列化：校验 `@JsonKey` 已将蛇形键精准映射到 Dart 驼峰属性
+      // 第一步：验证 `fromJson` 能把蛇形 JSON 字段正确读进 Dart 驼峰属性。
       final dto = ProjectDto.fromJson(json);
       expect(dto.slug, 'flsp-monorepo');
       expect(dto.techStack, <String>['Java 25', 'Flutter Web']);
       expect(dto.highlight, isTrue);
 
-      // 反向序列化（Round-trip）：校验 `toJson()` 重新输出蛇形键，确保 POST/PUT 回写后端零字段丢失
+      // 第二步：验证再调用 `toJson()` 能无损还原成同样的蛇形字段名，防止提交给后端时丢字段。
       final encoded = dto.toJson();
       expect(encoded['tech_stack'], <String>['Java 25', 'Flutter Web']);
       expect(encoded['display_order'], 1);
@@ -173,7 +169,7 @@ void main() {
     });
 
     test('parses ResumeAnalyticsDto matching backend MyBatis GROUP BY payload', () {
-      // 模拟后端 MyBatis `SkillMapper.findCategoryStats` 聚合查询输出的结构化 JSON
+      // 模拟后端 `/api/v1/resume/analytics` 返回的分组统计 JSON。
       final payload = <String, dynamic>{
         'total_skills': 4,
         'total_projects': 3,
@@ -188,7 +184,6 @@ void main() {
         ],
       };
 
-      // 验证嵌套列表 `List<SkillCategoryStatDto>` 零反射反序列化与数值精度保持
       final analytics = ResumeAnalyticsDto.fromJson(payload);
       expect(analytics.totalSkills, 4);
       expect(analytics.highlightedProjects, 2);
@@ -197,7 +192,7 @@ void main() {
     });
 
     test('parses generic ApiResponse<TwinChatResponseDto>', () {
-      // 模拟后端 `sp_svc_twin` 经 `ApiResponse.ok(...)` 包装后的完整信封 JSON（含 ISO-8601 时间戳）
+      // 模拟后端数字分身服务经 `ApiResponse.ok(...)` 包装后的完整 JSON。
       final payload = <String, dynamic>{
         'code': 200,
         'message': 'OK',
@@ -210,7 +205,7 @@ void main() {
         },
       };
 
-      // 验证 `@JsonSerializable(genericArgumentFactories: true)` 高阶解码回调管道
+      // 验证 `genericArgumentFactories: true` 生成的泛型解析回调能正确还原外层状态和内层 `TwinChatResponseDto`。
       final response = ApiResponse<TwinChatResponseDto>.fromJson(
         payload,
         (raw) => TwinChatResponseDto.fromJson(raw! as Map<String, dynamic>),
@@ -223,12 +218,9 @@ void main() {
     });
   });
 
-  // ---------------------------------------------------------------------------
-  // 测试组 4：ResumeRepository（验证并发拉取正常返回与断网平滑降级）
-  // ---------------------------------------------------------------------------
+  // 【分区】测试组 4：`ResumeRepository`（验证在线并发拉取与断网切换本地演示数据）
   group('ResumeRepository', () {
     test('loads remote bundle and analytics in parallel when backend is healthy', () async {
-      // 模拟 sp_svc_resume 同时响应 /bundle 与 /analytics 两个并发请求。
       final remoteBundle = DemoResumeData.bundle.copyWith(
         profile: DemoResumeData.profile.copyWith(fullName: 'Remote Architect'),
       );
@@ -259,7 +251,6 @@ void main() {
     });
 
     test('falls back to DemoResumeData when backend is unreachable', () async {
-      // 模拟后端微服务离线抛出连接异常，验证仓储层自动切换至演示模式并附带降级提示。
       final repository = ResumeRepository(_buildOfflineApiClient());
       final result = await repository.loadResumeSnapshot();
 
@@ -270,9 +261,7 @@ void main() {
     });
   });
 
-  // ---------------------------------------------------------------------------
-  // 测试组 5：VisitorRepository（验证首屏并发合并、点赞回退与留言离线收录）
-  // ---------------------------------------------------------------------------
+  // 【分区】测试组 5：`VisitorRepository`（验证在线数据合并、点赞校准以及断网本地回退）
   group('VisitorRepository', () {
     test('loads remote visitor messages and merges project stats when online', () async {
       final remoteMessage = VisitorMessageDto(
@@ -323,7 +312,7 @@ void main() {
       expect(initial.isDemoMode, isFalse);
       expect(initial.messages, hasLength(1));
       expect(initial.messages.first.visitorName, 'Mina Takahashi');
-      // 远端返回的项目统计覆盖本地基座，同时未返回的其余项目仍保留默认基数。
+      // 后端返回了 `flsp-monorepo` 的真实点赞数 256，而后端未返回的 `digital-twin-engine` 依然保留本地默认基数 96。
       expect(initial.projectStats['flsp-monorepo']?.likeCount, 256);
       expect(initial.projectStats['digital-twin-engine']?.likeCount, 96);
 
@@ -375,7 +364,7 @@ void main() {
         visitorName: '离线面试官',
         company: 'Demo Studio',
         messageType: 'GUESTBOOK',
-        content: '离线模式下测试留言提交降级兜底逻辑。',
+        content: '离线模式下测试留言提交降级逻辑。',
       );
       final created = await repository.submitMessage(request);
       expect(created.visitorName, '离线面试官');
@@ -387,9 +376,7 @@ void main() {
     });
   });
 
-  // ---------------------------------------------------------------------------
-  // 测试组 6：TwinRepository（验证在线 Spring AI 应答与离线智能关键词降级）
-  // ---------------------------------------------------------------------------
+  // 【分区】测试组 6：`TwinRepository`（验证在线 Spring AI 回复与断网本地关键词回答）
   group('TwinRepository', () {
     test('returns remote Spring AI answer and preserves sessionId when online', () async {
       final dio = Dio();
