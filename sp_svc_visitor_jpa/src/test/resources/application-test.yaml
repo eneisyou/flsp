@@ -2,7 +2,7 @@
 # 【文件定位】sp_svc_visitor_jpa 自动化测试专属配置文件（sp_svc_visitor_jpa/src/test/resources/application-test.yaml）
 # - 所属层级：微服务测试配置层（由测试类上的 `@ActiveProfiles("test")` 激活并覆盖主配置）。
 # - 【作用与原理】
-#   把生产 PostgreSQL 切换为每次启动随机命名的 H2 内存数据库，关闭外部 RabbitMQ 连接，
+#   把生产 PostgreSQL 切换为每次启动随机命名的 H2 内存数据库，保持本地零依赖 CloudEvents 模式，
 #   并将每分钟防刷限流阈值压低为 3 次，让全部业务与事务集成测试在不启动 Docker 的情况下毫秒级运行通过。
 # ==============================================================================
 
@@ -35,13 +35,14 @@ spring:
     open-in-view: false
 
 # ==============================================================================
-# 【分区】二、测试环境业务开关（关闭外部 MQ + 压低限流阈值）
+# 【分区】二、测试环境业务开关（本地 CloudEvents 模式 + 压低限流阈值）
 # ==============================================================================
 me:
   eneisyou:
-    mq:
-      # 【作用与原理】测试环境关闭 RabbitMQ 消费连接，让事务提交后的异步事件自动走本地虚拟线程日志路径。
-      enabled: false
+    sp-lib-config:
+      messaging:
+        # 【作用与原理】测试环境保持 local 适配器，使提交留言后的 AFTER_COMMIT 异步事件走本地虚拟线程日志路径。
+        provider: local
     sp-svc-visitor:
       # 【作用与原理】把单客户端每分钟允许提交的上限从 10 次压低到 3 次，让 `VisitorServiceTest` 连续提交 4 次即可触发 429 限流并验证 `REQUIRES_NEW` 审计留存。
       rate-limit-per-minute: 3

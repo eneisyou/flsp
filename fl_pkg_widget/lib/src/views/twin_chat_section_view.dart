@@ -22,6 +22,7 @@ import 'package:da_pkg_common/da_pkg_common.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../components/editorial_column.dart';
+import '../testing/flsp_test_keys.dart';
 import '../theme/flsp_theme.dart';
 
 // 【分区】04 AI 数字分身共享专栏视图
@@ -139,6 +140,7 @@ class _TwinChatSectionViewState extends State<TwinChatSectionView> {
               : SystemMouseCursors.click,
           // 【Widget】GestureDetector（Flutter 官方手势识别组件）：思考中置空回调防止中途打断正在生成的回答。
           child: GestureDetector(
+            key: FlspTestKeys.twinResetButton,
             onTap: widget.isThinking ? null : widget.onResetConversation,
             // 【Widget】Container（Flutter 官方装饰容器）：半透明玻璃圆角胶囊包裹刷新图标与「重置」文字。
             child: Container(
@@ -185,13 +187,16 @@ class _TwinChatSectionViewState extends State<TwinChatSectionView> {
             spacing: 8,
             runSpacing: 8,
             children: <Widget>[
-              for (final q in widget.suggestedQuestions)
+              for (var i = 0; i < widget.suggestedQuestions.length; i++)
                 // 【Widget】MouseRegion（Flutter 官方鼠标光标控制组件）：悬停在推荐提问胶囊上时切为手型光标。
                 MouseRegion(
                   cursor: SystemMouseCursors.click,
                   // 【Widget】GestureDetector（Flutter 官方手势识别组件）：AI 思考期间置空回调防止重复点击。
                   child: GestureDetector(
-                    onTap: widget.isThinking ? null : () => _sendQuestion(q),
+                    key: FlspTestKeys.twinSuggestionChip(i),
+                    onTap: widget.isThinking
+                        ? null
+                        : () => _sendQuestion(widget.suggestedQuestions[i]),
                     // 【Widget】Container（Flutter 官方装饰容器）：深青半透明底色加淡青细描边的圆角提问胶囊。
                     child: Container(
                       padding: const EdgeInsets.symmetric(
@@ -219,7 +224,7 @@ class _TwinChatSectionViewState extends State<TwinChatSectionView> {
                           const SizedBox(width: 4),
                           // 【Widget】Text（Flutter 官方文本组件）：暖米白文案渲染单条推荐问题。
                           Text(
-                            q,
+                            widget.suggestedQuestions[i],
                             style: TextStyle(
                               color: tokens.textPrimary.withValues(alpha: 0.90),
                               fontSize: 12,
@@ -242,6 +247,7 @@ class _TwinChatSectionViewState extends State<TwinChatSectionView> {
               onExit: (_) => widget.onToggleScrollLock(false),
               // 【Widget】ListView.separated（Flutter 官方带分隔项的懒构建滚动列表）：配合 `_scrollController` 展示全部消息气泡，思考中时末尾多渲染一条加载气泡。
               child: ListView.separated(
+                key: FlspTestKeys.twinMessageList,
                 controller: _scrollController,
                 padding: const EdgeInsets.only(bottom: 12),
                 itemCount: widget.messages.length + (widget.isThinking ? 1 : 0),
@@ -276,12 +282,10 @@ class _TwinChatSectionViewState extends State<TwinChatSectionView> {
                 Expanded(
                   // 【Widget】TextField（Flutter 官方轻量文本输入框）：聊天输入只需回车发送而不需要多字段表单校验，去掉默认边框融入外层玻璃框。
                   child: TextField(
+                    key: FlspTestKeys.twinInputField,
                     controller: _inputController,
                     onSubmitted: (_) => _sendQuestion(),
-                    style: TextStyle(
-                      color: tokens.textPrimary,
-                      fontSize: 14,
-                    ),
+                    style: TextStyle(color: tokens.textPrimary, fontSize: 14),
                     decoration: const InputDecoration(
                       hintText: '问我关于项目架构、Java 25 或面试安排的问题...',
                       border: InputBorder.none,
@@ -300,6 +304,7 @@ class _TwinChatSectionViewState extends State<TwinChatSectionView> {
                   cursor: SystemMouseCursors.click,
                   // 【Widget】GestureDetector（Flutter 官方手势识别组件）：思考期间置空点击回调防止重复发问。
                   child: GestureDetector(
+                    key: FlspTestKeys.twinSendButton,
                     onTap: widget.isThinking ? null : _sendQuestion,
                     // 【Widget】Container（Flutter 官方装饰容器）：高对比度青橙渐变圆角发送按钮底色。
                     child: Container(
@@ -471,10 +476,7 @@ class _ThinkingIndicator extends StatelessWidget {
             // 【Widget】Text（Flutter 官方文本组件）：以荧光青等宽字体提示「数字分身正在检索简历并组织回答...」。
             Text(
               '数字分身正在检索简历并组织回答...',
-              style: tokens.monoStyle(
-                fontSize: 11.5,
-                color: tokens.accentCyan,
-              ),
+              style: tokens.monoStyle(fontSize: 11.5, color: tokens.accentCyan),
             ),
           ],
         ),

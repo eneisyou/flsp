@@ -40,31 +40,34 @@
 
         <!--/* 当账号或密码错误时，Spring Security 重定向到 /admin/login?error，此处依据 URL 参数显示红色错误横幅 */-->
         <div th:if="${param.error}"
+             data-testid="login-error-banner"
              class="mb-4 rounded-xl border border-red-500/40 bg-red-500/15 px-4 py-3 text-sm text-red-200">
             用户名或密码错误，请重试。
         </div>
 
         <!--/* 管理员退出登录后，Spring Security 重定向到 /admin/login?logout，此处显示绿色安全退出提示 */-->
         <div th:if="${param.logout}"
+             data-testid="login-logout-banner"
              class="mb-4 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-3 text-sm text-emerald-200">
             您已安全退出登录。
         </div>
 
-        <!--/* 必须使用 th:action 而非原生 action，这样 Thymeleaf 才会自动生成隐藏的 _csrf 令牌输入框 */-->
-        <form th:action="@{/admin/login}" method="post" class="space-y-4">
+        <!--/* 必须使用 th:action 而非原生 action，这样 Thymeleaf 才会自动生成隐藏的 _csrf 令牌输入框；data-testid 专供 Playwright 稳定定位 */-->
+        <form th:action="@{/admin/login}" method="post" data-testid="login-form" class="space-y-4">
             <div>
                 <label for="username" class="mb-1.5 block text-xs font-medium text-muted">管理员账号</label>
-                <input id="username" name="username" type="text"
+                <input id="username" name="username" type="text" data-testid="login-username"
                        class="w-full rounded-lg border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder-muted/60 focus:border-cyan-brand focus:ring-2 focus:ring-cyan-brand/25 focus:outline-none"
                        placeholder="admin" required autofocus>
             </div>
             <div>
                 <label for="password" class="mb-1.5 block text-xs font-medium text-muted">密码</label>
-                <input id="password" name="password" type="password"
+                <input id="password" name="password" type="password" data-testid="login-password"
                        class="w-full rounded-lg border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder-muted/60 focus:border-cyan-brand focus:ring-2 focus:ring-cyan-brand/25 focus:outline-none"
                        placeholder="请输入密码" required>
             </div>
             <button type="submit"
+                    data-testid="login-submit"
                     class="mt-2 w-full cursor-pointer rounded-lg bg-gradient-to-br from-cyan-brand to-cyan-600 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:brightness-110">
                 登录控制台
             </button>

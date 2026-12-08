@@ -38,7 +38,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 //   支持模拟 GET/POST/PATCH/DELETE 请求并逐项断言 HTTP 状态码与 JSONPath 字段。
 @AutoConfigureMockMvc
 // 【注解】@ActiveProfiles("test")（来自 Spring Test）：激活 `src/test/resources/application-test.yaml`，
-//   将数据源切换为随机隔离的 H2 内存库并关闭外部 RabbitMQ 连接。
+//   将数据源切换为随机隔离的 H2 内存库并保持 MESSAGING_PROVIDER=local 本地事件模式。
 @ActiveProfiles("test")
 class VisitorControllerTest {
 

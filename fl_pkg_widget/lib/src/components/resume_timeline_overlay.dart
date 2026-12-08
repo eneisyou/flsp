@@ -53,9 +53,10 @@ class ResumeTimelineOverlay extends StatelessWidget {
     final tokens = context.flspTokens;
     final isMobile = context.isMobileViewport;
     // 把连续进度 `0.0..1.0` 均匀划分到 `[0, experiences.length - 1]` 区间，确定当前高亮的履历下标。
-    final activeIndex = (orbitProgress * experiences.length)
-        .floor()
-        .clamp(0, experiences.length - 1);
+    final activeIndex = (orbitProgress * experiences.length).floor().clamp(
+      0,
+      experiences.length - 1,
+    );
 
     // 随着 `orbitProgress` 从 `0.0` 推向 `1.0`，`verticalShift` 从 `+22px` 滑向 `-22px`，营造轻盈的镜头景深视差。
     final verticalShift = (0.5 - orbitProgress) * 44.0;

@@ -29,6 +29,7 @@
             </p>
         </div>
         <a th:href="@{/admin/projects/new}"
+           data-testid="projects-new-link"
            class="inline-flex items-center rounded-lg bg-gradient-to-br from-orange-brand to-orange-600 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:brightness-110">
             + 新建项目
         </a>
@@ -40,7 +41,7 @@
         </div>
 
         <div th:if="${!#lists.isEmpty(projects)}" class="overflow-x-auto">
-            <table class="w-full border-collapse text-left text-sm">
+            <table data-testid="projects-table" class="w-full border-collapse text-left text-sm">
                 <thead>
                 <tr class="border-b border-line text-xs font-semibold tracking-wider text-muted uppercase">
                     <th class="px-3 py-3">排序</th>

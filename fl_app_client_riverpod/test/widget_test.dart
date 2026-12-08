@@ -18,6 +18,7 @@
 import 'package:da_pkg_common/da_pkg_common.dart';
 import 'package:fl_app_client_riverpod/main.dart';
 import 'package:fl_app_client_riverpod/providers/data_providers.dart';
+import 'package:fl_pkg_widget/fl_pkg_widget.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -82,6 +83,86 @@ void main() {
       expect(find.text('01 项目'), findsOneWidget);
       expect(find.text('AI 分身'), findsOneWidget);
       expect(find.text('STATE · Riverpod'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'FlspApp (Riverpod) supports deep-link detail route, optimistic like, and back navigation',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      registerFallbackValue(
+        const ProjectLikeStatsDto(
+          projectSlug: 'flsp-monorepo',
+          likeCount: 129,
+          viewCount: 512,
+        ),
+      );
+
+      final resumeRepo = _MockResumeRepository();
+      final visitorRepo = _MockVisitorRepository();
+      final twinRepo = _MockTwinRepository();
+
+      when(() => resumeRepo.loadResumeSnapshot()).thenAnswer(
+        (_) async => const ResumeLoadResult(
+          bundle: DemoResumeData.bundle,
+          analytics: DemoResumeData.analytics,
+          isDemoMode: false,
+        ),
+      );
+      when(() => visitorRepo.loadInitialData()).thenAnswer(
+        (_) async => VisitorInitialResult(
+          messages: DemoResumeData.visitorMessages,
+          projectStats: DemoResumeData.initialProjectStats,
+          isDemoMode: false,
+        ),
+      );
+      when(
+        () => visitorRepo.likeProject(
+          'flsp-monorepo',
+          fallback: any(named: 'fallback'),
+        ),
+      ).thenAnswer(
+        (_) async => const ProjectLikeStatsDto(
+          projectSlug: 'flsp-monorepo',
+          likeCount: 129,
+          viewCount: 512,
+        ),
+      );
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            resumeRepositoryProvider.overrideWithValue(resumeRepo),
+            visitorRepositoryProvider.overrideWithValue(visitorRepo),
+            twinRepositoryProvider.overrideWithValue(twinRepo),
+          ],
+          child: const FlspApp(initialLocation: '/projects/flsp-monorepo'),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(find.byKey(FlspTestKeys.projectDetailLikeButton), findsOneWidget);
+      expect(find.text('128'), findsOneWidget);
+
+      await tester.tap(find.byKey(FlspTestKeys.projectDetailLikeButton));
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(find.text('129'), findsOneWidget);
+      verify(
+        () => visitorRepo.likeProject(
+          'flsp-monorepo',
+          fallback: any(named: 'fallback'),
+        ),
+      ).called(1);
+
+      await tester.tap(find.byKey(FlspTestKeys.projectDetailBackButton));
+      // 先泵一帧触发 GoRouter 切回 '/' 并启动右侧 AnimatedSwitcher 退场动画，再推进 400ms 完成退场销毁
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byKey(FlspTestKeys.projectDetailBackButton), findsNothing);
     },
   );
 }

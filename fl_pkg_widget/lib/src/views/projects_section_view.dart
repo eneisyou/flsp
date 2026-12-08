@@ -21,6 +21,7 @@ import 'package:da_pkg_common/da_pkg_common.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../components/editorial_column.dart';
+import '../testing/flsp_test_keys.dart';
 import '../theme/flsp_theme.dart';
 
 // 【分区】01 精选项目共享专栏视图
@@ -95,9 +96,9 @@ class _ProjectsSectionViewState extends State<ProjectsSectionView> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           if (preview != null) ...<Widget>[
-            // 【Widget】SizedBox（Flutter 官方固定高度盒）：把顶部预览横幅锁死在移动端 156px、桌面端 196px，防止切换悬停项目时下方列表上下跳动。
+            // 【Widget】SizedBox（Flutter 官方固定高度盒）：把顶部预览横幅锁定在移动端 168px、桌面端 204px，兼顾留白呼吸感并杜绝窄栏换行溢出。
             SizedBox(
-              height: context.isMobileViewport ? 156 : 196,
+              height: context.isMobileViewport ? 168 : 204,
               // 【Widget】AnimatedSwitcher（Flutter 官方子组件交叉淡变切换器）：比对新旧 `ValueKey(preview.slug)`，在 300 毫秒内平滑交叉切换预览横幅。
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 300),
@@ -134,6 +135,7 @@ class _ProjectsSectionViewState extends State<ProjectsSectionView> {
 
                 // 【Widget】EditorialHairlineRow（本包自定义杂志细分割线列表行）：悬停时切换顶部预览项目并亮起淡青底光，点击则通知外层打开项目详情。
                 return EditorialHairlineRow(
+                  key: FlspTestKeys.projectRow(project.slug),
                   title: project.title,
                   subtitle: project.subtitle,
                   categoryTag: project.category,
@@ -146,6 +148,7 @@ class _ProjectsSectionViewState extends State<ProjectsSectionView> {
                   onTap: () => widget.onProjectSelected(project),
                   // 【Widget】_LikePill（本文件私有行尾点赞胶囊按钮）：独立响应点击并发起点赞，不误触整行的进入详情操作。
                   trailing: _LikePill(
+                    key: FlspTestKeys.projectLikePill(project.slug),
                     count: likeCount,
                     liked: liked,
                     onTap: () => widget.onLikeProject(project.slug),
@@ -185,6 +188,7 @@ class _ProjectPreviewBanner extends StatelessWidget {
       cursor: SystemMouseCursors.click,
       // 【Widget】GestureDetector（Flutter 官方手势识别组件）：捕获整张横幅的点击事件并调用 `onOpen`。
       child: GestureDetector(
+        key: FlspTestKeys.projectPreviewBanner,
         onTap: onOpen,
         // 【Widget】Container（Flutter 官方装饰容器）：外层留 1 像素内边距并铺设青橙渐变底色，与内层小 1 像素圆角的卡片嵌套形成渐变描边。
         child: Container(
@@ -205,9 +209,9 @@ class _ProjectPreviewBanner extends StatelessWidget {
               ),
             ],
           ),
-          // 【Widget】Container（Flutter 官方装饰容器）：铺设深海青到暖棕对角渐变卡片底面，并留出 20 像素内边距承载图文内容。
+          // 【Widget】Container（Flutter 官方装饰容器）：铺设深海青到暖棕对角渐变卡片底面，并留出适度内边距承载图文内容。
           child: Container(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(15),
               gradient: LinearGradient(
@@ -263,35 +267,39 @@ class _ProjectPreviewBanner extends StatelessWidget {
                     ),
                   ],
                 ),
-                // 【Widget】Column（Flutter 官方垂直线性布局）：左对齐竖直排列项目主标题与两行简介摘要。
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    // 【Widget】Text（Flutter 官方文本组件）：单行展示项目主标题，超长时末尾省略，避免撑爆定高横幅。
-                    Text(
-                      project.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: tokens.textPrimary,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w700,
+                // 【Widget】Flexible（Flutter 官方弹性收缩包装器）：保证标题与简介在紧凑视口高度下不会顶破底部技术栈标签引发 RenderFlex 溢出。
+                Flexible(
+                  // 【Widget】Column（Flutter 官方垂直线性布局）：左对齐竖直排列项目主标题与两行简介摘要。
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      // 【Widget】Text（Flutter 官方文本组件）：单行展示项目主标题，超长时末尾省略，避免撑爆定高横幅。
+                      Text(
+                        project.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: tokens.textPrimary,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
-                    // 【Widget】SizedBox（Flutter 官方固定留白盒）：主标题与简介摘要之间隔出 6 像素间距。
-                    const SizedBox(height: 6),
-                    // 【Widget】Text（Flutter 官方文本组件）：最多两行展示项目摘要，超出部分末尾省略。
-                    Text(
-                      project.summary,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: tokens.textPrimary.withValues(alpha: 0.82),
-                        fontSize: 13,
-                        height: 1.5,
+                      // 【Widget】SizedBox（Flutter 官方固定留白盒）：主标题与简介摘要之间隔出 6 像素间距。
+                      const SizedBox(height: 6),
+                      // 【Widget】Text（Flutter 官方文本组件）：最多两行展示项目摘要，超出部分末尾省略。
+                      Text(
+                        project.summary,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: tokens.textPrimary.withValues(alpha: 0.82),
+                          fontSize: 13,
+                          height: 1.5,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
                 // 【Widget】Wrap（Flutter 官方流式换行布局）：按 6 像素横纵间距排布前五枚技术栈标签，窄屏时自动换行绝不溢出。
                 Wrap(
@@ -335,6 +343,7 @@ class _ProjectPreviewBanner extends StatelessWidget {
 /// 项目行尾内嵌点赞胶囊按钮，利用隐式动画平滑过渡未赞与已赞两种样式并实时显示点赞数。
 class _LikePill extends StatelessWidget {
   const _LikePill({
+    super.key,
     required this.count,
     required this.liked,
     required this.onTap,

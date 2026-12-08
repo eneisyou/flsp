@@ -134,18 +134,16 @@ class PortfolioShellPage extends StatelessWidget {
                         analytics: analytics,
                         isLoading: isLoading,
                         selectedCategory: selectedCategory,
-                        onCategorySelected: (category) =>
-                            context.read<ResumeBloc>().add(
-                              ResumeEvent.skillFilterChanged(category),
-                            ),
+                        onCategorySelected: (category) => context
+                            .read<ResumeBloc>()
+                            .add(ResumeEvent.skillFilterChanged(category)),
                         visitorMessages: visitorState.messages,
                         projectStats: visitorState.projectStats,
                         likedSlugs: visitorState.likedSlugs,
                         isSubmittingVisitor: visitorState.isSubmitting,
-                        onSubmitVisitorMessage: (request) =>
-                            context.read<VisitorBloc>().add(
-                              VisitorEvent.messageSubmitted(request),
-                            ),
+                        onSubmitVisitorMessage: (request) => context
+                            .read<VisitorBloc>()
+                            .add(VisitorEvent.messageSubmitted(request)),
                         onLikeProject: (slug) => context
                             .read<VisitorBloc>()
                             .add(VisitorEvent.projectLiked(slug)),

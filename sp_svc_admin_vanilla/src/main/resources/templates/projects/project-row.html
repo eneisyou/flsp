@@ -19,7 +19,7 @@
 <body>
 <table>
     <tbody>
-    <tr th:fragment="row(project)" th:id="'project-row-' + ${project.id()}">
+    <tr th:fragment="row(project)" th:id="'project-row-' + ${project.id()}" data-testid="project-row" th:attr="data-project-slug=${project.slug()}">
         <td th:text="${project.displayOrder()}">1</td>
         <td>
             <strong th:text="${project.title()}">Title</strong>
@@ -45,7 +45,7 @@
                   class="inline-form"
                   data-async-action="delete"
                   th:attr="data-confirm='确定要永久删除项目「' + ${project.title()} + '」吗？'">
-                <button type="submit" class="btn btn-danger btn-sm">删除</button>
+                <button type="submit" data-testid="project-delete-trigger" class="btn btn-danger btn-sm">删除</button>
             </form>
         </td>
     </tr>

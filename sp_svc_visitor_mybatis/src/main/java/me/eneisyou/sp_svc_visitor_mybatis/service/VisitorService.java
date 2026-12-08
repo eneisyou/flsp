@@ -12,7 +12,7 @@ import me.eneisyou.sp_svc_visitor_mybatis.entity.VisitorMessageEntity;
 import me.eneisyou.sp_svc_visitor_mybatis.manager.VisitorAuditManager;
 import me.eneisyou.sp_svc_visitor_mybatis.mapper.ProjectStatsMapper;
 import me.eneisyou.sp_svc_visitor_mybatis.mapper.VisitorMessageMapper;
-import me.eneisyou.sp_svc_visitor_mybatis.mq.VisitorMessageSubmittedEvent;
+import me.eneisyou.sp_svc_visitor_mybatis.event.VisitorMessageSubmittedEvent;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.resilience.annotation.ConcurrencyLimit;
@@ -57,7 +57,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   -> 本类代理（依次经过 {@code @AuditLog} 切面 -> {@code @ConcurrencyLimit(20)} 并发限流 -> {@code @Transactional} 开启 JDBC 事务）
  *   -> 内存滑动窗口限流检查 -> {@link VisitorMessageMapper} / {@link ProjectStatsMapper} 执行 SQL
  *   -> 跨 Bean 调用 {@link VisitorAuditManager#recordAudit}（{@code REQUIRES_NEW} 独立事务）
- *   -> {@link ApplicationEventPublisher#publishEvent} -> 事务提交后由 {@code VisitorEventPublisher} 在虚拟线程发往 RabbitMQ（异常消息走 DLQ）。
+ *   -> {@link ApplicationEventPublisher#publishEvent} -> 事务提交后由 {@code VisitorEventPublisher} 在虚拟线程发布标准 CloudEvent（按配置路由至本地/GCP/阿里云）。
  * - 【对比学习】
  *   与 {@code sp_svc_visitor_jpa}（8082 端口）中的同名服务相比，业务规则、错误码、限流阈值和事务传播行为完全一致；
  *   不同之处在于：本模块由 {@code DataSourceTransactionManager} 驱动纯 MyBatis 显式 SQL（如定向 {@code approveById}、直接看受影响行数的 {@code deleteById}

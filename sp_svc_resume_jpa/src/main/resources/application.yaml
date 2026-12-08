@@ -4,7 +4,7 @@
 # - 所属层级：微服务外部化运行配置层。
 # - 【作用与原理】
 #   集中配置默认监听端口（8081）、经典平台线程池、PostgreSQL 数据源、Liquibase 版本化迁移、
-#   Hibernate/JPA 运行选项、Spring Cache 缓存后端、RabbitMQ 事件开关和 Actuator 健康检查端点。
+#   Hibernate/JPA 运行选项、Spring Cache 缓存后端、双云 Serverless 事件切换配置和 Actuator 健康检查端点。
 # - 【对比学习】
 #   1. 本模块已彻底移除 MyBatis 依赖，因此这里不再出现 `mybatis` 配置项；
 #   2. 与同级的 `sp_svc_resume_mybatis`（默认端口 8181）共用同一个 PostgreSQL `resume` Schema，
@@ -42,6 +42,11 @@ spring:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/eneisyou_db?currentSchema=resume}
     username: ${SPRING_DATASOURCE_USERNAME:eneisyou}
     password: ${SPRING_DATASOURCE_PASSWORD:dev_password}
+    hikari:
+      # 【避坑提醒】Serverless（Cloud Run / FC 3.0）弹性扩出多个实例时，若沿用 HikariCP 默认 10 连接极易打爆小型云数据库（Cloud SQL / RDS / Neon）；
+      #   默认收紧为单实例最多 5 连接，高并发大规格库可通过 `DB_POOL_MAX_SIZE` 环境变量随时调大。
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:5}
+      minimum-idle: ${DB_POOL_MIN_IDLE:1}
 
   liquibase:
     # 【调用链路】指向本模块的 Liquibase 主入口清单，应用启动时按顺序检查并执行 001、002、003 变更集。
@@ -69,26 +74,34 @@ spring:
   data:
     redis:
       # 【调用链路】当上方缓存类型切换为 `redis` 时，`ResumeCacheManager` 会把 `resumeBundle` 缓存写入这里配置的 Redis 实例。
+      # 【作用与原理】补齐 username / password / ssl 占位符（本地默认空密码无 TLS 零影响），线上可零代码直连 GCP Memorystore、阿里云托管 Redis 或 Upstash。
       host: ${SPRING_DATA_REDIS_HOST:localhost}
       port: ${SPRING_DATA_REDIS_PORT:6379}
-
-  rabbitmq:
-    # 【调用链路】当下方 `me.eneisyou.mq.enabled` 为 `true` 时，`ResumeEventPublisher` 会连接这里配置的 RabbitMQ 发送变更通知。
-    host: ${RABBITMQ_HOST:localhost}
-    port: ${RABBITMQ_PORT:5672}
-    username: ${RABBITMQ_USER:eneisyou}
-    password: ${RABBITMQ_PASSWORD:dev_password}
+      username: ${SPRING_DATA_REDIS_USERNAME:}
+      password: ${SPRING_DATA_REDIS_PASSWORD:}
+      ssl:
+        enabled: ${SPRING_DATA_REDIS_SSL_ENABLED:false}
 
 # ------------------------------------------------------------------------------
-# 【分区】自定义业务事件开关
+# 【分区】双云 Serverless CloudEvents 事件配置（由 sp_lib_config 自动装配）
 # ------------------------------------------------------------------------------
 me:
   eneisyou:
-    mq:
-      # 【作用与原理】本地单服务调试和无状态 Serverless 部署默认关闭 MQ 广播；需要联调消息队列时设置 `MQ_ENABLED=true`。
-      enabled: ${MQ_ENABLED:false}
-      # 【作用与原理】简历变更消息发送到的 RabbitMQ Topic 交换机名称，需要与下游监听服务保持一致。
-      exchange: me.eneisyou.events.exchange
+    sp-lib-config:
+      cors:
+        # 【作用与原理】允许跨域访问 `/api/**` 的前端来源白名单（英文逗号分隔）；本地默认放行本机任意端口，线上由 Terraform 自动注入双云前端域名。
+        allowed-origin-patterns: ${CORS_ALLOWED_ORIGINS:http://localhost:*,http://127.0.0.1:*}
+      messaging:
+        # 【作用与原理】单一环境变量切换事件适配器：
+        #   - local（默认）：本地开发与 CI 离线测试（未配 local-targets 只打结构化日志，配了地址可直推本机其他微服务）；
+        #   - gcp-pubsub：谷歌云 Cloud Run 生产模式（Metadata Server 免密钥令牌 + Pub/Sub REST API）；
+        #   - aliyun-eventbridge：阿里云函数计算 FC 3.0（Custom Container）生产模式（EventBridge 自定义 HTTP 事件源 Webhook）。
+        provider: ${MESSAGING_PROVIDER:local}
+        push-token: ${EVENT_PUSH_TOKEN:}
+        gcp:
+          project-id: ${GCP_PROJECT_ID:}
+        aliyun:
+          default-webhook-url: ${ALIYUN_EVENTBRIDGE_WEBHOOK_URL:}
 
 # ------------------------------------------------------------------------------
 # 【分区】Actuator 健康检查与基础指标暴露范围
@@ -99,3 +112,9 @@ management:
       exposure:
         # 【避坑提醒】只对外开放 `health`、`info`、`metrics`，切勿随意放开 `env`、`heapdump` 等包含敏感配置或内存数据的端点。
         include: health,info,metrics
+  health:
+    # 【避坑提醒】引入 `spring-boot-starter-data-redis` 后，Actuator 默认会自动探测 `localhost:6379`；
+    #   在无外部 Redis 的单机冒烟或 `SPRING_CACHE_TYPE=simple` 精简部署下，必须默认关闭 Redis 健康探针，
+    #   否则 `/actuator/health` 会返回 `503 DOWN` 导致容器探活失败！接入真实 Redis 时传 `HEALTH_REDIS_ENABLED=true` 即可。
+    redis:
+      enabled: ${HEALTH_REDIS_ENABLED:false}

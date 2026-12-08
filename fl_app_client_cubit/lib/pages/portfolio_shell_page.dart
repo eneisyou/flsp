@@ -146,9 +146,8 @@ class PortfolioShellPage extends StatelessWidget {
                         twinMessages: twinState.messages,
                         isTwinThinking: isTwinThinking,
                         suggestedQuestions: twinState.suggestedQuestions,
-                        onAskTwin: (question) => context
-                            .read<TwinChatCubit>()
-                            .askQuestion(question),
+                        onAskTwin: (question) =>
+                            context.read<TwinChatCubit>().askQuestion(question),
                         onResetTwin: () =>
                             context.read<TwinChatCubit>().resetConversation(),
                         activeProjectSlug: activeProjectSlug,

@@ -33,6 +33,7 @@
     <!--/* 仅当当前请求已经通过 Spring Security 登录认证时才输出导航菜单，避免匿名页面暴露内部后台路径 */-->
     <nav class="flex flex-wrap items-center gap-2" sec:authorize="isAuthenticated()">
         <a th:href="@{/admin}"
+           data-testid="nav-dashboard"
            class="rounded-lg border px-3.5 py-2 text-sm font-medium transition"
            th:classappend="${activeNav == 'dashboard'}
                ? ' border-cyan-brand/40 bg-cyan-brand/15 text-cyan-brand'
@@ -40,6 +41,7 @@
             控制台总览
         </a>
         <a th:href="@{/admin/projects}"
+           data-testid="nav-projects"
            class="rounded-lg border px-3.5 py-2 text-sm font-medium transition"
            th:classappend="${activeNav == 'projects'}
                ? ' border-cyan-brand/40 bg-cyan-brand/15 text-cyan-brand'
@@ -47,6 +49,7 @@
             作品集管理
         </a>
         <a th:href="@{/admin/visitors}"
+           data-testid="nav-visitors"
            class="rounded-lg border px-3.5 py-2 text-sm font-medium transition"
            th:classappend="${activeNav == 'visitors'}
                ? ' border-cyan-brand/40 bg-cyan-brand/15 text-cyan-brand'
@@ -60,6 +63,7 @@
         <!--/* 退出登录必须走 POST + th:action，让 Thymeleaf 自动补齐隐藏的 _csrf 令牌防止跨站强制登出 */-->
         <form th:action="@{/admin/logout}" method="post" class="m-0">
             <button type="submit"
+                    data-testid="nav-logout"
                     class="cursor-pointer rounded-lg border border-line bg-transparent px-3 py-1.5 text-xs font-semibold text-ink transition hover:bg-surface-elevated">
                 退出登录
             </button>

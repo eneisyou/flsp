@@ -31,7 +31,24 @@ import 'package:injectable/injectable.dart';
 
 import 'injection.config.dart';
 
-// 【分区】一、全局服务定位器与容器初始化入口
+// 【分区】一、编译期地址覆盖常量、全局服务定位器与容器初始化入口
+
+/// 编译期显式覆盖简历微服务地址（`--dart-define=RESUME_API_BASE_URL=...`），未传时默认为空并回退到下方 `@dev` / `@prod` 地址。
+/// 【避坑提醒】此前旧版本只读取了 `FLSP_ENV` 而忽略了三个 `*_API_BASE_URL` 覆盖参数，导致双云分别构建或连接 8181 对照栈时无法注入独立域名；
+/// 现在无论处于 `dev` 还是 `prod` 环境，只要显式传入对应 `--dart-define` 就会优先生效。
+const String _resumeApiBaseUrlOverride = String.fromEnvironment(
+  'RESUME_API_BASE_URL',
+);
+
+/// 编译期显式覆盖访客互动微服务地址（`--dart-define=VISITOR_API_BASE_URL=...`）。
+const String _visitorApiBaseUrlOverride = String.fromEnvironment(
+  'VISITOR_API_BASE_URL',
+);
+
+/// 编译期显式覆盖 AI 数字分身微服务地址（`--dart-define=TWIN_API_BASE_URL=...`）。
+const String _twinApiBaseUrlOverride = String.fromEnvironment(
+  'TWIN_API_BASE_URL',
+);
 
 /// 全局唯一的 `GetIt` 依赖容器实例，整个应用都通过它按类型取出已经装配好的客户端、仓储、用例和状态机。
 final GetIt getIt = GetIt.instance;
@@ -102,48 +119,60 @@ abstract class DataDependencyModule {
 
   // 【分区】开发环境后端地址（本地联调时直连本机 8081 / 8082 / 8083 三个 Spring Boot 4 微服务）
 
-  /// 提供本地开发环境下的简历微服务地址，指向本机 8081 端口。
+  /// 提供本地开发环境下的简历微服务地址：优先取 `--dart-define=RESUME_API_BASE_URL`，未传时指向本机 8081 端口。
   // 【注解】@dev（来自 `package:injectable`）：只在传入 `Environment.dev` 初始化容器时生效。
   // 【注解】@Named('resumeBaseUrl')（来自 `package:injectable`）：把本地址标记为简历服务根地址。
   @dev
   @Named('resumeBaseUrl')
-  String get devResumeBaseUrl => 'http://localhost:8081';
+  String get devResumeBaseUrl => _resumeApiBaseUrlOverride.isNotEmpty
+      ? _resumeApiBaseUrlOverride
+      : 'http://localhost:8081';
 
-  /// 提供本地开发环境下的访客互动微服务地址，指向本机 8082 端口。
+  /// 提供本地开发环境下的访客互动微服务地址：优先取 `--dart-define=VISITOR_API_BASE_URL`，未传时指向本机 8082 端口。
   // 【注解】@dev（来自 `package:injectable`）：仅在本地开发模式下注册此地址。
   // 【注解】@Named('visitorBaseUrl')（来自 `package:injectable`）：把本地址标记为访客服务根地址。
   @dev
   @Named('visitorBaseUrl')
-  String get devVisitorBaseUrl => 'http://localhost:8082';
+  String get devVisitorBaseUrl => _visitorApiBaseUrlOverride.isNotEmpty
+      ? _visitorApiBaseUrlOverride
+      : 'http://localhost:8082';
 
-  /// 提供本地开发环境下的 AI 数字分身微服务地址，指向本机 8083 端口。
+  /// 提供本地开发环境下的 AI 数字分身微服务地址：优先取 `--dart-define=TWIN_API_BASE_URL`，未传时指向本机 8083 端口。
   // 【注解】@dev（来自 `package:injectable`）：仅在本地开发模式下注册此地址。
   // 【注解】@Named('twinBaseUrl')（来自 `package:injectable`）：把本地址标记为数字分身服务根地址。
   @dev
   @Named('twinBaseUrl')
-  String get devTwinBaseUrl => 'http://localhost:8083';
+  String get devTwinBaseUrl => _twinApiBaseUrlOverride.isNotEmpty
+      ? _twinApiBaseUrlOverride
+      : 'http://localhost:8083';
 
-  // 【分区】生产环境后端地址（构建时传入 `--dart-define=FLSP_ENV=prod` 后切换至统一 HTTPS 网关）
+  // 【分区】生产环境后端地址（构建时传入 `--dart-define=FLSP_ENV=prod` 与云端域名参数）
 
-  /// 提供线上生产环境的简历服务网关地址，由反向代理按接口路径转发至对应后端微服务。
+  /// 提供线上生产环境的简历服务网关地址：优先取 `--dart-define=RESUME_API_BASE_URL`（方便双云分别指向各自网关），未传时回退至默认域名。
   // 【注解】@prod（来自 `package:injectable`）：只在传入 `Environment.prod` 初始化容器时生效，
   //   防止本地 `localhost` 地址被误打包到线上版本。
   // 【注解】@Named('resumeBaseUrl')（来自 `package:injectable`）：把生产网关域名标记为简历服务根地址。
   @prod
   @Named('resumeBaseUrl')
-  String get prodResumeBaseUrl => 'https://api.eneisyou.me';
+  String get prodResumeBaseUrl => _resumeApiBaseUrlOverride.isNotEmpty
+      ? _resumeApiBaseUrlOverride
+      : 'https://api.eneisyou.me';
 
-  /// 提供线上生产环境的访客服务网关地址，统一经由 HTTPS 网关访问留言与点赞接口。
+  /// 提供线上生产环境的访客服务网关地址：优先取 `--dart-define=VISITOR_API_BASE_URL`，未传时回退至默认域名。
   // 【注解】@prod（来自 `package:injectable`）：仅在生产环境激活时注册此生产域名。
   // 【注解】@Named('visitorBaseUrl')（来自 `package:injectable`）：把生产网关域名标记为访客服务根地址。
   @prod
   @Named('visitorBaseUrl')
-  String get prodVisitorBaseUrl => 'https://api.eneisyou.me';
+  String get prodVisitorBaseUrl => _visitorApiBaseUrlOverride.isNotEmpty
+      ? _visitorApiBaseUrlOverride
+      : 'https://api.eneisyou.me';
 
-  /// 提供线上生产环境的数字分身服务网关地址，统一经由 HTTPS 网关转发 AI 问答请求。
+  /// 提供线上生产环境的数字分身服务网关地址：优先取 `--dart-define=TWIN_API_BASE_URL`，未传时回退至默认域名。
   // 【注解】@prod（来自 `package:injectable`）：仅在生产环境激活时注册此生产域名。
   // 【注解】@Named('twinBaseUrl')（来自 `package:injectable`）：把生产网关域名标记为数字分身服务根地址。
   @prod
   @Named('twinBaseUrl')
-  String get prodTwinBaseUrl => 'https://api.eneisyou.me';
+  String get prodTwinBaseUrl => _twinApiBaseUrlOverride.isNotEmpty
+      ? _twinApiBaseUrlOverride
+      : 'https://api.eneisyou.me';
 }

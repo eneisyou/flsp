@@ -23,6 +23,16 @@ server:
   port: ${PORT:8184}
   # 收到系统 SIGTERM 停机信号后停止接收新请求，等待正在处理的表单提交或 fetch() 请求执行完毕后再退出，避免操作中断
   shutdown: graceful
+  # 【避坑提醒】部署到 GCP Cloud Run 或阿里云 FC 3.0 的 HTTPS 反向代理后，必须信任 `X-Forwarded-Proto` 代理头，
+  #   否则 Spring Security 7 登录重定向与表单 PRG 跳转会错跳成 `http://` 引发混合内容拦截或登录失败。
+  forward-headers-strategy: framework
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        same-site: lax
+        # 本地 HTTP 默认 false；云端 HTTPS 生产环境由 Terraform 注入 `ADMIN_COOKIE_SECURE=true`
+        secure: ${ADMIN_COOKIE_SECURE:false}
 
 # ==============================================================================
 # 【分区】二、Spring 核心应用标识、线程模型与 Thymeleaf 模板缓存

@@ -45,12 +45,31 @@ dependencies {
     implementation(libs.spring.boot.starter.security)
 
     // ==========================================================================
-    // 【分区】四、自动化测试依赖
+    // 【分区】四、分层自动化测试依赖（src/test 安全切片 ↔ src/integrationTest Playwright 真实浏览器）
     // ==========================================================================
     // 【作用与原理】引入 Web MVC 测试工具包，为 AdminVendorSecurityTest 提供 MockMvcBuilders 与 HTML/碎片内容断言能力。
     testImplementation(libs.spring.boot.starter.webmvc.test)
     // 【作用与原理】引入 Spring Security 测试扩展，提供 @WithMockUser 模拟身份、springSecurity() 过滤链挂载与 .with(csrf()) 令牌注入。
     testImplementation(libs.spring.security.test)
+
+    // 【作用与原理】仅在 `src/integrationTest/java` 引入微软官方 Playwright for Java：
+    //   100% 纯 Java / JUnit 5 驱动真实无头 Chromium 浏览器验证登录鉴权、CSRF、Alpine 二次确认与 HTMX 无刷新交互，零 Node.js 依赖。
+    "integrationTestImplementation"(libs.playwright)
+}
+
+// ==============================================================================
+// 【分区】四点五、纯 Java 零 Node.js 下载 Playwright Chromium 浏览器任务
+// ------------------------------------------------------------------------------
+// 【作用与原理】直接调用 Maven 仓库下载的 `com.microsoft.playwright.CLI` 主类安装 Chromium 内核，
+//   本地或 CI 无需安装 Node.js / npm / npx。在 Linux CI 上可通过 `-PplaywrightWithDeps=true` 一并安装系统依赖。
+// ==============================================================================
+tasks.register<JavaExec>("installPlaywrightChromium") {
+    group = "verification"
+    description = "使用纯 Java Playwright CLI 安装 Chromium 无头浏览器内核（零 Node.js）"
+    classpath = configurations.named("integrationTestRuntimeClasspath").get()
+    mainClass.set("com.microsoft.playwright.CLI")
+    val withDeps = providers.gradleProperty("playwrightWithDeps").orNull == "true"
+    args = if (withDeps) listOf("install", "--with-deps", "chromium") else listOf("install", "chromium")
 }
 
 // ==============================================================================

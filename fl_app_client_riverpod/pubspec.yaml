@@ -70,6 +70,9 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  # Flutter 官方跨端集成测试框架（同一套用例支持 Web Chrome、iOS 与 Android 真机/模拟器）
+  integration_test:
+    sdk: flutter
   # Flutter 官方推荐的静态代码规范检查规则集
   flutter_lints: ^6.0.0
   # 无需代码生成的空安全测试替身库，用于在单元测试中模拟仓储返回值

@@ -36,13 +36,13 @@
 </main>
 
 <!--/* 【作用与原理】HTML5 原生 <dialog> 二次确认弹窗：使用 method="dialog" 提交按钮自带 value="cancel" / "confirm"，关闭时把结果写入 dialog.returnValue 供 static/js/confirm-dialog.js 读取 */-->
-<dialog id="flsp-confirm-dialog" class="confirm-dialog">
+<dialog id="flsp-confirm-dialog" data-testid="confirm-dialog" class="confirm-dialog">
     <form method="dialog" class="confirm-dialog-body">
         <h3 class="confirm-dialog-title">确认执行危险操作</h3>
         <p class="confirm-dialog-message" data-confirm-message>确定要执行此操作吗？</p>
         <div class="confirm-dialog-actions">
-            <button type="submit" value="cancel" class="btn btn-ghost btn-sm">取消</button>
-            <button type="submit" value="confirm" class="btn btn-danger btn-sm">确认删除</button>
+            <button type="submit" value="cancel" data-testid="confirm-dialog-cancel" class="btn btn-ghost btn-sm">取消</button>
+            <button type="submit" value="confirm" data-testid="confirm-dialog-submit" class="btn btn-danger btn-sm">确认删除</button>
         </div>
     </form>
 </dialog>

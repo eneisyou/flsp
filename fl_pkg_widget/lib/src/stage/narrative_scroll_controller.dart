@@ -40,10 +40,7 @@ enum NarrativeChapter {
   contact(label: '03 邀约', targetProgress: 2.80),
   twin(label: 'AI 分身', targetProgress: 3.20);
 
-  const NarrativeChapter({
-    required this.label,
-    required this.targetProgress,
-  });
+  const NarrativeChapter({required this.label, required this.targetProgress});
 
   /// 顶栏胶囊按钮展示的简短中文章节名称。
   final String label;
@@ -127,8 +124,7 @@ class NarrativeScrollController extends ChangeNotifier {
   }
 
   /// Stage 1 开场标题淡出的归一化进度（`0.0` 全亮 -> `1.0` 完全淡出）。
-  double get introFadeProgress =>
-      (_masterProgress / stage1End).clamp(0.0, 1.0);
+  double get introFadeProgress => (_masterProgress / stage1End).clamp(0.0, 1.0);
 
   /// Stage 2 3D 环绕特写与履历时间线的归一化进度（`0.0` @ 0.25 -> `1.0` @ 1.50）。
   double get orbitProgress =>
@@ -140,7 +136,10 @@ class NarrativeScrollController extends ChangeNotifier {
 
   /// Stage 4 右侧 72% 杂志面板横向平移的归一化进度（`0.0` @ 1.85 -> `1.0` @ 3.20）。
   double get panelProgress =>
-      ((_masterProgress - stage3End) / (maxProgress - stage3End)).clamp(0.0, 1.0);
+      ((_masterProgress - stage3End) / (maxProgress - stage3End)).clamp(
+        0.0,
+        1.0,
+      );
 
   /// 当前主进度对应的离散阶段枚举。
   NarrativeStage get currentStage {
@@ -165,9 +164,10 @@ class NarrativeScrollController extends ChangeNotifier {
     if (_masterProgress < stage1End) return 'intro_front';
     if (_masterProgress >= stage2End) return 'docked_left';
     if (presets.isEmpty) return 'closeup_left';
-    final index = (orbitProgress * presets.length)
-        .floor()
-        .clamp(0, presets.length - 1);
+    final index = (orbitProgress * presets.length).floor().clamp(
+      0,
+      presets.length - 1,
+    );
     return presets[index];
   }
 
@@ -200,8 +200,10 @@ class NarrativeScrollController extends ChangeNotifier {
 
     // 限制单帧最大滚轮增量（防止 macOS 触控板双指猛甩一次跳过整个 Stage 2）。
     final clampedDelta = deltaY.clamp(-240.0, 240.0);
-    _targetProgress = (_targetProgress + clampedDelta * wheelSensitivity)
-        .clamp(minProgress, maxProgress);
+    _targetProgress = (_targetProgress + clampedDelta * wheelSensitivity).clamp(
+      minProgress,
+      maxProgress,
+    );
     _ensureTickerRunning();
   }
 

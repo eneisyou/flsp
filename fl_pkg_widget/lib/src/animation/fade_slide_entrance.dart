@@ -112,10 +112,7 @@ class _FadeSlideEntranceState extends State<FadeSlideEntrance>
       opacity: _opacity,
       // 【Widget】SlideTransition（Flutter 官方显式相对位移过渡组件）：只在绘制阶段修改平移矩阵，让 `widget.child` 从下方轻盈上浮到位，
       // 不改变组件原本的布局占用空间，也不会导致父子重新布局或重建 `widget.child`。
-      child: SlideTransition(
-        position: _slide,
-        child: widget.child,
-      ),
+      child: SlideTransition(position: _slide, child: widget.child),
     );
   }
 }

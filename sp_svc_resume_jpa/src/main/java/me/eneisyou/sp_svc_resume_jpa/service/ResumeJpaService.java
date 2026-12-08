@@ -19,7 +19,7 @@ import me.eneisyou.sp_svc_resume_jpa.entity.ProfileEntity;
 import me.eneisyou.sp_svc_resume_jpa.entity.ProjectEntity;
 import me.eneisyou.sp_svc_resume_jpa.entity.SkillEntity;
 import me.eneisyou.sp_svc_resume_jpa.manager.ResumeCacheManager;
-import me.eneisyou.sp_svc_resume_jpa.mq.ResumeEventPublisher;
+import me.eneisyou.sp_svc_resume_jpa.event.ResumeEventPublisher;
 import me.eneisyou.sp_svc_resume_jpa.repository.ExperienceRepository;
 import me.eneisyou.sp_svc_resume_jpa.repository.ProfileRepository;
 import me.eneisyou.sp_svc_resume_jpa.repository.ProjectRepository;
@@ -37,13 +37,13 @@ import java.util.List;
  * - 所属层级：业务逻辑层（Service 层）。
  * - 【作用与原理】
  *   负责串联全部简历核心业务，包括：首屏四表聚合查询、个人档案读写、精选项目作品全套增删改查（含 {@code @Version} 乐观锁防覆盖）、
- *   技能矩阵全套增删改查（含 JPQL 动态筛选与分类聚合统计）、写后清理缓存以及发送 RabbitMQ 变更通知。
+ *   技能矩阵全套增删改查（含 JPQL 动态筛选与分类聚合统计）、写后清理缓存以及发布双云 Serverless CloudEvents 变更通知。
  * - 【调用链路】
  *   {@link me.eneisyou.sp_svc_resume_jpa.controller.ResumeController}
  *   -> 本 {@code ResumeJpaService}（经过 Spring 事务代理与 {@code sp_lib_config} 的 {@code AuditAspect} 审计代理）
  *   -> {@link ResumeCacheManager}（读写本地内存或 Redis 缓存）
  *   -> 4 个 Spring Data JPA Repository（访问 PostgreSQL / H2 数据库）
- *   -> {@link ResumeEventPublisher}（写操作成功后通知 RabbitMQ）。
+ *   -> {@link ResumeEventPublisher}（写操作成功后通过 CloudEvents 端口通知本地/GCP Pub/Sub/阿里云 EventBridge）。
  * - 【数据流向】
  *   写请求：HTTP JSON -> {@code Upsert*Request} DTO -> 复制字段到受管 JPA {@code *Entity} -> Hibernate 生成 SQL 写入数据库 ->
  *   清缓存并发布事件 -> 转换为 {@code ja_lib_common} 的不可变 {@code *Dto} -> {@code ApiResponse} JSON 返回；

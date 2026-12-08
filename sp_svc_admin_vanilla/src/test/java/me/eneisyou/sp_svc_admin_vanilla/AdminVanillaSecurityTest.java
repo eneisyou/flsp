@@ -233,4 +233,85 @@ class AdminVanillaSecurityTest {
         // 断言下游客户端确实被连续调用了 2 次（1 次首次失败 + 1 次重试成功），证明 @Retryable 代理已真实生效
         verify(resumeAdminClient, times(2)).listProjects();
     }
+
+    // =========================================================================
+    // 【分区】四、访客审核/删除与项目管理表单/档案更新双路径补全验证
+    // =========================================================================
+
+    // 【注解】@Test（来自 JUnit 5）：验证访客留言列表页正常渲染、fetch 删除返回 200 JSON 以及无 JS 表单 PRG 回退路径。
+    @Test
+    // 【注解】@WithMockUser（来自 Spring Security Test）：注入 ADMIN 身份验证后台访客管理全部路径。
+    @WithMockUser(username = "admin", roles = "ADMIN")
+    // 【注解】@DisplayName（来自 JUnit 5）：说明本用例覆盖访客列表页渲染、原生 fetch() 删除与传统表单 PRG 回退。
+    @DisplayName("访客管理页应支持列表渲染、原生 fetch() 删除（200 JSON）以及无 JS 表单 PRG 回退")
+    void shouldRenderVisitorsAndSupportFetchAndFormFallback() throws Exception {
+        VisitorMessageDto pending = new VisitorMessageDto(
+                5L, "佐藤架构师", "Tokyo Cloud", "Architect", "sato@example.jp",
+                "INTERVIEW", "希望能沟通全栈架构设计。", false, Instant.now()
+        );
+        when(visitorAdminClient.listAllMessages()).thenReturn(ApiResponse.ok(List.of(pending)));
+        when(visitorAdminClient.approveMessage(5L)).thenReturn(ApiResponse.ok(pending));
+        when(visitorAdminClient.deleteMessage(5L)).thenReturn(ApiResponse.ok(null));
+
+        mockMvc.perform(get("/admin/visitors"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("佐藤架构师")))
+                .andExpect(content().string(containsString("id=\"visitor-row-5\"")))
+                .andExpect(content().string(containsString("data-testid=\"visitor-row\"")));
+
+        // 1. 原生 fetch() 异步删除分支（携带 X-Requested-With: fetch + CSRF）
+        mockMvc.perform(post("/admin/visitors/5/delete")
+                        .with(csrf())
+                        .header("X-Requested-With", "fetch"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200));
+
+        // 2. 无 JS 传统表单审核与删除 PRG 回退分支
+        mockMvc.perform(post("/admin/visitors/5/approve").with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/admin/visitors"));
+
+        mockMvc.perform(post("/admin/visitors/5/delete").with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/admin/visitors"));
+    }
+
+    // 【注解】@Test（来自 JUnit 5）：验证新建项目表单页、fetch/表单双路径删除项目以及个人档案更新 PRG 跳转。
+    @Test
+    // 【注解】@WithMockUser（来自 Spring Security Test）：注入 ADMIN 身份验证项目管理与个人档案表单链路。
+    @WithMockUser(username = "admin", roles = "ADMIN")
+    // 【注解】@DisplayName（来自 JUnit 5）：说明本用例覆盖新建项目表单页、双路径项目删除与个人档案更新。
+    @DisplayName("应支持新建项目表单页、原生 fetch()/表单双路径删除项目及个人档案 PRG 更新")
+    void shouldRenderNewProjectFormAndDeleteAndUpdateProfile() throws Exception {
+        when(resumeAdminClient.deleteProject(1L)).thenReturn(ApiResponse.ok(null));
+        ProfileDto updatedProfile = new ProfileDto(
+                1L, "Eneisyou", "Principal Architect", "Full-Stack Bio", "Tokyo",
+                "hello@eneisyou.me", "https://github.com/eneisyou/flsp", "assets/models/avatar.glb", true
+        );
+        when(resumeAdminClient.updateProfile(any())).thenReturn(ApiResponse.ok(updatedProfile));
+
+        mockMvc.perform(get("/admin/projects/new"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(containsString("data-testid=\"project-form\"")));
+
+        mockMvc.perform(post("/admin/projects/1/delete")
+                        .with(csrf())
+                        .header("X-Requested-With", "fetch"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200));
+
+        mockMvc.perform(post("/admin/projects/1/delete").with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/admin/projects"));
+
+        mockMvc.perform(post("/admin/profile")
+                        .with(csrf())
+                        .param("fullName", "Eneisyou")
+                        .param("headline", "Principal Architect")
+                        .param("bio", "Java 25 + Flutter Web")
+                        .param("location", "Tokyo")
+                        .param("email", "hello@eneisyou.me"))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/admin"));
+    }
 }

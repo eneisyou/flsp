@@ -287,7 +287,9 @@ class TwinRepository {
     final List<String> tools;
 
     // 分支 1：询问 flsp 整体架构或项目亮点时，介绍 15 模块控制变量双栈结构。
-    if (lower.contains('flsp') || lower.contains('架构') || lower.contains('项目')) {
+    if (lower.contains('flsp') ||
+        lower.contains('架构') ||
+        lower.contains('项目')) {
       reply =
           'flsp 是一个 15 模块平铺式双栈 Monorepo：后端基于 Java 25 + Spring Boot 4 拆出 '
           'sp_svc_resume_jpa / sp_svc_resume_mybatis、sp_svc_visitor_jpa / sp_svc_visitor_mybatis、'

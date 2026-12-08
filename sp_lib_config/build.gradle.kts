@@ -3,10 +3,12 @@
 // ------------------------------------------------------------------------------
 // - 所属层级：后端基础设施公共库（模仿官方 Spring Boot Starter 编写的公共配置模块）。
 // - 【作用与原理】
-//   本模块通过两个互相独立的 `@AutoConfiguration` 自动配置类，为全部 8 个后端微服务自动装配通用能力：
+//   本模块通过三个互相独立的 `@AutoConfiguration` 自动配置类，为全部 8 个后端微服务自动装配通用能力：
 //   1. `AuditAopAutoConfiguration`：按条件自动注册 `AuditAspect`，负责拦截 `@AuditLog` 并打印方法耗时日志；
 //   2. `WebCommonAutoConfiguration`：按条件自动注册 `GlobalExceptionHandler`（统一异常转 JSON）、
-//      `WebMvcConfigurer`（统一配置 Flutter Web 跨域白名单）以及 `SpLibConfigRuntimeHints`（GraalVM 原生镜像静态资源白名单）。
+//      `WebMvcConfigurer`（统一配置 Flutter Web 跨域白名单）以及 `SpLibConfigRuntimeHints`（GraalVM 原生镜像静态资源白名单）；
+//   3. `CloudMessagingAutoConfiguration`：基于六边形架构按 `MESSAGING_PROVIDER`（`local` / `gcp-pubsub` / `aliyun-eventbridge`）
+//      自动装配 CNCF CloudEvents 1.0 事件发布适配器、多云 HTTP Push 解码器与令牌幂等守卫。
 // - 【调用链路】
 //   * 依赖上游：依赖纯 Java 公共库 `ja_lib_common`；
 //   * 启动发现入口：`src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`；

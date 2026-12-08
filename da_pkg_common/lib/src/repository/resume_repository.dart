@@ -90,8 +90,7 @@ class ResumeRepository {
   final FlspApiClient _apiClient;
 
   /// 连不上后端时附带的默认中文说明文字，让三套前端应用弹出的提示保持完全一致。
-  static const String demoFallbackNotice =
-      '后端微服务未连接，已自动切换至本地离线演示数据集';
+  static const String demoFallbackNotice = '后端微服务未连接，已自动切换至本地离线演示数据集';
 
   /// 并发拉取首屏简历主包和统计报表；只要后端不可达就自动改用本地演示数据，绝不把网络错误直接甩给页面。
   ///

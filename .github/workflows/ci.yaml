@@ -1,150 +1,386 @@
 # ==============================================================================
-# 【文件定位】持续集成自动化质量门禁流水线（.github/workflows/ci.yaml）
+# 【文件定位】持续集成全自动质量门禁流水线（.github/workflows/ci.yaml）
 # ------------------------------------------------------------------------------
-# - 所属层级：仓库根目录 -> GitHub Actions 持续集成（CI）配置。
+# - 所属层级：仓库根目录 -> GitHub Actions 持续集成（CI）唯一入口（与 cd.yaml 严格职责分离）。
 # - 【作用与原理】
-#   每当你向 `main` 分支推送代码或发起 Pull Request 时，GitHub 会自动分配两台干净的 Linux 虚拟机并行跑两套校验，
-#   保证任何编译不过、代码生成漏更新、静态分析有告警或单测失败的代码都无法合入主干：
-#   1. `backend-test`：在 Eclipse Temurin JDK 25 下跑完全部 10 个后端模块（2 公共库 + 8 微服务）的编译、测试与 AOT 预处理；
-#   2. `frontend-test-and-web-build`：在 Dart 3.14 Pub Workspace 下解析依赖，校验 4 个代码生成包，
-#      要求 5 个前端包 `dart analyze` 零告警、5 套自动化测试全部通过，并验证 3 套 Flutter Web 应用均可产出正式发行包。
-# - 【对比学习】为什么必须拆成 `ci.yaml`（自动质量门禁）和 `cd.yaml`（纯手动双云发布）？
-#   1. 权限最小化：本文件只申请只读拉代码权限（`contents: read`），绝不触碰任何 GHCR 推送令牌或谷歌云/阿里云密钥；
-#   2. 反馈速度快：提交代码后几分钟内即可看到绿灯，不用干等十几分钟的 GraalVM 原生容器镜像编译；
-#   3. 职责彻底解耦：真正的手动镜像构建与双云发布（GHCR / 谷歌云 GAR+Cloud Run+GCS / 阿里云 ACR+SAE 2.0 Web+OSS）
-#      全部独立放在同目录的 `cd.yaml`、`cd_sp.yaml` 与 `cd_fl.yaml` 中。
+#   配合轻量双主干分支模型（`feat/* → dev → main`），以最低成本守住全仓 15 个模块的代码质量红线：
+#   1. 平时在 `feat/<功能或Bug>` 特性分支上 `git push`：**完全不触发任何 GitHub Actions**，零费用快速迭代；
+#   2. 合并或推送到 `dev` 分支（`push: [dev]`）：先由 `detect-changes` 按 15 模块依赖图计算受影响范围，
+#      仅对变动模块及其下游受影响模块增量执行静态检查、单测（UT）、真容器/浏览器集成测试（IT）与覆盖率门禁；
+#   3. 向 `main` 发起 Pull Request（`pull_request: [main]`）或手动触发（`workflow_dispatch`）：
+#      自动切为 **全仓 15 模块 + 双云 Terraform IaC 全量回归模式**，全面执行 Spotless、SpotBugs、UT、Docker Testcontainers、
+#      Playwright for Java、JaCoCo 覆盖率聚合校验、`processAot`、Dart Format、`build_runner` 一致性、
+#      `dart analyze`、Flutter Widget 测试覆盖率、3 套 Web 发行预编译以及双云 Terraform 离线格式与语法体检。
+# - 【调用链路】
+#   * 上游触发：`push: [dev]`、`pull_request: [main]`、`workflow_dispatch`；
+#   * 后端引擎：调用根目录 `build.gradle.kts` 统一收口的 Spotless / SpotBugs / `test` / `integrationTest` / JaCoCo / `processAot`；
+#   * 前端引擎：调用根目录 `pubspec.yaml` Dart Pub Workspaces 的格式化、代码生成、静态分析、覆盖率测试与 Web 构建；
+#   * IaC 引擎：调用 `infra/gcp` 与 `infra/aliyun` 的零凭据 `terraform fmt -check` + `terraform validate`；
+#   * 下游衔接：PR 绿灯合并进 `main` 后，由同目录的 `.github/workflows/cd.yaml` 自动接棒执行镜像构建、全栈 E2E 与双云发布。
+# - 【规则级别】[工程规范] 本流水线仅申请 `contents: read` 最小只读权限，绝不接触任何容器推送令牌或云厂商密钥。
 # ==============================================================================
 
-# 【作用与原理】显示在 GitHub 网页 Actions 左侧边栏和 PR 检查列表中的流水线标题。
-name: flsp CI (15-Module Test & Verify)
+name: flsp CI (Quality Gates, UT & IT)
 
 # ==============================================================================
-# 【分区】一、流水线触发事件配置（on）
-# ------------------------------------------------------------------------------
-# 【作用与原理】规定哪些 Git 动作会自动唤醒本流水线；支持同时列出多种触发条件。
+# 【分区】一、触发条件与并发去重控制
 # ==============================================================================
 on:
-  # 1. `push`：每当有新提交直接推送或合并到 `main` 分支时自动跑全量回归，确保主分支始终处于绿灯可发布状态。
+  # 1. 开发集成分支 `dev` 收到推送时，按模块依赖图做增量快速校验（feat/* 分支推送不触发，节省免费额度）
   push:
-    branches: [main]
-  # 2. `pull_request`：每当有人向 `main` 分支提交 PR 或向该 PR 追加新提交时自动执行，在合入前挡住缺陷代码。
+    branches: [dev]
+  # 2. 合并到生产主分支 `main` 的 PR 自动跑全仓 15 模块全量回归，守住主干质量底线
   pull_request:
     branches: [main]
-  # 3. `workflow_dispatch`：保留网页手动点「Run workflow」或终端 `gh workflow run ci.yaml` 的入口，方便随时复测。
+  # 3. 支持随时手动点击 Run workflow 跑全量检查
   workflow_dispatch:
 
-# ==============================================================================
-# 【分区】二、并发去重控制（concurrency）
-# ------------------------------------------------------------------------------
-# 【作用与原理】
-#   - `group`：用“当前工作流名 + 当前分支/PR 引用”拼出一个分组编号（例如 `ci-flsp CI-refs/pull/12/merge`）；
-#   - `cancel-in-progress: true`：如果你在 1 分钟内往同一个 PR 连续推了 3 次提交，GitHub 会自动取消前面还在跑的 2 次旧任务，
-#     只保留最新一次提交，既加快出结果的速度，又节省免费额度。
-# ==============================================================================
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# ==============================================================================
-# 【分区】三、GITHUB_TOKEN 最小权限声明（permissions）
-# ------------------------------------------------------------------------------
-# 【作用与原理】限制本次运行自动生成的临时 `GITHUB_TOKEN` 只能只读拉取仓库源码（`contents: read`）。
-# 【规则级别】[工程规范] 持续集成阶段绝不申请 `packages: write`（推镜像）或 `id-token: write`（登云平台）等高危写权限。
-# ==============================================================================
 permissions:
   contents: read
 
 # ==============================================================================
-# 【分区】四、并行检查任务列表（jobs）
-# ------------------------------------------------------------------------------
-# 【作用与原理】下面两个 Job 之间没有写 `needs:` 依赖关系，GitHub Actions 会同时启动两台独立的 `ubuntu-latest`
-#   虚拟机完全并行运行，总等待时间等于耗时更长的那一个，而不是两者相加。
+# 【分区】二、四大任务（变更依赖图计算 → 后端质量与容器/Playwright IT ∥ 前端质量与构建 ∥ 双云 Terraform 离线体检）
 # ==============================================================================
 jobs:
   # ----------------------------------------------------------------------------
-  # 【分区】Job 1：全部 10 个后端模块（2 公共库 + 8 微服务）编译、测试与 AOT 校验
+  # 【分区】Job 1：按 15 模块依赖图 + infra/** 目录计算本次需要校验的范围
+  # 【作用与原理】
+  #   - 当事件是 `pull_request`（合入 main）或 `workflow_dispatch` 时，直接开启全量模式（`full_regression=true`）；
+  #   - 当事件是 `push` 到 `dev` 时，基于 `git diff` 结合依赖图向上/向下扩散：
+  #     * 改动根构建脚本、`ja_lib_common` 或 `sp_lib_config` → 扩散至全部 10 个后端模块；
+  #     * 改动根 `pubspec.yaml`、`da_pkg_common` 或 `fl_pkg_widget` → 扩散至全部 5 个前端包；
+  #     * 改动 `infra/**` → 触发双云 Terraform 离线格式与语法体检（零云账号依赖、几秒完成）；
+  #     * 仅改动单个微服务或前端应用 → 精确只跑该模块，大幅缩短反馈耗时。
   # ----------------------------------------------------------------------------
-  backend-test:
-    # 在 GitHub 网页图形界面中显示的卡片名称
-    name: Java 25 & Spring Boot 4 Tests (10 Modules)
-    # 指定使用 GitHub 托管的最新版 Ubuntu x86_64 虚拟机（每次运行都是全新干净环境，跑完即毁）
+  detect-changes:
+    name: Detect Affected Modules (Dependency Graph)
     runs-on: ubuntu-latest
-    # 【避坑提醒】GitHub Actions 默认超时长达 6 小时；显式限制为 20 分钟，防止个别死锁测试白白耗光整月免费分钟数。
-    timeout-minutes: 20
-    # `steps:` 是在同一台虚拟机里从上到下按顺序执行的具体动作清单
+    timeout-minutes: 5
+    outputs:
+      full_regression: ${{ steps.plan.outputs.full_regression }}
+      run_backend: ${{ steps.plan.outputs.run_backend }}
+      run_frontend: ${{ steps.plan.outputs.run_frontend }}
+      run_terraform: ${{ steps.plan.outputs.run_terraform }}
+      backend_modules: ${{ steps.plan.outputs.backend_modules }}
+      frontend_packages: ${{ steps.plan.outputs.frontend_packages }}
+      need_playwright: ${{ steps.plan.outputs.need_playwright }}
     steps:
-      # 步骤 1：使用官方 Action 把当前触发流水线的那个 Git 提交拉取到虚拟机工作目录
+      - name: Checkout Repository (with History for Diff)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compute Affected Modules via Dependency Graph
+        id: plan
+        shell: bash
+        run: |
+          set -euo pipefail
+          ALL_BACKEND="ja_lib_common sp_lib_config sp_svc_resume_jpa sp_svc_resume_mybatis sp_svc_visitor_jpa sp_svc_visitor_mybatis sp_svc_twin_r4j sp_svc_twin_vt sp_svc_admin_vendor sp_svc_admin_vanilla"
+          ALL_FRONTEND="da_pkg_common fl_pkg_widget fl_app_client_riverpod fl_app_client_bloc fl_app_client_cubit"
+
+          if [ "${GITHUB_EVENT_NAME}" != "push" ]; then
+            echo "事件为 ${GITHUB_EVENT_NAME}，启用全仓 15 模块 + Terraform IaC 全量回归门禁。"
+            echo "full_regression=true" >> "$GITHUB_OUTPUT"
+            echo "run_backend=true" >> "$GITHUB_OUTPUT"
+            echo "run_frontend=true" >> "$GITHUB_OUTPUT"
+            echo "run_terraform=true" >> "$GITHUB_OUTPUT"
+            echo "backend_modules=${ALL_BACKEND}" >> "$GITHUB_OUTPUT"
+            echo "frontend_packages=${ALL_FRONTEND}" >> "$GITHUB_OUTPUT"
+            echo "need_playwright=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          BEFORE="${{ github.event.before }}"
+          if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+            echo "检测到新分支首次推送或强制重写历史，安全回退为全量校验。"
+            echo "full_regression=true" >> "$GITHUB_OUTPUT"
+            echo "run_backend=true" >> "$GITHUB_OUTPUT"
+            echo "run_frontend=true" >> "$GITHUB_OUTPUT"
+            echo "run_terraform=true" >> "$GITHUB_OUTPUT"
+            echo "backend_modules=${ALL_BACKEND}" >> "$GITHUB_OUTPUT"
+            echo "frontend_packages=${ALL_FRONTEND}" >> "$GITHUB_OUTPUT"
+            echo "need_playwright=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          CHANGED=$(git diff --name-only "$BEFORE" "$GITHUB_SHA")
+          echo "本次 dev 推送变更文件列表："
+          echo "$CHANGED"
+
+          BACKEND_ALL=false
+          FRONTEND_ALL=false
+          RUN_TERRAFORM=false
+          declare -A B_SET=()
+          declare -A F_SET=()
+
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            case "$file" in
+              build.gradle.kts|settings.gradle.kts|gradle.properties|lombok.config|gradle/*|config/spotbugs/*|ja_lib_common/*|sp_lib_config/*)
+                BACKEND_ALL=true
+                ;;
+              .github/workflows/ci.yaml)
+                BACKEND_ALL=true
+                RUN_TERRAFORM=true
+                ;;
+              sp_svc_*/*)
+                mod="${file%%/*}"
+                B_SET["$mod"]=1
+                ;;
+              pubspec.yaml|pubspec.lock|analysis_options.yaml|da_pkg_common/*|fl_pkg_widget/*)
+                FRONTEND_ALL=true
+                ;;
+              fl_app_client_*/*)
+                pkg="${file%%/*}"
+                F_SET["$pkg"]=1
+                ;;
+              infra/*)
+                RUN_TERRAFORM=true
+                ;;
+            esac
+          done <<< "$CHANGED"
+
+          if [ "$BACKEND_ALL" = "true" ]; then
+            B_LIST="$ALL_BACKEND"
+          else
+            B_LIST="${!B_SET[*]:-}"
+          fi
+
+          if [ "$FRONTEND_ALL" = "true" ]; then
+            F_LIST="$ALL_FRONTEND"
+          else
+            F_LIST="${!F_SET[*]:-}"
+          fi
+
+          NEED_PW=false
+          if echo " $B_LIST " | grep -qE " sp_svc_admin_(vendor|vanilla) "; then
+            NEED_PW=true
+          fi
+
+          echo "full_regression=false" >> "$GITHUB_OUTPUT"
+          echo "run_backend=$([ -n "$B_LIST" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "run_frontend=$([ -n "$F_LIST" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "run_terraform=${RUN_TERRAFORM}" >> "$GITHUB_OUTPUT"
+          echo "backend_modules=${B_LIST}" >> "$GITHUB_OUTPUT"
+          echo "frontend_packages=${F_LIST}" >> "$GITHUB_OUTPUT"
+          echo "need_playwright=${NEED_PW}" >> "$GITHUB_OUTPUT"
+          echo "增量判定结果 -> backend=[${B_LIST:-无}] | frontend=[${F_LIST:-无}] | terraform=${RUN_TERRAFORM} | playwright=${NEED_PW}"
+
+  # ----------------------------------------------------------------------------
+  # 【分区】Job 2：后端静态门禁（Spotless + SpotBugs）、UT、真容器/Playwright IT、JaCoCo 与 AOT 校验
+  # 【避坑提醒】
+  #   1. `integrationTest` 已移除 `disabledWithoutDocker = true`，Ubuntu Runner 自带 Docker，
+  #      真实 PostgreSQL 17 与 Redis 7 容器每次都必须真实跑通，绝不假绿跳过；
+  #   2. Playwright Chromium 直接通过纯 Java 任务 `:sp_svc_admin_vendor:installPlaywrightChromium`
+  #      下载并缓存到 `~/.cache/ms-playwright`，全仓零 Node.js 依赖。
+  # ----------------------------------------------------------------------------
+  backend-quality-and-tests:
+    name: Backend Quality, UT, Testcontainers & Playwright IT
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.run_backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      # 步骤 2：安装 Eclipse Temurin JDK 25，与根目录 `build.gradle.kts` 锁定的 Java 25 工具链严格一致
       - name: Setup JDK 25 (Temurin)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "25"
 
-      # 步骤 3：启用官方 Gradle Action，自动缓存 `~/.gradle/caches` 与 Wrapper，大幅加快二次构建的依赖下载速度
       - name: Setup Gradle & Dependency Cache
         uses: gradle/actions/setup-gradle@v4
 
-      # 步骤 4：运行全部 10 个后端模块的全量自动化测试
-      # 【避坑提醒】将来如果拆仓并取消了 `settings.gradle.kts` 里的 GitHub Packages 私有 Maven 源注释，
-      #   需要在本步骤下补上 `env:` 传入 `GITHUB_ACTOR` 与具备 `read:packages` 权限的令牌。
-      - name: Run All 10 Backend Module Tests
-        # 【作用与原理】
-        #   - `./gradlew test`：一次性执行 10 个模块的单元测试、MockMvc、@DataJpaTest、Resilience4j AOP 与 Spring Boot 4.2 AOT 测试编译；
-        #   - Testcontainers 用例开启了 `disabledWithoutDocker = true`，无 Docker 守护进程时会自动优雅跳过；
-        #   - `--no-daemon`：因为 CI 虚拟机跑完立刻销毁，关闭 Gradle 后台常驻进程可以省下数百 MB 内存。
-        run: ./gradlew test --no-daemon
+      - name: Cache Playwright Chromium Browser Binaries
+        if: needs.detect-changes.outputs.need_playwright == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+
+      - name: Install Playwright Chromium via Pure Java CLI (Zero Node.js)
+        if: needs.detect-changes.outputs.need_playwright == 'true'
+        run: ./gradlew :sp_svc_admin_vendor:installPlaywrightChromium -PplaywrightWithDeps=true --no-daemon
+
+      - name: Run Backend Quality Gates (Spotless, SpotBugs, UT, IT, JaCoCo & AOT)
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ needs.detect-changes.outputs.full_regression }}" = "true" ]; then
+            echo ">>> 执行全仓 10 模块完整校验（check + 聚合覆盖率 + processAot）..."
+            ./gradlew check testCodeCoverageReport processAot --no-daemon
+          else
+            TASKS=()
+            for mod in ${{ needs.detect-changes.outputs.backend_modules }}; do
+              TASKS+=(":${mod}:check")
+              if [[ "$mod" == sp_svc_* ]]; then
+                TASKS+=(":${mod}:processAot")
+              fi
+            done
+            echo ">>> 增量执行受影响后端模块校验：${TASKS[*]}"
+            ./gradlew "${TASKS[@]}" --no-daemon
+          fi
+
+      - name: Upload Backend JaCoCo Coverage Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-jacoco-reports
+          path: |
+            build/reports/jacoco/**
+            */build/reports/jacoco/**
+            */build/reports/spotbugs/**
+          if-no-files-found: ignore
+          retention-days: 7
 
   # ----------------------------------------------------------------------------
-  # 【分区】Job 2：全部 5 个前端包代码生成、零告警分析、5 套测试与 3 套 Web 发行校验
+  # 【分区】Job 3：前端格式检查、代码生成防漂移、静态分析、覆盖率测试与 Web Release 预编译
   # ----------------------------------------------------------------------------
-  frontend-test-and-web-build:
-    name: Flutter Web Analyze, Test & Build (5 Packages)
+  frontend-quality-and-build:
+    name: Frontend Format, Analyze, Coverage & Web Build
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.run_frontend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      # 安装最新稳定版 Flutter SDK（内置 Dart 3.14+ 工具链）；`cache: true` 自动缓存 Flutter SDK 与 pub 缓存加速构建
       - name: Setup Flutter (Stable)
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
 
-      # 【避坑提醒】将来拆仓并改为通过 Git Tag 依赖私有仓库的 Dart 包时，需在 `flutter pub get` 之前配置 Git 令牌认证。
       - name: Install Dart Pub Workspace Dependencies
-        # 【调用链路】读取根目录 `pubspec.yaml` 的 `workspace:` 清单，一次性安装并本地链接全部 5 个前端包
         run: flutter pub get
 
-      - name: Verify Code Generation (Freezed / JsonSerializable / Injectable / Riverpod)
-        # 【作用与原理】逐个包验证自动生成代码（`.freezed.dart` / `.g.dart` / `.config.dart`）能干净生成无冲突；
-        #   每行用小括号 `(cd ...)` 包起来代表在临时子 Shell 里切换目录，跑完自动回到仓库根目录，互不干扰。
+      - name: Verify Code Generation Drift (build_runner + git diff)
+        shell: bash
         run: |
-          (cd da_pkg_common && dart run build_runner build)
-          (cd fl_app_client_bloc && dart run build_runner build)
-          (cd fl_app_client_cubit && dart run build_runner build)
-          (cd fl_app_client_riverpod && dart run build_runner build)
+          set -euo pipefail
+          for pkg in da_pkg_common fl_app_client_bloc fl_app_client_cubit fl_app_client_riverpod; do
+            if echo " ${{ needs.detect-changes.outputs.frontend_packages }} " | grep -q " ${pkg} "; then
+              echo ">>> 校验 ${pkg} 代码生成物..."
+              (cd "$pkg" && dart run build_runner build)
+            fi
+          done
+          # 【作用与原理】若开发者改了 @freezed / @riverpod / @injectable 注解却忘了提交新生成的 .g.dart/.freezed.dart，此处立刻红灯拦住！
+          git diff --exit-code -- '*.g.dart' '*.freezed.dart' '*.config.dart' || {
+            echo "::error::检测到自动生成代码与源码不同步，请在本地运行 build_runner 并提交更新后的生成文件。"
+            exit 1
+          }
 
-      - name: Static Analysis & All 5 Package Test Suites
-        # 【作用与原理】先要求全部 5 个前端包 `dart analyze` 做到 0 error / 0 warning / 0 info，
-        #   再依次运行 5 套自动化测试（包含纯 Dart 仓储测试、Widget 组件测试，以及三套应用各自的 5 个 UseCase 单测与状态机测试）。
+      - name: Verify Dart Formatting & Static Analysis
+        shell: bash
         run: |
-          dart analyze da_pkg_common fl_pkg_widget fl_app_client_bloc fl_app_client_cubit fl_app_client_riverpod
-          (cd da_pkg_common && dart test)
-          (cd fl_pkg_widget && flutter test)
-          (cd fl_app_client_bloc && flutter test)
-          (cd fl_app_client_cubit && flutter test)
-          (cd fl_app_client_riverpod && flutter test)
+          set -euo pipefail
+          PKGS=(${{ needs.detect-changes.outputs.frontend_packages }})
+          echo ">>> 检查代码格式（dart format）..."
+          dart format --output=none --set-exit-if-changed "${PKGS[@]}"
+          echo ">>> 执行静态分析（dart analyze）..."
+          dart analyze "${PKGS[@]}"
 
-      - name: Build All 3 Flutter Web Release Bundles (Dry-Run Verify)
-        # 【作用与原理】提前在 CI 阶段验证全部 3 套前端应用（Bloc / Cubit / Riverpod）都能顺利打出 Web 正式发行产物，
-        #   避免代码只跑通单元测试但正式 Web 打包（含字体裁剪与 JS/Wasm 编译）翻车。
+      - name: Run Frontend Unit & Widget Tests with Coverage
+        shell: bash
         run: |
-          (cd fl_app_client_bloc && flutter build web --release)
-          (cd fl_app_client_cubit && flutter build web --release)
-          (cd fl_app_client_riverpod && flutter build web --release)
+          set -euo pipefail
+          for pkg in ${{ needs.detect-changes.outputs.frontend_packages }}; do
+            echo ">>> 运行 ${pkg} 自动化测试并采集覆盖率..."
+            if [ "$pkg" = "da_pkg_common" ]; then
+              (cd "$pkg" && dart test --coverage=coverage)
+            else
+              (cd "$pkg" && flutter test --coverage)
+              if [ -f "${pkg}/coverage/lcov.info" ]; then
+                echo "=== ${pkg} 覆盖率汇总（排除生成文件） ==="
+                awk '
+                  /^SF:/ { skip = ($0 ~ /\.(g|freezed|config)\.dart$/) }
+                  !skip && /^LF:/ { total += substr($0, 4) }
+                  !skip && /^LH:/ { hit += substr($0, 4) }
+                  END {
+                    if (total > 0) printf "Covered lines: %d / %d (%.1f%%)\n", hit, total, (hit * 100.0 / total);
+                    else print "No measurable lines found.";
+                  }
+                ' "${pkg}/coverage/lcov.info"
+              fi
+            fi
+          done
+
+      - name: Build Affected Flutter Web Release Bundles (Dry-Run Verify)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for app in fl_app_client_riverpod fl_app_client_bloc fl_app_client_cubit; do
+            if echo " ${{ needs.detect-changes.outputs.frontend_packages }} " | grep -q " ${app} "; then
+              echo ">>> 预编译 ${app} Flutter Web Release 产物..."
+              (cd "$app" && flutter build web --release)
+            fi
+          done
+
+      - name: Upload Frontend Coverage Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-lcov-reports
+          path: "*/coverage/lcov.info"
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # ----------------------------------------------------------------------------
+  # 【分区】Job 4：双云 Terraform IaC 零凭据静态格式与语法体检（infra/gcp & infra/aliyun）
+  # 【作用与原理】
+  #   本任务完全不需要谷歌云或阿里云的访问密钥、也不会触碰任何真实云资源（0 费用、几秒跑完），
+  #   专门在合并代码前拦住两类基础设施代码低级错误：
+  #   1. `terraform fmt -check -recursive -diff infra/`（对应 Java 的 Spotless 与 Dart 的 dart format）：
+  #      检查所有 `.tf` 文件缩进与等号对齐是否符合官方规范；CI 严禁静默修改并提交代码，
+  #      不通过时会打印清晰 diff 并提示开发者在本地运行 `terraform fmt -recursive infra/` 一键修复；
+  #   2. `terraform init -backend=false` + `terraform validate`（对应离线编译器检查）：
+  #      跳过远程 State 认证，仅拉取 Provider Schema 并离线核查变量名拼写、资源属性字段、
+  #      类型匹配与依赖循环（如防止把相互依赖的微服务写进同一个 `for_each` 造成死循环）。
+  # 【规则级别】[工程规范] 真正变更线上云资源的 `terraform plan / apply` 绝不放在自动 CI 中盲跑，
+  #   必须由工程师肉眼核对 Plan Diff 确认无误删风险后再受控执行。
+  # ----------------------------------------------------------------------------
+  terraform-validate:
+    name: Terraform IaC Format & Validate (GCP & Aliyun)
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.run_terraform == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform CLI
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+          terraform_wrapper: false
+
+      - name: Check Terraform Formatting (terraform fmt -check)
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo ">>> 检查 infra/ 下全部 Terraform 文件的规范格式..."
+          terraform fmt -check -recursive -diff infra/ || {
+            echo "::error::Terraform 代码格式不符合官方规范！请在本地仓库根目录运行 'terraform fmt -recursive infra/' 一键自动修复后再提交。"
+            exit 1
+          }
+
+      - name: Validate GCP & Aliyun Root Modules (Zero Cloud Credentials)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for dir in infra/gcp infra/aliyun; do
+            echo ">>> 离线初始化并校验 ${dir} 的 HCL 语法、Provider Schema 与无循环依赖..."
+            (
+              cd "$dir"
+              terraform init -backend=false -input=false
+              terraform validate
+            )
+          done

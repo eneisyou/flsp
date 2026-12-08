@@ -102,11 +102,7 @@ void main() {
               'totalProjects',
               DemoResumeData.analytics.totalProjects,
             )
-            .having(
-              (s) => s.skillCategories.first,
-              'first category',
-              '全部',
-            )
+            .having((s) => s.skillCategories.first, 'first category', '全部')
             .having(
               (s) => s.filteredSkills.length,
               'initial filteredSkills length',
@@ -284,7 +280,11 @@ void main() {
         ),
         isA<VisitorState>()
             .having((s) => s.isSubmitting, 'isSubmitting', isFalse)
-            .having((s) => s.messages.first.visitorName, 'first visitor', 'Alice')
+            .having(
+              (s) => s.messages.first.visitorName,
+              'first visitor',
+              'Alice',
+            )
             .having(
               (s) => s.feedbackMessage,
               'feedbackMessage',
@@ -318,7 +318,11 @@ void main() {
       act: (bloc) => bloc.add(const VisitorEvent.projectLiked('flsp-monorepo')),
       expect: () => <dynamic>[
         isA<VisitorState>()
-            .having((s) => s.likedSlugs, 'likedSlugs', contains('flsp-monorepo'))
+            .having(
+              (s) => s.likedSlugs,
+              'likedSlugs',
+              contains('flsp-monorepo'),
+            )
             .having(
               (s) => s.projectStats['flsp-monorepo']?.likeCount,
               'optimistic likeCount',

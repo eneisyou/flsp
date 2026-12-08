@@ -49,10 +49,26 @@ dependencies {
     implementation(libs.spring.boot.starter.security)
 
     // ==========================================================================
-    // 【分区】四、自动化集成测试依赖（验证鉴权、角色隔离、CSRF、静态资源可达性与 @Retryable 重试）
+    // 【分区】四、分层自动化测试依赖（src/test 安全切片 ↔ src/integrationTest Playwright 真实浏览器）
     // ==========================================================================
     // Web MVC 测试基础设施，提供 MockMvcBuilders 用于在不启动真实外部下游服务时验证控制器与静态资源响应
     testImplementation(libs.spring.boot.starter.webmvc.test)
     // Spring Security 测试扩展，提供 @WithMockUser、springSecurity() 过滤链装配与 .with(csrf()) 测试令牌工具
     testImplementation(libs.spring.security.test)
+
+    // 仅在 `src/integrationTest/java` 引入 Playwright for Java，驱动真实 Chromium 验证原生 CSS/ES JS、
+    // fetch() CSRF 异步审核以及 HTML5 原生 <dialog> 二次确认弹窗，与 Vendor 路线形成 1:1 浏览器验收对照
+    "integrationTestImplementation"(libs.playwright)
+}
+
+// ==============================================================================
+// 【分区】五、纯 Java 零 Node.js 下载 Playwright Chromium 浏览器任务
+// ==============================================================================
+tasks.register<JavaExec>("installPlaywrightChromium") {
+    group = "verification"
+    description = "使用纯 Java Playwright CLI 安装 Chromium 无头浏览器内核（零 Node.js）"
+    classpath = configurations.named("integrationTestRuntimeClasspath").get()
+    mainClass.set("com.microsoft.playwright.CLI")
+    val withDeps = providers.gradleProperty("playwrightWithDeps").orNull == "true"
+    args = if (withDeps) listOf("install", "--with-deps", "chromium") else listOf("install", "chromium")
 }

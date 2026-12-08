@@ -25,6 +25,7 @@ import 'package:material_ui/material_ui.dart';
 import '../animation/fade_slide_entrance.dart';
 import '../components/glass_card.dart';
 import '../layout/responsive_container.dart';
+import '../testing/flsp_test_keys.dart';
 import '../theme/flsp_theme.dart';
 
 // 【分区】右侧局域项目深度详情主视图
@@ -99,6 +100,7 @@ class ScopedProjectDetailView extends StatelessWidget {
                 cursor: SystemMouseCursors.click,
                 // 【Widget】GestureDetector（Flutter 官方手势识别组件）：点击后调用 `onBack` 退回四专栏视图。
                 child: GestureDetector(
+                  key: FlspTestKeys.projectDetailBackButton,
                   onTap: onBack,
                   // 【Widget】Row（Flutter 官方水平线性布局）：设为 `MainAxisSize.min` 紧包左箭头与返回文案。
                   child: Row(
@@ -175,6 +177,7 @@ class ScopedProjectDetailView extends StatelessWidget {
                   const SizedBox(width: 12),
                   // 【Widget】_DetailLikeButton（本文件私有详情页点赞按钮）：提供更宽敞的点击热区和暖橙已赞状态反馈。
                   _DetailLikeButton(
+                    key: FlspTestKeys.projectDetailLikeButton,
                     count: stats?.likeCount ?? 0,
                     liked: isLiked,
                     onTap: onLikeProject,
@@ -335,15 +338,13 @@ class ScopedProjectDetailView extends StatelessWidget {
                       label: 'GitHub 源码',
                       icon: Icons.code_rounded,
                       filled: false,
-                      onTap: () => _copyLinkSnack(
-                        context,
-                        'GitHub',
-                        project.repoUrl!,
-                      ),
+                      onTap: () =>
+                          _copyLinkSnack(context, 'GitHub', project.repoUrl!),
                     ),
                   if (onAskTwinAboutProject != null)
                     // 【Widget】_GradientOutlineCta（本文件私有渐变胶囊按钮）：点击后把当前项目自动发给「04 AI 数字分身」并平滑跳往对话栏。
                     _GradientOutlineCta(
+                      key: FlspTestKeys.projectDetailAskTwinButton,
                       label: '问问 AI 分身',
                       icon: Icons.auto_awesome_rounded,
                       filled: false,
@@ -379,6 +380,7 @@ class ScopedProjectDetailView extends StatelessWidget {
 /// 详情页右上角点赞按钮，拥有更宽敞的点击区域，并按已赞与否切换暖橙高亮或深青玻璃底色。
 class _DetailLikeButton extends StatelessWidget {
   const _DetailLikeButton({
+    super.key,
     required this.count,
     required this.liked,
     required this.onTap,
@@ -442,6 +444,7 @@ class _DetailLikeButton extends StatelessWidget {
 /// 青橙渐变实心或描边胶囊行动按钮，通过内外双层容器嵌套实现渐变圆角边框。
 class _GradientOutlineCta extends StatelessWidget {
   const _GradientOutlineCta({
+    super.key,
     required this.label,
     required this.icon,
     required this.filled,

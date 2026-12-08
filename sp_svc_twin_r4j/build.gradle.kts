@@ -4,8 +4,8 @@
 // - 所属层级：后端业务微服务构建配置（代表传统稳定生产路线）。
 // - 【作用与原理】
 //   声明本微服务所需的全部依赖：Spring MVC 与声明式 `@HttpExchange` 客户端、参数校验、AspectJ 切面引擎、
-//   RabbitMQ 消息队列、OpenAPI 接口文档、Spring Data Redis（`StringRedisTemplate`）、Resilience4j 2.4.0 容错四件套、
-//   以及 Spring AI 2.0.3 的 `@Tool` 工具调用接口。
+//   OpenAPI 接口文档、Spring Data Redis（`StringRedisTemplate`）、Resilience4j 2.4.0 容错四件套、
+//   以及 Spring AI 2.0.3 的 `@Tool` 工具调用接口（Serverless HTTP Push 缓存刷新由 `sp_lib_config` 统一支持）。
 // - 【对比学习】
 //   本模块（端口 `8083`）与姐妹模块 `sp_svc_twin_vt`（端口 `8183`）对外提供 100% 一致的 HTTP 接口和 JSON 格式：
 //   * 本模块关闭虚拟线程，沿用传统 Tomcat 平台线程池，使用 Resilience4j 完整四件套（熔断 + 重试 + 限流 + 信号量舱壁）；
@@ -23,7 +23,7 @@ dependencies {
     implementation(platform(libs.spring.ai.bom))
 
     // --------------------------------------------------------------------------
-    // 【分区】二、Web 接口、入参校验、AOP 切面、消息队列与接口文档
+    // 【分区】二、Web 接口、入参校验、AOP 切面与接口文档
     // --------------------------------------------------------------------------
     // Spring Boot 4 Web MVC 起步依赖：提供 Tomcat 服务端，以及调用下游微服务的同步 `RestClient` 与 `@HttpExchange` 能力
     implementation(libs.spring.boot.starter.webmvc)
@@ -31,8 +31,6 @@ dependencies {
     implementation(libs.spring.boot.starter.validation)
     // AspectJ 切面引擎：为业务类生成动态代理，是 Resilience4j 四个容错注解和 `@AuditLog` 审计注解能够生效的必备前提
     implementation(libs.spring.boot.starter.aspectj)
-    // RabbitMQ 起步依赖：当开关 `me.eneisyou.mq.enabled=true` 时，驱动 `TwinResumeSyncListener` 监听简历更新消息并清空旧快照
-    implementation(libs.spring.boot.starter.rabbitmq)
     // OpenAPI 3 / Swagger UI 文档界面：启动服务后访问 http://localhost:8083/swagger-ui.html 即可在线调试对话接口
     implementation(libs.springdoc.openapi.webmvc)
 
@@ -56,8 +54,13 @@ dependencies {
     implementation(libs.spring.ai.client.chat)
 
     // --------------------------------------------------------------------------
-    // 【分区】六、Web 层测试辅助依赖
+    // 【分区】六、分层测试辅助依赖（src/test 离线单测 ↔ src/integrationTest 真实 Redis 7 容器）
     // --------------------------------------------------------------------------
     // 提供 MockMvc 等 Web 测试工具，配合根目录注入的 `spring-boot-starter-test` 运行单元测试与容错集成测试
     testImplementation(libs.spring.boot.starter.webmvc.test)
+
+    // 【作用与原理】仅在 `src/integrationTest/java` 引入 Testcontainers（GenericContainer），拉起真实 `redis:7-alpine` 容器，
+    //   真实验证 `StringRedisTemplate` 会话 JSON 持久化、30 分钟 TTL 与 `/internal/events/resume-updated` HTTP Push 缓存刷新。
+    "integrationTestImplementation"(libs.testcontainers.core)
+    "integrationTestImplementation"(libs.testcontainers.junit.jupiter)
 }

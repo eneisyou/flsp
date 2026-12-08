@@ -63,64 +63,61 @@ void main() {
   });
 
   group('LoadResumeOverviewUseCase', () {
-    test(
-      'sorts skills by proficiency desc + name asc, sorts experiences, and extracts categories',
-      () async {
-        const unsortedSkills = <SkillDto>[
-          SkillDto(id: 1, category: '前端', name: 'TypeScript', proficiency: 85),
-          SkillDto(id: 2, category: '后端', name: 'Spring Boot', proficiency: 95),
-          SkillDto(id: 3, category: '前端', name: 'Flutter', proficiency: 95),
-          SkillDto(id: 4, category: '基础设施', name: 'Docker', proficiency: 85),
-        ];
-        const unsortedExperiences = <ExperienceDto>[
-          ExperienceDto(
-            id: 2,
-            period: '2024 - 2026',
-            organization: 'Org B',
-            role: 'Tech Lead',
-            displayOrder: 2,
-          ),
-          ExperienceDto(
-            id: 1,
-            period: '2021 - 2024',
-            organization: 'Org A',
-            role: 'Engineer',
-            displayOrder: 1,
-          ),
-        ];
-        final bundle = DemoResumeData.bundle.copyWith(
-          skills: unsortedSkills,
-          experiences: unsortedExperiences,
-        );
+    test('sorts skills by proficiency desc + name asc, sorts experiences, and extracts categories', () async {
+      const unsortedSkills = <SkillDto>[
+        SkillDto(id: 1, category: '前端', name: 'TypeScript', proficiency: 85),
+        SkillDto(id: 2, category: '后端', name: 'Spring Boot', proficiency: 95),
+        SkillDto(id: 3, category: '前端', name: 'Flutter', proficiency: 95),
+        SkillDto(id: 4, category: '基础设施', name: 'Docker', proficiency: 85),
+      ];
+      const unsortedExperiences = <ExperienceDto>[
+        ExperienceDto(
+          id: 2,
+          period: '2024 - 2026',
+          organization: 'Org B',
+          role: 'Tech Lead',
+          displayOrder: 2,
+        ),
+        ExperienceDto(
+          id: 1,
+          period: '2021 - 2024',
+          organization: 'Org A',
+          role: 'Engineer',
+          displayOrder: 1,
+        ),
+      ];
+      final bundle = DemoResumeData.bundle.copyWith(
+        skills: unsortedSkills,
+        experiences: unsortedExperiences,
+      );
 
-        when(() => resumeRepository.loadResumeSnapshot()).thenAnswer(
-          (_) async => ResumeLoadResult(
-            bundle: bundle,
-            analytics: DemoResumeData.analytics,
-            isDemoMode: true,
-            notice: ResumeRepository.demoFallbackNotice,
-          ),
-        );
+      when(() => resumeRepository.loadResumeSnapshot()).thenAnswer(
+        (_) async => ResumeLoadResult(
+          bundle: bundle,
+          analytics: DemoResumeData.analytics,
+          isDemoMode: true,
+          notice: ResumeRepository.demoFallbackNotice,
+        ),
+      );
 
-        final useCase = LoadResumeOverviewUseCase(resumeRepository);
-        final result = await useCase();
+      final useCase = LoadResumeOverviewUseCase(resumeRepository);
+      final result = await useCase();
 
-        expect(
-          result.bundle.skills.map((s) => s.name).toList(),
-          equals(<String>['Flutter', 'Spring Boot', 'Docker', 'TypeScript']),
-        );
-        expect(
-          result.bundle.experiences.map((e) => e.id).toList(),
-          equals(<int>[1, 2]),
-        );
-        expect(
-          result.skillCategories,
-          equals(<String>['全部', '前端', '后端', '基础设施']),
-        );
-        expect(result.isDemoMode, isTrue);
-        expect(result.notice, equals(ResumeRepository.demoFallbackNotice));
-      },
-    );
+      expect(
+        result.bundle.skills.map((s) => s.name).toList(),
+        equals(<String>['Flutter', 'Spring Boot', 'Docker', 'TypeScript']),
+      );
+      expect(
+        result.bundle.experiences.map((e) => e.id).toList(),
+        equals(<int>[1, 2]),
+      );
+      expect(
+        result.skillCategories,
+        equals(<String>['全部', '前端', '后端', '基础设施']),
+      );
+      expect(result.isDemoMode, isTrue);
+      expect(result.notice, equals(ResumeRepository.demoFallbackNotice));
+    });
   });
 
   group('FilterSkillsByCategoryUseCase', () {
@@ -145,20 +142,20 @@ void main() {
       }
     });
 
-    test('filters exact category after trimming and returns unmodifiable list', () {
-      final filtered = useCase(
-        allSkills: sampleSkills,
-        selectedCategory: ' 后端 ',
-      );
-      expect(
-        filtered.map((s) => s.name).toList(),
-        equals(<String>['Java 25', 'MyBatis', 'PostgreSQL']),
-      );
-      expect(
-        () => filtered.add(sampleSkills.first),
-        throwsUnsupportedError,
-      );
-    });
+    test(
+      'filters exact category after trimming and returns unmodifiable list',
+      () {
+        final filtered = useCase(
+          allSkills: sampleSkills,
+          selectedCategory: ' 后端 ',
+        );
+        expect(
+          filtered.map((s) => s.name).toList(),
+          equals(<String>['Java 25', 'MyBatis', 'PostgreSQL']),
+        );
+        expect(() => filtered.add(sampleSkills.first), throwsUnsupportedError);
+      },
+    );
   });
 
   group('SubmitVisitorInquiryUseCase', () {
@@ -183,10 +180,7 @@ void main() {
     test('rejects blank content without calling repository', () async {
       final useCase = SubmitVisitorInquiryUseCase(visitorRepository);
       final outcome = await useCase(
-        const SubmitVisitorMessageRequest(
-          visitorName: 'Alice',
-          content: '   ',
-        ),
+        const SubmitVisitorMessageRequest(visitorName: 'Alice', content: '   '),
       );
 
       expect(outcome.isValid, isFalse);
@@ -198,89 +192,95 @@ void main() {
       verifyNever(() => visitorRepository.submitMessageDetailed(any()));
     });
 
-    test('trims fields, normalizes messageType, and delegates to repository', () async {
-      final created = VisitorMessageDto(
-        id: 201,
-        visitorName: 'Alice',
-        company: 'Acme',
-        messageType: 'GUESTBOOK',
-        content: '很棒的双栈作品！',
-        approved: true,
-        createdAt: DateTime(2026, 12, 4),
-      );
-      when(() => visitorRepository.submitMessageDetailed(any())).thenAnswer(
-        (_) async => VisitorSubmitResult(
-          message: created,
-          isDemoMode: false,
-          feedbackMessage: VisitorRepository.remoteSubmitFeedback,
-        ),
-      );
+    test(
+      'trims fields, normalizes messageType, and delegates to repository',
+      () async {
+        final created = VisitorMessageDto(
+          id: 201,
+          visitorName: 'Alice',
+          company: 'Acme',
+          messageType: 'GUESTBOOK',
+          content: '很棒的双栈作品！',
+          approved: true,
+          createdAt: DateTime(2026, 12, 4),
+        );
+        when(() => visitorRepository.submitMessageDetailed(any())).thenAnswer(
+          (_) async => VisitorSubmitResult(
+            message: created,
+            isDemoMode: false,
+            feedbackMessage: VisitorRepository.remoteSubmitFeedback,
+          ),
+        );
 
-      final useCase = SubmitVisitorInquiryUseCase(visitorRepository);
-      final outcome = await useCase(
-        const SubmitVisitorMessageRequest(
-          visitorName: '  Alice  ',
-          company: ' Acme ',
-          role: '   ',
-          contact: '  ',
-          messageType: 'unknown_type',
-          content: '  很棒的双栈作品！  ',
-        ),
-      );
+        final useCase = SubmitVisitorInquiryUseCase(visitorRepository);
+        final outcome = await useCase(
+          const SubmitVisitorMessageRequest(
+            visitorName: '  Alice  ',
+            company: ' Acme ',
+            role: '   ',
+            contact: '  ',
+            messageType: 'unknown_type',
+            content: '  很棒的双栈作品！  ',
+          ),
+        );
 
-      expect(outcome.isValid, isTrue);
-      expect(outcome.submission?.message, equals(created));
-      expect(
-        outcome.feedbackMessage,
-        equals(VisitorRepository.remoteSubmitFeedback),
-      );
+        expect(outcome.isValid, isTrue);
+        expect(outcome.submission?.message, equals(created));
+        expect(
+          outcome.feedbackMessage,
+          equals(VisitorRepository.remoteSubmitFeedback),
+        );
 
-      final captured =
-          verify(
-                () => visitorRepository.submitMessageDetailed(captureAny()),
-              ).captured.single
-              as SubmitVisitorMessageRequest;
-      expect(captured.visitorName, equals('Alice'));
-      expect(captured.company, equals('Acme'));
-      expect(captured.role, isNull);
-      expect(captured.contact, isNull);
-      expect(captured.messageType, equals('GUESTBOOK'));
-      expect(captured.content, equals('很棒的双栈作品！'));
-    });
+        final captured =
+            verify(() => visitorRepository.submitMessageDetailed(captureAny()))
+                    .captured
+                    .single
+                as SubmitVisitorMessageRequest;
+        expect(captured.visitorName, equals('Alice'));
+        expect(captured.company, equals('Acme'));
+        expect(captured.role, isNull);
+        expect(captured.contact, isNull);
+        expect(captured.messageType, equals('GUESTBOOK'));
+        expect(captured.content, equals('很棒的双栈作品！'));
+      },
+    );
 
-    test('preserves INTERVIEW_INVITE regardless of letter case or spaces', () async {
-      final created = VisitorMessageDto(
-        id: 202,
-        visitorName: 'HR',
-        messageType: 'INTERVIEW_INVITE',
-        content: '诚邀参加一面',
-        approved: true,
-        createdAt: DateTime(2026, 12, 4),
-      );
-      when(() => visitorRepository.submitMessageDetailed(any())).thenAnswer(
-        (_) async => VisitorSubmitResult(
-          message: created,
-          isDemoMode: false,
-          feedbackMessage: VisitorRepository.remoteSubmitFeedback,
-        ),
-      );
-
-      final useCase = SubmitVisitorInquiryUseCase(visitorRepository);
-      await useCase(
-        const SubmitVisitorMessageRequest(
+    test(
+      'preserves INTERVIEW_INVITE regardless of letter case or spaces',
+      () async {
+        final created = VisitorMessageDto(
+          id: 202,
           visitorName: 'HR',
-          messageType: ' interview_invite ',
+          messageType: 'INTERVIEW_INVITE',
           content: '诚邀参加一面',
-        ),
-      );
+          approved: true,
+          createdAt: DateTime(2026, 12, 4),
+        );
+        when(() => visitorRepository.submitMessageDetailed(any())).thenAnswer(
+          (_) async => VisitorSubmitResult(
+            message: created,
+            isDemoMode: false,
+            feedbackMessage: VisitorRepository.remoteSubmitFeedback,
+          ),
+        );
 
-      final captured =
-          verify(
-                () => visitorRepository.submitMessageDetailed(captureAny()),
-              ).captured.single
-              as SubmitVisitorMessageRequest;
-      expect(captured.messageType, equals('INTERVIEW_INVITE'));
-    });
+        final useCase = SubmitVisitorInquiryUseCase(visitorRepository);
+        await useCase(
+          const SubmitVisitorMessageRequest(
+            visitorName: 'HR',
+            messageType: ' interview_invite ',
+            content: '诚邀参加一面',
+          ),
+        );
+
+        final captured =
+            verify(() => visitorRepository.submitMessageDetailed(captureAny()))
+                    .captured
+                    .single
+                as SubmitVisitorMessageRequest;
+        expect(captured.messageType, equals('INTERVIEW_INVITE'));
+      },
+    );
   });
 
   group('ToggleProjectLikeUseCase', () {
@@ -344,48 +344,54 @@ void main() {
   });
 
   group('AskDigitalTwinUseCase', () {
-    test('returns null for blank question and builds trimmed user entry otherwise', () {
-      final useCase = AskDigitalTwinUseCase(twinRepository);
-      expect(useCase.buildUserEntry('   '), isNull);
+    test(
+      'returns null for blank question and builds trimmed user entry otherwise',
+      () {
+        final useCase = AskDigitalTwinUseCase(twinRepository);
+        expect(useCase.buildUserEntry('   '), isNull);
 
-      final fixedTime = DateTime.utc(2026, 12, 4, 12, 0, 0);
-      final entry = useCase.buildUserEntry('  你好架构师  ', now: fixedTime);
-      expect(entry, isNotNull);
-      expect(entry!.id, equals('u-${fixedTime.microsecondsSinceEpoch}'));
-      expect(entry.isUser, isTrue);
-      expect(entry.content, equals('你好架构师'));
-      expect(entry.timestamp, equals(fixedTime));
-    });
+        final fixedTime = DateTime.utc(2026, 12, 4, 12, 0, 0);
+        final entry = useCase.buildUserEntry('  你好架构师  ', now: fixedTime);
+        expect(entry, isNotNull);
+        expect(entry!.id, equals('u-${fixedTime.microsecondsSinceEpoch}'));
+        expect(entry.isUser, isTrue);
+        expect(entry.content, equals('你好架构师'));
+        expect(entry.timestamp, equals(fixedTime));
+      },
+    );
 
-    test('fetches assistant turn and converts repository reply into TwinReplyTurn', () async {
-      when(
-        () => twinRepository.ask(
-          message: '介绍一下架构亮点',
+    test(
+      'fetches assistant turn and converts repository reply into TwinReplyTurn',
+      () async {
+        when(
+          () => twinRepository.ask(message: '介绍一下架构亮点', sessionId: 'sess-42'),
+        ).thenAnswer(
+          (_) async => const TwinReplyResult(
+            reply: '前后端双栈控制变量设计。',
+            sessionId: 'sess-42',
+            provider: 'spring-ai-2.0',
+            suggestedQuestions: <String>['下一个问题？'],
+            isDemoMode: false,
+            toolsUsed: <String>['queryResumeBundle'],
+          ),
+        );
+
+        final useCase = AskDigitalTwinUseCase(twinRepository);
+        final turn = await useCase.fetchAssistantTurn(
+          question: '介绍一下架构亮点',
           sessionId: 'sess-42',
-        ),
-      ).thenAnswer(
-        (_) async => const TwinReplyResult(
-          reply: '前后端双栈控制变量设计。',
-          sessionId: 'sess-42',
-          provider: 'spring-ai-2.0',
-          suggestedQuestions: <String>['下一个问题？'],
-          isDemoMode: false,
-          toolsUsed: <String>['queryResumeBundle'],
-        ),
-      );
+        );
 
-      final useCase = AskDigitalTwinUseCase(twinRepository);
-      final turn = await useCase.fetchAssistantTurn(
-        question: '介绍一下架构亮点',
-        sessionId: 'sess-42',
-      );
-
-      expect(turn.assistantEntry.isUser, isFalse);
-      expect(turn.assistantEntry.content, equals('前后端双栈控制变量设计。'));
-      expect(turn.assistantEntry.toolsUsed, equals(<String>['queryResumeBundle']));
-      expect(turn.suggestedQuestions, equals(<String>['下一个问题？']));
-      expect(turn.sessionId, equals('sess-42'));
-      expect(turn.isDemoMode, isFalse);
-    });
+        expect(turn.assistantEntry.isUser, isFalse);
+        expect(turn.assistantEntry.content, equals('前后端双栈控制变量设计。'));
+        expect(
+          turn.assistantEntry.toolsUsed,
+          equals(<String>['queryResumeBundle']),
+        );
+        expect(turn.suggestedQuestions, equals(<String>['下一个问题？']));
+        expect(turn.sessionId, equals('sess-42'));
+        expect(turn.isDemoMode, isFalse);
+      },
+    );
   });
 }

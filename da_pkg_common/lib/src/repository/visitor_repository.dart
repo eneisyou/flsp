@@ -140,12 +140,10 @@ class VisitorRepository {
   final FlspApiClient _apiClient;
 
   /// 提交到真实后端成功后的统一中文提示语。
-  static const String remoteSubmitFeedback =
-      '已成功提交至 sp_svc_visitor，感谢你的留言与邀约！';
+  static const String remoteSubmitFeedback = '已成功提交至 sp_svc_visitor，感谢你的留言与邀约！';
 
   /// 后端未连接时在浏览器本地临时收录留言的中文提示语，如实告知访客当前未写入真实数据库。
-  static const String demoSubmitFeedback =
-      '演示模式已收录你的留言（连接后端后将持久化至 PostgreSQL）';
+  static const String demoSubmitFeedback = '演示模式已收录你的留言（连接后端后将持久化至 PostgreSQL）';
 
   /// 并发拉取公开访客留言与项目点赞统计；断网时自动切回本地演示数据。
   ///

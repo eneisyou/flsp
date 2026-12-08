@@ -23,6 +23,8 @@
     <tbody>
     <tr th:fragment="row(project)"
         th:id="'project-row-' + ${project.id()}"
+        data-testid="project-row"
+        th:attr="data-project-slug=${project.slug()}"
         class="align-top transition hover:bg-surface-elevated/40">
         <td class="px-3 py-3.5 text-ink" th:text="${project.displayOrder()}">1</td>
         <td class="px-3 py-3.5">
@@ -55,6 +57,7 @@
             <!--/* Alpine.js 行内二次确认：首次点击「删除」在行内原地展开确认/取消按钮，替代浏览器阻塞式 window.confirm 弹窗 */-->
             <div x-data="{ confirming: false }" class="flex flex-wrap items-center gap-1.5">
                 <button type="button"
+                        data-testid="project-delete-trigger"
                         x-show="!confirming"
                         @click="confirming = true"
                         class="cursor-pointer rounded-lg border border-red-500/40 bg-red-500/15 px-3 py-1 text-xs font-semibold text-red-300 transition hover:bg-red-500/25">
@@ -70,6 +73,7 @@
                           method="post"
                           class="m-0">
                         <button type="submit"
+                                data-testid="project-delete-confirm"
                                 class="cursor-pointer rounded-lg bg-red-600 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-red-500">
                             确认删除
                         </button>

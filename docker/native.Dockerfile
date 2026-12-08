@@ -28,8 +28,9 @@ WORKDIR /workspace
 
 # 【作用与原理】先只拷贝 Gradle 脚本和版本目录，充分利用 Docker 的分层缓存机制：
 #   只要依赖清单没变，前面下载依赖的镜像层就能直接复用，无需每次改一行业务代码都重新下载所有 Jar 包。
-COPY gradlew settings.gradle.kts build.gradle.kts ./
+COPY gradlew settings.gradle.kts build.gradle.kts lombok.config ./
 COPY gradle ./gradle
+COPY config ./config
 
 # 【作用与原理】把公共库与全部 8 个后端微服务目录都拷贝进来，因为根目录 `settings.gradle.kts` 注册了全部 10 个后端子模块。
 COPY ja_lib_common ./ja_lib_common
@@ -55,7 +56,7 @@ RUN chmod +x ./gradlew \
 # 【分区】阶段 2（runtime）：Google Distroless 极简运行容器镜像
 # 【作用与原理】这个基础容器镜像里没有任何 JDK、Gradle、源码，甚至连 `bash`/`sh` 和 `apt` 都没有：
 #   1. 安全性极高（即使程序被入侵，攻击者也找不到命令行 Shell 继续渗透）；
-#   2. 体积小、冷启动只有几十毫秒，非常适合谷歌云 Cloud Run 和阿里云 SAE 2.0 Web 按流量缩容到零的场景。
+#   2. 体积小、冷启动只有几十毫秒，非常适合谷歌云 Cloud Run 和阿里云函数计算 FC 3.0（Custom Container）按流量缩容到零的场景。
 # ------------------------------------------------------------------------------
 FROM gcr.io/distroless/base-debian12:nonroot
 

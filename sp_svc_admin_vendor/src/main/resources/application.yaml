@@ -22,6 +22,16 @@ server:
   port: ${PORT:8084}
   # 收到容器 SIGTERM 停机信号时先停止接收新请求，等待正在处理的表单提交和 HTMX 请求完成后再安全退出
   shutdown: graceful
+  # 【避坑提醒】部署到 GCP Cloud Run 或阿里云 FC 3.0 的 HTTPS 反向代理后，代理发给容器内部的是明文 HTTP 并附带 `X-Forwarded-Proto: https`；
+  #   必须设为 `framework` 让 Spring 信任代理头，否则 Spring Security 登录跳转与表单 PRG 重定向会错跳成 `http://` 导致登录死循环！
+  forward-headers-strategy: framework
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        same-site: lax
+        # 本地 HTTP 调试默认 false；云端 HTTPS 生产环境由 Terraform 注入 `ADMIN_COOKIE_SECURE=true` 防止会话 Cookie 明文泄漏
+        secure: ${ADMIN_COOKIE_SECURE:false}
 
 # ==============================================================================
 # 【分区】二、Spring 应用标识、线程模型与 Thymeleaf 模板缓存配置

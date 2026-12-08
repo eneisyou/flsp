@@ -27,7 +27,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *   1. {@code @SpringBootTest} 启动完整测试容器，自动装配 {@code VisitorController}、{@code VisitorService}、三个 {@code @Mapper} 代理 Bean
  *      以及公共库 {@code sp_lib_config} 的 {@code GlobalExceptionHandler}；
  *   2. {@code @AutoConfigureMockMvc}（Spring Boot 4 模块化包 {@code org.springframework.boot.webmvc.test.autoconfigure}）自动注册 {@link MockMvc} Bean；
- *   3. {@code @ActiveProfiles("test")} 加载 {@code src/test/resources/application-test.yaml}，切换到独立随机 H2 内存库并关闭 RabbitMQ。
+ *   3. {@code @ActiveProfiles("test")} 加载 {@code src/test/resources/application-test.yaml}，切换到独立随机 H2 内存库并保持 {@code MESSAGING_PROVIDER=local} 本地事件模式。
  * - 【对比学习】
  *   本测试类的所有请求路径与 JSON 断言和 {@code sp_svc_visitor_jpa} 中的控制器测试完全一致，
  *   从自动化测试层面确保 8182（MyBatis）与 8082（JPA）对外表现完全等价、可直接互换。

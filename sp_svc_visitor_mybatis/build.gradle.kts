@@ -38,15 +38,7 @@ dependencies {
     implementation(libs.spring.boot.starter.liquibase)
 
     // ==========================================================================
-    // 【分区】三、异步消息队列（RabbitMQ AMQP 0-9-1 协议）
-    // ==========================================================================
-
-    // 【作用与原理】引入 Spring Boot 4 的 RabbitMQ 启动器（已从旧版 amqp 拆分为 rabbitmq），提供 RabbitTemplate 与监听容器；
-    //   默认通过 MQ_ENABLED=false 静默关闭，避免无 RabbitMQ 服务时启动失败。
-    implementation(libs.spring.boot.starter.rabbitmq)
-
-    // ==========================================================================
-    // 【分区】四、在线接口文档（OpenAPI 3 与 Swagger UI）
+    // 【分区】三、在线接口文档（OpenAPI 3 与 Swagger UI）
     // ==========================================================================
 
     // 【作用与原理】自动扫描控制器生成在线接口文档，本地启动后访问 http://localhost:8182/swagger-ui.html
@@ -63,10 +55,16 @@ dependencies {
     testRuntimeOnly(libs.h2)
 
     // ==========================================================================
-    // 【分区】六、自动化测试依赖（纯 Web MVC 测试切片，绝不引入 JPA 测试启动器）
+    // 【分区】六、分层自动化测试依赖（src/test 零容器 MockMvc ↔ src/integrationTest 真实 PostgreSQL 17）
     // ==========================================================================
 
     // 【作用与原理】引入 Spring Boot 4 模块化 Web MVC 测试启动器，提供 MockMvc 与 @AutoConfigureMockMvc，
     //   支持在不占用真实网络端口的情况下端到端验证全部 REST 接口与全局异常处理。
     testImplementation(libs.spring.boot.starter.webmvc.test)
+
+    // 【作用与原理】仅在 `src/integrationTest/java` 中引入 Testcontainers PostgreSQL 17，真实校验 MyBatis 注解 SQL、
+    //   自增主键回填、原子 SQL 点赞、REQUIRES_NEW 独立审计事务以及 CloudEvents HTTP Push 幂等消费。
+    "integrationTestImplementation"(libs.spring.boot.testcontainers)
+    "integrationTestImplementation"(libs.testcontainers.junit.jupiter)
+    "integrationTestImplementation"(libs.testcontainers.postgresql)
 }

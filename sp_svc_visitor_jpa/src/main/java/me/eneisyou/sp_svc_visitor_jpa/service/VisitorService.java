@@ -10,7 +10,7 @@ import me.eneisyou.sp_svc_visitor_jpa.dto.CreateVisitorMessageRequest;
 import me.eneisyou.sp_svc_visitor_jpa.entity.ProjectStatsEntity;
 import me.eneisyou.sp_svc_visitor_jpa.entity.VisitorMessageEntity;
 import me.eneisyou.sp_svc_visitor_jpa.manager.VisitorAuditManager;
-import me.eneisyou.sp_svc_visitor_jpa.mq.VisitorMessageSubmittedEvent;
+import me.eneisyou.sp_svc_visitor_jpa.event.VisitorMessageSubmittedEvent;
 import me.eneisyou.sp_svc_visitor_jpa.repository.ProjectStatsRepository;
 import me.eneisyou.sp_svc_visitor_jpa.repository.VisitorMessageRepository;
 import org.springframework.beans.factory.annotation.Value;
@@ -39,7 +39,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   3. {@code Propagation.REQUIRES_NEW}：跨 Bean 调用 {@link VisitorAuditManager#recordAudit} 写入审计表，
  *      即使外层主事务因 429 限流或异常回滚，审计流水仍会在独立子事务中提交保存到 {@code t_visitor_audit_log}；
  *   4. {@code @TransactionalEventListener(AFTER_COMMIT) + @Async}：只有外层主事务提交成功后，
- *      才在 Java 25 虚拟线程中发送 RabbitMQ 通知或本地日志，防止事务回滚后发出幽灵消息。
+ *      才在 Java 25 虚拟线程中发布标准 CloudEvents（按配置路由至本地、谷歌云 Pub/Sub 或阿里云 EventBridge），防止事务回滚后发出幽灵消息。
  * - 【依赖来源】
  *   <ul>
  *     <li>{@code messageRepository} / {@code statsRepository}：定义在同模块 {@code repository/} 下，
@@ -53,7 +53,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   HTTP 请求进入虚拟线程 -> {@code VisitorController#submitMessage} 开启 {@code ScopedValue} 追踪作用域
  *   -> 本类 {@link #submitMessage}（依次穿过 {@code @AuditLog} 切面、{@code @ConcurrencyLimit(20)} 并发代理、{@code @Transactional} 外层事务 A）
  *   -> 跨 Bean 调用 {@link VisitorAuditManager#recordAudit}（开启 {@code REQUIRES_NEW} 独立子事务 B 并立即提交）
- *   -> 发布 {@link VisitorMessageSubmittedEvent} -> 外层事务 A 提交成功后，由 {@code VisitorEventPublisher} 在虚拟线程中发送至 RabbitMQ。
+ *   -> 发布 {@link VisitorMessageSubmittedEvent} -> 外层事务 A 提交成功后，由 {@code VisitorEventPublisher} 在虚拟线程中发布标准 CloudEvent。
  * - 【对比学习】
  *   本类与 {@code sp_svc_visitor_mybatis/.../VisitorService.java}（端口 8182）实现完全一致的业务规则、限流策略和事务语义，
  *   差异仅在于底层调用：这里使用 Spring Data JPA 的 {@code JpaRepository} 与 {@code @Modifying} JPQL 原子更新，

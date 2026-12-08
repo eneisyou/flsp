@@ -310,7 +310,11 @@ void main() {
       act: (cubit) => cubit.likeProject('flsp-monorepo'),
       expect: () => <dynamic>[
         isA<VisitorState>()
-            .having((s) => s.likedSlugs, 'likedSlugs', contains('flsp-monorepo'))
+            .having(
+              (s) => s.likedSlugs,
+              'likedSlugs',
+              contains('flsp-monorepo'),
+            )
             .having(
               (s) => s.projectStats['flsp-monorepo']?.likeCount,
               'optimistic likeCount',

@@ -64,6 +64,9 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  # Flutter 官方跨端集成测试框架（同一套用例支持 Web Chrome、iOS 与 Android）
+  integration_test:
+    sdk: flutter
   flutter_lints: ^6.0.0        # 官方静态代码规范检查规则集
   bloc_test: ^10.0.0           # 专用于断言 Bloc 事件输入与状态序列变化的官方测试工具库
   mocktail: ^1.0.4             # 无需代码生成的空安全模拟对象测试库

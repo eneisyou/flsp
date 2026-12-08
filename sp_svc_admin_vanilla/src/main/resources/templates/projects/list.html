@@ -27,7 +27,7 @@
             <h1 class="page-title">作品集项目管理</h1>
             <p class="page-subtitle">通过 Spring 7 @HttpExchange + @Retryable 读取项目，删除使用原生 &lt;dialog&gt; 确认与 fetch() 渐进增强</p>
         </div>
-        <a th:href="@{/admin/projects/new}" class="btn btn-orange">+ 新建项目</a>
+        <a th:href="@{/admin/projects/new}" data-testid="projects-new-link" class="btn btn-orange">+ 新建项目</a>
     </div>
 
     <div class="card">
@@ -36,7 +36,7 @@
         </div>
 
         <div th:if="${!#lists.isEmpty(projects)}" class="table-scroll">
-            <table>
+            <table data-testid="projects-table">
                 <thead>
                 <tr>
                     <th>排序</th>

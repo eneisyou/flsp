@@ -35,6 +35,9 @@ export 'src/navbar/floating_capsule_navbar.dart';
 export 'src/stage/avatar_stage.dart';
 export 'src/stage/narrative_scroll_controller.dart';
 
+// 【分区】跨端自动化测试定位锚点：集中声明所有交互控件的 ValueKey，避免测试依赖易变中文文案
+export 'src/testing/flsp_test_keys.dart';
+
 // 【分区】黑·青·橙电影配色主题：Material 3 主题扩展令牌与 BuildContext 便捷扩展方法
 export 'src/theme/flsp_theme.dart';
 

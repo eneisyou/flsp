@@ -23,6 +23,7 @@ import '../animation/fade_slide_entrance.dart';
 import '../components/editorial_column.dart';
 import '../components/glass_card.dart';
 import '../layout/responsive_container.dart';
+import '../testing/flsp_test_keys.dart';
 import '../theme/flsp_theme.dart';
 
 // 【分区】02 技术栈与架构共享专栏视图
@@ -72,7 +73,8 @@ class SkillsSectionView extends StatelessWidget {
     return EditorialColumn(
       indexLabel: '02',
       title: '技术栈与架构',
-      subtitle: 'Java 25 / Spring Boot 4 微服务基座 ↔ Flutter 3.50 / Dart 3.14 跨端工作区',
+      subtitle:
+          'Java 25 / Spring Boot 4 微服务基座 ↔ Flutter 3.50 / Dart 3.14 跨端工作区',
       showRightDivider: showRightDivider,
       // 【Widget】Column（Flutter 官方垂直线性布局）：上方放分类筛选胶囊与可选统计摘要条，下方用 `Expanded` 把剩余高度交给滚动技能列表。
       child: Column(
@@ -85,6 +87,7 @@ class SkillsSectionView extends StatelessWidget {
             children: <Widget>[
               // 【Widget】_CategoryFilterChip（本文件私有分类筛选胶囊）：点击「全部」时传回 `null` 清除过滤条件。
               _CategoryFilterChip(
+                key: FlspTestKeys.skillFilterAll,
                 label: '全部 (${skills.length})',
                 selected: selectedCategory == null,
                 onTap: () => onCategorySelected(null),
@@ -92,6 +95,7 @@ class SkillsSectionView extends StatelessWidget {
               for (final category in categories)
                 // 【Widget】_CategoryFilterChip（本文件私有分类筛选胶囊）：再次点击已选中的分类会自动取消筛选回到全部。
                 _CategoryFilterChip(
+                  key: FlspTestKeys.skillFilterCategory(category),
                   label: category,
                   selected: selectedCategory == category,
                   onTap: () => onCategorySelected(
@@ -122,7 +126,10 @@ class SkillsSectionView extends StatelessWidget {
                   FadeSlideEntrance(
                     delay: Duration(milliseconds: i * 55),
                     // 【Widget】_SkillProficiencyRow（本文件私有技能熟练度行）：展示技能名、百分比、声明式动画进度条和工程总结。
-                    child: _SkillProficiencyRow(skill: filtered[i]),
+                    child: _SkillProficiencyRow(
+                      key: FlspTestKeys.skillItem(filtered[i].name),
+                      skill: filtered[i],
+                    ),
                   ),
                   // 【Widget】SizedBox（Flutter 官方固定留白盒）：相邻技能条之间的 14 像素间距。
                   const SizedBox(height: 14),
@@ -241,17 +248,12 @@ class _AnalyticsSummaryStrip extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(8),
         color: tokens.obsidian.withValues(alpha: 0.36),
-        border: Border.all(
-          color: tokens.accentCyan.withValues(alpha: 0.22),
-        ),
+        border: Border.all(color: tokens.accentCyan.withValues(alpha: 0.22)),
       ),
       // 【Widget】Text（Flutter 官方文本组件）：以小号荧光青等宽字体渲染统计指标文本。
       child: Text(
         summaryText,
-        style: tokens.monoStyle(
-          fontSize: 10.5,
-          color: tokens.accentCyan,
-        ),
+        style: tokens.monoStyle(fontSize: 10.5, color: tokens.accentCyan),
       ),
     );
   }
@@ -260,6 +262,7 @@ class _AnalyticsSummaryStrip extends StatelessWidget {
 /// 单个技能分类筛选胶囊，桌面端悬停显示手型光标并在选中态切换时平滑过渡 200 毫秒。
 class _CategoryFilterChip extends StatelessWidget {
   const _CategoryFilterChip({
+    super.key,
     required this.label,
     required this.selected,
     required this.onTap,
@@ -308,7 +311,7 @@ class _CategoryFilterChip extends StatelessWidget {
 
 /// 单项技能熟练度展示行，依次展示技能名称与百分比、声明式补间进度条以及一句话实战说明。
 class _SkillProficiencyRow extends StatelessWidget {
-  const _SkillProficiencyRow({required this.skill});
+  const _SkillProficiencyRow({super.key, required this.skill});
 
   final SkillDto skill;
 

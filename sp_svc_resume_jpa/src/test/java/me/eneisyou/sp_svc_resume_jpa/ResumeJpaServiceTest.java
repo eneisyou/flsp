@@ -37,7 +37,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 //   `ResumeCacheManager`、`ResumeEventPublisher` 以及 `sp_lib_config` 的 `AuditAspect` 全部装配就绪。
 @SpringBootTest
 // 【注解】@ActiveProfiles("test")（来自 Spring Test）：激活 `src/test/resources/application-test.yaml`，
-//   使用带随机 UUID 的隔离 H2 内存库并关闭 RabbitMQ 广播。
+//   使用带随机 UUID 的隔离 H2 内存库并保持 MESSAGING_PROVIDER=local 本地事件模式。
 @ActiveProfiles("test")
 class ResumeJpaServiceTest {
 

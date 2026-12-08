@@ -14,8 +14,8 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
  *   2. Java 25 虚拟线程配合正式特性 {@code ScopedValue} 传递请求追踪编号（见 {@code VisitorTraceContext}）；
  *   3. Spring Framework 7 原生自带的并发上限控制 {@code @ConcurrencyLimit(20)}（见 {@code VisitorResilienceConfig}）；
  *   4. Spring {@code @Transactional} 完整事务策略：只读查询优化、全异常回滚、独立 Bean 的 {@code REQUIRES_NEW} 审计子事务
- *      （见 {@code VisitorAuditManager}），以及事务提交后再切到虚拟线程发送消息（见 {@code VisitorEventPublisher}）；
- *   5. RabbitMQ 主题交换机配合死信交换机（DLX）和死信队列（DLQ）兜底异常消息（见 {@code VisitorEventConsumer}）。
+ *      （见 {@code VisitorAuditManager}），以及事务提交后再切到虚拟线程发布 CloudEvents（见 {@code VisitorEventPublisher}）；
+ *   5. Serverless HTTP Push 事件消费与幂等防重（见 {@code VisitorEventPushController}，兼容 GCP Pub/Sub Push 与阿里云 EventBridge）。
  * - 【对比学习】
  *   与 {@code sp_svc_visitor_mybatis}（监听 8182 端口）对外提供完全一致的 HTTP 接口路径、请求参数和响应数据结构，
  *   只在持久层把 MyBatis SQL 映射替换为纯 Spring Data JPA，方便横向对比两种数据库访问框架的真实差异。
@@ -26,7 +26,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
  */
 // 【注解】@SpringBootApplication（来自 Spring Boot）：组合了配置类声明、自动配置开关与组件扫描三项能力。
 // 【作用与原理】程序从下方 main 方法启动后，Spring 会以 `me.eneisyou.sp_svc_visitor_jpa` 为根包扫描所有控制器、业务层、
-//   管理器、仓储接口和消息组件，并按类路径下的自动配置清单依次装配虚拟线程版 Tomcat、Hibernate JPA、Liquibase 与 RabbitMQ 客户端。
+//   管理器、仓储接口和事件组件，并按类路径下的自动配置清单依次装配虚拟线程版 Tomcat、Hibernate JPA、Liquibase 与双云事件适配器。
 // 【规则级别】[框架强制] Spring Boot 应用必须有一个标有 `@SpringBootApplication` 的启动引导类位于根包下。
 @SpringBootApplication
 public class VisitorJpaApplication {

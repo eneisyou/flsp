@@ -34,11 +34,11 @@
 
     <div class="rounded-2xl border border-line bg-surface p-6 shadow-xl">
         <!--/* th:action 自动生成隐藏的 _csrf 令牌；th:object 把 ProjectForm 设为下方 *{...} 星号表达式的对象作用域 */-->
-        <form th:action="@{/admin/projects}" th:object="${projectForm}" method="post" class="space-y-4">
+        <form th:action="@{/admin/projects}" th:object="${projectForm}" method="post" data-testid="project-form" class="space-y-4">
             <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
                     <label for="slug" class="mb-1.5 block text-xs font-medium text-muted">项目标识 Slug *</label>
-                    <input id="slug" type="text" th:field="*{slug}" placeholder="my-awesome-project"
+                    <input id="slug" type="text" th:field="*{slug}" data-testid="project-field-slug" placeholder="my-awesome-project"
                            class="w-full rounded-lg border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder-muted/60 focus:border-cyan-brand focus:ring-2 focus:ring-cyan-brand/25 focus:outline-none">
                     <!--/* 当 ProjectForm 上 @NotBlank 或 @Pattern 校验失败时，在对应输入框下方显示红字错误提示 */-->
                     <div class="mt-1 text-xs text-red-300" th:if="${#fields.hasErrors('slug')}" th:errors="*{slug}"></div>
@@ -46,7 +46,7 @@
 
                 <div>
                     <label for="title" class="mb-1.5 block text-xs font-medium text-muted">项目标题 *</label>
-                    <input id="title" type="text" th:field="*{title}" placeholder="云原生实时引擎"
+                    <input id="title" type="text" th:field="*{title}" data-testid="project-field-title" placeholder="云原生实时引擎"
                            class="w-full rounded-lg border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder-muted/60 focus:border-cyan-brand focus:ring-2 focus:ring-cyan-brand/25 focus:outline-none">
                     <div class="mt-1 text-xs text-red-300" th:if="${#fields.hasErrors('title')}" th:errors="*{title}"></div>
                 </div>
@@ -59,14 +59,14 @@
 
                 <div>
                     <label for="category" class="mb-1.5 block text-xs font-medium text-muted">项目分类 *</label>
-                    <input id="category" type="text" th:field="*{category}" placeholder="全栈架构 / AI 工程 / 云原生"
+                    <input id="category" type="text" th:field="*{category}" data-testid="project-field-category" placeholder="全栈架构 / AI 工程 / 云原生"
                            class="w-full rounded-lg border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder-muted/60 focus:border-cyan-brand focus:ring-2 focus:ring-cyan-brand/25 focus:outline-none">
                     <div class="mt-1 text-xs text-red-300" th:if="${#fields.hasErrors('category')}" th:errors="*{category}"></div>
                 </div>
 
                 <div>
                     <label for="techStackText" class="mb-1.5 block text-xs font-medium text-muted">技术栈（英文逗号分隔）</label>
-                    <input id="techStackText" type="text" th:field="*{techStackText}"
+                    <input id="techStackText" type="text" th:field="*{techStackText}" data-testid="project-field-techstack"
                            placeholder="Java 25, Spring Boot 4, Flutter Web"
                            class="w-full rounded-lg border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder-muted/60 focus:border-cyan-brand focus:ring-2 focus:ring-cyan-brand/25 focus:outline-none">
                 </div>
@@ -92,14 +92,14 @@
 
             <div>
                 <label for="summary" class="mb-1.5 block text-xs font-medium text-muted">一句话简介 *</label>
-                <input id="summary" type="text" th:field="*{summary}"
+                <input id="summary" type="text" th:field="*{summary}" data-testid="project-field-summary"
                        class="w-full rounded-lg border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-cyan-brand focus:ring-2 focus:ring-cyan-brand/25 focus:outline-none">
                 <div class="mt-1 text-xs text-red-300" th:if="${#fields.hasErrors('summary')}" th:errors="*{summary}"></div>
             </div>
 
             <div>
                 <label for="content" class="mb-1.5 block text-xs font-medium text-muted">详细介绍</label>
-                <textarea id="content" th:field="*{content}" rows="5"
+                <textarea id="content" th:field="*{content}" data-testid="project-field-content" rows="5"
                           class="w-full rounded-lg border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-cyan-brand focus:ring-2 focus:ring-cyan-brand/25 focus:outline-none"></textarea>
             </div>
 
@@ -111,6 +111,7 @@
 
             <div class="flex flex-wrap items-center gap-3 pt-2">
                 <button type="submit"
+                        data-testid="project-submit"
                         class="cursor-pointer rounded-lg bg-gradient-to-br from-cyan-brand to-cyan-600 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:brightness-110">
                     提交并保存
                 </button>

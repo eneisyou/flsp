@@ -29,11 +29,11 @@
 
     <!--/* 仅已认证管理员可见导航菜单；根据控制器放入 Model 的 activeNav 值动态追加 .active 高亮样式 */-->
     <nav class="nav-links" sec:authorize="isAuthenticated()">
-        <a class="nav-link" th:href="@{/admin}"
+        <a class="nav-link" th:href="@{/admin}" data-testid="nav-dashboard"
            th:classappend="${activeNav == 'dashboard'} ? ' active'">控制台总览</a>
-        <a class="nav-link" th:href="@{/admin/projects}"
+        <a class="nav-link" th:href="@{/admin/projects}" data-testid="nav-projects"
            th:classappend="${activeNav == 'projects'} ? ' active'">作品集管理</a>
-        <a class="nav-link" th:href="@{/admin/visitors}"
+        <a class="nav-link" th:href="@{/admin/visitors}" data-testid="nav-visitors"
            th:classappend="${activeNav == 'visitors'} ? ' active'">访客留言审核</a>
     </nav>
 
@@ -41,7 +41,7 @@
         <span>管理员：<strong sec:authentication="name">admin</strong></span>
         <!--/* 使用 POST + th:action 让 Thymeleaf 自动插入隐藏域 _csrf 令牌，防止跨站伪造退出请求 */-->
         <form th:action="@{/admin/logout}" method="post" class="inline-form">
-            <button type="submit" class="btn btn-ghost btn-sm">退出登录</button>
+            <button type="submit" data-testid="nav-logout" class="btn btn-ghost btn-sm">退出登录</button>
         </form>
     </div>
 </header>

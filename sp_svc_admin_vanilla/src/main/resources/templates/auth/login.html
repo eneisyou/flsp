@@ -38,27 +38,27 @@
             Spring Security 7 表单鉴权 · 纯原生模块化 CSS + ES JS 零框架路线
         </p>
 
-        <div th:if="${param.error}" class="alert alert-error">
+        <div th:if="${param.error}" data-testid="login-error-banner" class="alert alert-error">
             <span>用户名或密码错误，请重试。</span>
         </div>
 
-        <div th:if="${param.logout}" class="alert alert-success">
+        <div th:if="${param.logout}" data-testid="login-logout-banner" class="alert alert-success">
             <span>您已安全退出登录。</span>
         </div>
 
-        <!--/* 【避坑提醒】使用 th:action 让 Thymeleaf 自动生成隐藏域 _csrf 令牌，满足 Spring Security 7 表单提交的 CSRF 校验要求 */-->
-        <form th:action="@{/admin/login}" method="post">
+        <!--/* 【避坑提醒】使用 th:action 让 Thymeleaf 自动生成隐藏域 _csrf 令牌，满足 Spring Security 7 表单提交的 CSRF 校验要求；data-testid 专供 Playwright 稳定定位 */-->
+        <form th:action="@{/admin/login}" method="post" data-testid="login-form">
             <div class="form-group">
                 <label for="username">管理员账号</label>
-                <input id="username" name="username" type="text" class="form-control"
+                <input id="username" name="username" type="text" data-testid="login-username" class="form-control"
                        placeholder="admin" required autofocus>
             </div>
             <div class="form-group">
                 <label for="password">密码</label>
-                <input id="password" name="password" type="password" class="form-control"
+                <input id="password" name="password" type="password" data-testid="login-password" class="form-control"
                        placeholder="请输入密码" required>
             </div>
-            <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 8px;">
+            <button type="submit" data-testid="login-submit" class="btn btn-primary" style="width: 100%; margin-top: 8px;">
                 登录控制台
             </button>
         </form>

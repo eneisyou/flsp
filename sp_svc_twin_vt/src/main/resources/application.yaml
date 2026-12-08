@@ -3,8 +3,8 @@
 # ------------------------------------------------------------------------------
 # - 所属层级：后端微服务运行期外部配置。
 # - 【作用与原理】
-#   集中配置本微服务的监听端口（默认 8183）、Java 25 虚拟线程开关、Redis/RabbitMQ 连接参数、下游服务根地址、
-#   Resilience4j 断路器补位参数，以及 Spring Boot Actuator 监控端点。
+#   集中配置本微服务的监听端口（默认 8183）、Java 25 虚拟线程开关、Redis 连接参数、下游服务根地址、
+#   Resilience4j 断路器补位参数、双云 HTTP Push 事件令牌，以及 Spring Boot Actuator 监控端点。
 # - 【对比学习】
 #   本文件服务于 `sp_svc_twin_vt`（端口 8183，Java 25 虚拟线程 + `ScopedValue` + Spring 7 原生重试/并发限制混搭 Resilience4j 熔断），
 #   与 `sp_svc_twin_r4j/src/main/resources/application.yaml`（端口 8083，经典平台线程 + Resilience4j 完整四件套）形成对照；
@@ -39,17 +39,13 @@ spring:
   # ----------------------------------------------------------------------------
   data:
     redis:
+      # 兼容本地无密码 Redis 与云端带密码/TLS 的托管 Redis（GCP Memorystore / 阿里云 Tair / Upstash）
       host: ${SPRING_DATA_REDIS_HOST:localhost}
       port: ${SPRING_DATA_REDIS_PORT:6379}
-
-  # ----------------------------------------------------------------------------
-  # 【分区】RabbitMQ 连接配置（仅在 me.eneisyou.mq.enabled=true 时激活 TwinResumeSyncListener）
-  # ----------------------------------------------------------------------------
-  rabbitmq:
-    host: ${RABBITMQ_HOST:localhost}
-    port: ${RABBITMQ_PORT:5672}
-    username: ${RABBITMQ_USER:eneisyou}
-    password: ${RABBITMQ_PASSWORD:dev_password}
+      username: ${SPRING_DATA_REDIS_USERNAME:}
+      password: ${SPRING_DATA_REDIS_PASSWORD:}
+      ssl:
+        enabled: ${SPRING_DATA_REDIS_SSL_ENABLED:false}
 
 # ==============================================================================
 # 【分区】Resilience4j 2.4.0 断路器补位配置（与 Spring 7 原生重试/并发限制混搭）
@@ -89,11 +85,14 @@ me:
     sp-svc-twin:
       # Redis 会话持久化开关：默认 false 走本地内存兜底，无 Redis 也能一键启动和测试；生产或 Docker Compose 中设为 true
       redis-enabled: ${REDIS_ENABLED:false}
-    mq:
-      # RabbitMQ 缓存同步消费者开关：无常驻消息队列时默认关闭，避免影响启动和健康检查
-      enabled: ${MQ_ENABLED:false}
-      # 跨微服务公共 Topic 交换机名，需与简历微服务发送变更事件时保持一致
-      exchange: me.eneisyou.events.exchange
+    sp-lib-config:
+      cors:
+        # 允许跨域访问 `/api/**` 的前端来源白名单（英文逗号分隔），线上由 Terraform 自动注入双云前端域名
+        allowed-origin-patterns: ${CORS_ALLOWED_ORIGINS:http://localhost:*,http://127.0.0.1:*}
+      messaging:
+        provider: ${MESSAGING_PROVIDER:local}
+        # 保护 `/internal/events/resume-updated` 的入站 HTTP Push 校验令牌
+        push-token: ${EVENT_PUSH_TOKEN:}
 
 # ------------------------------------------------------------------------------
 # 【分区】Spring Boot Actuator 运维健康检查与断路器状态暴露
@@ -105,9 +104,9 @@ management:
         # 暴露健康检查、应用信息、基础指标以及 Resilience4j 断路器实时状态端点，方便运维监控熔断状态
         include: health,info,metrics,circuitbreakers
   health:
-    # 关闭 Redis 自动健康探测，确保未启用 Redis 时 /actuator/health 仍正常返回 UP
+    # 默认关闭 Redis 自动健康探测，确保未启用 Redis 时 `/actuator/health` 返回 UP；接入真实 Redis 时可设 HEALTH_REDIS_ENABLED=true
     redis:
-      enabled: false
+      enabled: ${HEALTH_REDIS_ENABLED:false}
     circuitbreakers:
       # 把 resumeService 断路器的三态状态与失败率汇总到 /actuator/health 详情里，方便监控告警
       enabled: true

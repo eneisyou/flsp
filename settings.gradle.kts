@@ -171,8 +171,8 @@ include(
     "sp_lib_config",          // Spring Boot 4 多 @AutoConfiguration 自动配置公共库
     "sp_svc_resume_jpa",      // 简历与作品集服务 · 纯 Spring Data JPA 路线（端口 ${PORT:8081}，@Version 乐观锁 + JPQL 聚合 + Spring Cache）
     "sp_svc_resume_mybatis",  // 简历与作品集服务 · 纯 MyBatis 4.0.1 路线（端口 ${PORT:8181}，手写 CAS SQL 乐观锁 + 动态 SQL + Spring Cache）
-    "sp_svc_visitor_jpa",     // 访客互动服务 · 纯 JPA + Java 25 虚拟线程 + 事务全景路线（端口 ${PORT:8082}，REQUIRES_NEW + AFTER_COMMIT + RabbitMQ 死信队列）
-    "sp_svc_visitor_mybatis", // 访客互动服务 · 纯 MyBatis + Java 25 虚拟线程 + 事务全景路线（端口 ${PORT:8182}，原子点赞 SQL + REQUIRES_NEW + 死信队列）
+    "sp_svc_visitor_jpa",     // 访客互动服务 · 纯 JPA + Java 25 虚拟线程 + 事务全景路线（端口 ${PORT:8082}，REQUIRES_NEW + AFTER_COMMIT + CloudEvents HTTP Push）
+    "sp_svc_visitor_mybatis", // 访客互动服务 · 纯 MyBatis + Java 25 虚拟线程 + 事务全景路线（端口 ${PORT:8182}，原子点赞 SQL + REQUIRES_NEW + CloudEvents HTTP Push）
     "sp_svc_twin_r4j",        // AI 数字分身服务 · 传统稳健 Resilience4j 全套路线（端口 ${PORT:8083}，平台线程 + StringRedisTemplate + Spring AI 2.0）
     "sp_svc_twin_vt",         // AI 数字分身服务 · Java 25 虚拟线程 + Spring 7 推荐路线（端口 ${PORT:8183}，ScopedValue + @Retryable/@ConcurrencyLimit + Resilience4j 熔断）
     "sp_svc_admin_vendor",    // 个人管理后台 · Tailwind v4 独立 CLI + 本地静态 HTMX/Alpine 路线（端口 ${PORT:8084}，按业务拆分模板 + Spring Security 7）

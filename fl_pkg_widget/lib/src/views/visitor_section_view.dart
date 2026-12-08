@@ -22,6 +22,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../components/editorial_column.dart';
 import '../components/glass_card.dart';
+import '../testing/flsp_test_keys.dart';
 import '../theme/flsp_theme.dart';
 
 // 【分区】03 访客留言与邀约共享专栏视图
@@ -129,6 +130,7 @@ class _VisitorSectionViewState extends State<VisitorSectionView> {
                     children: <Widget>[
                       // 【Widget】_TypeChip（本文件私有类型单选胶囊）：切换到面试邀约类型。
                       _TypeChip(
+                        key: FlspTestKeys.visitorTypeInterview,
                         label: '面试邀约',
                         selected: _messageType == 'INTERVIEW_INVITE',
                         onTap: () =>
@@ -138,6 +140,7 @@ class _VisitorSectionViewState extends State<VisitorSectionView> {
                       const SizedBox(width: 8),
                       // 【Widget】_TypeChip（本文件私有类型单选胶囊）：切换到公开留言类型。
                       _TypeChip(
+                        key: FlspTestKeys.visitorTypeGuestbook,
                         label: '公开留言',
                         selected: _messageType == 'GUESTBOOK',
                         onTap: () => setState(() => _messageType = 'GUESTBOOK'),
@@ -153,6 +156,7 @@ class _VisitorSectionViewState extends State<VisitorSectionView> {
                       Expanded(
                         // 【Widget】TextFormField（Flutter 官方可校验文本输入框）：校验称呼不能为空。
                         child: TextFormField(
+                          key: FlspTestKeys.visitorNameField,
                           controller: _nameController,
                           decoration: const InputDecoration(
                             labelText: '称呼 *',
@@ -169,6 +173,7 @@ class _VisitorSectionViewState extends State<VisitorSectionView> {
                       Expanded(
                         // 【Widget】TextFormField（Flutter 官方可校验文本输入框）：可选输入项，不设必填校验。
                         child: TextFormField(
+                          key: FlspTestKeys.visitorCompanyField,
                           controller: _companyController,
                           decoration: const InputDecoration(
                             labelText: '公司 / 团队',
@@ -182,6 +187,7 @@ class _VisitorSectionViewState extends State<VisitorSectionView> {
                   const SizedBox(height: 10),
                   // 【Widget】TextFormField（Flutter 官方可校验文本输入框）：通栏单行联系方式输入框。
                   TextFormField(
+                    key: FlspTestKeys.visitorContactField,
                     controller: _contactController,
                     decoration: const InputDecoration(
                       labelText: '联系方式（邮箱 / 微信 / LinkedIn）',
@@ -192,6 +198,7 @@ class _VisitorSectionViewState extends State<VisitorSectionView> {
                   const SizedBox(height: 10),
                   // 【Widget】TextFormField（Flutter 官方可校验文本输入框）：两行高的留言正文输入框，要求至少填写 4 个非空白字符。
                   TextFormField(
+                    key: FlspTestKeys.visitorContentField,
                     controller: _contentController,
                     maxLines: 2,
                     decoration: const InputDecoration(
@@ -212,6 +219,7 @@ class _VisitorSectionViewState extends State<VisitorSectionView> {
                       cursor: SystemMouseCursors.click,
                       // 【Widget】GestureDetector（Flutter 官方手势识别组件）：提交期间置空回调防止重复发送。
                       child: GestureDetector(
+                        key: FlspTestKeys.visitorSubmitButton,
                         onTap: widget.isSubmitting ? null : _submit,
                         // 【Widget】Container（Flutter 官方装饰容器）：高饱和青橙渐变全圆角提交按钮底面。
                         child: Container(
@@ -272,6 +280,7 @@ class _VisitorSectionViewState extends State<VisitorSectionView> {
               onExit: (_) => widget.onToggleScrollLock(false),
               // 【Widget】ListView.separated（Flutter 官方带分隔项的懒构建滚动列表）：在相邻留言卡片之间自动插入 10 像素间距，高效回收长列表项。
               child: ListView.separated(
+                key: FlspTestKeys.visitorMessageList,
                 padding: EdgeInsets.zero,
                 itemCount: widget.messages.length,
                 // 【Widget】SizedBox（Flutter 官方固定留白盒）：相邻留言卡片之间的 10 像素分隔空白。
@@ -356,6 +365,7 @@ class _VisitorSectionViewState extends State<VisitorSectionView> {
 /// 访客表单顶部的消息类型单选胶囊，用于在「面试邀约」与「公开留言」之间切换。
 class _TypeChip extends StatelessWidget {
   const _TypeChip({
+    super.key,
     required this.label,
     required this.selected,
     required this.onTap,

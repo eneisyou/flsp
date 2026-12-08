@@ -140,9 +140,7 @@ class EditorialColumn extends StatelessWidget {
                 // 【Widget】SizedBox（Flutter 官方固定留白盒）：在页眉与下方业务正文之间留出 20 像素视觉呼吸空隙。
                 const SizedBox(height: 20),
                 // 【Widget】Expanded（Flutter 官方弹性空间分配组件）：把扣除页眉后剩余的全部垂直高度交给业务 `child`，让内部列表或聊天框拿到有界高度并独立滚动。
-                Expanded(
-                  child: child,
-                ),
+                Expanded(child: child),
               ],
             ),
           ),

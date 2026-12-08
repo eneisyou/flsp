@@ -22,6 +22,7 @@ import 'dart:ui';
 import 'package:material_ui/material_ui.dart';
 
 import '../stage/narrative_scroll_controller.dart';
+import '../testing/flsp_test_keys.dart';
 import '../theme/flsp_theme.dart';
 
 // 【分区】顶部悬浮磨砂胶囊导航栏
@@ -137,6 +138,7 @@ class FloatingCapsuleNavbar extends StatelessWidget {
                         children: <Widget>[
                           // 【Widget】_BrandButton（本文件私有左侧品牌标识按钮）：点击后通过 `onChapterSelected` 平滑倒放回到开场第一幕。
                           _BrandButton(
+                            key: FlspTestKeys.navBrandButton,
                             brandName: brandName,
                             onTap: () =>
                                 onChapterSelected(NarrativeChapter.intro),
@@ -156,6 +158,9 @@ class FloatingCapsuleNavbar extends StatelessWidget {
                                     for (final chapter in _centerChapters)
                                       // 【Widget】_NavChapterItem（本文件私有单个章节按钮）：自带独立悬停底光和激活圆点伸缩动画。
                                       _NavChapterItem(
+                                        key: FlspTestKeys.navChapter(
+                                          chapter.name,
+                                        ),
                                         chapter: chapter,
                                         isActive: activeChapter == chapter,
                                         onTap: () => onChapterSelected(chapter),
@@ -216,6 +221,7 @@ class FloatingCapsuleNavbar extends StatelessWidget {
                           ],
                           // 【Widget】_AiTwinCtaButton（本文件私有右侧高饱和主按钮）：点击后平滑快进跳转到 `04 AI 分身` 专栏。
                           _AiTwinCtaButton(
+                            key: FlspTestKeys.navTwinCta,
                             isActive: activeChapter == NarrativeChapter.twin,
                             onTap: () =>
                                 onChapterSelected(NarrativeChapter.twin),
@@ -238,7 +244,7 @@ class FloatingCapsuleNavbar extends StatelessWidget {
 
 /// 顶栏左侧品牌按钮，组合青橙星芒圆章与双色域名文字，点击后平滑倒放回到开场第一幕。
 class _BrandButton extends StatelessWidget {
-  const _BrandButton({required this.brandName, required this.onTap});
+  const _BrandButton({super.key, required this.brandName, required this.onTap});
 
   final String brandName;
   final VoidCallback onTap;
@@ -315,6 +321,7 @@ class _BrandButton extends StatelessWidget {
 /// 单个导航章节胶囊按钮，独立维护 `_hovered` 状态并组合胶囊底色与激活光点两层隐式动画，避免悬停时重绘整条顶栏。
 class _NavChapterItem extends StatefulWidget {
   const _NavChapterItem({
+    super.key,
     required this.chapter,
     required this.isActive,
     required this.onTap,
@@ -388,10 +395,13 @@ class _NavChapterItemState extends State<_NavChapterItem> {
               Text(
                 widget.chapter.label,
                 style: TextStyle(
-                  color: highlighted ? tokens.textPrimary : tokens.textSecondary,
+                  color: highlighted
+                      ? tokens.textPrimary
+                      : tokens.textSecondary,
                   fontSize: 13,
-                  fontWeight:
-                      widget.isActive ? FontWeight.w600 : FontWeight.w400,
+                  fontWeight: widget.isActive
+                      ? FontWeight.w600
+                      : FontWeight.w400,
                 ),
               ),
             ],
@@ -406,7 +416,11 @@ class _NavChapterItemState extends State<_NavChapterItem> {
 
 /// 顶栏最右侧高饱和青橙主行动按钮，用于一键快进跳往 `04 AI 分身` 对话专栏，悬停或激活时自动增强暖橙外发光。
 class _AiTwinCtaButton extends StatefulWidget {
-  const _AiTwinCtaButton({required this.isActive, required this.onTap});
+  const _AiTwinCtaButton({
+    super.key,
+    required this.isActive,
+    required this.onTap,
+  });
 
   final bool isActive;
   final VoidCallback onTap;

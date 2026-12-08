@@ -31,6 +31,7 @@ HELP.md
 .flutter-plugins
 .flutter-plugins-dependencies
 .packages
+coverage/
 **/build/
 **/android/local.properties
 **/ios/Flutter/Generated.xcconfig
@@ -43,3 +44,14 @@ HELP.md
 *.local.yaml
 *.local.yml
 .DS_Store
+
+### Terraform IaC (Prevent State & Secret Leaks) ###
+**/.terraform/
+*.tfstate
+*.tfstate.*
+terraform.tfvars
+*.auto.tfvars
+crash.log
+crash.*.log
+override.tf
+override.tf.json

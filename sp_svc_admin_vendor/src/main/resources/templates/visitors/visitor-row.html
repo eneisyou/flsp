@@ -25,6 +25,7 @@
     <tbody>
     <tr th:fragment="row(msg)"
         th:id="'visitor-row-' + ${msg.id()}"
+        data-testid="visitor-row"
         class="align-top transition hover:bg-surface-elevated/40">
         <td class="px-3 py-3.5">
             <strong class="font-semibold text-ink" th:text="${msg.visitorName()}">Visitor</strong>
@@ -42,7 +43,7 @@
                   th:text="${msg.messageType()}">GUESTBOOK</span>
         </td>
         <td class="max-w-md px-3 py-3.5 text-ink" th:text="${msg.content()}">Content</td>
-        <td class="px-3 py-3.5">
+        <td class="px-3 py-3.5" data-testid="visitor-status">
             <span th:if="${msg.approved()}"
                   class="inline-flex items-center rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">
                 已公开
@@ -63,6 +64,7 @@
                       method="post"
                       class="m-0">
                     <button type="submit"
+                            data-testid="visitor-approve-btn"
                             class="cursor-pointer rounded-lg bg-gradient-to-br from-cyan-brand to-cyan-600 px-3 py-1 text-xs font-semibold text-slate-950 transition hover:brightness-110">
                         审核通过
                     </button>
@@ -71,6 +73,7 @@
                 <!--/* Alpine.js 行内二次确认 + HTMX 无刷新删除 */-->
                 <div x-data="{ confirming: false }" class="flex items-center gap-1.5">
                     <button type="button"
+                            data-testid="visitor-delete-trigger"
                             x-show="!confirming"
                             @click="confirming = true"
                             class="cursor-pointer rounded-lg border border-red-500/40 bg-red-500/15 px-3 py-1 text-xs font-semibold text-red-300 transition hover:bg-red-500/25">
@@ -84,6 +87,7 @@
                               method="post"
                               class="m-0">
                             <button type="submit"
+                                    data-testid="visitor-delete-confirm"
                                     class="cursor-pointer rounded-lg bg-red-600 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-red-500">
                                 确认删除
                             </button>

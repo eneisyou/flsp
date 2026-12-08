@@ -54,85 +54,82 @@ void main() {
   });
 
   group('LoadResumeOverviewUseCase', () {
-    test(
-      'sorts skills by proficiency desc then name asc, sorts experiences by displayOrder asc, and deduplicates categories',
-      () async {
-        final resumeRepository = _MockResumeRepository();
-        final unsortedBundle = ResumeBundleDto(
-          profile: DemoResumeData.profile,
-          skills: const <SkillDto>[
-            SkillDto(
-              id: 1,
-              category: 'Flutter / Dart',
-              name: 'Riverpod',
-              proficiency: 90,
-            ),
-            SkillDto(
-              id: 2,
-              category: 'Java / Spring',
-              name: 'Spring Boot 4',
-              proficiency: 95,
-            ),
-            SkillDto(
-              id: 3,
-              category: 'Flutter / Dart',
-              name: 'Bloc',
-              proficiency: 90,
-            ),
-            SkillDto(
-              id: 4,
-              category: 'Java / Spring',
-              name: 'Java 25',
-              proficiency: 95,
-            ),
-          ],
-          experiences: const <ExperienceDto>[
-            ExperienceDto(
-              id: 2,
-              period: '2024 - 2026',
-              organization: 'Org B',
-              role: 'Architect',
-              displayOrder: 20,
-            ),
-            ExperienceDto(
-              id: 1,
-              period: '2021 - 2024',
-              organization: 'Org A',
-              role: 'Engineer',
-              displayOrder: 5,
-            ),
-          ],
-          projects: DemoResumeData.projects,
-        );
-
-        when(() => resumeRepository.loadResumeSnapshot()).thenAnswer(
-          (_) async => ResumeLoadResult(
-            bundle: unsortedBundle,
-            analytics: DemoResumeData.analytics,
-            isDemoMode: true,
-            notice: ResumeRepository.demoFallbackNotice,
+    test('sorts skills by proficiency desc then name asc, sorts experiences by displayOrder asc, and deduplicates categories', () async {
+      final resumeRepository = _MockResumeRepository();
+      final unsortedBundle = ResumeBundleDto(
+        profile: DemoResumeData.profile,
+        skills: const <SkillDto>[
+          SkillDto(
+            id: 1,
+            category: 'Flutter / Dart',
+            name: 'Riverpod',
+            proficiency: 90,
           ),
-        );
+          SkillDto(
+            id: 2,
+            category: 'Java / Spring',
+            name: 'Spring Boot 4',
+            proficiency: 95,
+          ),
+          SkillDto(
+            id: 3,
+            category: 'Flutter / Dart',
+            name: 'Bloc',
+            proficiency: 90,
+          ),
+          SkillDto(
+            id: 4,
+            category: 'Java / Spring',
+            name: 'Java 25',
+            proficiency: 95,
+          ),
+        ],
+        experiences: const <ExperienceDto>[
+          ExperienceDto(
+            id: 2,
+            period: '2024 - 2026',
+            organization: 'Org B',
+            role: 'Architect',
+            displayOrder: 20,
+          ),
+          ExperienceDto(
+            id: 1,
+            period: '2021 - 2024',
+            organization: 'Org A',
+            role: 'Engineer',
+            displayOrder: 5,
+          ),
+        ],
+        projects: DemoResumeData.projects,
+      );
 
-        final useCase = LoadResumeOverviewUseCase(resumeRepository);
-        final overview = await useCase();
+      when(() => resumeRepository.loadResumeSnapshot()).thenAnswer(
+        (_) async => ResumeLoadResult(
+          bundle: unsortedBundle,
+          analytics: DemoResumeData.analytics,
+          isDemoMode: true,
+          notice: ResumeRepository.demoFallbackNotice,
+        ),
+      );
 
-        expect(
-          overview.bundle.skills.map((s) => s.name).toList(),
-          equals(<String>['Java 25', 'Spring Boot 4', 'Bloc', 'Riverpod']),
-        );
-        expect(
-          overview.bundle.experiences.map((e) => e.id).toList(),
-          equals(<int>[1, 2]),
-        );
-        expect(
-          overview.skillCategories,
-          equals(<String>['全部', 'Java / Spring', 'Flutter / Dart']),
-        );
-        expect(overview.isDemoMode, isTrue);
-        expect(overview.notice, ResumeRepository.demoFallbackNotice);
-      },
-    );
+      final useCase = LoadResumeOverviewUseCase(resumeRepository);
+      final overview = await useCase();
+
+      expect(
+        overview.bundle.skills.map((s) => s.name).toList(),
+        equals(<String>['Java 25', 'Spring Boot 4', 'Bloc', 'Riverpod']),
+      );
+      expect(
+        overview.bundle.experiences.map((e) => e.id).toList(),
+        equals(<int>[1, 2]),
+      );
+      expect(
+        overview.skillCategories,
+        equals(<String>['全部', 'Java / Spring', 'Flutter / Dart']),
+      );
+      expect(overview.isDemoMode, isTrue);
+      expect(overview.notice, ResumeRepository.demoFallbackNotice);
+    });
   });
 
   group('FilterSkillsByCategoryUseCase', () {
@@ -144,10 +141,7 @@ void main() {
     ];
 
     test('returns all skills sorted when category is null, blank, or 全部', () {
-      final fromNull = useCase(
-        allSkills: sampleSkills,
-        selectedCategory: null,
-      );
+      final fromNull = useCase(allSkills: sampleSkills, selectedCategory: null);
       final fromBlank = useCase(
         allSkills: sampleSkills,
         selectedCategory: '   ',
@@ -215,57 +209,54 @@ void main() {
       verifyNever(() => visitorRepository.submitMessageDetailed(any()));
     });
 
-    test(
-      'trims fields, normalizes messageType, and delegates valid submission to repository',
-      () async {
-        final visitorRepository = _MockVisitorRepository();
-        final useCase = SubmitVisitorInquiryUseCase(visitorRepository);
-        final createdMessage = VisitorMessageDto(
-          id: 101,
-          visitorName: 'Alice',
-          company: 'TechCorp',
-          messageType: 'GUESTBOOK',
-          content: '很喜欢这套双栈架构！',
-          approved: true,
-          createdAt: DateTime(2026, 12, 4),
-        );
+    test('trims fields, normalizes messageType, and delegates valid submission to repository', () async {
+      final visitorRepository = _MockVisitorRepository();
+      final useCase = SubmitVisitorInquiryUseCase(visitorRepository);
+      final createdMessage = VisitorMessageDto(
+        id: 101,
+        visitorName: 'Alice',
+        company: 'TechCorp',
+        messageType: 'GUESTBOOK',
+        content: '很喜欢这套双栈架构！',
+        approved: true,
+        createdAt: DateTime(2026, 12, 4),
+      );
 
-        when(() => visitorRepository.submitMessageDetailed(any())).thenAnswer(
-          (_) async => VisitorSubmitResult(
-            message: createdMessage,
-            isDemoMode: false,
-            feedbackMessage: VisitorRepository.remoteSubmitFeedback,
-          ),
-        );
+      when(() => visitorRepository.submitMessageDetailed(any())).thenAnswer(
+        (_) async => VisitorSubmitResult(
+          message: createdMessage,
+          isDemoMode: false,
+          feedbackMessage: VisitorRepository.remoteSubmitFeedback,
+        ),
+      );
 
-        final outcome = await useCase(
-          const SubmitVisitorMessageRequest(
-            visitorName: '  Alice  ',
-            company: '  TechCorp ',
-            role: '   ',
-            contact: '   ',
-            messageType: 'guestbook',
-            content: '  很喜欢这套双栈架构！  ',
-          ),
-        );
+      final outcome = await useCase(
+        const SubmitVisitorMessageRequest(
+          visitorName: '  Alice  ',
+          company: '  TechCorp ',
+          role: '   ',
+          contact: '   ',
+          messageType: 'guestbook',
+          content: '  很喜欢这套双栈架构！  ',
+        ),
+      );
 
-        expect(outcome.isValid, isTrue);
-        expect(outcome.submission?.message, equals(createdMessage));
-        expect(outcome.feedbackMessage, VisitorRepository.remoteSubmitFeedback);
+      expect(outcome.isValid, isTrue);
+      expect(outcome.submission?.message, equals(createdMessage));
+      expect(outcome.feedbackMessage, VisitorRepository.remoteSubmitFeedback);
 
-        final captured =
-            verify(
-                  () => visitorRepository.submitMessageDetailed(captureAny()),
-                ).captured.single
-                as SubmitVisitorMessageRequest;
-        expect(captured.visitorName, 'Alice');
-        expect(captured.company, 'TechCorp');
-        expect(captured.role, isNull);
-        expect(captured.contact, isNull);
-        expect(captured.messageType, 'GUESTBOOK');
-        expect(captured.content, '很喜欢这套双栈架构！');
-      },
-    );
+      final captured =
+          verify(() => visitorRepository.submitMessageDetailed(captureAny()))
+                  .captured
+                  .single
+              as SubmitVisitorMessageRequest;
+      expect(captured.visitorName, 'Alice');
+      expect(captured.company, 'TechCorp');
+      expect(captured.role, isNull);
+      expect(captured.contact, isNull);
+      expect(captured.messageType, 'GUESTBOOK');
+      expect(captured.content, '很喜欢这套双栈架构！');
+    });
   });
 
   group('ToggleProjectLikeUseCase', () {
@@ -344,10 +335,7 @@ void main() {
 
       expect(useCase.buildUserEntry('   '), isNull);
 
-      final entry = useCase.buildUserEntry(
-        '  介绍一下 flsp 架构？  ',
-        now: fixedTime,
-      );
+      final entry = useCase.buildUserEntry('  介绍一下 flsp 架构？  ', now: fixedTime);
       expect(entry, isNotNull);
       expect(entry!.id, 'u-${fixedTime.microsecondsSinceEpoch}');
       expect(entry.isUser, isTrue);
@@ -379,7 +367,10 @@ void main() {
 
       expect(turn.assistantEntry.isUser, isFalse);
       expect(turn.assistantEntry.content, '已在微服务中落地虚拟线程与 ScopedValue。');
-      expect(turn.assistantEntry.toolsUsed, equals(<String>['querySkillsMatrix']));
+      expect(
+        turn.assistantEntry.toolsUsed,
+        equals(<String>['querySkillsMatrix']),
+      );
       expect(turn.sessionId, 'sess-1');
       expect(turn.isDemoMode, isFalse);
       expect(

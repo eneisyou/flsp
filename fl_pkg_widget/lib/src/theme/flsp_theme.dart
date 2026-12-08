@@ -289,13 +289,21 @@ class FlspThemeTokens extends ThemeExtension<FlspThemeTokens> {
       luminousCyan: Color.lerp(luminousCyan, other.luminousCyan, t)!,
       sunsetOrange: Color.lerp(sunsetOrange, other.sunsetOrange, t)!,
       amberGlow: Color.lerp(amberGlow, other.amberGlow, t)!,
-      stageGradient: LinearGradient.lerp(stageGradient, other.stageGradient, t)!,
+      stageGradient: LinearGradient.lerp(
+        stageGradient,
+        other.stageGradient,
+        t,
+      )!,
       stageOverlayScrim: LinearGradient.lerp(
         stageOverlayScrim,
         other.stageOverlayScrim,
         t,
       )!,
-      topBarSurface: LinearGradient.lerp(topBarSurface, other.topBarSurface, t)!,
+      topBarSurface: LinearGradient.lerp(
+        topBarSurface,
+        other.topBarSurface,
+        t,
+      )!,
       topBarBorder: LinearGradient.lerp(topBarBorder, other.topBarBorder, t)!,
       topBarCtaGradient: LinearGradient.lerp(
         topBarCtaGradient,
@@ -303,7 +311,11 @@ class FlspThemeTokens extends ThemeExtension<FlspThemeTokens> {
         t,
       )!,
       panelSurface: LinearGradient.lerp(panelSurface, other.panelSurface, t)!,
-      panelCardSurface: Color.lerp(panelCardSurface, other.panelCardSurface, t)!,
+      panelCardSurface: Color.lerp(
+        panelCardSurface,
+        other.panelCardSurface,
+        t,
+      )!,
       panelCardBorder: Color.lerp(panelCardBorder, other.panelCardBorder, t)!,
       panelDivider: LinearGradient.lerp(panelDivider, other.panelDivider, t)!,
       textPrimary: Color.lerp(textPrimary, other.textPrimary, t)!,

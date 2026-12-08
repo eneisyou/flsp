@@ -40,7 +40,7 @@ dependencies {
     implementation(libs.spring.boot.starter.data.jpa)
 
     // --------------------------------------------------------------------------
-    // 【分区】数据库版本迁移、声明式缓存、消息队列与在线接口文档
+    // 【分区】数据库版本迁移、声明式缓存与在线接口文档
     // --------------------------------------------------------------------------
     // 【作用与原理】引入 Liquibase 数据库迁移起步依赖，应用启动时按 YAML 变更集自动建表、加列并校验脚本指纹。
     // 【规则级别】[工程规范] 生产库表结构变更一律交给 Liquibase 管理，不允许 Hibernate 自动改表。
@@ -50,9 +50,6 @@ dependencies {
     //   通过配置在本地内存缓存（`simple`）与分布式 Redis 缓存之间直接切换。
     implementation(libs.spring.boot.starter.cache)
     implementation(libs.spring.boot.starter.data.redis)
-
-    // 【作用与原理】引入 RabbitMQ 客户端起步依赖，供 `ResumeEventPublisher` 在简历数据修改后广播通知下游 AI 服务刷新缓存。
-    implementation(libs.spring.boot.starter.rabbitmq)
 
     // 【作用与原理】引入 OpenAPI 3 与 Swagger UI，服务启动后可直接打开 `http://localhost:8081/swagger-ui.html` 在线调试接口。
     implementation(libs.springdoc.openapi.webmvc)
@@ -66,16 +63,16 @@ dependencies {
     testRuntimeOnly(libs.h2)
 
     // --------------------------------------------------------------------------
-    // 【分区】四层自动化测试依赖（MockMvc + JPA 切片 + Testcontainers 真实数据库）
+    // 【分区】分层自动化测试依赖（src/test 零容器单测 ↔ src/integrationTest 真库容器测试）
     // --------------------------------------------------------------------------
-    // 【作用与原理】引入 Spring Boot 4 独立拆分的 WebMVC 测试起步依赖，提供 `@AutoConfigureMockMvc`。
+    // 【作用与原理】引入 Spring Boot 4 独立拆分的 WebMVC 测试起步依赖，提供 `@AutoConfigureMockMvc`（供 src/test 使用）。
     testImplementation(libs.spring.boot.starter.webmvc.test)
-    // 【作用与原理】引入 Spring Boot 4 独立拆分的 JPA 持久层切片测试起步依赖，提供 `@DataJpaTest`（仅 JPA 模块需要）。
+    // 【作用与原理】引入 Spring Boot 4 独立拆分的 JPA 持久层切片测试起步依赖，提供 `@DataJpaTest`（供 src/test 使用）。
     testImplementation(libs.spring.boot.starter.data.jpa.test)
-    // 【作用与原理】引入 Spring Boot Testcontainers 集成依赖，通过 `@ServiceConnection` 自动把容器地址和账号注入数据源。
-    testImplementation(libs.spring.boot.testcontainers)
-    // 【作用与原理】引入 Testcontainers 的 JUnit 5 扩展，支持 `@Testcontainers` 和 `@Container` 管理容器生命周期。
-    testImplementation(libs.testcontainers.junit.jupiter)
-    // 【作用与原理】引入 PostgreSQL 容器封装类，在端到端集成测试中拉起真实 PostgreSQL 17 实例，消除 H2 与真库的方言差异。
-    testImplementation(libs.testcontainers.postgresql)
+
+    // 【作用与原理】以下三项容器测试依赖严格限定在 `integrationTestImplementation`（即 `src/integrationTest/java`），
+    //   避免污染轻量的 `src/test/java` 单测编译类路径，同时确保 `./gradlew integrationTest` 在真实 PostgreSQL 17 容器中执行。
+    "integrationTestImplementation"(libs.spring.boot.testcontainers)
+    "integrationTestImplementation"(libs.testcontainers.junit.jupiter)
+    "integrationTestImplementation"(libs.testcontainers.postgresql)
 }

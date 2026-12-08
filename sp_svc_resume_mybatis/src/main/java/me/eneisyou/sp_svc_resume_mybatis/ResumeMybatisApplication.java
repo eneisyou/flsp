@@ -12,7 +12,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
  *   Liquibase 幂等建表迁移、Spring Cache 声明式缓存以及内嵌 Tomcat（监听 8181 端口）。
  * - 【对比学习】
  *   本服务与同级的 {@code sp_svc_resume_jpa}（默认端口 8081）对外提供完全一致的 REST 路径、JSON 字段、参数校验、
- *   缓存策略、RabbitMQ 通知和平台线程池，唯一核心差异是移除了 Spring Data JPA 与 Hibernate，全部 4 张表改由纯 MyBatis 4.0.1 手写 SQL 操作。
+ *   缓存策略、CloudEvents 异步事件通知和平台线程池，唯一核心差异是移除了 Spring Data JPA 与 Hibernate，全部 4 张表改由纯 MyBatis 4.0.1 手写 SQL 操作。
  * - 【规则级别】[工程规范] 与 JPA 版一致，{@code @EnableCaching} 拆放在独立的 {@code config/ResumeCacheConfig} 中，
  *   不要直接贴在本启动类上，避免局部 Web 切片测试因容器缺少 {@code CacheManager} 而无法启动。
  */

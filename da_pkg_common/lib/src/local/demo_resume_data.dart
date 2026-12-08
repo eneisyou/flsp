@@ -50,10 +50,7 @@ abstract final class DemoResumeData {
       organization: '计算机科学与技术 · 本科',
       role: '软件工程与分布式系统方向',
       icon: 'school',
-      highlights: <String>[
-        '系统学习数据结构、操作系统与计算机网络',
-        '主导校园开源社区与跨端工具开发',
-      ],
+      highlights: <String>['系统学习数据结构、操作系统与计算机网络', '主导校园开源社区与跨端工具开发'],
       cameraPreset: 'closeup_left',
       displayOrder: 1,
     ),
@@ -273,7 +270,8 @@ abstract final class DemoResumeData {
       company: 'Nebula AI Lab',
       role: 'Engineering Manager',
       messageType: 'GUESTBOOK',
-      content: '15 模块控制变量双栈 Monorepo 和 Spring AI 数字分身的工程化完成度很高，项目详情页的局域路由丝滑不闪屏。',
+      content:
+          '15 模块控制变量双栈 Monorepo 和 Spring AI 数字分身的工程化完成度很高，项目详情页的局域路由丝滑不闪屏。',
       approved: true,
       createdAt: DateTime.utc(2026, 3, 4, 14, 15),
     ),

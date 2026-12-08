@@ -48,7 +48,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * - 【调用链路】
  *   {@code TwinChatService} / {@code TwinResumeAiTools} → 本服务代理（外层 {@code @CircuitBreaker} → 内层 {@code @Retryable}）→
  *   {@link ResumeHttpClient#getBundle()} → 失败时转交 {@link #fallbackResumeBundle(Throwable)}；
- *   当简历微服务通过 RabbitMQ 广播变更时，{@code TwinResumeSyncListener} 会调用 {@link #evictCache()} 清空内存快照。
+ *   当简历微服务通过 CloudEvents 广播变更并经云端事件总线 HTTP Push 回调时，{@code TwinResumeEventController} 会调用 {@link #evictCache()} 清空内存快照。
  */
 // 【注解】@Slf4j（来自 Lombok）：生成日志对象 `log`，配合 `TwinTraceContext.currentTraceId()` 记录降级原因和缓存清理日志。
 @Slf4j
@@ -114,7 +114,7 @@ public class TwinKnowledgeService {
 
     /**
      * 【作用与原理】清空内存中缓存的最近一次简历快照。
-     * 【调用链路】由 {@code TwinResumeSyncListener#onResumeUpdated} 在收到 RabbitMQ 简历变更通知时调用，确保下一次问答拉取新数据。
+     * 【调用链路】由 {@code TwinResumeEventController#onResumeUpdated} 在收到 CloudEvents HTTP Push 简历变更通知时调用，确保下一次问答拉取新数据。
      */
     public void evictCache() {
         lastKnownBundle.set(null);

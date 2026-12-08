@@ -5,7 +5,9 @@
 // - 【作用与原理】
 //   本应用完全不引入 `get_it` 和 `injectable`，而是直接用 Riverpod 提供的 `@Riverpod(keepAlive: true)` 函数
 //   组成一张编译期检查的依赖关系图：
-//   1. 环境地址 Provider 读取编译期 `--dart-define=FLSP_ENV=prod`（默认 `'dev'`）决定连本地端口还是线上地址；
+//   1. 环境地址 Provider 优先读取编译期 `--dart-define=RESUME_API_BASE_URL` / `VISITOR_API_BASE_URL` /
+//      `TWIN_API_BASE_URL` 精准覆盖地址，未显式传入时再依据 `--dart-define=FLSP_ENV=prod`（默认 `'dev'`）
+//      决定连本地端口（8081/8082/8083）还是默认线上统一网关；
 //   2. `flspApiClientProvider` 监听三个地址 Provider，创建全应用共用的一份 `FlspApiClient`；
 //   3. 三个仓储 Provider 监听 `flspApiClientProvider`，分别创建并常驻缓存 `ResumeRepository`、`VisitorRepository`、`TwinRepository`；
 //   4. 五个业务用例 Provider 监听各自需要的仓储 Provider，创建并常驻缓存五个纯 Dart 业务用例，供页面状态控制器直接调用。
@@ -39,31 +41,55 @@ part 'data_providers.g.dart';
 /// 编译期环境标识常量：本地开发默认为 `'dev'`，线上打包时通过 `--dart-define=FLSP_ENV=prod` 切换为 `'prod'`。
 const String flspEnv = String.fromEnvironment('FLSP_ENV', defaultValue: 'dev');
 
-/// 提供简历微服务（`sp_svc_resume`）的基础访问地址，根据 `flspEnv` 在本地 `8081` 端口与线上网关之间切换。
+/// 编译期显式覆盖简历微服务地址：用于 CD 双云分别构建（谷歌云 Cloud Run 与阿里云 SAE 域名不同）或切换 8181 对照栈。
 ///
-/// 【依赖来源】无上游 Provider 依赖，直接读取当前文件常量 `flspEnv`；生成的 `resumeBaseUrlProvider` 由
+/// 【作用与原理】`String.fromEnvironment` 必须在 `const` 常量上下文中读取，Dart 编译器会在 Web/AOT 构建期
+/// 把 `--dart-define=RESUME_API_BASE_URL=...` 直接内联进产物，运行期零开销且完全符合纯静态前端多环境发布实践。
+const String resumeApiBaseUrlOverride = String.fromEnvironment(
+  'RESUME_API_BASE_URL',
+);
+
+/// 编译期显式覆盖访客互动微服务地址（未传时留空，自动按 `flspEnv` 回退到本地 8082 或默认线上网关）。
+const String visitorApiBaseUrlOverride = String.fromEnvironment(
+  'VISITOR_API_BASE_URL',
+);
+
+/// 编译期显式覆盖 AI 数字分身微服务地址（未传时留空，自动按 `flspEnv` 回退到本地 8083 或默认线上网关）。
+const String twinApiBaseUrlOverride = String.fromEnvironment(
+  'TWIN_API_BASE_URL',
+);
+
+/// 提供简历微服务（`sp_svc_resume`）的基础访问地址：优先使用 `--dart-define=RESUME_API_BASE_URL`，
+/// 未显式传入时再根据 `flspEnv` 在本地 `8081` 端口与线上网关之间切换。
+///
+/// 【依赖来源】直接读取当前文件编译期常量 `resumeApiBaseUrlOverride` 与 `flspEnv`；生成的 `resumeBaseUrlProvider` 由
 /// `flspApiClientProvider` 通过 `ref.watch(resumeBaseUrlProvider)` 读取。
 // 【注解】@Riverpod(keepAlive: true)（来自 `package:riverpod_annotation`）：让代码生成器产出一个常驻内存的
 //   `resumeBaseUrlProvider`，在整个应用运行期间保持缓存而不会因为短暂没有监听者就被释放。
 @Riverpod(keepAlive: true)
-String resumeBaseUrl(Ref ref) =>
-    flspEnv == 'prod' ? 'https://api.eneisyou.me' : 'http://localhost:8081';
+String resumeBaseUrl(Ref ref) => resumeApiBaseUrlOverride.isNotEmpty
+    ? resumeApiBaseUrlOverride
+    : (flspEnv == 'prod' ? 'https://api.eneisyou.me' : 'http://localhost:8081');
 
-/// 提供访客互动微服务（`sp_svc_visitor`）的基础访问地址，根据 `flspEnv` 在本地 `8082` 端口与线上网关之间切换。
+/// 提供访客互动微服务（`sp_svc_visitor`）的基础访问地址：优先使用 `--dart-define=VISITOR_API_BASE_URL`，
+/// 未显式传入时再根据 `flspEnv` 在本地 `8082` 端口与线上网关之间切换。
 ///
-/// 【依赖来源】直接读取当前文件常量 `flspEnv`；生成的 `visitorBaseUrlProvider` 由 `flspApiClientProvider` 订阅。
+/// 【依赖来源】直接读取当前文件编译期常量 `visitorApiBaseUrlOverride` 与 `flspEnv`；生成的 `visitorBaseUrlProvider` 由 `flspApiClientProvider` 订阅。
 // 【注解】@Riverpod(keepAlive: true)（来自 `package:riverpod_annotation`）：生成常驻内存的 `visitorBaseUrlProvider`。
 @Riverpod(keepAlive: true)
-String visitorBaseUrl(Ref ref) =>
-    flspEnv == 'prod' ? 'https://api.eneisyou.me' : 'http://localhost:8082';
+String visitorBaseUrl(Ref ref) => visitorApiBaseUrlOverride.isNotEmpty
+    ? visitorApiBaseUrlOverride
+    : (flspEnv == 'prod' ? 'https://api.eneisyou.me' : 'http://localhost:8082');
 
-/// 提供 AI 数字分身微服务（`sp_svc_twin`）的基础访问地址，根据 `flspEnv` 在本地 `8083` 端口与线上网关之间切换。
+/// 提供 AI 数字分身微服务（`sp_svc_twin`）的基础访问地址：优先使用 `--dart-define=TWIN_API_BASE_URL`，
+/// 未显式传入时再根据 `flspEnv` 在本地 `8083` 端口与线上网关之间切换。
 ///
-/// 【依赖来源】直接读取当前文件常量 `flspEnv`；生成的 `twinBaseUrlProvider` 由 `flspApiClientProvider` 订阅。
+/// 【依赖来源】直接读取当前文件编译期常量 `twinApiBaseUrlOverride` 与 `flspEnv`；生成的 `twinBaseUrlProvider` 由 `flspApiClientProvider` 订阅。
 // 【注解】@Riverpod(keepAlive: true)（来自 `package:riverpod_annotation`）：生成常驻内存的 `twinBaseUrlProvider`。
 @Riverpod(keepAlive: true)
-String twinBaseUrl(Ref ref) =>
-    flspEnv == 'prod' ? 'https://api.eneisyou.me' : 'http://localhost:8083';
+String twinBaseUrl(Ref ref) => twinApiBaseUrlOverride.isNotEmpty
+    ? twinApiBaseUrlOverride
+    : (flspEnv == 'prod' ? 'https://api.eneisyou.me' : 'http://localhost:8083');
 
 // 【分区】二、全局共享 HTTP 客户端与三大数据仓储
 

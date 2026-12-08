@@ -19,7 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>
  * - 所属层级：测试金字塔第三层 —— Repository 持久层轻量切片测试（{@code @DataJpaTest}）。
  * - 【作用与原理】
- *   只装配 JPA 实体扫描、Spring Data JPA 仓储接口、H2 数据源和 Liquibase，完全不启动 Controller、Service、Cache 和 RabbitMQ；
+ *   只装配 JPA 实体扫描、Spring Data JPA 仓储接口、H2 数据源和 Liquibase，完全不启动 Controller、Service、Cache 和云端事件适配器；
  *   启动极快，专门用来验证自定义 JPQL 检索、技能分类 {@code GROUP BY} 接口投影以及 Hibernate {@code @Version} 自动递增版本号。
  *   同时 {@code @DataJpaTest} 默认给每个测试方法套上自动回滚事务，用例结束后数据库改动自动撤销，不会互相污染。
  * - 【避坑提醒】

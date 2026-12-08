@@ -43,9 +43,10 @@ mybatis:
     map-underscore-to-camel-case: true
 
 # ==============================================================================
-# 【分区】五、测试期间关闭 RabbitMQ 通知，确保离线稳定运行
+# 【分区】五、测试期间保持本地零依赖 CloudEvents 模式，确保离线稳定运行
 # ==============================================================================
 me:
   eneisyou:
-    mq:
-      enabled: false
+    sp-lib-config:
+      messaging:
+        provider: local

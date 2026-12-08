@@ -5,11 +5,12 @@
 # - 【作用与原理】
 #   当全部 8 个 `sp_svc_*` 微服务启动并运行 `@SpringBootApplication`（内置 `@EnableAutoConfiguration`）时，
 #   Spring Boot 会自动扫描类路径中每个 Jar 包下的这个固定文件路径，把下面列出的自动配置类加载进来。
-#   这样下游微服务只要在依赖里引入 `sp_lib_config`，就会自动获得审计切面、全局异常处理与 CORS 跨域规则，
-#   完全不需要在每个微服务里手动写 `@Import`。
+#   这样下游微服务只要在依赖里引入 `sp_lib_config`，就会自动获得审计切面、全局异常处理、CORS 跨域规则
+#   以及双云 Serverless CloudEvents 事件适配器，完全不需要在每个微服务里手动写 `@Import`。
 # - 【规则级别】[框架强制] Spring Boot 2.x 时代使用的是 `META-INF/spring.factories`；
 #   从 Spring Boot 3.0 起旧文件已被移除，Spring Boot 4 强制要求使用当前这个固定路径，每行写一个全限定类名。
-# - 【调用链路】各微服务 `@SpringBootApplication` 启动 → 读取本清单 → 按条件加载下列 2 个配置类。
+# - 【调用链路】各微服务 `@SpringBootApplication` 启动 → 读取本清单 → 按条件加载下列 3 个配置类。
 # ==============================================================================
 me.eneisyou.sp_lib_config.autoconfigure.AuditAopAutoConfiguration
 me.eneisyou.sp_lib_config.autoconfigure.WebCommonAutoConfiguration
+me.eneisyou.sp_lib_config.autoconfigure.CloudMessagingAutoConfiguration

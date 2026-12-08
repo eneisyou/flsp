@@ -36,7 +36,7 @@
         </div>
 
         <div th:if="${!#lists.isEmpty(messages)}" class="overflow-x-auto">
-            <table class="w-full border-collapse text-left text-sm">
+            <table data-testid="visitors-table" class="w-full border-collapse text-left text-sm">
                 <thead>
                 <tr class="border-b border-line text-xs font-semibold tracking-wider text-muted uppercase">
                     <th class="px-3 py-3">访客信息</th>

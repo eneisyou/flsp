@@ -4,7 +4,7 @@
 # - 所属层级：访客互动微服务（纯 MyBatis 4.0.1 对照版本，默认端口 8182）-> 运行时配置层。
 # - 【作用与原理】
 #   集中声明本微服务的 HTTP 监听端口、Java 25 虚拟线程开关、PostgreSQL 数据源连接、
-#   Liquibase 迁移入口、MyBatis 蛇形列名自动转驼峰规则、RabbitMQ 连接参数与防刷限流阈值。
+#   Liquibase 迁移入口、MyBatis 蛇形列名自动转驼峰规则、双云 Serverless 事件配置与防刷限流阈值。
 # - 【对比学习】
 #   与端口 8082 的 sp_svc_visitor_jpa 相比，本文件完全移除了 spring.jpa 段落，改为配置 mybatis.configuration；
 #   两个服务共享同一个 PostgreSQL visitor 模式，通过一致的 Liquibase logicalFilePath 和业务配置键名实现无冲突共存与平滑互换。
@@ -20,7 +20,7 @@ server:
   shutdown: graceful
 
 # ==============================================================================
-# 【分区】二、Spring 核心配置（应用名、Java 25 虚拟线程、PostgreSQL、Liquibase、RabbitMQ）
+# 【分区】二、Spring 核心配置（应用名、Java 25 虚拟线程、PostgreSQL、Liquibase）
 # ==============================================================================
 spring:
   application:
@@ -38,19 +38,16 @@ spring:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/eneisyou_db?currentSchema=visitor}
     username: ${SPRING_DATASOURCE_USERNAME:eneisyou}
     password: ${SPRING_DATASOURCE_PASSWORD:dev_password}
+    hikari:
+      # 【避坑提醒】Serverless 弹性多实例共享小型云端 PostgreSQL 时收紧单实例最大连接数，防连接打满
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:5}
+      minimum-idle: ${DB_POOL_MIN_IDLE:1}
 
   # 【作用与原理】Liquibase 数据库结构迁移配置：启动时按序检查并执行 001 建表、002 开发演示数据与 003 独立审计表脚本。
   liquibase:
     change-log: classpath:db/changelog/db.changelog-master.yaml
     # 【作用与原理】本地默认启用 dev 上下文自动写入演示数据，线上生产环境传入 prod 跳过演示种子数据。
     contexts: ${LIQUIBASE_CONTEXTS:dev}
-
-  # 【作用与原理】RabbitMQ 连接参数；只有当下方 me.eneisyou.mq.enabled 为 true 时，VisitorEventConsumer 才会建立真实连接。
-  rabbitmq:
-    host: ${RABBITMQ_HOST:localhost}
-    port: ${RABBITMQ_PORT:5672}
-    username: ${RABBITMQ_USER:eneisyou}
-    password: ${RABBITMQ_PASSWORD:dev_password}
 
 # ==============================================================================
 # 【分区】三、MyBatis 4.0.1 全局映射配置（取代 JPA 版本的 spring.jpa 段落）
@@ -63,17 +60,21 @@ mybatis:
     map-underscore-to-camel-case: true
 
 # ==============================================================================
-# 【分区】四、业务自定义参数与开关（键名与 JPA 版本完全一致，环境变量可直接复用）
+# 【分区】四、双云 Serverless 事件配置与防刷限流参数（键名与 JPA 版本完全一致）
 # ==============================================================================
 me:
   eneisyou:
-    mq:
-      # 【作用与原理】默认关闭 RabbitMQ 消费连接，既方便无外部中间件快速本地启动，也适配按量缩容至零的无服务部署环境。
-      enabled: ${MQ_ENABLED:false}
-      # 【作用与原理】业务主题交换机名称，供 VisitorEventPublisher 发送访客留言事件并供消费端订阅。
-      exchange: me.eneisyou.events.exchange
-      # 【作用与原理】死信直连交换机名称，主队列消费失败被拒绝的消息会自动转发到这里，再进入死信队列等待排查。
-      dlx-exchange: me.eneisyou.dlx.exchange
+    sp-lib-config:
+      cors:
+        # 【作用与原理】允许跨域访问 `/api/**` 的前端域名白名单（英文逗号分隔），线上由 Terraform 自动注入双云前端域名。
+        allowed-origin-patterns: ${CORS_ALLOWED_ORIGINS:http://localhost:*,http://127.0.0.1:*}
+      messaging:
+        provider: ${MESSAGING_PROVIDER:local}
+        push-token: ${EVENT_PUSH_TOKEN:}
+        gcp:
+          project-id: ${GCP_PROJECT_ID:}
+        aliyun:
+          default-webhook-url: ${ALIYUN_EVENTBRIDGE_WEBHOOK_URL:}
     sp-svc-visitor:
       # 【作用与原理】单个客户端每分钟最多允许提交留言或面试邀约的次数，生产默认 10 次，测试配置压低为 3 次以验证 429 拦截。
       rate-limit-per-minute: ${VISITOR_RATE_LIMIT_PER_MINUTE:10}

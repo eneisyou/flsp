@@ -157,7 +157,7 @@ public class TwinChatService {
             toolsUsed.add(outcome.toolName());
             degraded = degraded || outcome.degraded();
             answer = outcome.answer();
-        } else if (containsAny(normalized, "架构", "微服务", "monorepo", "graalvm", "serverless", "liquibase", "rabbitmq", "architecture")) {
+        } else if (containsAny(normalized, "架构", "微服务", "monorepo", "graalvm", "serverless", "liquibase", "cloudevents", "pubsub", "eventbridge", "architecture")) {
             answer = formatArchitectureAnswer(bundle);
         } else if (containsAny(normalized, "经历", "履历", "工作", "背景", "experience", "career", "timeline")) {
             answer = formatExperienceAnswer(bundle);
@@ -275,7 +275,7 @@ public class TwinChatService {
                 flsp 采用平铺式双栈 Monorepo 架构：
                 - 前后端公共库对称拆分：后端 ja_lib_common / sp_lib_config 对应前端 da_pkg_common / fl_pkg_widget。
                 - 数字分身双路线对照：sp_svc_twin_vt（Java 25 虚拟线程 + ScopedValue + Spring 7 原生 @Retryable/@ConcurrencyLimit 混搭 Resilience4j 熔断）与 sp_svc_twin_r4j（经典平台线程 + Resilience4j 完整四件套），两者统一使用 StringRedisTemplate + Jackson 3 JSON 会话管理。
-                - 云原生工程实践：Liquibase 版本化建表迁移、@HttpExchange 跨服务接口调用、RabbitMQ 条件开关降级与 GraalVM Native 容器镜像。
+                - 云原生工程实践：Liquibase 版本化建表迁移、@HttpExchange 跨服务接口调用、六边形端口 + CNCF CloudEvents 1.0 双云 Serverless 事件切换（GCP Pub/Sub ↔ 阿里云 EventBridge）与 GraalVM Native 容器镜像。
                 相关核心项目：
                 - %s""".formatted(highlighted.isEmpty() ? "flsp 全栈 3D 叙事作品集平台" : highlighted);
     }

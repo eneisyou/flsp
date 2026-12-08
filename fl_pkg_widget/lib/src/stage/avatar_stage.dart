@@ -168,8 +168,10 @@ class ScrollytellingViewport extends StatelessWidget {
                 final size = MediaQuery.sizeOf(context);
                 if (size.width <= 0 || size.height <= 0) return;
                 // 把 `[0, width]` 与 `[0, height]` 线性换算到 `[-1.0, +1.0]`，使屏幕正中心对应 `(0, 0)`。
-                final nx = ((event.position.dx / size.width) * 2.0 - 1.0)
-                    .clamp(-1.0, 1.0);
+                final nx = ((event.position.dx / size.width) * 2.0 - 1.0).clamp(
+                  -1.0,
+                  1.0,
+                );
                 final ny = ((event.position.dy / size.height) * 2.0 - 1.0)
                     .clamp(-1.0, 1.0);
                 onPointerNormalized!(Offset(nx, ny));
@@ -185,9 +187,7 @@ class ScrollytellingViewport extends StatelessWidget {
 /// 开箱即用的 7 层 Canvas 矢量 2.5D 视差人物舞台引擎，支持黑·青·橙渐变背景、双散景氛围光、
 /// 实时鼠标瞳孔追踪、Stage 2 多机位环绕特写、Stage 3 拉远停靠、AI 发言脉冲光环与电影胶片细颗粒。
 class InteractiveStylizedAvatarStage implements AvatarStageRenderer {
-  const InteractiveStylizedAvatarStage({
-    this.compactMobileDock = false,
-  });
+  const InteractiveStylizedAvatarStage({this.compactMobileDock = false});
 
   /// 为 `true`（移动端 `<768px` 的 Stage 4）时，把人物停靠到顶部居中 30% 视窗，而不是桌面端左侧 28%。
   final bool compactMobileDock;
@@ -523,7 +523,9 @@ class _StylizedAvatarStagePainter extends CustomPainter {
     final innerPaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 0.9
-      ..color = tokens.accentCyan.withValues(alpha: 0.24 + speakingPulse * 0.25);
+      ..color = tokens.accentCyan.withValues(
+        alpha: 0.24 + speakingPulse * 0.25,
+      );
     canvas.drawOval(innerRect, innerPaint);
 
     // 沿内环椭圆参数方程 `(a·cos θ, b·sin θ)` 匀速公转的暖橙发光卫星光点（内核实点 + 外层光晕）
@@ -599,11 +601,7 @@ class _StylizedAvatarStagePainter extends CustomPainter {
       ..shader = ui.Gradient.linear(
         Offset(center.dx - r * 1.3, center.dy + r * 0.8),
         Offset(center.dx + r * 1.3, center.dy + r * 1.8),
-        const <Color>[
-          Color(0xFF0E2A33),
-          Color(0xFF143C47),
-          Color(0xFF28211C),
-        ],
+        const <Color>[Color(0xFF0E2A33), Color(0xFF143C47), Color(0xFF28211C)],
         const <double>[0.0, 0.56, 1.0],
       );
     canvas.drawPath(shoulderPath, jacketPaint);
@@ -750,11 +748,7 @@ class _StylizedAvatarStagePainter extends CustomPainter {
       ..shader = ui.Gradient.linear(
         Offset(headRect.left, headRect.top),
         Offset(headRect.right, headCenter.dy),
-        const <Color>[
-          Color(0xFF0E232B),
-          Color(0xFF1A3A44),
-          Color(0xFF4A3122),
-        ],
+        const <Color>[Color(0xFF0E232B), Color(0xFF1A3A44), Color(0xFF4A3122)],
         const <double>[0.0, 0.62, 1.0],
       );
     canvas.drawPath(hairPath, hairPaint);
@@ -774,7 +768,10 @@ class _StylizedAvatarStagePainter extends CustomPainter {
       );
     canvas.drawArc(
       Rect.fromCenter(
-        center: Offset(headCenter.dx + featureShiftX * 0.18, headRect.top + r * 0.16),
+        center: Offset(
+          headCenter.dx + featureShiftX * 0.18,
+          headRect.top + r * 0.16,
+        ),
         width: r * 1.15,
         height: r * 0.48,
       ),
@@ -787,8 +784,14 @@ class _StylizedAvatarStagePainter extends CustomPainter {
     // 5.7 灵动双眼 + 实时鼠标瞳孔追踪（侧脸时两眼间距随 `1 - |yaw| * 0.22` 自然透视收近，远侧眼水平压扁）
     final eyeY = headCenter.dy + r * 0.02 + featureShiftY;
     final eyeSpacing = r * 0.34 * (1.0 - yaw.abs() * 0.22);
-    final leftEyeCenter = Offset(headCenter.dx - eyeSpacing + featureShiftX, eyeY);
-    final rightEyeCenter = Offset(headCenter.dx + eyeSpacing + featureShiftX, eyeY);
+    final leftEyeCenter = Offset(
+      headCenter.dx - eyeSpacing + featureShiftX,
+      eyeY,
+    );
+    final rightEyeCenter = Offset(
+      headCenter.dx + eyeSpacing + featureShiftX,
+      eyeY,
+    );
 
     final pupilOffset = Offset(
       state.pointerOffset.dx * r * 0.055 + yaw * r * 0.03,
@@ -826,14 +829,22 @@ class _StylizedAvatarStagePainter extends CustomPainter {
       );
     canvas.drawRRect(
       RRect.fromRectAndRadius(
-        Rect.fromCenter(center: leftEyeCenter, width: r * 0.46, height: r * 0.34),
+        Rect.fromCenter(
+          center: leftEyeCenter,
+          width: r * 0.46,
+          height: r * 0.34,
+        ),
         Radius.circular(r * 0.11),
       ),
       glassesPaint,
     );
     canvas.drawRRect(
       RRect.fromRectAndRadius(
-        Rect.fromCenter(center: rightEyeCenter, width: r * 0.46, height: r * 0.34),
+        Rect.fromCenter(
+          center: rightEyeCenter,
+          width: r * 0.46,
+          height: r * 0.34,
+        ),
         Radius.circular(r * 0.11),
       ),
       glassesPaint,
@@ -846,10 +857,7 @@ class _StylizedAvatarStagePainter extends CustomPainter {
 
     // 5.9 立体鼻梁与鼻尖曲线（采用 1.08~1.24 倍超前视差位移，突出面部中轴 Z 轴立体感）
     final nosePath = Path()
-      ..moveTo(
-        headCenter.dx + featureShiftX * 1.08,
-        eyeY + r * 0.05,
-      )
+      ..moveTo(headCenter.dx + featureShiftX * 1.08, eyeY + r * 0.05)
       ..quadraticBezierTo(
         headCenter.dx + featureShiftX * 1.24 + yaw * r * 0.08,
         eyeY + r * 0.26,
@@ -885,11 +893,7 @@ class _StylizedAvatarStagePainter extends CustomPainter {
       );
       // 口部下方柔和荧光青声波反馈弧
       canvas.drawArc(
-        Rect.fromCenter(
-          center: mouthCenter,
-          width: r * 0.42,
-          height: r * 0.22,
-        ),
+        Rect.fromCenter(center: mouthCenter, width: r * 0.42, height: r * 0.22),
         0.15,
         math.pi - 0.3,
         false,
@@ -933,7 +937,11 @@ class _StylizedAvatarStagePainter extends CustomPainter {
 
     // 暖白巩膜（避开刺眼纯白，贴合整体电影暖调）
     canvas.drawOval(
-      Rect.fromCenter(center: Offset.zero, width: radius * 2.1, height: radius * 1.75),
+      Rect.fromCenter(
+        center: Offset.zero,
+        width: radius * 2.1,
+        height: radius * 1.75,
+      ),
       Paint()..color = const Color(0xFFF4F1EA),
     );
 
@@ -1040,8 +1048,8 @@ class FrameSequenceAvatarStage implements AvatarStageRenderer {
       return fallback.buildStage(context, state);
     }
     // 组合 Stage 2 环绕权重（78%）与 Stage 3 停靠权重（22%）得到 `0.0..1.0` 的归一化帧索引。
-    final normalized =
-        (state.orbitProgress * 0.78 + state.dockProgress * 0.22).clamp(0.0, 1.0);
+    final normalized = (state.orbitProgress * 0.78 + state.dockProgress * 0.22)
+        .clamp(0.0, 1.0);
     final frameIndex = (normalized * (frames.length - 1)).round();
     // 【Widget】RepaintBoundary（Flutter 官方独立绘制缓存边界）：把全屏位图帧绘制隔离在独立图层内，避免连累上层文字和按钮重绘。
     return RepaintBoundary(

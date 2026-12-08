@@ -708,12 +708,7 @@ class _Stage1IntroOverlay extends StatelessWidget {
           alignment: Alignment.bottomCenter,
           // 【Widget】Padding（Flutter 官方留白组件）：按移动端和桌面端分别设置底部和左右安全边距。
           child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              24,
-              0,
-              24,
-              isMobile ? 34 : 52,
-            ),
+            padding: EdgeInsets.fromLTRB(24, 0, 24, isMobile ? 34 : 52),
             // 【Widget】ConstrainedBox（Flutter 官方尺寸上限约束器）：把开场简介区域最宽封顶在 680 像素，保持宽屏构图平衡。
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 680),
@@ -814,9 +809,7 @@ class _StateArchitectureBadge extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(999),
         color: tokens.obsidian.withValues(alpha: 0.72),
-        border: Border.all(
-          color: tokens.accentCyan.withValues(alpha: 0.34),
-        ),
+        border: Border.all(color: tokens.accentCyan.withValues(alpha: 0.34)),
       ),
       // 【Widget】Row（Flutter 官方水平线性布局）：紧凑并排发光状态圆点与等宽架构名称文字。
       child: Row(

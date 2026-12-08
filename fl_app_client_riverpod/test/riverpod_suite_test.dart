@@ -80,296 +80,269 @@ void main() {
   }
 
   group('ResumeSnapshotNotifier & Derived Providers', () {
-    test(
-      'loads sorted ResumeOverviewResult via LoadResumeOverviewUseCase and supports manual refresh',
-      () async {
-        when(() => resumeRepository.loadResumeSnapshot()).thenAnswer(
-          (_) async => const ResumeLoadResult(
-            bundle: DemoResumeData.bundle,
-            analytics: DemoResumeData.analytics,
-            isDemoMode: false,
-          ),
-        );
+    test('loads sorted ResumeOverviewResult via LoadResumeOverviewUseCase and supports manual refresh', () async {
+      when(() => resumeRepository.loadResumeSnapshot()).thenAnswer(
+        (_) async => const ResumeLoadResult(
+          bundle: DemoResumeData.bundle,
+          analytics: DemoResumeData.analytics,
+          isDemoMode: false,
+        ),
+      );
 
-        final container = createContainer();
-        final loaded = await container.read(resumeSnapshotProvider.future);
-        expect(loaded.bundle.profile.fullName, 'Eneisyou');
-        expect(loaded.isDemoMode, isFalse);
-        expect(loaded.skillCategories.first, '全部');
-        // 验证技能已经过 `LoadResumeOverviewUseCase` 按熟练度降序排列。
-        for (var i = 1; i < loaded.bundle.skills.length; i++) {
-          expect(
-            loaded.bundle.skills[i - 1].proficiency,
-            greaterThanOrEqualTo(loaded.bundle.skills[i].proficiency),
-          );
-        }
-
-        // 模拟后续后端不可达时手动触发刷新，验证切回离线演示模式并附带提示文案。
-        when(() => resumeRepository.loadResumeSnapshot()).thenAnswer(
-          (_) async => const ResumeLoadResult(
-            bundle: DemoResumeData.bundle,
-            analytics: DemoResumeData.analytics,
-            isDemoMode: true,
-            notice: ResumeRepository.demoFallbackNotice,
-          ),
-        );
-        await container.read(resumeSnapshotProvider.notifier).refresh();
-
-        final refreshed = container.read(resumeSnapshotProvider).value;
-        expect(refreshed?.isDemoMode, isTrue);
-        expect(refreshed?.notice, ResumeRepository.demoFallbackNotice);
-      },
-    );
-
-    test(
-      'filteredSkillsProvider automatically recomputes via FilterSkillsByCategoryUseCase when category changes',
-      () async {
-        when(() => resumeRepository.loadResumeSnapshot()).thenAnswer(
-          (_) async => const ResumeLoadResult(
-            bundle: DemoResumeData.bundle,
-            analytics: DemoResumeData.analytics,
-            isDemoMode: false,
-          ),
-        );
-
-        final container = createContainer();
-        await container.read(resumeSnapshotProvider.future);
-
-        // 保持 `filteredSkillsProvider` 处于活跃订阅状态，验证上游分类切换时自动重算。
-        final subscription = container.listen<List<SkillDto>>(
-          filteredSkillsProvider,
-          (_, _) {},
-          fireImmediately: true,
-        );
-        addTearDown(subscription.close);
-
-        expect(subscription.read().length, DemoResumeData.skills.length);
-
-        // 选中某个具体技能分类后，仅保留该分类的技能且仍按熟练度降序排列。
-        final targetCategory = DemoResumeData.skills.first.category;
-        container
-            .read(selectedSkillCategoryProvider.notifier)
-            .select(targetCategory);
-        final filtered = subscription.read();
-        expect(filtered, isNotEmpty);
+      final container = createContainer();
+      final loaded = await container.read(resumeSnapshotProvider.future);
+      expect(loaded.bundle.profile.fullName, 'Eneisyou');
+      expect(loaded.isDemoMode, isFalse);
+      expect(loaded.skillCategories.first, '全部');
+      // 验证技能已经过 `LoadResumeOverviewUseCase` 按熟练度降序排列。
+      for (var i = 1; i < loaded.bundle.skills.length; i++) {
         expect(
-          filtered.every((skill) => skill.category == targetCategory),
-          isTrue,
+          loaded.bundle.skills[i - 1].proficiency,
+          greaterThanOrEqualTo(loaded.bundle.skills[i].proficiency),
         );
+      }
 
-        // 选中 `'全部'` 或传入 `null` 时，均恢复展示全部技能。
-        container.read(selectedSkillCategoryProvider.notifier).select('全部');
-        expect(subscription.read().length, DemoResumeData.skills.length);
+      // 模拟后续后端不可达时手动触发刷新，验证切回离线演示模式并附带提示文案。
+      when(() => resumeRepository.loadResumeSnapshot()).thenAnswer(
+        (_) async => const ResumeLoadResult(
+          bundle: DemoResumeData.bundle,
+          analytics: DemoResumeData.analytics,
+          isDemoMode: true,
+          notice: ResumeRepository.demoFallbackNotice,
+        ),
+      );
+      await container.read(resumeSnapshotProvider.notifier).refresh();
 
-        container.read(selectedSkillCategoryProvider.notifier).select(null);
-        expect(subscription.read().length, DemoResumeData.skills.length);
-      },
-    );
+      final refreshed = container.read(resumeSnapshotProvider).value;
+      expect(refreshed?.isDemoMode, isTrue);
+      expect(refreshed?.notice, ResumeRepository.demoFallbackNotice);
+    });
 
-    test(
-      'projectBySlugProvider(slug) resolves matching project and returns null for unknown slug',
-      () async {
-        when(() => resumeRepository.loadResumeSnapshot()).thenAnswer(
-          (_) async => const ResumeLoadResult(
-            bundle: DemoResumeData.bundle,
-            analytics: DemoResumeData.analytics,
-            isDemoMode: false,
-          ),
-        );
+    test('filteredSkillsProvider automatically recomputes via FilterSkillsByCategoryUseCase when category changes', () async {
+      when(() => resumeRepository.loadResumeSnapshot()).thenAnswer(
+        (_) async => const ResumeLoadResult(
+          bundle: DemoResumeData.bundle,
+          analytics: DemoResumeData.analytics,
+          isDemoMode: false,
+        ),
+      );
 
-        final container = createContainer();
-        await container.read(resumeSnapshotProvider.future);
+      final container = createContainer();
+      await container.read(resumeSnapshotProvider.future);
 
-        final existingSlug = DemoResumeData.projects.first.slug;
-        final matched = container.read(projectBySlugProvider(existingSlug));
-        final missing = container.read(
-          projectBySlugProvider('non-existent-project-slug'),
-        );
+      // 保持 `filteredSkillsProvider` 处于活跃订阅状态，验证上游分类切换时自动重算。
+      final subscription = container.listen<List<SkillDto>>(
+        filteredSkillsProvider,
+        (_, _) {},
+        fireImmediately: true,
+      );
+      addTearDown(subscription.close);
 
-        expect(matched, isNotNull);
-        expect(matched?.slug, existingSlug);
-        expect(missing, isNull);
-      },
-    );
+      expect(subscription.read().length, DemoResumeData.skills.length);
+
+      // 选中某个具体技能分类后，仅保留该分类的技能且仍按熟练度降序排列。
+      final targetCategory = DemoResumeData.skills.first.category;
+      container
+          .read(selectedSkillCategoryProvider.notifier)
+          .select(targetCategory);
+      final filtered = subscription.read();
+      expect(filtered, isNotEmpty);
+      expect(
+        filtered.every((skill) => skill.category == targetCategory),
+        isTrue,
+      );
+
+      // 选中 `'全部'` 或传入 `null` 时，均恢复展示全部技能。
+      container.read(selectedSkillCategoryProvider.notifier).select('全部');
+      expect(subscription.read().length, DemoResumeData.skills.length);
+
+      container.read(selectedSkillCategoryProvider.notifier).select(null);
+      expect(subscription.read().length, DemoResumeData.skills.length);
+    });
+
+    test('projectBySlugProvider(slug) resolves matching project and returns null for unknown slug', () async {
+      when(() => resumeRepository.loadResumeSnapshot()).thenAnswer(
+        (_) async => const ResumeLoadResult(
+          bundle: DemoResumeData.bundle,
+          analytics: DemoResumeData.analytics,
+          isDemoMode: false,
+        ),
+      );
+
+      final container = createContainer();
+      await container.read(resumeSnapshotProvider.future);
+
+      final existingSlug = DemoResumeData.projects.first.slug;
+      final matched = container.read(projectBySlugProvider(existingSlug));
+      final missing = container.read(
+        projectBySlugProvider('non-existent-project-slug'),
+      );
+
+      expect(matched, isNotNull);
+      expect(matched?.slug, existingSlug);
+      expect(missing, isNull);
+    });
   });
 
   group('VisitorNotifier', () {
-    test(
-      'validates inquiry via SubmitVisitorInquiryUseCase, submits valid message, and clears feedback cleanly',
-      () async {
-        when(() => visitorRepository.loadInitialData()).thenAnswer(
-          (_) async => VisitorInitialResult(
-            messages: DemoResumeData.visitorMessages,
-            projectStats: DemoResumeData.initialProjectStats,
-            isDemoMode: false,
-          ),
-        );
-        final created = VisitorMessageDto(
-          id: 202,
-          visitorName: 'Carol',
-          company: 'RiverLabs',
-          content: 'Riverpod 的原生依赖图和派生状态非常顺手！',
-          approved: true,
-          createdAt: DateTime(2026, 12, 3),
-        );
-        when(() => visitorRepository.submitMessageDetailed(any())).thenAnswer(
-          (_) async => VisitorSubmitResult(
-            message: created,
-            isDemoMode: false,
-            feedbackMessage: VisitorRepository.remoteSubmitFeedback,
-          ),
-        );
+    test('validates inquiry via SubmitVisitorInquiryUseCase, submits valid message, and clears feedback cleanly', () async {
+      when(() => visitorRepository.loadInitialData()).thenAnswer(
+        (_) async => VisitorInitialResult(
+          messages: DemoResumeData.visitorMessages,
+          projectStats: DemoResumeData.initialProjectStats,
+          isDemoMode: false,
+        ),
+      );
+      final created = VisitorMessageDto(
+        id: 202,
+        visitorName: 'Carol',
+        company: 'RiverLabs',
+        content: 'Riverpod 的原生依赖图和派生状态非常顺手！',
+        approved: true,
+        createdAt: DateTime(2026, 12, 3),
+      );
+      when(() => visitorRepository.submitMessageDetailed(any())).thenAnswer(
+        (_) async => VisitorSubmitResult(
+          message: created,
+          isDemoMode: false,
+          feedbackMessage: VisitorRepository.remoteSubmitFeedback,
+        ),
+      );
 
-        final container = createContainer();
-        await container.read(visitorProvider.notifier).loadInitial();
-        expect(
-          container.read(visitorProvider).messages.length,
-          DemoResumeData.visitorMessages.length,
-        );
+      final container = createContainer();
+      await container.read(visitorProvider.notifier).loadInitial();
+      expect(
+        container.read(visitorProvider).messages.length,
+        DemoResumeData.visitorMessages.length,
+      );
 
-        // 先提交空白称呼，验证被 `SubmitVisitorInquiryUseCase` 拦截且不调用仓储、不污染留言列表。
-        await container
-            .read(visitorProvider.notifier)
-            .submitMessage(
-              const SubmitVisitorMessageRequest(
-                visitorName: '   ',
-                content: '缺少称呼的测试留言',
-              ),
-            );
-        expect(
-          container.read(visitorProvider).messages.length,
-          DemoResumeData.visitorMessages.length,
-        );
-        expect(
-          container.read(visitorProvider).feedbackMessage,
-          '请填写您的称呼后再提交留言。',
-        );
-        verifyNever(() => visitorRepository.submitMessageDetailed(any()));
+      // 先提交空白称呼，验证被 `SubmitVisitorInquiryUseCase` 拦截且不调用仓储、不污染留言列表。
+      await container
+          .read(visitorProvider.notifier)
+          .submitMessage(
+            const SubmitVisitorMessageRequest(
+              visitorName: '   ',
+              content: '缺少称呼的测试留言',
+            ),
+          );
+      expect(
+        container.read(visitorProvider).messages.length,
+        DemoResumeData.visitorMessages.length,
+      );
+      expect(container.read(visitorProvider).feedbackMessage, '请填写您的称呼后再提交留言。');
+      verifyNever(() => visitorRepository.submitMessageDetailed(any()));
 
-        // 再提交合法留言，验证裁剪后成功写入列表最顶端并返回后端提示语。
-        await container
-            .read(visitorProvider.notifier)
-            .submitMessage(
-              const SubmitVisitorMessageRequest(
-                visitorName: '  Carol  ',
-                company: ' RiverLabs ',
-                content: ' Riverpod 的原生依赖图和派生状态非常顺手！ ',
-              ),
-            );
-        expect(
-          container.read(visitorProvider).messages.first.visitorName,
-          'Carol',
-        );
-        expect(
-          container.read(visitorProvider).feedbackMessage,
-          VisitorRepository.remoteSubmitFeedback,
-        );
+      // 再提交合法留言，验证裁剪后成功写入列表最顶端并返回后端提示语。
+      await container
+          .read(visitorProvider.notifier)
+          .submitMessage(
+            const SubmitVisitorMessageRequest(
+              visitorName: '  Carol  ',
+              company: ' RiverLabs ',
+              content: ' Riverpod 的原生依赖图和派生状态非常顺手！ ',
+            ),
+          );
+      expect(
+        container.read(visitorProvider).messages.first.visitorName,
+        'Carol',
+      );
+      expect(
+        container.read(visitorProvider).feedbackMessage,
+        VisitorRepository.remoteSubmitFeedback,
+      );
 
-        container.read(visitorProvider.notifier).clearFeedback();
-        expect(container.read(visitorProvider).feedbackMessage, isNull);
-      },
-    );
+      container.read(visitorProvider.notifier).clearFeedback();
+      expect(container.read(visitorProvider).feedbackMessage, isNull);
+    });
 
-    test(
-      'optimistically increments project like count via ToggleProjectLikeUseCase and reconciles with server stats',
-      () async {
-        when(
-          () => visitorRepository.likeProject(
-            'flsp-monorepo',
-            fallback: any(named: 'fallback'),
-          ),
-        ).thenAnswer(
-          (_) async => const ProjectLikeStatsDto(
-            projectSlug: 'flsp-monorepo',
-            likeCount: 33,
-            viewCount: 210,
-          ),
-        );
+    test('optimistically increments project like count via ToggleProjectLikeUseCase and reconciles with server stats', () async {
+      when(
+        () => visitorRepository.likeProject(
+          'flsp-monorepo',
+          fallback: any(named: 'fallback'),
+        ),
+      ).thenAnswer(
+        (_) async => const ProjectLikeStatsDto(
+          projectSlug: 'flsp-monorepo',
+          likeCount: 33,
+          viewCount: 210,
+        ),
+      );
 
-        final container = createContainer();
-        final emittedStates = <VisitorState>[];
-        final sub = container.listen<VisitorState>(
-          visitorProvider,
-          (_, next) => emittedStates.add(next),
-        );
-        addTearDown(sub.close);
+      final container = createContainer();
+      final emittedStates = <VisitorState>[];
+      final sub = container.listen<VisitorState>(
+        visitorProvider,
+        (_, next) => emittedStates.add(next),
+      );
+      addTearDown(sub.close);
 
-        await container
-            .read(visitorProvider.notifier)
-            .likeProject('flsp-monorepo');
+      await container
+          .read(visitorProvider.notifier)
+          .likeProject('flsp-monorepo');
 
-        // 断言依次经历了“本地立即加一”和“后端真实点赞数 33 覆盖对齐”两个状态。
-        expect(emittedStates.length, 2);
-        expect(emittedStates.first.likedSlugs, contains('flsp-monorepo'));
-        expect(
-          emittedStates.first.projectStats['flsp-monorepo']?.likeCount,
-          1,
-        );
-        expect(
-          emittedStates.last.projectStats['flsp-monorepo']?.likeCount,
-          33,
-        );
-      },
-    );
+      // 断言依次经历了“本地立即加一”和“后端真实点赞数 33 覆盖对齐”两个状态。
+      expect(emittedStates.length, 2);
+      expect(emittedStates.first.likedSlugs, contains('flsp-monorepo'));
+      expect(emittedStates.first.projectStats['flsp-monorepo']?.likeCount, 1);
+      expect(emittedStates.last.projectStats['flsp-monorepo']?.likeCount, 33);
+    });
   });
 
   group('TwinChatNotifier', () {
-    test(
-      'ignores blank questions, flips isThinking via AskDigitalTwinUseCase, and resets cleanly',
-      () async {
-        when(
-          () => twinRepository.ask(
-            message: '为什么选择 Riverpod？',
-            sessionId: any(named: 'sessionId'),
-          ),
-        ).thenAnswer(
-          (_) async => const TwinReplyResult(
-            reply: 'Riverpod 原生整合编译期安全依赖注入、AsyncValue 与派生组合状态。',
-            sessionId: 'session-riverpod-1',
-            provider: 'spring-ai-2.0',
-            suggestedQuestions: TwinRepository.defaultSuggestedQuestions,
-            isDemoMode: false,
-            toolsUsed: <String>['queryResumeBundle'],
-          ),
-        );
+    test('ignores blank questions, flips isThinking via AskDigitalTwinUseCase, and resets cleanly', () async {
+      when(
+        () => twinRepository.ask(
+          message: '为什么选择 Riverpod？',
+          sessionId: any(named: 'sessionId'),
+        ),
+      ).thenAnswer(
+        (_) async => const TwinReplyResult(
+          reply: 'Riverpod 原生整合编译期安全依赖注入、AsyncValue 与派生组合状态。',
+          sessionId: 'session-riverpod-1',
+          provider: 'spring-ai-2.0',
+          suggestedQuestions: TwinRepository.defaultSuggestedQuestions,
+          isDemoMode: false,
+          toolsUsed: <String>['queryResumeBundle'],
+        ),
+      );
 
-        final container = createContainer();
-        final emittedStates = <TwinChatState>[];
-        final sub = container.listen<TwinChatState>(
-          twinChatProvider,
-          (_, next) => emittedStates.add(next),
-        );
-        addTearDown(sub.close);
+      final container = createContainer();
+      final emittedStates = <TwinChatState>[];
+      final sub = container.listen<TwinChatState>(
+        twinChatProvider,
+        (_, next) => emittedStates.add(next),
+      );
+      addTearDown(sub.close);
 
-        // 纯空白提问应被 `AskDigitalTwinUseCase.buildUserEntry` 拦下，不发出状态变更也不调仓储。
-        await container.read(twinChatProvider.notifier).askQuestion('   ');
-        expect(emittedStates, isEmpty);
-        verifyNever(
-          () => twinRepository.ask(
-            message: any(named: 'message'),
-            sessionId: any(named: 'sessionId'),
-          ),
-        );
+      // 纯空白提问应被 `AskDigitalTwinUseCase.buildUserEntry` 拦下，不发出状态变更也不调仓储。
+      await container.read(twinChatProvider.notifier).askQuestion('   ');
+      expect(emittedStates, isEmpty);
+      verifyNever(
+        () => twinRepository.ask(
+          message: any(named: 'message'),
+          sessionId: any(named: 'sessionId'),
+        ),
+      );
 
-        await container
-            .read(twinChatProvider.notifier)
-            .askQuestion('  为什么选择 Riverpod？  ');
+      await container
+          .read(twinChatProvider.notifier)
+          .askQuestion('  为什么选择 Riverpod？  ');
 
-        expect(emittedStates.length, 2);
-        expect(emittedStates.first.isThinking, isTrue);
-        expect(emittedStates.first.messages.length, 2);
-        expect(emittedStates.first.messages.last.content, '为什么选择 Riverpod？');
-        expect(emittedStates.last.isThinking, isFalse);
-        expect(emittedStates.last.sessionId, 'session-riverpod-1');
-        expect(emittedStates.last.messages.length, 3);
-        expect(
-          emittedStates.last.messages.last.content,
-          contains('Riverpod 原生整合'),
-        );
+      expect(emittedStates.length, 2);
+      expect(emittedStates.first.isThinking, isTrue);
+      expect(emittedStates.first.messages.length, 2);
+      expect(emittedStates.first.messages.last.content, '为什么选择 Riverpod？');
+      expect(emittedStates.last.isThinking, isFalse);
+      expect(emittedStates.last.sessionId, 'session-riverpod-1');
+      expect(emittedStates.last.messages.length, 3);
+      expect(
+        emittedStates.last.messages.last.content,
+        contains('Riverpod 原生整合'),
+      );
 
-        container.read(twinChatProvider.notifier).resetConversation();
-        expect(container.read(twinChatProvider), TwinChatNotifier.initialState);
-      },
-    );
+      container.read(twinChatProvider.notifier).resetConversation();
+      expect(container.read(twinChatProvider), TwinChatNotifier.initialState);
+    });
   });
 }

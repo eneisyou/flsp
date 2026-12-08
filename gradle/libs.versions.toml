@@ -14,7 +14,7 @@
 
 # ==============================================================================
 # 【分区】一、集中版本号常量（[versions]）
-# 【作用与原理】把版本号抽到顶部集中管理，日后升级框架版本只需修改对应一行。
+# 【作用与原理】把版本号抽到顶部集中管理，日后升级框架或静态检查工具版本只需修改对应一行。
 # ==============================================================================
 [versions]
 java = "25"                  # Java 25 LTS（虚拟线程、正式转正的 ScopedValue、Record 与 switch 模式匹配）
@@ -28,6 +28,11 @@ thymeleafLayout = "3.4.0"    # Thymeleaf 页面布局继承方言（供 sp_svc_a
 mybatisSpringBoot = "4.0.1"  # MyBatis Spring Boot 4 官方适配版（供 sp_svc_resume_mybatis 与 sp_svc_visitor_mybatis 使用）
 resilience4j = "2.4.0"       # Resilience4j Spring Boot 4 原生 Starter（供 sp_svc_twin_r4j 四件套与 sp_svc_twin_vt 熔断使用）
 springAi = "2.0.3"           # Spring AI 2.0 正式版版本清单（原生适配 Spring Boot 4 + Jackson 3，供双数字分身 @Tool 使用）
+spotless = "8.12.0"          # Spotless Gradle 9 兼容版代码格式校验插件（用于清理无用 import、行尾空格与统一缩进）
+spotbugsPlugin = "6.5.15"    # SpotBugs Gradle 插件（驱动字节码级缺陷静态检查）
+spotbugsEngine = "4.10.5"    # SpotBugs 分析核心引擎（原生兼容 Java 25 class file major version 69 字节码）
+jacoco = "0.8.16"            # JaCoCo 测试覆盖率统计引擎（0.8.15+ 起完整支持 Java 25 字节码）
+playwright = "1.65.2"        # Microsoft 官方 Playwright for Java（零 Node.js 驱动真实 Chromium 验证双路线 SSR 管理后台）
 
 # ==============================================================================
 # 【分区】二、第三方依赖坐标清单（[libraries]）
@@ -47,8 +52,9 @@ jakarta-validation-api = { module = "jakarta.validation:jakarta.validation-api",
 # 【避坑提醒】Spring Boot 4 把老版本里的大包拆成了更细的模块化 Starter，以减小原生镜像体积：
 #   - 旧 `spring-boot-starter-web`  → 新 `spring-boot-starter-webmvc`
 #   - 旧 `spring-boot-starter-aop`  → 新 `spring-boot-starter-aspectj`
-#   - 旧 `spring-boot-starter-amqp` → 经典 RabbitMQ 协议改为 `spring-boot-starter-rabbitmq`
 #   - Liquibase 独立成 `spring-boot-starter-liquibase`
+#   - 跨云异步事件通信已迁移为六边形端口 + CloudEvents 1.0 + Spring 7 `RestClient`（GCP Pub/Sub ↔ 阿里云 EventBridge），
+#     不再引入重型长连接消息代理客户端，确保与 Cloud Run / SAE 2.0 Web 缩零 Serverless 模型完全契合。
 spring-boot-starter-webmvc = { module = "org.springframework.boot:spring-boot-starter-webmvc" }
 spring-boot-starter-validation = { module = "org.springframework.boot:spring-boot-starter-validation" }
 spring-boot-starter-aspectj = { module = "org.springframework.boot:spring-boot-starter-aspectj" }
@@ -59,7 +65,6 @@ spring-boot-starter-data-jpa = { module = "org.springframework.boot:spring-boot-
 spring-boot-starter-data-redis = { module = "org.springframework.boot:spring-boot-starter-data-redis" }
 spring-boot-starter-cache = { module = "org.springframework.boot:spring-boot-starter-cache" }
 spring-boot-starter-liquibase = { module = "org.springframework.boot:spring-boot-starter-liquibase" }
-spring-boot-starter-rabbitmq = { module = "org.springframework.boot:spring-boot-starter-rabbitmq" }
 spring-boot-autoconfigure = { module = "org.springframework.boot:spring-boot-autoconfigure" }
 spring-session-data-redis = { module = "org.springframework.session:spring-session-data-redis" }
 
@@ -79,13 +84,15 @@ spring-ai-client-chat = { module = "org.springframework.ai:spring-ai-client-chat
 # Micrometer 统一观测 API（供 sp_lib_config 审计与监控扩展使用）
 micrometer-observation = { module = "io.micrometer:micrometer-observation" }
 
-# --- 5. 四层自动化测试依赖（Spring Boot 4 同样按分层拆包，加快测试编译速度）---
+# --- 5. 分层自动化测试依赖（严格区分 src/test 零容器单测 与 src/integrationTest 真容器/浏览器集成测试）---
 spring-boot-starter-test = { module = "org.springframework.boot:spring-boot-starter-test" }
 spring-boot-starter-webmvc-test = { module = "org.springframework.boot:spring-boot-starter-webmvc-test" }
 spring-boot-starter-data-jpa-test = { module = "org.springframework.boot:spring-boot-starter-data-jpa-test" }
 spring-boot-testcontainers = { module = "org.springframework.boot:spring-boot-testcontainers" } # 提供 @ServiceConnection 自动注入测试容器数据源
-testcontainers-junit-jupiter = { module = "org.testcontainers:testcontainers-junit-jupiter" }  # 提供 @Testcontainers(disabledWithoutDocker = true)
+testcontainers-core = { module = "org.testcontainers:testcontainers" }                         # 提供 GenericContainer（供 sp_svc_twin_* 拉起真实 Redis 7 容器）
+testcontainers-junit-jupiter = { module = "org.testcontainers:testcontainers-junit-jupiter" }  # 提供 @Testcontainers 与 @Container 生命周期管理
 testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgresql" }        # 提供真实 PostgreSQL 17 测试容器
+playwright = { module = "com.microsoft.playwright:playwright", version.ref = "playwright" }    # 供 sp_svc_admin_{vendor,vanilla} 的 src/integrationTest 驱动真实 Chromium
 spring-security-test = { module = "org.springframework.security:spring-security-test" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
@@ -97,3 +104,5 @@ junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher
 [plugins]
 spring-boot = { id = "org.springframework.boot", version.ref = "springBoot" }
 graalvm-native = { id = "org.graalvm.buildtools.native", version.ref = "graalvmNative" }
+spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
+spotbugs = { id = "com.github.spotbugs", version.ref = "spotbugsPlugin" }

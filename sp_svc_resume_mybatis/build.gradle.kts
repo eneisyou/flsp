@@ -5,7 +5,7 @@
 // - 【作用与原理】
 //   声明本微服务编译、运行与自动化测试所需的全部第三方依赖，不包含任何 JPA 或 Hibernate 组件。
 //   4 张业务表（t_profile / t_experience / t_project / t_skill）全部由纯 MyBatis 4.0.1 的实体类与 4 个
-//   `@Mapper` 接口通过手写 SQL 完成读写操作，同时保留 Spring Cache 声明式缓存、RabbitMQ 事件通知和 OpenAPI 文档。
+//   `@Mapper` 接口通过手写 SQL 完成读写操作，同时保留 Spring Cache 声明式缓存、双云 CloudEvents 事件发布和 OpenAPI 文档。
 // - 【依赖来源】
 //   根目录 `build.gradle.kts` 会自动给所有 `sp_svc_` 前缀模块加上 `ja_lib_common`、`sp_lib_config`、
 //   Actuator 健康检查、Spring Boot 打包插件、GraalVM 原生构建插件以及 `-parameters` 编译参数（让 MyBatis 在
@@ -36,7 +36,7 @@ dependencies {
     implementation(libs.mybatis.spring.boot.starter)
 
     // ==========================================================================
-    // 【分区】三、数据库迁移、声明式缓存、消息队列与在线接口文档
+    // 【分区】三、数据库迁移、声明式缓存与在线接口文档
     // ==========================================================================
     // 引入 Liquibase 迁移启动器，并与 `sp_svc_resume_jpa` 共用相同结构和相同 `logicalFilePath` 的脚本，
     // 确保两个服务同时连接同一个 PostgreSQL `resume` Schema 时校验和完全一致，不会发生启动冲突
@@ -45,9 +45,6 @@ dependencies {
     // 引入声明式缓存与 Redis 客户端，供 `ResumeCacheManager` 上的 `@Cacheable` / `@CacheEvict` 缓存完整简历数据
     implementation(libs.spring.boot.starter.cache)
     implementation(libs.spring.boot.starter.data.redis)
-
-    // 引入 RabbitMQ 客户端启动器，供 `ResumeEventPublisher` 在简历数据更新后向消息队列发送刷新通知
-    implementation(libs.spring.boot.starter.rabbitmq)
 
     // 引入 OpenAPI 3 与 Swagger UI，本地启动后打开 `http://localhost:8181/swagger-ui.html` 即可在线调试接口
     implementation(libs.springdoc.openapi.webmvc)
@@ -61,14 +58,13 @@ dependencies {
     testRuntimeOnly(libs.h2)
 
     // ==========================================================================
-    // 【分区】五、自动化测试依赖（MockMvc 与 Testcontainers 真实数据库）
+    // 【分区】五、分层自动化测试依赖（src/test 零容器 MockMvc ↔ src/integrationTest 真实 PostgreSQL 17）
     // ==========================================================================
-    // 提供 Spring Boot 4 独立拆分的 MockMvc 测试自动配置注解（`@AutoConfigureMockMvc`）
+    // 提供 Spring Boot 4 独立拆分的 MockMvc 测试自动配置注解（`@AutoConfigureMockMvc`），供 src/test 零容器测试使用
     testImplementation(libs.spring.boot.starter.webmvc.test)
-    // 提供 `@ServiceConnection`，自动把 Testcontainers 容器的连接地址注入 Spring 数据源
-    testImplementation(libs.spring.boot.testcontainers)
-    // 提供 JUnit 5 的 `@Testcontainers` 与 `@Container` 容器生命周期管理扩展
-    testImplementation(libs.testcontainers.junit.jupiter)
-    // 提供真实 PostgreSQL 17 容器封装，用于验证原生 SQL 与 `GROUP BY` 统计报表在真实数据库中的执行结果
-    testImplementation(libs.testcontainers.postgresql)
+
+    // 以下容器依赖严格限定在 `src/integrationTest/java`，用于验证原生 PostgreSQL SQL 与 `GROUP BY` 聚合在真实数据库中的执行结果
+    "integrationTestImplementation"(libs.spring.boot.testcontainers)
+    "integrationTestImplementation"(libs.testcontainers.junit.jupiter)
+    "integrationTestImplementation"(libs.testcontainers.postgresql)
 }

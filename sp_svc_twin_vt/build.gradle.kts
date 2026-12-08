@@ -4,7 +4,7 @@
 // - 所属层级：后端业务微服务构建配置（代表 2026 年 Spring Boot 4.2 + Java 25 现代生产路线）。
 // - 【作用与原理】
 //   声明本微服务所需的全部依赖：Spring MVC（开启虚拟线程的 Tomcat 与同步 `RestClient`）、参数校验、
-//   AspectJ 切面引擎、RabbitMQ 消息队列、OpenAPI 接口文档、Spring Data Redis（`StringRedisTemplate`）、
+//   AspectJ 切面引擎、OpenAPI 接口文档、Spring Data Redis（`StringRedisTemplate`）、
 //   Resilience4j 2.4.0 断路器补位依赖，以及 Spring AI 2.0.3 的 `ChatClient` 与 `@Tool` 工具调用接口。
 // - 【对比学习】
 //   本模块（端口 `8183`）与传统路线姐妹模块 `sp_svc_twin_r4j`（端口 `8083`）对外提供 100% 一致的 HTTP 接口和 JSON 格式：
@@ -24,7 +24,7 @@ dependencies {
     implementation(platform(libs.spring.ai.bom))
 
     // --------------------------------------------------------------------------
-    // 【分区】二、Web 接口（虚拟线程 Tomcat 与 RestClient）、参数校验、AOP、消息队列与接口文档
+    // 【分区】二、Web 接口（虚拟线程 Tomcat 与 RestClient）、参数校验、AOP 与接口文档
     // --------------------------------------------------------------------------
     // Spring Boot 4 Web MVC 起步依赖：在 `spring.threads.virtual.enabled=true` 下自动为每个 HTTP 请求分配独立虚拟线程，并提供同步 `RestClient` 与 `@HttpExchange` 能力
     implementation(libs.spring.boot.starter.webmvc)
@@ -32,8 +32,6 @@ dependencies {
     implementation(libs.spring.boot.starter.validation)
     // AspectJ 切面引擎：负责驱动公共库的 `@AuditLog` 审计切面，以及 Resilience4j `@CircuitBreaker` 断路器切面
     implementation(libs.spring.boot.starter.aspectj)
-    // RabbitMQ 客户端起步依赖：当 `me.eneisyou.mq.enabled=true` 时，驱动 `TwinResumeSyncListener` 监听 `resume.updated` 广播并清空本地简历快照
-    implementation(libs.spring.boot.starter.rabbitmq)
     // OpenAPI 3 / Swagger UI 文档界面：启动服务后访问 http://localhost:8183/swagger-ui.html 即可在线调试数字分身接口
     implementation(libs.springdoc.openapi.webmvc)
 
@@ -58,8 +56,13 @@ dependencies {
     implementation(libs.spring.ai.client.chat)
 
     // --------------------------------------------------------------------------
-    // 【分区】六、Web 层测试辅助依赖
+    // 【分区】六、分层测试辅助依赖（src/test 离线单测 ↔ src/integrationTest 真实 Redis 7 容器）
     // --------------------------------------------------------------------------
     // 提供 MockMvc 等 Web 测试工具，配合根目录注入的 `spring-boot-starter-test` 运行纯 Mockito 单元测试与容错/ScopedValue 端到端集成测试
     testImplementation(libs.spring.boot.starter.webmvc.test)
+
+    // 【作用与原理】仅在 `src/integrationTest/java` 引入 Testcontainers（GenericContainer），拉起真实 `redis:7-alpine` 容器，
+    //   真实验证虚拟线程模式下的 `StringRedisTemplate` 会话持久化、TTL 以及 CloudEvents HTTP Push 缓存驱逐。
+    "integrationTestImplementation"(libs.testcontainers.core)
+    "integrationTestImplementation"(libs.testcontainers.junit.jupiter)
 }

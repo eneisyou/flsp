@@ -14,11 +14,11 @@
 | 模块目录 | 职责定位与技术路线 | 本地默认端口（云端自动读 `${PORT}`） |
 | :--- | :--- | :---: |
 | `ja_lib_common` | 纯 Java 25 公共数据模型与异常库（不依赖 Spring：`ApiResponse`、`PageQuery`、`BusinessException`、`ErrorCode`、`@AuditLog`、跨服务 DTO，以及 Java 25 `record`/`var`/`try-with-resources` 替代旧版 Lombok 写法对照） | 公共依赖库 |
-| `sp_lib_config` | Spring Boot 4.2 自动配置公共库（多 `@AutoConfiguration` 条件装配：AOP 操作审计、全局 REST 异常处理、Flutter Web 跨域白名单、GraalVM 原生资源白名单） | 公共依赖库 |
-| `sp_svc_resume_jpa` | 简历与作品集服务 · **纯 Spring Data JPA 路线**（`@Version` 自动乐观锁 + JPQL 分组聚合 + Spring Cache + 平台线程 + 四层测试金字塔） | `${PORT:8081}` |
+| `sp_lib_config` | Spring Boot 4.2 自动配置公共库（多 `@AutoConfiguration` 条件装配：AOP 操作审计、全局 REST 异常处理、Flutter Web 跨域白名单、GraalVM 原生白名单，以及 **六边形端口 + CNCF CloudEvents 1.0 双云 Serverless 事件切换器**） | 公共依赖库 |
+| `sp_svc_resume_jpa` | 简历与作品集服务 · **纯 Spring Data JPA 路线**（`@Version` 自动乐观锁 + JPQL 分组聚合 + Spring Cache + 平台线程 + 分层测试金字塔） | `${PORT:8081}` |
 | `sp_svc_resume_mybatis` | 简历与作品集服务 · **纯 MyBatis 4.0.1 路线**（手写 `WHERE version = #{version}` 乐观锁 + `<script>` 动态 SQL + `GROUP BY` 聚合 + Spring Cache + 共享 Liquibase 脚本） | `${PORT:8181}` |
-| `sp_svc_visitor_jpa` | 访客互动服务 · **纯 JPA + Java 25 虚拟线程 + `ScopedValue`** + Spring 7 `@ConcurrencyLimit` + **Spring `@Transactional` 全景实战**（`readOnly`、`rollbackFor`、`REQUIRES_NEW` 独立审计、`AFTER_COMMIT` 防假消息、原子点赞）+ RabbitMQ 死信队列 | `${PORT:8082}` |
-| `sp_svc_visitor_mybatis` | 访客互动服务 · **纯 MyBatis 4.0.1 + 虚拟线程 + `ScopedValue`** + 等价事务全景、原子 SQL 点赞与 RabbitMQ 死信队列 | `${PORT:8182}` |
+| `sp_svc_visitor_jpa` | 访客互动服务 · **纯 JPA + Java 25 虚拟线程 + `ScopedValue`** + Spring 7 `@ConcurrencyLimit` + **Spring `@Transactional` 全景实战**（`readOnly`、`rollbackFor`、`REQUIRES_NEW` 独立审计、`AFTER_COMMIT` 防假消息、原子点赞）+ CloudEvents HTTP Push 幂等消费 | `${PORT:8082}` |
+| `sp_svc_visitor_mybatis` | 访客互动服务 · **纯 MyBatis 4.0.1 + 虚拟线程 + `ScopedValue`** + 等价事务全景、原子 SQL 点赞与 CloudEvents HTTP Push 幂等消费 | `${PORT:8182}` |
 | `sp_svc_twin_r4j` | AI 数字分身服务 · **传统稳健 Resilience4j 全套路线**（平台线程 + `@CircuitBreaker`/`@Retry`/`@RateLimiter`/`@Bulkhead` + `StringRedisTemplate` + Jackson 3 JSON + Spring AI 2.0 `@Tool`） | `${PORT:8083}` |
 | `sp_svc_twin_vt` | AI 数字分身服务 · **2026 Boot 4 + Java 25 推荐生产路线**（虚拟线程 + `ScopedValue` + Spring 7 `@Retryable`/`@ConcurrencyLimit` + Resilience4j `@CircuitBreaker` + `StringRedisTemplate` + Spring AI 2.0 `@Tool`） | `${PORT:8183}` |
 | `sp_svc_admin_vendor` | 个人管理后台 · **Tailwind v4 独立命令行编译（`static/css/vendor/tailwind.css`）+ 本地 `static/js/vendor/`（HTMX + Alpine.js，零 WebJars）** + 按业务拆分的 Thymeleaf 模板碎片 + Spring Security 7 | `${PORT:8084}` |
@@ -38,7 +38,7 @@
 
 ## 本地快速启动（macOS + Colima）
 
-### 1. 启动本地中间件（PostgreSQL 17 + Redis 7 + RabbitMQ 4）
+### 1. 启动本地基础设施（PostgreSQL 17 + Redis 7）
 ```bash
 # 如在 macOS 上使用 Colima 运行 Docker，建议在 ~/.zshrc 里加上下面两行，让 Testcontainers 能自动找到 Docker 引擎：
 export DOCKER_HOST="unix://${HOME}/.colima/default/docker.sock"
@@ -46,12 +46,14 @@ export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE="/var/run/docker.sock"
 
 docker compose up -d
 ```
-- RabbitMQ Web 管理台：`http://localhost:15672`（账号 `eneisyou` / 密码 `dev_password`）
 
-### 2. 测试与启动后端微服务（端口互不冲突，可同时拉起左右对比）
+### 2. 质量门禁、测试与启动后端微服务（端口互不冲突，可同时拉起左右对比）
 ```bash
-# 一次性运行全部 10 个后端模块测试（含 Spring Boot 4.2 AOT 测试编译）
-./gradlew test --no-daemon
+# 快速零 Docker 校验（格式 + SpotBugs + 10 模块 UT + 覆盖率 + AOT）
+./gradlew spotlessCheck spotbugsMain test jacocoTestCoverageVerification processAot --no-daemon
+
+# 真容器 + Playwright for Java 浏览器集成测试（需 Docker；首次先执行 :sp_svc_admin_vendor:installPlaywrightChromium）
+./gradlew integrationTest --no-daemon
 
 # 简历服务（JPA 8081 / MyBatis 8181）
 ./gradlew :sp_svc_resume_jpa:bootRun
@@ -88,20 +90,9 @@ dart analyze da_pkg_common fl_pkg_widget fl_app_client_bloc fl_app_client_cubit 
 
 ---
 
-## 容器化与双云部署（谷歌云海外 / 阿里云国内）
-- **持续集成门禁（CI）**：[.github/workflows/ci.yaml](./.github/workflows/ci.yaml) 在每次推送或 PR 时并行检验全部 10 个后端模块与 5 个前端包的测试和构建。
-- **纯手动双云发布体系（CD）**：[.github/workflows/cd.yaml](./.github/workflows/cd.yaml) 按 11 个可部署模块分块编写（方便未来拆仓），调用后端复用模板 [.github/workflows/cd_sp.yaml](./.github/workflows/cd_sp.yaml)（云端 `linux/amd64` 编镜像 + 容器 `/actuator/health` 冒烟自检 + 推 GHCR → 搬运部署 **谷歌云 GAR + Cloud Run** 与 **阿里云 ACR + SAE 2.0 Web**）与前端复用模板 [.github/workflows/cd_fl.yaml](./.github/workflows/cd_fl.yaml)（独立存储桶同步 **谷歌云 GCS + Cloud CDN** 与 **阿里云 OSS + CDN**）。
-- **本地命令行触发示例（需安装并登录 `gh` CLI，绝不通过 `git push` 误触发）**：
-  ```bash
-  # 仅编译单个微服务并冒烟推送至 GHCR（零第三方云密钥即可验证）
-  gh workflow run cd.yaml -f module=sp_svc_twin_vt -f target=ghcr
-  # 将已在 GHCR 的镜像发布到谷歌云 Cloud Run 或阿里云 SAE 2.0 Web
-  gh workflow run cd.yaml -f module=sp_svc_twin_vt -f target=gcp-gar
-  gh workflow run cd.yaml -f module=sp_svc_twin_vt -f target=ali-acr
-  # 将单个 Flutter Web 应用发布到谷歌云 GCS+CDN 或阿里云 OSS+CDN
-  gh workflow run cd.yaml -f module=fl_app_client_riverpod -f target=gcp-gcs
-  gh workflow run cd.yaml -f module=fl_app_client_riverpod -f target=ali-oss
-  # 一键全量发布全部 11 个模块到双云（后端自动先跑 ghcr 再并行发双云）
-  gh workflow run cd.yaml -f module=all -f target=all
-  ```
-- **原生容器镜像双方案对照**：方案 A（默认，供 `cd_sp.yaml` 调用）为根目录 [build.gradle.kts](./build.gradle.kts) 中的 Cloud Native Buildpacks；方案 B 为可精细定制底层环境的多阶段 [docker/native.Dockerfile](./docker/native.Dockerfile)。
+## 基础设施即代码（Terraform IaC）、全自动 CI/CD 与双云部署（谷歌云海外 / 阿里云国内）
+- **双云 Terraform IaC（[infra/gcp/](./infra/gcp/) & [infra/aliyun/](./infra/aliyun/)）**：与 15 个业务模块平级、双云独立 State 互不阻塞，一条 `terraform apply` 自动建齐谷歌云（GAR + Cloud Run + Pub/Sub Push + GCS/Cloud CDN + GitHub OIDC）与阿里云（ACR + **函数计算 FC 3.0 Custom Container** + EventBridge + OSS/CDN）以及可选托管 PostgreSQL/Redis 开关，并通过 `lifecycle { ignore_changes }` 与 `cd.yaml` 零冲突协作；`terraform output` 一键生成 GitHub Variables 配置清单。
+- **分支策略（`feat/* → dev → main`）**：日常在 `feat/*` 开发推送零 Actions 开销；合并至 `dev` 按依赖图增量跑 CI；向 `main` 提 PR 跑全仓 15 模块 + Terraform 全量回归；合入 `main` 自动触发 CD。
+- **持续集成门禁（CI）**：[.github/workflows/ci.yaml](./.github/workflows/ci.yaml) 覆盖后端 Spotless + SpotBugs + UT + 真实 Docker Testcontainers + Playwright for Java + JaCoCo + `processAot`，前端 `build_runner` 防漂移 + `dart format` + `dart analyze` + 覆盖率测试 + 3 套 Web Release 预编译，以及零凭据 `terraform fmt -check` + `terraform validate`。
+- **全自动双云交付流水线（CD）**：[.github/workflows/cd.yaml](./.github/workflows/cd.yaml)（仓库内仅保留 `ci.yaml` 与 `cd.yaml` 两份工作流）在 `push: [main]` 时自动执行 **构建与业务冒烟 → 真实容器全栈 E2E（Playwright Java + Flutter 官方 `integration_test`）→ 推送 GHCR → 双云仅滚动更新镜像与静态资源**；谷歌云（GAR + Cloud Run / GCS + Cloud CDN）与阿里云（ACR + **函数计算 FC 3.0** / OSS + CDN）分别受 `vars.DEPLOY_GCP_ENABLED` 与 `vars.DEPLOY_ALIYUN_ENABLED` 开关控制，未配好密钥或未启用模块均优雅跳过。
+- **原生容器镜像双方案对照**：方案 A（默认，供 `cd.yaml` 调用）为根目录 [build.gradle.kts](./build.gradle.kts) 中的 Cloud Native Buildpacks；方案 B 为可精细定制底层环境的多阶段 [docker/native.Dockerfile](./docker/native.Dockerfile)。

@@ -23,7 +23,7 @@
 <body>
 <table>
     <tbody>
-    <tr th:fragment="row(msg)" th:id="'visitor-row-' + ${msg.id()}">
+    <tr th:fragment="row(msg)" th:id="'visitor-row-' + ${msg.id()}" data-testid="visitor-row">
         <td>
             <strong th:text="${msg.visitorName()}">Visitor</strong>
             <div class="meta-subtext"
@@ -38,7 +38,7 @@
         </td>
         <td th:text="${msg.content()}">Content</td>
         <!--/* data-visitor-status 供 static/js/visitor-actions.js 在原生 fetch() 审核成功后精确定位状态单元格并切换为「已公开」徽章 */-->
-        <td data-visitor-status>
+        <td data-visitor-status data-testid="visitor-status">
             <span th:if="${msg.approved()}" class="badge badge-success">已公开</span>
             <span th:unless="${msg.approved()}" class="badge badge-orange">待审核</span>
         </td>
@@ -49,14 +49,14 @@
                       method="post"
                       class="inline-form"
                       data-async-action="approve">
-                    <button type="submit" class="btn btn-primary btn-sm">审核通过</button>
+                    <button type="submit" data-testid="visitor-approve-btn" class="btn btn-primary btn-sm">审核通过</button>
                 </form>
                 <form th:action="@{/admin/visitors/{id}/delete(id=${msg.id()})}"
                       method="post"
                       class="inline-form"
                       data-async-action="delete"
                       th:attr="data-confirm='确定要永久删除访客「' + ${msg.visitorName()} + '」的留言吗？'">
-                    <button type="submit" class="btn btn-danger btn-sm">删除</button>
+                    <button type="submit" data-testid="visitor-delete-trigger" class="btn btn-danger btn-sm">删除</button>
                 </form>
             </div>
         </td>

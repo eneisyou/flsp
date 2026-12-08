@@ -32,16 +32,16 @@
     </div>
 
     <div class="card">
-        <form th:action="@{/admin/projects}" th:object="${projectForm}" method="post">
+        <form th:action="@{/admin/projects}" th:object="${projectForm}" method="post" data-testid="project-form">
             <div class="grid-2">
                 <div class="form-group">
                     <label for="slug">项目标识 Slug *</label>
-                    <input id="slug" type="text" th:field="*{slug}" class="form-control" placeholder="my-awesome-project">
+                    <input id="slug" type="text" th:field="*{slug}" data-testid="project-field-slug" class="form-control" placeholder="my-awesome-project">
                     <div class="field-error" th:if="${#fields.hasErrors('slug')}" th:errors="*{slug}"></div>
                 </div>
                 <div class="form-group">
                     <label for="title">项目标题 *</label>
-                    <input id="title" type="text" th:field="*{title}" class="form-control" placeholder="云原生实时引擎">
+                    <input id="title" type="text" th:field="*{title}" data-testid="project-field-title" class="form-control" placeholder="云原生实时引擎">
                     <div class="field-error" th:if="${#fields.hasErrors('title')}" th:errors="*{title}"></div>
                 </div>
                 <div class="form-group">
@@ -50,12 +50,12 @@
                 </div>
                 <div class="form-group">
                     <label for="category">项目分类 *</label>
-                    <input id="category" type="text" th:field="*{category}" class="form-control" placeholder="全栈架构 / AI 工程 / 云原生">
+                    <input id="category" type="text" th:field="*{category}" data-testid="project-field-category" class="form-control" placeholder="全栈架构 / AI 工程 / 云原生">
                     <div class="field-error" th:if="${#fields.hasErrors('category')}" th:errors="*{category}"></div>
                 </div>
                 <div class="form-group">
                     <label for="techStackText">技术栈（英文逗号分隔）</label>
-                    <input id="techStackText" type="text" th:field="*{techStackText}" class="form-control"
+                    <input id="techStackText" type="text" th:field="*{techStackText}" data-testid="project-field-techstack" class="form-control"
                            placeholder="Java 25, Spring Boot 4, Flutter Web">
                 </div>
                 <div class="form-group">
@@ -74,13 +74,13 @@
 
             <div class="form-group">
                 <label for="summary">一句话简介 *</label>
-                <input id="summary" type="text" th:field="*{summary}" class="form-control">
+                <input id="summary" type="text" th:field="*{summary}" data-testid="project-field-summary" class="form-control">
                 <div class="field-error" th:if="${#fields.hasErrors('summary')}" th:errors="*{summary}"></div>
             </div>
 
             <div class="form-group">
                 <label for="content">详细介绍</label>
-                <textarea id="content" th:field="*{content}" class="form-control"></textarea>
+                <textarea id="content" th:field="*{content}" data-testid="project-field-content" class="form-control"></textarea>
             </div>
 
             <div class="checkbox-row">
@@ -89,7 +89,7 @@
             </div>
 
             <div class="inline-actions" style="margin-top: 20px;">
-                <button type="submit" class="btn btn-primary">提交并保存</button>
+                <button type="submit" data-testid="project-submit" class="btn btn-primary">提交并保存</button>
                 <a th:href="@{/admin/projects}" class="btn btn-ghost">取消</a>
             </div>
         </form>

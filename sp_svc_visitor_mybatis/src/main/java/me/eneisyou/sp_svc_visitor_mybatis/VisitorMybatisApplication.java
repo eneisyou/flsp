@@ -16,7 +16,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
  *     <li>Spring Framework 7 原生并发保护 {@code @ConcurrencyLimit(20)}（见 {@code VisitorResilienceConfig}），保护数据库连接池；</li>
  *     <li>Spring {@code @Transactional} 全景实战：在纯 JDBC {@code DataSourceTransactionManager} 下完整运行只读查询优化、
  *         全异常回滚、独立 {@code REQUIRES_NEW} 审计子事务以及事务提交后虚拟线程异步发消息；</li>
- *     <li>RabbitMQ 主题交换机配合死信交换机（DLX）和死信队列（DLQ）兜底异常消息（见 {@code VisitorEventConsumer}）。</li>
+ *     <li>六边形端口 + CNCF CloudEvents 1.0 Serverless 异步事件发布与 HTTP Push 幂等接收（见 {@code VisitorEventPublisher} 与 {@code VisitorEventPushController}）。</li>
  *   </ol>
  * - 【对比学习】
  *   与 {@code sp_svc_visitor_jpa}（默认端口 8082）相比，本服务彻底移除了 JPA 与 Hibernate 依赖，

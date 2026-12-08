@@ -23,7 +23,7 @@ import me.eneisyou.sp_svc_resume_mybatis.mapper.ExperienceMapper;
 import me.eneisyou.sp_svc_resume_mybatis.mapper.ProfileMapper;
 import me.eneisyou.sp_svc_resume_mybatis.mapper.ProjectMapper;
 import me.eneisyou.sp_svc_resume_mybatis.mapper.SkillMapper;
-import me.eneisyou.sp_svc_resume_mybatis.mq.ResumeEventPublisher;
+import me.eneisyou.sp_svc_resume_mybatis.event.ResumeEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,7 +38,7 @@ import java.util.Optional;
  * - 所属层级：简历业务微服务（纯 MyBatis 实现） -> 业务逻辑（Service）层。
  * - 【作用与原理】
  *   负责完整简历聚合读取、个人档案修改、精选项目增删改查（含手写 CAS 乐观锁）、技能条件筛选与增删改查，
- *   以及基于原生 {@code GROUP BY} 的统计报表；所有写操作在数据库成功后都会清除缓存并发送 RabbitMQ 变更通知。
+ *   以及基于原生 {@code GROUP BY} 的统计报表；所有写操作在数据库成功后都会清除缓存并发布 CloudEvents 变更通知。
  * - 【依赖来源】
  *   本类通过 Lombok {@code @RequiredArgsConstructor} 生成单构造器并由 Spring 自动注入 6 个依赖：
  *   <ul>
@@ -46,7 +46,7 @@ import java.util.Optional;
  *         定义在 {@code mapper/} 包下，没有手写实现类，由 {@code mybatis-spring-boot-starter} 在启动时扫描 {@code @Mapper}，
  *         借助 {@code MapperFactoryBean} 生成 JDK 动态代理 Bean 注册进容器；</li>
  *     <li>{@link ResumeCacheManager}：定义在 {@code manager/} 包下的声明式缓存代理组件；</li>
- *     <li>{@link ResumeEventPublisher}：定义在 {@code mq/} 包下的弱依赖 RabbitMQ 事件发送组件。</li>
+ *     <li>{@link ResumeEventPublisher}：定义在 {@code event/} 包下的云中立 CloudEvents 变更发布组件。</li>
  *   </ul>
  * - 【调用链路】
  *   HTTP 请求 -> {@link me.eneisyou.sp_svc_resume_mybatis.controller.ResumeController} -> 本类业务方法
