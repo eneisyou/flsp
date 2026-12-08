@@ -55,7 +55,7 @@ RUN chmod +x ./gradlew \
 # 【分区】阶段 2（runtime）：Google Distroless 极简运行容器镜像
 # 【作用与原理】这个基础容器镜像里没有任何 JDK、Gradle、源码，甚至连 `bash`/`sh` 和 `apt` 都没有：
 #   1. 安全性极高（即使程序被入侵，攻击者也找不到命令行 Shell 继续渗透）；
-#   2. 体积小、冷启动只有几十毫秒，非常适合 GCP Cloud Run 和阿里云函数计算（FC）按流量缩容到零的场景。
+#   2. 体积小、冷启动只有几十毫秒，非常适合谷歌云 Cloud Run 和阿里云 SAE 2.0 Web 按流量缩容到零的场景。
 # ------------------------------------------------------------------------------
 FROM gcr.io/distroless/base-debian12:nonroot
 

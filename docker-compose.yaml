@@ -3,89 +3,175 @@
 # ------------------------------------------------------------------------------
 # - 所属层级：仓库根目录 -> 本地基础设施运行环境配置。
 # - 【作用与原理】
-#   一条命令 `docker compose up -d` 就能在本地拉起 PostgreSQL 17、Redis 7 和 RabbitMQ 4 三个容器，
-#   为全部 8 个后端微服务提供与线上一致的数据库、缓存和消息队列环境。
-# - 【避坑提醒】如果你在 macOS 上用 Colima 代替 Docker Desktop 运行容器，为了让 Testcontainers
-#   集成测试能找到 Docker 引擎，请在 `~/.zshrc` 里添加下面两行环境变量：
-#     export DOCKER_HOST="unix://${HOME}/.colima/default/docker.sock"
-#     export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE="/var/run/docker.sock"
+#   只要在仓库根目录运行一条 `docker compose up -d`（`-d` 表示在后台静默运行，不占住当前终端窗口），
+#   Docker 就会自动按本文件同时拉起 3 个相互协作的中间件容器：
+#   1. PostgreSQL 17 关系型数据库（给简历双服务和访客双服务存表数据）；
+#   2. Redis 7 内存存储（给简历缓存、数字分身会话、后台登录态使用）；
+#   3. RabbitMQ 4 消息队列（给跨服务广播和异步死信队列使用）。
+#   这样就不用在自己电脑上手动安装、卸载和折腾这 3 套软件，且每个人的本地环境 100% 一致。
+# - 【规则级别】[架构取舍] 本文件里的服务名、数据库名、用户名和数据卷名都刻意不包含仓库名 `flsp`，
+#   这样同一套本地中间件容器也能顺手给其他微服务项目复用。
 # - 【调用链路】
-#   * 启动 PostgreSQL 首次初始化空卷时，会自动执行挂载进去的 `docker/postgres/init-schemas.sql`，建好 `resume`、`visitor`、`twin` 三个命名空间；
-#   * 这里的端口、数据库名和账号密码与 8 个微服务各自 `application.yaml` 里的本地默认值一一对应。
-# - 【规则级别】[架构取舍] 服务名、库名和卷名刻意不包含仓库名 `flsp`，方便一套本地中间件容器被多个项目复用。
+#   * 首次初始化空数据库卷时，PostgreSQL 会自动执行挂载进去的 `docker/postgres/init-schemas.sql`，建好 3 个命名空间；
+#   * 这里配置的端口（5432 / 6379 / 5672）、库名（eneisyou_db）和账号密码，与全部 8 个微服务各自
+#     `application.yaml` 里的本地默认值完全对应，启动容器后直接 `./gradlew :sp_svc_xxx:bootRun` 即可连上。
+# - 【避坑提醒】
+#   1. 如果你在 macOS 上用 Colima 替代 Docker Desktop 运行容器，为了让后端 Testcontainers 集成测试找到 Docker 引擎，
+#      请在 `~/.zshrc` 里加上下面两行并重新打开终端：
+#        export DOCKER_HOST="unix://${HOME}/.colima/default/docker.sock"
+#        export TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE="/var/run/docker.sock"
+#   2. 本文件只用来拉起“依赖的中间件”，不在这里构建 Java 微服务镜像；Java 8 个微服务的容器镜像构建
+#      请看根目录 `build.gradle.kts`（Buildpacks 免 Dockerfile 方案 A）和 `docker/native.Dockerfile`（手控方案 B）。
 # ==============================================================================
 
+# 【作用与原理】`services:` 是 Docker Compose 文件最核心的顶层区块，下面缩进的每一个名字（postgres、redis、rabbitmq）
+#   都代表一个独立的容器服务。Docker 会自动为它们建好同一个内部局域网，容器之间可以直接用服务名当作主机名互相访问。
 services:
   # ----------------------------------------------------------------------------
   # 【分区】一、PostgreSQL 17 关系型数据库（简历双服务与访客双服务共用实例，按 Schema 隔离）
   # ----------------------------------------------------------------------------
   postgres:
-    image: postgres:17-alpine     # 使用轻量 Alpine 版容器镜像，下载体积小、启动快
-    restart: unless-stopped       # 容器意外崩溃时自动重启，电脑重启后也可自动恢复
+    # 【作用与原理】指定要下载并运行的容器镜像，格式为「镜像名:版本标签」：
+    #   - `postgres`：PostgreSQL 官方镜像；
+    #   - `17`：锁定 PostgreSQL 17 大版本，防止日后升级到 18/19 出现行为变化；
+    #   - `-alpine`：基于极简的 Alpine Linux 制作，体积只有普通 Debian 版的三分之一左右，下载快、占硬盘少。
+    image: postgres:17-alpine
+
+    # 【作用与原理】容器意外退出时的自动重启策略，常见有 4 种取值：
+    #   - `no`（默认）：退出了就不管；
+    #   - `on-failure`：只有程序报错（非 0 退出码）才重启；
+    #   - `always`：哪怕你手动停掉它，下次重启电脑 Docker 启动时还是会把它强行拉起来；
+    #   - `unless-stopped`（推荐）：平时崩溃或重启电脑都会自动恢复，但只要你手动执行了 `docker compose stop` 就会乖乖保持停止。
+    restart: unless-stopped
+
+    # 【作用与原理】传给容器内部的环境变量（key: value）。PostgreSQL 官方镜像的启动脚本在「首次面对空数据卷」时，
+    #   会读取下面 3 个固定名称的环境变量，自动创建初始数据库、超级管理员账号和密码。
+    # 【避坑提醒】修改这里的库名或密码后，对「已经初始化过的旧数据卷」不会生效！想让新账号密码生效，必须先执行
+    #   `docker compose down -v` 清掉旧数据卷再重新 `docker compose up -d`。
     environment:
+      # 自动创建的默认数据库名（对应各微服务 JDBC 地址 `jdbc:postgresql://localhost:5432/eneisyou_db`）
       POSTGRES_DB: eneisyou_db
+      # 自动创建的超级管理员用户名（对应各微服务 `spring.datasource.username`）
       POSTGRES_USER: eneisyou
-      POSTGRES_PASSWORD: dev_password # 仅限本地开发；线上部署必须通过云平台的密钥管理服务注入
+      # 管理员密码（仅限本地开发方便测试！线上生产环境必须通过云平台密钥管理服务注入，严禁把真实密码写进 Git）
+      POSTGRES_PASSWORD: dev_password
+
+    # 【作用与原理】端口映射，格式固定为「"宿主机端口:容器内部端口"」（左边是你自己电脑的端口，右边是容器里面的端口）。
+    #   写成 `"5432:5432"` 后，你本机运行的 Java 微服务、DBeaver 或 DataGrip 访问 `localhost:5432` 就会被转发进容器的 5432。
+    # 【避坑提醒】如果你自己电脑上原本就已经装了本地 PostgreSQL 占用了 5432，可以把左边改成 `"15432:5432"`（右边永远保持 5432 不动），
+    #   同时把微服务配置里的连接端口改成 15432 即可避开冲突。
     ports:
       - "5432:5432"
+
+    # 【作用与原理】文件与数据持久化挂载，格式固定为「宿主机来源:容器内目标路径[:读写权限]」。
+    #   容器本身是临时可销毁的，一旦删掉容器，没挂载出来的内部文件会全部消失；下面两条分别演示了 Docker 最常用的两种挂载方式：
     volumes:
-      - pg_data:/var/lib/postgresql/data # 使用命名数据卷保存数据库文件，执行 `docker compose down` 不会丢数据
-      # 【作用与原理】PostgreSQL 官方镜像在首次初始化空数据卷时，会自动按文件名顺序执行 `/docker-entrypoint-initdb.d/` 里的 `.sql` 脚本。
-      # 【规则级别】[工程规范] 末尾加上 `:ro` 表示只读挂载，防止容器内部误改动宿主机里的脚本文件。
+      # 1) 命名数据卷挂载（Named Volume）：左边 `pg_data` 对应本文件最底部的 `volumes:` 声明，由 Docker 统一托管在宿主机磁盘上；
+      #    右边 `/var/lib/postgresql/data` 是 PostgreSQL 官方镜像默认存放所有表数据文件的固定目录。
+      #    挂载后，即使执行 `docker compose down` 删掉容器甚至升级镜像版本，数据库里的表和记录也不会丢失。
+      - pg_data:/var/lib/postgresql/data
+      # 2) 本地文件绑定挂载（Bind Mount）：左边 `./docker/postgres/init-schemas.sql` 是当前仓库里的真实脚本文件；
+      #    右边 `/docker-entrypoint-initdb.d/` 是 PostgreSQL 官方镜像约定的特殊初始化目录——只要数据卷是空的，
+      #    首次启动时就会按文件名顺序（所以起名 `01-...`）自动执行里面的 `.sql` 脚本，建好 `resume`、`visitor`、`twin` 三个命名空间。
+      # 【规则级别】[工程规范] 末尾加上 `:ro`（read-only 只读挂载），防止容器内部任何误操作反过来改坏你仓库里的源码文件。
+      # 【避坑提醒】只有「空数据卷首次启动」才会跑 `/docker-entrypoint-initdb.d/` 里的脚本；以后改了 `init-schemas.sql`，
+      #   必须先 `docker compose down -v` 清空旧数据卷，再重启才会重新执行。
       - ./docker/postgres/init-schemas.sql:/docker-entrypoint-initdb.d/01-init-schemas.sql:ro
+
+    # 【作用与原理】容器健康检查配置。数据库进程刚启动时可能正在做日志恢复，光看容器处于 Running 状态并不代表它已经能接受 SQL 连接；
+    #   配置健康检查后，运行 `docker compose ps` 可以明确看到 `(healthy)` 绿灯状态，也能供其他容器用 `condition: service_healthy` 等待它就绪。
     healthcheck:
-      # 【作用与原理】定期检查数据库是否已经真正可以接收连接（仅仅端口打开并不代表启动恢复完成）
+      # `CMD-SHELL` 表示在容器里通过默认 Shell 执行后面的探活命令；
+      # `pg_isready` 是 PostgreSQL 自带的探活工具，`-U` 指定检查哪个用户，`-d` 指定检查哪个库，返回 0 表示已可正常建连。
       test: ["CMD-SHELL", "pg_isready -U eneisyou -d eneisyou_db"]
+      # 每隔 5 秒执行一次健康检查
       interval: 5s
+      # 单次检查命令如果超过 5 秒还没返回结果，就判定这次检查超时失败
       timeout: 5s
+      # 连续失败 10 次（约 50 秒）仍未就绪，容器状态才会被标记为 `unhealthy`（给首次建库留足启动时间）
       retries: 10
 
   # ----------------------------------------------------------------------------
-  # 【分区】二、Redis 7 内存存储（覆盖项目里 3 种常见生产用法）
-  #   - 简历双服务 `sp_svc_resume_{jpa,mybatis}`：使用 Spring Cache 声明式注解 `@Cacheable` 缓存首屏汇总包；
-  #   - 数字分身双服务 `sp_svc_twin_{r4j,vt}`：使用 `StringRedisTemplate` 配合 Jackson 3 写入可读 JSON 和 30 分钟过期时间；
+  # 【分区】二、Redis 7 内存存储（同时支撑本项目 3 种真实生产用法）
+  #   - 简历双服务 `sp_svc_resume_{jpa,mybatis}`：声明式 Spring Cache（`@Cacheable` 缓存首屏简历汇总包）；
+  #   - 数字分身双服务 `sp_svc_twin_{r4j,vt}`：命令式 `StringRedisTemplate` + Jackson 3 写入可读 JSON 与 30 分钟滑动 TTL；
   #   - 管理后台双服务 `sp_svc_admin_{vendor,vanilla}`：可选开启 Spring Session Data Redis 保存分布式登录态。
   # ----------------------------------------------------------------------------
   redis:
+    # 【作用与原理】使用 Redis 7 官方轻量 Alpine 容器镜像，兼顾 Redis 7 新特性与极小体积。
     image: redis:7-alpine
+    # 同上：意外崩溃或重启电脑时自动拉起，手动 `stop` 后不再强行重启。
     restart: unless-stopped
-    # 【作用与原理】开启 AOF（追加日志）持久化，这样容器重启后缓存与会话数据仍然能够恢复
+    # 【作用与原理】覆盖容器默认的启动命令（采用 JSON 数组写法直接传参给可执行程序，不经由额外 Shell 包装）：
+    #   默认情况下 Redis 只按定时快照（RDB）落盘，刚写进去几秒的缓存如果断电容易丢；
+    #   这里加上 `--appendonly yes` 开启 AOF（Append Only File，追加写日志）持久化，每条写命令都会追加记录到 `/data` 目录，
+    #   这样容器重启后缓存和会话数据依然可以完整恢复。
     command: ["redis-server", "--appendonly", "yes"]
+    # 把宿主机 6379 端口映射到容器内 Redis 默认监听的 6379 端口（对应微服务 `spring.data.redis.port: 6379`）
     ports:
       - "6379:6379"
+    # 把下方声明的命名卷 `redis_data` 挂到 Redis 默认持久化目录 `/data`，存放 AOF 日志文件，防止删容器后缓存清空
     volumes:
       - redis_data:/data
+    # 【作用与原理】定期向 Redis 发送 `PING` 心跳命令检验服务是否存活：
+    #   这里用 `CMD`（不启 Shell，直接执行 `redis-cli ping`，开销比 `CMD-SHELL` 更小），正常时 Redis 会回复 `PONG` 且退出码为 0。
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
+      # 每 5 秒探测一次
       interval: 5s
+      # Redis 响应极快，单次探活超过 3 秒即视为超时
       timeout: 3s
+      # 连续失败 10 次标记为不健康
       retries: 10
 
   # ----------------------------------------------------------------------------
-  # 【分区】三、RabbitMQ 4 消息队列（自带 Web 管理台，负责跨服务通知与死信队列）
-  #   - 5672 端口：供 Spring Boot 应用通过 AMQP 协议收发消息；
-  #   - 15672 端口：浏览器管理界面（打开 http://localhost:15672，账号 eneisyou / 密码 dev_password）；
-  #   - 【调用链路】简历服务更新数据后发送广播 → 数字分身服务收到后清空内存缓存；
-  #                 访客服务数据库事务提交后再发送留言消息 → 消费者异步处理，消费失败转入死信队列。
+  # 【分区】三、RabbitMQ 4 消息队列（自带浏览器管理台，负责跨服务异步解耦与死信队列）
+  #   - 【调用链路】
+  #     1. 简历微服务写库提交后发 `resume.updated` 广播 → 数字分身微服务监听收到后立即清理内存简历缓存；
+  #     2. 访客微服务数据库事务提交（`AFTER_COMMIT`）后发留言事件 → 消费者异步处理，消费失败自动转入死信队列（DLQ）待排查。
   # ----------------------------------------------------------------------------
   rabbitmq:
+    # 【作用与原理】使用 RabbitMQ 4 官方镜像，注意中间的 `-management` 标签非常关键：
+    #   - 普通 `rabbitmq:4-alpine` 只有底层消息引擎，没有网页管理后台；
+    #   - 带 `-management` 的版本预先开启了 Web 管理插件，方便你在浏览器直接打开 http://localhost:15672
+    #     肉眼观察交换机（Exchanges）、队列（Queues）、实时消息堆积量以及死信队列里的异常消息！
     image: rabbitmq:4-management-alpine
     restart: unless-stopped
+    # 【作用与原理】首次初始化空数据卷时创建的默认管理员账号和密码（同时用于 Spring Boot AMQP 连接和登录 15672 网页管理台）。
+    # 【避坑提醒】如果不配这两个环境变量，RabbitMQ 默认只建一个 `guest / guest` 账号，且默认禁止 `guest` 远程连接；
+    #   同样，这两个变量只在首次空卷初始化时生效，改完需 `docker compose down -v` 重建才会更新。
     environment:
       RABBITMQ_DEFAULT_USER: eneisyou
       RABBITMQ_DEFAULT_PASS: dev_password
+    # 【作用与原理】RabbitMQ 需要同时暴露 2 个用途完全不同的端口：
     ports:
+      # 5672：AMQP 0-9-1 消息传输协议端口，供后端微服务（`spring-boot-starter-rabbitmq`）收发消息
       - "5672:5672"
+      # 15672：HTTP 网页管理台端口，直接在浏览器打开 http://localhost:15672（账号 eneisyou / 密码 dev_password）
       - "15672:15672"
+    # 把下方声明的命名卷 `rabbit_data` 挂到 `/var/lib/rabbitmq`，持久化已创建的交换机、队列定义以及尚未消费的持久化消息
     volumes:
       - rabbit_data:/var/lib/rabbitmq
+    # 【作用与原理】使用 RabbitMQ 官方诊断命令 `rabbitmq-diagnostics -q ping` 探测节点是否真正启动完成（`-q` 表示安静模式，只看退出码）。
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      # RabbitMQ 运行在 Erlang 虚拟机上，冷启动比 Redis 稍慢，因此把探活间隔放宽到每 10 秒一次
       interval: 10s
+      # 单次诊断命令超时上限为 5 秒
       timeout: 5s
+      # 连续失败 10 次（约 100 秒）仍未响应才判定为不健康
       retries: 10
 
-# 【分区】Docker 持久化命名卷声明（只有显式运行 `docker compose down -v` 时才会清空数据）
+# ==============================================================================
+# 【分区】四、顶层命名数据卷声明（volumes）
+# ------------------------------------------------------------------------------
+# 【作用与原理】上面各个服务里用到了 `pg_data`、`redis_data`、`rabbit_data` 这 3 个命名卷；
+#   Docker Compose 规定凡是命名的持久卷都必须在文件最外层的 `volumes:` 下登记（冒号后面留空表示全部使用 Docker 默认本地磁盘驱动）。
+# 【规则级别】[框架强制] 如果上面引用了命名卷但下面漏写声明，执行 `docker compose up` 时会直接报语法错误。
+# 【避坑提醒】记住两条日常命令的天壤之别：
+#   - `docker compose down`    ：只停止并删除容器和网络，「保留」下面这 3 个数据卷里的全部数据（下次启动数据还在）；
+#   - `docker compose down -v` ：连同下面这 3 个数据卷一起「彻底清空删除」（需要重跑 `init-schemas.sql` 或重置干净环境时才用它）。
+# ==============================================================================
 volumes:
   pg_data:
   redis_data:

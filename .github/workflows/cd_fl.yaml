@@ -1,0 +1,266 @@
+# ==============================================================================
+# 【文件定位】Flutter Web 双云 CDN 复用发布模板（.github/workflows/cd_fl.yaml）
+# ------------------------------------------------------------------------------
+# - 所属层级：仓库根目录 -> GitHub Actions 内部复用工作流（Reusable Workflow，专供 3 个 `fl_app_client_*` 前端应用共用）。
+# - 【作用与原理】
+#   前端 Flutter Web 打包后是纯静态 HTML / JS / Wasm / 字体与资源文件（位于 `<app>/build/web/`），
+#   不需要打包 Docker 镜像，也不需要推送到 GHCR。本模板统一完成“一次编译 + 按需发布双云静态对象存储与 CDN”：
+#   1. `gcp-gcs`（面向海外用户）：上传到当前应用专属的谷歌云 **GCS 存储桶**（`gs://<bucket>`），
+#      配置合理的浏览器缓存头（`index.html` 与 Service Worker 禁止长缓存，带指纹静态资源长缓存），并按需刷新 **Google Cloud CDN**；
+#   2. `ali-oss`（面向国内用户）：使用阿里云官方 `ossutil` 上传到当前应用专属的 **阿里云 OSS 存储桶**（`oss://<bucket>`），
+#      并按需调用 `aliyun cdn RefreshObjectCaches` 刷新 **阿里云 CDN**；
+#   3. `all`：只编译一次 `build/web/`，同时并行同步到谷歌云 GCS + Cloud CDN 和阿里云 OSS + CDN。
+# - 【规则级别】[架构取舍] 3 套控制变量前端（`fl_app_client_riverpod`、`fl_app_client_bloc`、`fl_app_client_cubit`）
+#   在 `cd.yaml` 中各自绑定独立的 GCS 存储桶与 OSS 存储桶变量（方案 A），即使执行 `module=all` 也绝对不会互相覆盖！
+# - 【调用链路】
+#   * 上游调用方：仅由 `.github/workflows/cd.yaml` 中的 3 个 Flutter 模块块通过 `uses: ./.github/workflows/cd_fl.yaml` 调用；
+#   * 未来拆仓：当某个前端应用拆成独立 GitHub 仓库后，直接保留对应块调用本模板即可。
+# - 【依赖来源】GitHub 网页加密保险箱（`Settings -> Secrets and variables -> Actions`）所需配置项清单：
+#   * 公共后端 API 生产地址（Variables 明文区，编译期通过 `--dart-define` 注入前端）：
+#     - `PROD_RESUME_API_URL`、`PROD_VISITOR_API_URL`、`PROD_TWIN_API_URL`（未配时退回默认生产网关 `https://api.eneisyou.me`）；
+#   * 发布 `gcp-gcs` 或 `all` 需配置：
+#     - Secrets：`GCP_WORKLOAD_IDENTITY_PROVIDER`、`GCP_SERVICE_ACCOUNT`；
+#     - Variables：对应应用的 `GCP_GCS_BUCKET_<RIVERPOD|BLOC|CUBIT>`，可选 `GCP_CDN_URL_MAP_<...>`（配置后自动刷新 Cloud CDN）；
+#   * 发布 `ali-oss` 或 `all` 需配置：
+#     - Secrets：`ALI_ACCESS_KEY_ID`、`ALI_ACCESS_KEY_SECRET`；
+#     - Variables：对应应用的 `ALI_OSS_BUCKET_<RIVERPOD|BLOC|CUBIT>`，可选 `ALI_CDN_DOMAIN_<...>`（配置后自动刷新阿里云 CDN）。
+# ==============================================================================
+
+name: Reusable Flutter Web CD (GCP GCS+CloudCDN / Aliyun OSS+CDN)
+
+# ==============================================================================
+# 【分区】一、复用调用接口声明（on: workflow_call）
+# ==============================================================================
+on:
+  workflow_call:
+    inputs:
+      app_dir:
+        description: "Flutter Web 前端包目录名（fl_app_client_riverpod | fl_app_client_bloc | fl_app_client_cubit）"
+        required: true
+        type: string
+      target:
+        description: "发布目标：gcp-gcs | ali-oss | all（若误传后端目标 ghcr / gcp-gar / ali-acr 将立即报错拦截）"
+        required: true
+        type: string
+      gcp_gcs_bucket:
+        description: "当前前端应用专属的谷歌云 GCS 存储桶名（不含 gs:// 前缀，来自 cd.yaml 传入的 vars.GCP_GCS_BUCKET_*）"
+        required: false
+        default: ""
+        type: string
+      gcp_cdn_url_map:
+        description: "可选：绑在谷歌云负载均衡上的 Cloud CDN URL Map 名称；配置后发布完自动刷新全网边缘缓存"
+        required: false
+        default: ""
+        type: string
+      ali_region:
+        description: "阿里云 OSS 所在区域（默认 cn-hangzhou）"
+        required: false
+        default: "cn-hangzhou"
+        type: string
+      ali_oss_endpoint:
+        description: "阿里云 OSS 访问接入点域名（例如 oss-cn-hangzhou.aliyuncs.com）"
+        required: false
+        default: "oss-cn-hangzhou.aliyuncs.com"
+        type: string
+      ali_oss_bucket:
+        description: "当前前端应用专属的阿里云 OSS 存储桶名（不含 oss:// 前缀，来自 cd.yaml 传入的 vars.ALI_OSS_BUCKET_*）"
+        required: false
+        default: ""
+        type: string
+      ali_cdn_domain:
+        description: "可选：绑定到该 OSS 桶的阿里云 CDN 加速域名（如 https://eneisyou.cn/）；配置后发布完自动刷新目录缓存"
+        required: false
+        default: ""
+        type: string
+      prod_resume_api_url:
+        description: "生产环境简历微服务网关地址（编译期通过 --dart-define 注入）"
+        required: false
+        default: "https://api.eneisyou.me"
+        type: string
+      prod_visitor_api_url:
+        description: "生产环境访客微服务网关地址（编译期通过 --dart-define 注入）"
+        required: false
+        default: "https://api.eneisyou.me"
+        type: string
+      prod_twin_api_url:
+        description: "生产环境 AI 数字分身微服务网关地址（编译期通过 --dart-define 注入）"
+        required: false
+        default: "https://api.eneisyou.me"
+        type: string
+
+# ==============================================================================
+# 【分区】二、最小权限声明（permissions）
+# 【作用与原理】前端只需只读源码（`contents: read`）以及 OIDC 令牌免私钥登录谷歌云（`id-token: write`），不需要推 GHCR。
+# ==============================================================================
+permissions:
+  contents: read
+  id-token: write
+
+# ==============================================================================
+# 【分区】三、编译与双云 CDN 发布任务
+# 【数据流向】
+#   校验 `target` → 编译生成一次 `<app_dir>/build/web/` 静态包 →
+#   按 `target` 分别同步到谷歌云 GCS（+ 刷新 Cloud CDN）和/或阿里云 OSS（+ 刷新阿里云 CDN）。
+# ==============================================================================
+jobs:
+  build-and-deploy-web:
+    name: "Build & Deploy Web CDN (${{ inputs.app_dir }})"
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # 【作用与原理】第一步先检查 `target` 是否是合法的前端 CDN 目标；如果误选了 `ghcr` / `gcp-gar` / `ali-acr`，
+      #   立刻用大白话提示前端纯静态包不走容器镜像仓库，避免白白等几分钟装完 Flutter SDK 才报错。
+      - name: Validate Frontend Target & Cloud Config
+        shell: bash
+        env:
+          GCP_WIF: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          GCP_SA: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+          GCP_BUCKET: ${{ inputs.gcp_gcs_bucket }}
+          ALI_AK: ${{ secrets.ALI_ACCESS_KEY_ID }}
+          ALI_SK: ${{ secrets.ALI_ACCESS_KEY_SECRET }}
+          ALI_BUCKET: ${{ inputs.ali_oss_bucket }}
+        run: |
+          case "${{ inputs.target }}" in
+            gcp-gcs|ali-oss|all) ;;
+            *)
+              echo "::error::前端 Flutter Web 包 [${{ inputs.app_dir }}] 是纯静态资源，不支持容器目标 [${{ inputs.target }}]！请改选 gcp-gcs、ali-oss 或 all。"
+              exit 1
+              ;;
+          esac
+
+          MISSING=()
+          if [ "${{ inputs.target }}" = "gcp-gcs" ] || [ "${{ inputs.target }}" = "all" ]; then
+            [ -z "$GCP_WIF" ] && MISSING+=("secrets.GCP_WORKLOAD_IDENTITY_PROVIDER")
+            [ -z "$GCP_SA" ] && MISSING+=("secrets.GCP_SERVICE_ACCOUNT")
+            [ -z "$GCP_BUCKET" ] && MISSING+=("vars.GCP_GCS_BUCKET_<前端应用名>")
+          fi
+          if [ "${{ inputs.target }}" = "ali-oss" ] || [ "${{ inputs.target }}" = "all" ]; then
+            [ -z "$ALI_AK" ] && MISSING+=("secrets.ALI_ACCESS_KEY_ID")
+            [ -z "$ALI_SK" ] && MISSING+=("secrets.ALI_ACCESS_KEY_SECRET")
+            [ -z "$ALI_BUCKET" ] && MISSING+=("vars.ALI_OSS_BUCKET_<前端应用名>")
+          fi
+          if [ ${#MISSING[@]} -gt 0 ]; then
+            echo "::error::缺少前端 CDN 发布配置：${MISSING[*]}。请前往 GitHub 仓库 Settings -> Secrets and variables -> Actions 补全后再执行。"
+            exit 1
+          fi
+
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter (Stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      # 【作用与原理】在仓库根目录执行 `flutter pub get` 链接 Pub Workspace 全部 5 个包，
+      #   再进入目标前端应用重新执行 `build_runner` 并打包正式发行版 `build/web/`；
+      #   通过 `--dart-define` 把生产环境标识 `FLSP_ENV=prod` 与线上后端网关域名编译进静态包。
+      - name: Build Production Flutter Web Bundle
+        shell: bash
+        run: |
+          flutter pub get
+          (
+            cd "${{ inputs.app_dir }}"
+            dart run build_runner build
+            flutter build web --release \
+              --dart-define=FLSP_ENV=prod \
+              --dart-define=RESUME_API_BASE_URL="${{ inputs.prod_resume_api_url }}" \
+              --dart-define=VISITOR_API_BASE_URL="${{ inputs.prod_visitor_api_url }}" \
+              --dart-define=TWIN_API_BASE_URL="${{ inputs.prod_twin_api_url }}"
+          )
+
+      # ------------------------------------------------------------------------
+      # 【分区】海外渠道：同步谷歌云 GCS 静态存储桶并刷新 Google Cloud CDN
+      # ------------------------------------------------------------------------
+      - name: Authenticate to Google Cloud (OIDC Keyless)
+        if: inputs.target == 'gcp-gcs' || inputs.target == 'all'
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
+
+      - name: Setup Google Cloud CLI
+        if: inputs.target == 'gcp-gcs' || inputs.target == 'all'
+        uses: google-github-actions/setup-gcloud@v2
+
+      # 【作用与原理】分两步同步到 GCS 存储桶以兼顾「秒开速度」与「发版立刻生效」：
+      #   1. 先全量同步（`--delete-unmatched-destination-objects` 自动清掉旧版本废弃文件），给所有静态文件加上 1 年强缓存；
+      #   2. 单独把入口文件 `index.html`、`flutter_bootstrap.js`、`version.json` 设为 `no-cache`，
+      #      确保访客刷新页面就能立刻加载新版本，不会因为浏览器死缓存入口页而看不到更新！
+      - name: Sync Static Bundle to GCP Cloud Storage (GCS)
+        if: inputs.target == 'gcp-gcs' || inputs.target == 'all'
+        shell: bash
+        run: |
+          BUCKET_URI="gs://${{ inputs.gcp_gcs_bucket }}"
+          gcloud storage rsync "${{ inputs.app_dir }}/build/web" "${BUCKET_URI}" \
+            --recursive \
+            --delete-unmatched-destination-objects \
+            --cache-control="public, max-age=31536000, immutable"
+
+          for ENTRY in index.html flutter_bootstrap.js flutter_service_worker.js version.json; do
+            if [ -f "${{ inputs.app_dir }}/build/web/${ENTRY}" ]; then
+              gcloud storage cp "${{ inputs.app_dir }}/build/web/${ENTRY}" "${BUCKET_URI}/${ENTRY}" \
+                --cache-control="no-cache, no-store, must-revalidate"
+            fi
+          done
+
+      - name: Invalidate Google Cloud CDN Cache (Optional)
+        if: (inputs.target == 'gcp-gcs' || inputs.target == 'all') && inputs.gcp_cdn_url_map != ''
+        shell: bash
+        run: |
+          gcloud compute url-maps invalidate-cdn-cache "${{ inputs.gcp_cdn_url_map }}" \
+            --path="/*" \
+            --async
+
+      # ------------------------------------------------------------------------
+      # 【分区】国内渠道：同步阿里云 OSS 静态存储桶并刷新阿里云 CDN
+      # ------------------------------------------------------------------------
+      - name: Setup Aliyun CLI
+        if: inputs.target == 'ali-oss' || inputs.target == 'all'
+        uses: aliyun/setup-aliyun-cli@v1
+        with:
+          access-key-id: ${{ secrets.ALI_ACCESS_KEY_ID }}
+          access-key-secret: ${{ secrets.ALI_ACCESS_KEY_SECRET }}
+          region: ${{ inputs.ali_region }}
+
+      # 【作用与原理】安装阿里云官方高速同步工具 `ossutil`，使用 `ossutil sync --delete` 把 `build/web/` 同步到 OSS 桶并清理旧文件；
+      #   同样对入口文件 `index.html`、`flutter_bootstrap.js`、`version.json` 覆写为 `no-cache` 防旧缓存卡住新版。
+      - name: Sync Static Bundle to Aliyun OSS
+        if: inputs.target == 'ali-oss' || inputs.target == 'all'
+        shell: bash
+        env:
+          OSS_ACCESS_KEY_ID: ${{ secrets.ALI_ACCESS_KEY_ID }}
+          OSS_ACCESS_KEY_SECRET: ${{ secrets.ALI_ACCESS_KEY_SECRET }}
+          OSS_ENDPOINT: ${{ inputs.ali_oss_endpoint }}
+        run: |
+          curl -fsSL https://gosspublic.alicdn.com/ossutil/install.sh | sudo bash
+          BUCKET_URI="oss://${{ inputs.ali_oss_bucket }}/"
+
+          ossutil sync "${{ inputs.app_dir }}/build/web/" "${BUCKET_URI}" \
+            --endpoint "${OSS_ENDPOINT}" \
+            --access-key-id "${OSS_ACCESS_KEY_ID}" \
+            --access-key-secret "${OSS_ACCESS_KEY_SECRET}" \
+            --delete \
+            --force \
+            --meta "Cache-Control:public, max-age=31536000, immutable"
+
+          for ENTRY in index.html flutter_bootstrap.js flutter_service_worker.js version.json; do
+            if [ -f "${{ inputs.app_dir }}/build/web/${ENTRY}" ]; then
+              ossutil cp "${{ inputs.app_dir }}/build/web/${ENTRY}" "${BUCKET_URI}${ENTRY}" \
+                --endpoint "${OSS_ENDPOINT}" \
+                --access-key-id "${OSS_ACCESS_KEY_ID}" \
+                --access-key-secret "${OSS_ACCESS_KEY_SECRET}" \
+                --force \
+                --meta "Cache-Control:no-cache, no-store, must-revalidate"
+            fi
+          done
+
+      - name: Refresh Aliyun CDN Directory Cache (Optional)
+        if: (inputs.target == 'ali-oss' || inputs.target == 'all') && inputs.ali_cdn_domain != ''
+        shell: bash
+        run: |
+          aliyun cdn RefreshObjectCaches \
+            --ObjectPath "${{ inputs.ali_cdn_domain }}" \
+            --ObjectType "Directory"

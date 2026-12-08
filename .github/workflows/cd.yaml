@@ -1,317 +1,404 @@
 # ==============================================================================
-# 【文件定位】持续部署教学模板（.github/workflows/cd.yaml）
+# 【文件定位】手动触发双云持续部署总控入口（.github/workflows/cd.yaml）
 # ------------------------------------------------------------------------------
-# - 所属层级：仓库根目录 -> GitHub Actions 线上发版流水线蓝图。
+# - 所属层级：仓库根目录 -> GitHub Actions 手动发布调度入口（按 11 个可部署模块分块编写）。
 # - 【作用与原理】
-#   当前文件处于**安全关闭的注释教学态**：顶部只保留一个可手动点击的提示任务，确保平时向 GitHub 推代码时
-#   不会因为还没填云平台密钥而报红，也不会误发容器镜像产生账单；
-#   下方整段注释就是可以直接上线的完整发布流程：从源码一次编出 8 个微服务的 `linux/amd64` 原生容器镜像，
-#   同时推送到 GHCR 与目标云镜像仓（GCP Artifact Registry 或阿里云 ACR），再滚动更新 Serverless 服务并发布前端静态站到 CDN。
-# - 【对比学习】关键架构取舍说明：
-#   1. 为什么在 GitHub Actions 里编镜像，而不是在本地 Mac 上编？
-#      Apple Silicon Mac 是 arm64 芯片，而云端 Serverless 绝大多数跑在 `linux/amd64` 服务器上；
-#      统一放到 `ubuntu-latest (x86_64)` 编译可以彻底避开跨架构运行故障，且每次构建都有完整日志可追溯。
-#   2. 为什么“编译一次，同时推送 GHCR 和目标云镜像仓”？
-#      - GCP Cloud Run 强制要求拉取 Google Artifact Registry 里的容器镜像；
-#      - 阿里云函数计算（FC）拉取同地域 ACR 走内网免公网流量费、拉取极快；
-#      - 同步推一份到 GHCR 可以保留一份公开中立的镜像备份用于作品集展示。
-#   3. 为什么镜像标签用 `:sha-<7位提交哈希>` 而不是只用 `:latest`？
-#      因为 Serverless 平台按标签区分版本修订号，用提交哈希标签能让线上每一个运行版本都准确对应一次 Git 提交，出问题时秒级回滚。
-#   4. 为什么部署矩阵里只有 8 个 `sp_svc_*` 微服务，没有 `ja_lib_common` 和 `sp_lib_config`？
-#      因为那两个公共库没有 `main()` 启动入口，不能单独运行，只需打包成依赖供微服务引用。
-#   5. 3 套前端应用默认发布哪一套？
-#      默认发布日本企业市场最主流的 `fl_app_client_riverpod`；想改发 Bloc 或 Cubit 版，只需改下面 `FRONTEND_APP` 那一行即可。
+#   本文件**只允许手动触发**（`on: workflow_dispatch:`），平时 `git push` 或提 PR 绝对不会误触发，零云账单风险。
+#   你既可以在 GitHub 网页 Actions 页面点「Run workflow」选下拉框触发，也强烈推荐在本地电脑用 GitHub CLI 一行命令触发：
+#
+#     # 0. 首次一次性安装并登录 GitHub CLI（macOS）
+#     brew install gh && gh auth login
+#
+#     # 1. 只把某个 Java 微服务在云端 linux/amd64 编译 + 冒烟自检 + 推到 GHCR（零第三方云密钥即可立刻体验！）
+#     gh workflow run cd.yaml -f module=sp_svc_twin_vt -f target=ghcr
+#
+#     # 2. 只把某个微服务已推好的 GHCR 镜像同步到谷歌云 GAR 并发布 Cloud Run（若 GHCR 无镜像会明确报错提醒先跑 ghcr）
+#     gh workflow run cd.yaml -f module=sp_svc_twin_vt -f target=gcp-gar
+#
+#     # 3. 只把某个微服务已推好的 GHCR 镜像同步到阿里云 ACR 并更新 SAE 2.0 Web
+#     gh workflow run cd.yaml -f module=sp_svc_twin_vt -f target=ali-acr
+#
+#     # 4. 只把某个 Flutter Web 应用发布到谷歌云 GCS+Cloud CDN 或阿里云 OSS+CDN
+#     gh workflow run cd.yaml -f module=fl_app_client_riverpod -f target=gcp-gcs
+#     gh workflow run cd.yaml -f module=fl_app_client_riverpod -f target=ali-oss
+#
+#     # 5. 一键全量发布全部 11 个模块（8 微服务先跑 ghcr 再并行发双云 + 3 前端发各自独立桶双云 CDN）
+#     gh workflow run cd.yaml -f module=all -f target=all
+#
+#     # 6. 在本地终端实时追踪云端进度与日志
+#     gh run watch
+#
+# - 【对比学习】为什么拆成 `cd.yaml`（11 个模块独立块）+ `cd_sp.yaml` + `cd_fl.yaml`？
+#   1. 当前处于 Monorepo 教学阶段，11 个可部署模块（8 个后端微服务 + 3 个前端 Web 应用）都在本仓库里，
+#      因此每个模块在下方各自占一块约 15 行的清晰声明；
+#   2. 未来拆成「一模块一独立 GitHub 仓库」时，你只需把对应模块的那 1 块完整拷进新仓库的 `.github/workflows/cd.yaml`，
+#      再把 `uses: ./.github/workflows/cd_sp.yaml` 指向公共模板仓即可，几乎零改动！
+#   3. 4 个公共库（`ja_lib_common`、`sp_lib_config`、`da_pkg_common`、`fl_pkg_widget`）没有独立运行进程，
+#      不需要部署云服务，因此绝不出现在本部署文件中。
+# - 【依赖来源】彻底分清「YAML 代码里的明文默认值」vs「GitHub 网页加密保险箱（Secrets / Variables）」：
+#   * **为什么密钥不能写进本文件？** 本文件会提交到 Git 历史，明文写密码/AK/SK 极易泄露被盗刷！
+#   * **真实密钥（Secrets）** 统一填在 GitHub 网页 `Settings -> Secrets and variables -> Actions -> Secrets`
+#     （或本地终端运行 `gh secret set <名称>`），本文件通过 `secrets: inherit` 安全传递给复用模板；
+#   * **按账号/模块变化的非敏感标识（Variables）** 填在同一页面的 `Variables` 标签页（如各微服务的 SAE AppId、
+#     各前端应用独立的 GCS/OSS 桶名），本文件里用 `${{ vars.XXX }}` 占位引用，未填时目标模板会给出清晰中文提示。
+# - 【规则级别】[架构取舍] 谷歌云服务海外用户（GAR + Cloud Run / GCS + Cloud CDN），阿里云服务国内用户
+#   （ACR + SAE 2.0 Web / OSS + CDN），两套云平台对前后端完全对等。
 # ==============================================================================
 
-name: flsp CD (Serverless Blueprint - Disabled)
+# 【作用与原理】在 GitHub Actions 左侧列表展示的工作流名称。
+name: flsp CD (Manual Dual-Cloud Deploy)
 
-# 当前只允许在网页上手动触发，平时推送代码不会触发真实部署
+# ==============================================================================
+# 【分区】一、纯手动触发配置与语义化输入参数（on: workflow_dispatch）
+# ------------------------------------------------------------------------------
+# 【作用与原理】只写 `workflow_dispatch:` 而不写 `push:` 或 `pull_request:`，彻底杜绝提交代码时误触发部署。
+# 【规则级别】[框架强制] GitHub 官方规定 `workflow_dispatch.inputs` 最多声明 10 个输入项，当前精选 4 个最清晰的语义参数。
+# ==============================================================================
 on:
   workflow_dispatch:
+    inputs:
+      # 【作用与原理】选择本次要发布的模块：直接填写 Java 微服务名、Flutter 包名，或者 `all` 代表全部 11 个可部署模块。
+      module:
+        description: "要发布的模块名（选 all 发布全部模块，或直接选单个 Java 微服务 / Flutter Web 包名）"
+        required: true
+        default: "sp_svc_twin_vt"
+        type: choice
+        options:
+          - all
+          - sp_svc_resume_jpa
+          - sp_svc_resume_mybatis
+          - sp_svc_visitor_jpa
+          - sp_svc_visitor_mybatis
+          - sp_svc_twin_r4j
+          - sp_svc_twin_vt
+          - sp_svc_admin_vendor
+          - sp_svc_admin_vanilla
+          - fl_app_client_riverpod
+          - fl_app_client_bloc
+          - fl_app_client_cubit
 
+      # 【作用与原理】按真实云产品名称语义化指定发布目标，彼此独立不隐式捆绑：
+      #   - `ghcr`：仅编译 linux/amd64 镜像 + 容器健康冒烟 + 推送 GHCR（仅适用于 Java 微服务）；
+      #   - `gcp-gar`：仅检查 GHCR 镜像存在后，同步到谷歌云 GAR 并发布 Cloud Run（仅适用于 Java 微服务）；
+      #   - `ali-acr`：仅检查 GHCR 镜像存在后，同步到阿里云 ACR 并更新 SAE 2.0 Web（仅适用于 Java 微服务）；
+      #   - `gcp-gcs`：仅编译 Flutter Web 并上传谷歌云 GCS 存储桶 + 刷新 Cloud CDN（仅适用于 Flutter Web）；
+      #   - `ali-oss`：仅编译 Flutter Web 并上传阿里云 OSS 存储桶 + 刷新阿里云 CDN（仅适用于 Flutter Web）；
+      #   - `all`：全量发布（Java 微服务自动先跑 ghcr，完成后并行发布 gcp-gar 与 ali-acr；Flutter Web 并行发布 gcp-gcs 与 ali-oss）。
+      target:
+        description: "发布目标（ghcr / gcp-gar / ali-acr 对应后端；gcp-gcs / ali-oss 对应前端；all 一键全发）"
+        required: true
+        default: "ghcr"
+        type: choice
+        options:
+          - ghcr
+          - gcp-gar
+          - ali-acr
+          - gcp-gcs
+          - ali-oss
+          - all
+
+      # 【作用与原理】控制 Java 微服务的镜像编译方式（对 Flutter Web 模块无影响）：
+      #   - `native`（默认）：GraalVM 原生可执行镜像（几十毫秒冷启动，最契合 Cloud Run 与 SAE 2.0 Web 缩容到 0）；
+      #   - `jvm`：普通 JVM 镜像（1~2 分钟极速构建，适合快速验证云端流水线与配置）。
+      image_mode:
+        description: "Java 镜像构建模式（native=GraalVM 原生镜像 / jvm=快速普通 JVM 镜像，对前端无效）"
+        required: false
+        default: "native"
+        type: choice
+        options:
+          - native
+          - jvm
+
+      # 【作用与原理】可选指定镜像版本标签：
+      #   - 留空时默认取本次触发提交的前 7 位短哈希 `sha-<7位>`；
+      #   - 先跑完 `target=ghcr` 后再单独跑 `gcp-gar` 或 `ali-acr` 时，留空即可自动找到刚才推上去的同版本镜像；
+      #   - 线上如需紧急回滚到旧版本，直接在此填入历史标签（例如 `sha-a1b2c3d`）即可零编译秒级回滚。
+      image_tag:
+        description: "可选镜像标签（留空默认 sha-<7位提交哈希>；填历史标签可直接把 GHCR 旧版本发布回滚到双云）"
+        required: false
+        default: ""
+        type: string
+
+# ==============================================================================
+# 【分区】二、全局最小权限声明（permissions）
+# ------------------------------------------------------------------------------
+# 【规则级别】[框架强制] 调用 Reusable Workflow（`cd_sp.yaml` / `cd_fl.yaml`）时，主入口 `cd.yaml` 声明的权限
+#   必须覆盖被调用模板所需的全部权限，否则 GitHub Actions 在解析阶段会拒绝放行。
+# ==============================================================================
 permissions:
   contents: read
+  packages: write
+  id-token: write
 
+# ==============================================================================
+# 【分区】三、11 个可部署模块独立声明块（8 个 Java 微服务 + 3 个 Flutter Web 应用）
+# ------------------------------------------------------------------------------
+# 【避坑提醒】GitHub Actions 语法规定：调用复用工作流（`uses: ./.github/workflows/cd_sp.yaml`）的 Job，
+#   其 `with:` 块里**不能引用**主文件顶层的 `env.*`，只能写字面默认值或 `${{ vars.* }}` / `${{ inputs.* }}`；
+#   因此区域和仓库名通过 `${{ vars.XXX || '默认值' }}` 传入：未在 GitHub Variables 覆盖时自动用默认值，覆盖后立刻生效！
+#
+# 【作用与原理】各模块 `if:` 条件的精妙之处：
+#   - 如果你显式选了某 1 个模块（如 `module=sp_svc_twin_vt`），无论 `target` 填对还是填错，都会进入该模块对应的模板，
+#     误配前后端目标时会立刻给出清晰中文报错；
+#   - 如果你选了 `module=all` 但只选了某一侧目标（如 `target=gcp-gar` 只发全部后端到谷歌云，或 `target=ali-oss` 只发全部前端到阿里云），
+#     另一侧模块会自动安静跳过，绝不会误报红！
+# ==============================================================================
 jobs:
-  # 占位提示任务：保证本文件是合法 YAML；真正准备上线部署时，删掉这个占位任务并取消下方完整模板的注释即可
-  cd-blueprint-notice:
-    name: CD Teaching Blueprint Notice (Not Deploying Yet)
-    runs-on: ubuntu-latest
-    steps:
-      - name: Print Activation Guide
-        run: |
-          echo "当前 .github/workflows/cd.yaml 处于「教学注释态」，未执行真实容器镜像推送与云端部署。"
-          echo "如需启用：请按文件下方注释准备好 GHCR / GCP WIF / 阿里云 ACR / CDN 密钥后取消注释即可。"
+  # ----------------------------------------------------------------------------
+  # 【分区】后端模块 1 / 8：sp_svc_resume_jpa（纯 JPA 简历服务 · 独立块，拆仓可直接带走）
+  # ----------------------------------------------------------------------------
+  sp_svc_resume_jpa:
+    if: >-
+      inputs.module == 'sp_svc_resume_jpa'
+      || (inputs.module == 'all' && (inputs.target == 'ghcr' || inputs.target == 'gcp-gar' || inputs.target == 'ali-acr' || inputs.target == 'all'))
+    uses: ./.github/workflows/cd_sp.yaml
+    with:
+      module: sp_svc_resume_jpa
+      image_name: sp-svc-resume-jpa
+      target: ${{ inputs.target }}
+      image_mode: ${{ inputs.image_mode }}
+      image_tag: ${{ inputs.image_tag }}
+      smoke_db_schema: resume
+      sae_app_id: ${{ vars.ALI_SAE_APP_ID_RESUME_JPA }}
+      gcp_region: ${{ vars.GCP_REGION || 'asia-northeast1' }}
+      gcp_gar_repo: ${{ vars.GCP_GAR_REPO || 'eneisyou-services' }}
+      ali_region: ${{ vars.ALI_REGION || 'cn-hangzhou' }}
+      ali_acr_registry: ${{ vars.ALI_ACR_REGISTRY || 'registry.cn-hangzhou.aliyuncs.com' }}
+      ali_acr_vpc_registry: ${{ vars.ALI_ACR_VPC_REGISTRY || 'registry-vpc.cn-hangzhou.aliyuncs.com' }}
+      ali_acr_namespace: ${{ vars.ALI_ACR_NAMESPACE || 'eneisyou' }}
+    # 【作用与原理】把当前仓库及 `production` 环境里的 Secrets 安全传递给被调用的 `cd_sp.yaml`，免去逐项手写 8 遍。
+    secrets: inherit
 
-# ==============================================================================
-# 【分区】完整可投产 CD 流水线模板（接入真实云环境时删除上方占位并取消以下注释）
-# ==============================================================================
-#
-# name: flsp CD (8-Service Native Dual-Push & Serverless Deploy)
-#
-# # 仅在推送语义化发布标签（例如 `v1.0.0`）或手动触发时发布生产，比每次 push main 更稳妥
-# on:
-#   push:
-#     tags:
-#       - "v*.*.*"
-#   workflow_dispatch:
-#     inputs:
-#       target_cloud:
-#         description: "选择目标部署云平台（gcp / aliyun / all）"
-#         required: true
-#         default: "gcp"
-#         type: choice
-#         options:
-#           - gcp
-#           - aliyun
-#           - all
-#
-# # 权限声明：
-# # - `contents: read`：拉取源码
-# # - `packages: write`：推送容器镜像到 GHCR
-# # - `id-token: write`：向 GitHub 申请 OIDC 临时令牌无密钥登录 GCP（彻底省去容易泄露的静态 JSON 私钥文件）
-# permissions:
-#   contents: read
-#   packages: write
-#   id-token: write
-#
-# env:
-#   GCP_REGION: asia-northeast1            # 东京区域（面向日本及亚太访问延迟极低）
-#   GCP_AR_REPO: eneisyou-services         # GCP Artifact Registry 镜像仓名称
-#   ALIYUN_REGION: cn-hangzhou             # 阿里云杭州区域
-#   ALIYUN_ACR_REGISTRY: registry.cn-hangzhou.aliyuncs.com
-#   ALIYUN_ACR_NAMESPACE: eneisyou
-#   # 一键切换对外发布的主前端应用（可选值：fl_app_client_riverpod | fl_app_client_bloc | fl_app_client_cubit）
-#   FRONTEND_APP: fl_app_client_riverpod
-#
-# jobs:
-#   # --------------------------------------------------------------------------
-#   # Job 1：并行编译 8 个微服务的 linux/amd64 GraalVM 原生容器镜像并双推多仓
-#   # --------------------------------------------------------------------------
-#   build-and-push-images:
-#     name: Build Native Image & Dual-Push (${{ matrix.service }})
-#     runs-on: ubuntu-latest
-#     timeout-minutes: 35
-#     strategy:
-#       # 某个服务构建出错时，不强行中断其余 7 个服务的构建
-#       fail-fast: false
-#       matrix:
-#         # 仅包含全部 8 个可独立运行的微服务（公共库 ja_lib_common 与 sp_lib_config 不构建容器镜像）
-#         include:
-#           - service: sp_svc_resume_jpa
-#             image: sp-svc-resume-jpa
-#           - service: sp_svc_resume_mybatis
-#             image: sp-svc-resume-mybatis
-#           - service: sp_svc_visitor_jpa
-#             image: sp-svc-visitor-jpa
-#           - service: sp_svc_visitor_mybatis
-#             image: sp-svc-visitor-mybatis
-#           - service: sp_svc_twin_r4j
-#             image: sp-svc-twin-r4j
-#           - service: sp_svc_twin_vt
-#             image: sp-svc-twin-vt
-#           - service: sp_svc_admin_vendor
-#             image: sp-svc-admin-vendor
-#           - service: sp_svc_admin_vanilla
-#             image: sp-svc-admin-vanilla
-#     steps:
-#       - name: Checkout Repository
-#         uses: actions/checkout@v4
-#
-#       - name: Setup JDK 25 (Temurin)
-#         uses: actions/setup-java@v4
-#         with:
-#           distribution: temurin
-#           java-version: "25"
-#
-#       - name: Setup Gradle Cache
-#         uses: gradle/actions/setup-gradle@v4
-#
-#       # 计算不可变的 7 位短提交哈希作为容器镜像标签（如 `sha-a1b2c3d`）
-#       - name: Compute Immutable Image Tag
-#         run: echo "IMAGE_TAG=sha-$(git rev-parse --short=7 HEAD)" >> "$GITHUB_ENV"
-#
-#       # 登录 GHCR（使用 GitHub 自动提供的临时 GITHUB_TOKEN）
-#       - name: Login to GitHub Container Registry (GHCR)
-#         uses: docker/login-action@v3
-#         with:
-#           registry: ghcr.io
-#           username: ${{ github.actor }}
-#           password: ${{ secrets.GITHUB_TOKEN }}
-#
-#       # 通过 Spring Boot Buildpacks 从源码一次编译 GraalVM 原生容器镜像，再分别推送到多个镜像仓
-#       - name: Build GraalVM Native OCI Image (Once)
-#         run: |
-#           ./gradlew :${{ matrix.service }}:bootBuildImage \
-#             -PimageName=ghcr.io/eneisyou/${{ matrix.image }}:${{ env.IMAGE_TAG }} \
-#             -PnativeImage=true \
-#             -PpublishImage=false \
-#             --no-daemon
-#
-#       # 推送第一份到 GHCR（同时保留不可变 sha 标签和 latest 标签）
-#       - name: Push Image to GHCR
-#         run: |
-#           docker tag ghcr.io/eneisyou/${{ matrix.image }}:${{ env.IMAGE_TAG }} \
-#                      ghcr.io/eneisyou/${{ matrix.image }}:latest
-#           docker push ghcr.io/eneisyou/${{ matrix.image }}:${{ env.IMAGE_TAG }}
-#           docker push ghcr.io/eneisyou/${{ matrix.image }}:latest
-#
-#       # 推送第二份到 GCP Artifact Registry（使用 OIDC 无密钥登录）
-#       - name: Authenticate to Google Cloud (OIDC Keyless)
-#         if: inputs.target_cloud == 'gcp' || inputs.target_cloud == 'all' || github.event_name == 'push'
-#         uses: google-github-actions/auth@v2
-#         with:
-#           workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
-#           service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
-#
-#       - name: Login & Push Image to GCP Artifact Registry
-#         if: inputs.target_cloud == 'gcp' || inputs.target_cloud == 'all' || github.event_name == 'push'
-#         run: |
-#           gcloud auth configure-docker ${{ env.GCP_REGION }}-docker.pkg.dev --quiet
-#           GAR_IMG="${{ env.GCP_REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/${{ env.GCP_AR_REPO }}/${{ matrix.image }}:${{ env.IMAGE_TAG }}"
-#           docker tag ghcr.io/eneisyou/${{ matrix.image }}:${{ env.IMAGE_TAG }} "$GAR_IMG"
-#           docker push "$GAR_IMG"
-#
-#       # 推送第二份到阿里云容器镜像服务 ACR（供阿里云函数计算内网高速拉取）
-#       - name: Login to Aliyun ACR
-#         if: inputs.target_cloud == 'aliyun' || inputs.target_cloud == 'all'
-#         uses: docker/login-action@v3
-#         with:
-#           registry: ${{ env.ALIYUN_ACR_REGISTRY }}
-#           username: ${{ secrets.ALIYUN_ACR_USERNAME }}
-#           password: ${{ secrets.ALIYUN_ACR_PASSWORD }}
-#
-#       - name: Push Image to Aliyun ACR
-#         if: inputs.target_cloud == 'aliyun' || inputs.target_cloud == 'all'
-#         run: |
-#           ACR_IMG="${{ env.ALIYUN_ACR_REGISTRY }}/${{ env.ALIYUN_ACR_NAMESPACE }}/${{ matrix.image }}:${{ env.IMAGE_TAG }}"
-#           docker tag ghcr.io/eneisyou/${{ matrix.image }}:${{ env.IMAGE_TAG }} "$ACR_IMG"
-#           docker push "$ACR_IMG"
-#
-#   # --------------------------------------------------------------------------
-#   # Job 2：滚动更新 GCP Cloud Run（全部 8 个微服务按流量弹性扩缩）
-#   # --------------------------------------------------------------------------
-#   deploy-gcp-cloudrun:
-#     name: Deploy to GCP Cloud Run (${{ matrix.image }})
-#     needs: [build-and-push-images]
-#     if: inputs.target_cloud == 'gcp' || inputs.target_cloud == 'all' || github.event_name == 'push'
-#     environment: production
-#     runs-on: ubuntu-latest
-#     strategy:
-#       fail-fast: false
-#       matrix:
-#         image:
-#           - sp-svc-resume-jpa
-#           - sp-svc-resume-mybatis
-#           - sp-svc-visitor-jpa
-#           - sp-svc-visitor-mybatis
-#           - sp-svc-twin-r4j
-#           - sp-svc-twin-vt
-#           - sp-svc-admin-vendor
-#           - sp-svc-admin-vanilla
-#     steps:
-#       - name: Checkout Repository
-#         uses: actions/checkout@v4
-#
-#       - name: Compute Short SHA
-#         run: echo "IMAGE_TAG=sha-$(git rev-parse --short=7 HEAD)" >> "$GITHUB_ENV"
-#
-#       - name: Authenticate to Google Cloud (OIDC)
-#         uses: google-github-actions/auth@v2
-#         with:
-#           workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
-#           service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
-#
-#       - name: Deploy Revision to Cloud Run
-#         uses: google-github-actions/deploy-cloudrun@v2
-#         with:
-#           service: ${{ matrix.image }}
-#           region: ${{ env.GCP_REGION }}
-#           image: ${{ env.GCP_REGION }}-docker.pkg.dev/${{ secrets.GCP_PROJECT_ID }}/${{ env.GCP_AR_REPO }}/${{ matrix.image }}:${{ env.IMAGE_TAG }}
-#           flags: >-
-#             --memory=512Mi
-#             --cpu=1
-#             --min-instances=0
-#             --max-instances=3
-#             --set-env-vars=SPRING_PROFILES_ACTIVE=prod
-#             --allow-unauthenticated
-#
-#   # --------------------------------------------------------------------------
-#   # Job 3：更新阿里云函数计算 FC 3.0（自定义容器模式）
-#   # --------------------------------------------------------------------------
-#   deploy-aliyun-fc:
-#     name: Deploy to Aliyun FC (${{ matrix.image }})
-#     needs: [build-and-push-images]
-#     if: inputs.target_cloud == 'aliyun' || inputs.target_cloud == 'all'
-#     environment: production
-#     runs-on: ubuntu-latest
-#     strategy:
-#       fail-fast: false
-#       matrix:
-#         image:
-#           - sp-svc-resume-jpa
-#           - sp-svc-resume-mybatis
-#           - sp-svc-visitor-jpa
-#           - sp-svc-visitor-mybatis
-#           - sp-svc-twin-r4j
-#           - sp-svc-twin-vt
-#           - sp-svc-admin-vendor
-#           - sp-svc-admin-vanilla
-#     steps:
-#       - name: Checkout Repository
-#         uses: actions/checkout@v4
-#
-#       - name: Compute Short SHA
-#         run: echo "IMAGE_TAG=sha-$(git rev-parse --short=7 HEAD)" >> "$GITHUB_ENV"
-#
-#       - name: Setup Aliyun CLI
-#         uses: aliyun/setup-aliyun-cli@v1
-#         with:
-#           access-key-id: ${{ secrets.ALIYUN_ACCESS_KEY_ID }}
-#           access-key-secret: ${{ secrets.ALIYUN_ACCESS_KEY_SECRET }}
-#           region: ${{ env.ALIYUN_REGION }}
-#
-#       - name: Update Aliyun FC 3.0 Custom Container Image
-#         run: |
-#           ACR_IMG="${{ env.ALIYUN_ACR_REGISTRY }}/${{ env.ALIYUN_ACR_NAMESPACE }}/${{ matrix.image }}:${{ env.IMAGE_TAG }}"
-#           aliyun fc UpdateFunction \
-#             --functionName "${{ matrix.image }}" \
-#             --body "{\"customContainerConfig\":{\"image\":\"${ACR_IMG}\",\"port\":8080}}"
-#
-#   # --------------------------------------------------------------------------
-#   # Job 4：把选定的 Flutter Web 纯静态产物发布到全球 CDN
-#   # --------------------------------------------------------------------------
-#   deploy-flutter-web-cdn:
-#     name: Build & Deploy Flutter Web SPA (${{ env.FRONTEND_APP }})
-#     environment: production
-#     runs-on: ubuntu-latest
-#     steps:
-#       - name: Checkout Repository
-#         uses: actions/checkout@v4
-#
-#       - name: Setup Flutter (Stable)
-#         uses: subosito/flutter-action@v2
-#         with:
-#           channel: stable
-#           cache: true
-#
-#       - name: Build Production Flutter Web Bundle
-#         run: |
-#           flutter pub get
-#           (cd ${{ env.FRONTEND_APP }} && dart run build_runner build && flutter build web --release \
-#             --dart-define=FLSP_ENV=prod \
-#             --dart-define=RESUME_API_BASE_URL=${{ vars.PROD_RESUME_API_URL }} \
-#             --dart-define=VISITOR_API_BASE_URL=${{ vars.PROD_VISITOR_API_URL }} \
-#             --dart-define=TWIN_API_BASE_URL=${{ vars.PROD_TWIN_API_URL }})
-#
-#       # 方案 A（面向日本及海外访问推荐）：发布到 Cloudflare Pages（原生支持单页应用路由回退）
-#       - name: Deploy to Cloudflare Pages
-#         uses: cloudflare/wrangler-action@v3
-#         with:
-#           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-#           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-#           command: pages deploy ${{ env.FRONTEND_APP }}/build/web --project-name=eneisyou-portfolio
-#
-#       # 方案 B（面向国内访问推荐）：上传静态文件到阿里云 OSS + CDN
-#       # - name: Sync Static Bundle to Aliyun OSS
-#       #   run: ossutil cp -r -f ${{ env.FRONTEND_APP }}/build/web/ oss://${{ vars.ALIYUN_OSS_BUCKET }}/
+  # ----------------------------------------------------------------------------
+  # 【分区】后端模块 2 / 8：sp_svc_resume_mybatis（纯 MyBatis 简历服务 · 独立块，拆仓可直接带走）
+  # ----------------------------------------------------------------------------
+  sp_svc_resume_mybatis:
+    if: >-
+      inputs.module == 'sp_svc_resume_mybatis'
+      || (inputs.module == 'all' && (inputs.target == 'ghcr' || inputs.target == 'gcp-gar' || inputs.target == 'ali-acr' || inputs.target == 'all'))
+    uses: ./.github/workflows/cd_sp.yaml
+    with:
+      module: sp_svc_resume_mybatis
+      image_name: sp-svc-resume-mybatis
+      target: ${{ inputs.target }}
+      image_mode: ${{ inputs.image_mode }}
+      image_tag: ${{ inputs.image_tag }}
+      smoke_db_schema: resume
+      sae_app_id: ${{ vars.ALI_SAE_APP_ID_RESUME_MYBATIS }}
+      gcp_region: ${{ vars.GCP_REGION || 'asia-northeast1' }}
+      gcp_gar_repo: ${{ vars.GCP_GAR_REPO || 'eneisyou-services' }}
+      ali_region: ${{ vars.ALI_REGION || 'cn-hangzhou' }}
+      ali_acr_registry: ${{ vars.ALI_ACR_REGISTRY || 'registry.cn-hangzhou.aliyuncs.com' }}
+      ali_acr_vpc_registry: ${{ vars.ALI_ACR_VPC_REGISTRY || 'registry-vpc.cn-hangzhou.aliyuncs.com' }}
+      ali_acr_namespace: ${{ vars.ALI_ACR_NAMESPACE || 'eneisyou' }}
+    secrets: inherit
+
+  # ----------------------------------------------------------------------------
+  # 【分区】后端模块 3 / 8：sp_svc_visitor_jpa（纯 JPA 访客互动服务 · 独立块，拆仓可直接带走）
+  # ----------------------------------------------------------------------------
+  sp_svc_visitor_jpa:
+    if: >-
+      inputs.module == 'sp_svc_visitor_jpa'
+      || (inputs.module == 'all' && (inputs.target == 'ghcr' || inputs.target == 'gcp-gar' || inputs.target == 'ali-acr' || inputs.target == 'all'))
+    uses: ./.github/workflows/cd_sp.yaml
+    with:
+      module: sp_svc_visitor_jpa
+      image_name: sp-svc-visitor-jpa
+      target: ${{ inputs.target }}
+      image_mode: ${{ inputs.image_mode }}
+      image_tag: ${{ inputs.image_tag }}
+      smoke_db_schema: visitor
+      sae_app_id: ${{ vars.ALI_SAE_APP_ID_VISITOR_JPA }}
+      gcp_region: ${{ vars.GCP_REGION || 'asia-northeast1' }}
+      gcp_gar_repo: ${{ vars.GCP_GAR_REPO || 'eneisyou-services' }}
+      ali_region: ${{ vars.ALI_REGION || 'cn-hangzhou' }}
+      ali_acr_registry: ${{ vars.ALI_ACR_REGISTRY || 'registry.cn-hangzhou.aliyuncs.com' }}
+      ali_acr_vpc_registry: ${{ vars.ALI_ACR_VPC_REGISTRY || 'registry-vpc.cn-hangzhou.aliyuncs.com' }}
+      ali_acr_namespace: ${{ vars.ALI_ACR_NAMESPACE || 'eneisyou' }}
+    secrets: inherit
+
+  # ----------------------------------------------------------------------------
+  # 【分区】后端模块 4 / 8：sp_svc_visitor_mybatis（纯 MyBatis 访客互动服务 · 独立块，拆仓可直接带走）
+  # ----------------------------------------------------------------------------
+  sp_svc_visitor_mybatis:
+    if: >-
+      inputs.module == 'sp_svc_visitor_mybatis'
+      || (inputs.module == 'all' && (inputs.target == 'ghcr' || inputs.target == 'gcp-gar' || inputs.target == 'ali-acr' || inputs.target == 'all'))
+    uses: ./.github/workflows/cd_sp.yaml
+    with:
+      module: sp_svc_visitor_mybatis
+      image_name: sp-svc-visitor-mybatis
+      target: ${{ inputs.target }}
+      image_mode: ${{ inputs.image_mode }}
+      image_tag: ${{ inputs.image_tag }}
+      smoke_db_schema: visitor
+      sae_app_id: ${{ vars.ALI_SAE_APP_ID_VISITOR_MYBATIS }}
+      gcp_region: ${{ vars.GCP_REGION || 'asia-northeast1' }}
+      gcp_gar_repo: ${{ vars.GCP_GAR_REPO || 'eneisyou-services' }}
+      ali_region: ${{ vars.ALI_REGION || 'cn-hangzhou' }}
+      ali_acr_registry: ${{ vars.ALI_ACR_REGISTRY || 'registry.cn-hangzhou.aliyuncs.com' }}
+      ali_acr_vpc_registry: ${{ vars.ALI_ACR_VPC_REGISTRY || 'registry-vpc.cn-hangzhou.aliyuncs.com' }}
+      ali_acr_namespace: ${{ vars.ALI_ACR_NAMESPACE || 'eneisyou' }}
+    secrets: inherit
+
+  # ----------------------------------------------------------------------------
+  # 【分区】后端模块 5 / 8：sp_svc_twin_r4j（Resilience4j AI 分身服务 · 独立块，拆仓可直接带走）
+  # ----------------------------------------------------------------------------
+  sp_svc_twin_r4j:
+    if: >-
+      inputs.module == 'sp_svc_twin_r4j'
+      || (inputs.module == 'all' && (inputs.target == 'ghcr' || inputs.target == 'gcp-gar' || inputs.target == 'ali-acr' || inputs.target == 'all'))
+    uses: ./.github/workflows/cd_sp.yaml
+    with:
+      module: sp_svc_twin_r4j
+      image_name: sp-svc-twin-r4j
+      target: ${{ inputs.target }}
+      image_mode: ${{ inputs.image_mode }}
+      image_tag: ${{ inputs.image_tag }}
+      smoke_db_schema: ""
+      sae_app_id: ${{ vars.ALI_SAE_APP_ID_TWIN_R4J }}
+      gcp_region: ${{ vars.GCP_REGION || 'asia-northeast1' }}
+      gcp_gar_repo: ${{ vars.GCP_GAR_REPO || 'eneisyou-services' }}
+      ali_region: ${{ vars.ALI_REGION || 'cn-hangzhou' }}
+      ali_acr_registry: ${{ vars.ALI_ACR_REGISTRY || 'registry.cn-hangzhou.aliyuncs.com' }}
+      ali_acr_vpc_registry: ${{ vars.ALI_ACR_VPC_REGISTRY || 'registry-vpc.cn-hangzhou.aliyuncs.com' }}
+      ali_acr_namespace: ${{ vars.ALI_ACR_NAMESPACE || 'eneisyou' }}
+    secrets: inherit
+
+  # ----------------------------------------------------------------------------
+  # 【分区】后端模块 6 / 8：sp_svc_twin_vt（虚拟线程 AI 分身服务 · 独立块，拆仓可直接带走）
+  # ----------------------------------------------------------------------------
+  sp_svc_twin_vt:
+    if: >-
+      inputs.module == 'sp_svc_twin_vt'
+      || (inputs.module == 'all' && (inputs.target == 'ghcr' || inputs.target == 'gcp-gar' || inputs.target == 'ali-acr' || inputs.target == 'all'))
+    uses: ./.github/workflows/cd_sp.yaml
+    with:
+      module: sp_svc_twin_vt
+      image_name: sp-svc-twin-vt
+      target: ${{ inputs.target }}
+      image_mode: ${{ inputs.image_mode }}
+      image_tag: ${{ inputs.image_tag }}
+      smoke_db_schema: ""
+      sae_app_id: ${{ vars.ALI_SAE_APP_ID_TWIN_VT }}
+      gcp_region: ${{ vars.GCP_REGION || 'asia-northeast1' }}
+      gcp_gar_repo: ${{ vars.GCP_GAR_REPO || 'eneisyou-services' }}
+      ali_region: ${{ vars.ALI_REGION || 'cn-hangzhou' }}
+      ali_acr_registry: ${{ vars.ALI_ACR_REGISTRY || 'registry.cn-hangzhou.aliyuncs.com' }}
+      ali_acr_vpc_registry: ${{ vars.ALI_ACR_VPC_REGISTRY || 'registry-vpc.cn-hangzhou.aliyuncs.com' }}
+      ali_acr_namespace: ${{ vars.ALI_ACR_NAMESPACE || 'eneisyou' }}
+    secrets: inherit
+
+  # ----------------------------------------------------------------------------
+  # 【分区】后端模块 7 / 8：sp_svc_admin_vendor（Tailwind+HTMX 管理后台 · 独立块，拆仓可直接带走）
+  # ----------------------------------------------------------------------------
+  sp_svc_admin_vendor:
+    if: >-
+      inputs.module == 'sp_svc_admin_vendor'
+      || (inputs.module == 'all' && (inputs.target == 'ghcr' || inputs.target == 'gcp-gar' || inputs.target == 'ali-acr' || inputs.target == 'all'))
+    uses: ./.github/workflows/cd_sp.yaml
+    with:
+      module: sp_svc_admin_vendor
+      image_name: sp-svc-admin-vendor
+      target: ${{ inputs.target }}
+      image_mode: ${{ inputs.image_mode }}
+      image_tag: ${{ inputs.image_tag }}
+      smoke_db_schema: ""
+      sae_app_id: ${{ vars.ALI_SAE_APP_ID_ADMIN_VENDOR }}
+      gcp_region: ${{ vars.GCP_REGION || 'asia-northeast1' }}
+      gcp_gar_repo: ${{ vars.GCP_GAR_REPO || 'eneisyou-services' }}
+      ali_region: ${{ vars.ALI_REGION || 'cn-hangzhou' }}
+      ali_acr_registry: ${{ vars.ALI_ACR_REGISTRY || 'registry.cn-hangzhou.aliyuncs.com' }}
+      ali_acr_vpc_registry: ${{ vars.ALI_ACR_VPC_REGISTRY || 'registry-vpc.cn-hangzhou.aliyuncs.com' }}
+      ali_acr_namespace: ${{ vars.ALI_ACR_NAMESPACE || 'eneisyou' }}
+    secrets: inherit
+
+  # ----------------------------------------------------------------------------
+  # 【分区】后端模块 8 / 8：sp_svc_admin_vanilla（纯原生 CSS/JS 管理后台 · 独立块，拆仓可直接带走）
+  # ----------------------------------------------------------------------------
+  sp_svc_admin_vanilla:
+    if: >-
+      inputs.module == 'sp_svc_admin_vanilla'
+      || (inputs.module == 'all' && (inputs.target == 'ghcr' || inputs.target == 'gcp-gar' || inputs.target == 'ali-acr' || inputs.target == 'all'))
+    uses: ./.github/workflows/cd_sp.yaml
+    with:
+      module: sp_svc_admin_vanilla
+      image_name: sp-svc-admin-vanilla
+      target: ${{ inputs.target }}
+      image_mode: ${{ inputs.image_mode }}
+      image_tag: ${{ inputs.image_tag }}
+      smoke_db_schema: ""
+      sae_app_id: ${{ vars.ALI_SAE_APP_ID_ADMIN_VANILLA }}
+      gcp_region: ${{ vars.GCP_REGION || 'asia-northeast1' }}
+      gcp_gar_repo: ${{ vars.GCP_GAR_REPO || 'eneisyou-services' }}
+      ali_region: ${{ vars.ALI_REGION || 'cn-hangzhou' }}
+      ali_acr_registry: ${{ vars.ALI_ACR_REGISTRY || 'registry.cn-hangzhou.aliyuncs.com' }}
+      ali_acr_vpc_registry: ${{ vars.ALI_ACR_VPC_REGISTRY || 'registry-vpc.cn-hangzhou.aliyuncs.com' }}
+      ali_acr_namespace: ${{ vars.ALI_ACR_NAMESPACE || 'eneisyou' }}
+    secrets: inherit
+
+  # ----------------------------------------------------------------------------
+  # 【分区】前端模块 1 / 3：fl_app_client_riverpod（主展示站 Riverpod 版 · 独立双云存储桶，拆仓可直接带走）
+  # ----------------------------------------------------------------------------
+  fl_app_client_riverpod:
+    if: >-
+      inputs.module == 'fl_app_client_riverpod'
+      || (inputs.module == 'all' && (inputs.target == 'gcp-gcs' || inputs.target == 'ali-oss' || inputs.target == 'all'))
+    uses: ./.github/workflows/cd_fl.yaml
+    with:
+      app_dir: fl_app_client_riverpod
+      target: ${{ inputs.target }}
+      gcp_gcs_bucket: ${{ vars.GCP_GCS_BUCKET_RIVERPOD }}
+      gcp_cdn_url_map: ${{ vars.GCP_CDN_URL_MAP_RIVERPOD }}
+      ali_region: ${{ vars.ALI_REGION || 'cn-hangzhou' }}
+      ali_oss_endpoint: ${{ vars.ALI_OSS_ENDPOINT || 'oss-cn-hangzhou.aliyuncs.com' }}
+      ali_oss_bucket: ${{ vars.ALI_OSS_BUCKET_RIVERPOD }}
+      ali_cdn_domain: ${{ vars.ALI_CDN_DOMAIN_RIVERPOD }}
+      prod_resume_api_url: ${{ vars.PROD_RESUME_API_URL || 'https://api.eneisyou.me' }}
+      prod_visitor_api_url: ${{ vars.PROD_VISITOR_API_URL || 'https://api.eneisyou.me' }}
+      prod_twin_api_url: ${{ vars.PROD_TWIN_API_URL || 'https://api.eneisyou.me' }}
+    secrets: inherit
+
+  # ----------------------------------------------------------------------------
+  # 【分区】前端模块 2 / 3：fl_app_client_bloc（对照站 Bloc 版 · 独立双云存储桶，互不覆盖，拆仓可直接带走）
+  # ----------------------------------------------------------------------------
+  fl_app_client_bloc:
+    if: >-
+      inputs.module == 'fl_app_client_bloc'
+      || (inputs.module == 'all' && (inputs.target == 'gcp-gcs' || inputs.target == 'ali-oss' || inputs.target == 'all'))
+    uses: ./.github/workflows/cd_fl.yaml
+    with:
+      app_dir: fl_app_client_bloc
+      target: ${{ inputs.target }}
+      gcp_gcs_bucket: ${{ vars.GCP_GCS_BUCKET_BLOC }}
+      gcp_cdn_url_map: ${{ vars.GCP_CDN_URL_MAP_BLOC }}
+      ali_region: ${{ vars.ALI_REGION || 'cn-hangzhou' }}
+      ali_oss_endpoint: ${{ vars.ALI_OSS_ENDPOINT || 'oss-cn-hangzhou.aliyuncs.com' }}
+      ali_oss_bucket: ${{ vars.ALI_OSS_BUCKET_BLOC }}
+      ali_cdn_domain: ${{ vars.ALI_CDN_DOMAIN_BLOC }}
+      prod_resume_api_url: ${{ vars.PROD_RESUME_API_URL || 'https://api.eneisyou.me' }}
+      prod_visitor_api_url: ${{ vars.PROD_VISITOR_API_URL || 'https://api.eneisyou.me' }}
+      prod_twin_api_url: ${{ vars.PROD_TWIN_API_URL || 'https://api.eneisyou.me' }}
+    secrets: inherit
+
+  # ----------------------------------------------------------------------------
+  # 【分区】前端模块 3 / 3：fl_app_client_cubit（对照站 Cubit 版 · 独立双云存储桶，互不覆盖，拆仓可直接带走）
+  # ----------------------------------------------------------------------------
+  fl_app_client_cubit:
+    if: >-
+      inputs.module == 'fl_app_client_cubit'
+      || (inputs.module == 'all' && (inputs.target == 'gcp-gcs' || inputs.target == 'ali-oss' || inputs.target == 'all'))
+    uses: ./.github/workflows/cd_fl.yaml
+    with:
+      app_dir: fl_app_client_cubit
+      target: ${{ inputs.target }}
+      gcp_gcs_bucket: ${{ vars.GCP_GCS_BUCKET_CUBIT }}
+      gcp_cdn_url_map: ${{ vars.GCP_CDN_URL_MAP_CUBIT }}
+      ali_region: ${{ vars.ALI_REGION || 'cn-hangzhou' }}
+      ali_oss_endpoint: ${{ vars.ALI_OSS_ENDPOINT || 'oss-cn-hangzhou.aliyuncs.com' }}
+      ali_oss_bucket: ${{ vars.ALI_OSS_BUCKET_CUBIT }}
+      ali_cdn_domain: ${{ vars.ALI_CDN_DOMAIN_CUBIT }}
+      prod_resume_api_url: ${{ vars.PROD_RESUME_API_URL || 'https://api.eneisyou.me' }}
+      prod_visitor_api_url: ${{ vars.PROD_VISITOR_API_URL || 'https://api.eneisyou.me' }}
+      prod_twin_api_url: ${{ vars.PROD_TWIN_API_URL || 'https://api.eneisyou.me' }}
+    secrets: inherit

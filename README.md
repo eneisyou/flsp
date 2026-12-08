@@ -88,7 +88,20 @@ dart analyze da_pkg_common fl_pkg_widget fl_app_client_bloc fl_app_client_cubit 
 
 ---
 
-## 容器化与云端部署（GCP Cloud Run / 阿里云函数计算）
+## 容器化与双云部署（谷歌云海外 / 阿里云国内）
 - **持续集成门禁（CI）**：[.github/workflows/ci.yaml](./.github/workflows/ci.yaml) 在每次推送或 PR 时并行检验全部 10 个后端模块与 5 个前端包的测试和构建。
-- **持续部署蓝图（CD，安全注释态）**：[.github/workflows/cd.yaml](./.github/workflows/cd.yaml) 完整演示 8 个微服务一次编译 `linux/amd64` GraalVM 原生容器镜像、双推 **GHCR + GCP Artifact Registry / 阿里云 ACR**、滚动更新 **GCP Cloud Run / 阿里云 FC**，以及把前端静态包（默认 `fl_app_client_riverpod`，改一行即可切换 `bloc` 或 `cubit`）发布到全球 CDN。
-- **原生容器镜像双方案对照**：方案 A 为根目录 [build.gradle.kts](./build.gradle.kts) 中的 Cloud Native Buildpacks；方案 B 为可精细定制底层环境的多阶段 [docker/native.Dockerfile](./docker/native.Dockerfile)。
+- **纯手动双云发布体系（CD）**：[.github/workflows/cd.yaml](./.github/workflows/cd.yaml) 按 11 个可部署模块分块编写（方便未来拆仓），调用后端复用模板 [.github/workflows/cd_sp.yaml](./.github/workflows/cd_sp.yaml)（云端 `linux/amd64` 编镜像 + 容器 `/actuator/health` 冒烟自检 + 推 GHCR → 搬运部署 **谷歌云 GAR + Cloud Run** 与 **阿里云 ACR + SAE 2.0 Web**）与前端复用模板 [.github/workflows/cd_fl.yaml](./.github/workflows/cd_fl.yaml)（独立存储桶同步 **谷歌云 GCS + Cloud CDN** 与 **阿里云 OSS + CDN**）。
+- **本地命令行触发示例（需安装并登录 `gh` CLI，绝不通过 `git push` 误触发）**：
+  ```bash
+  # 仅编译单个微服务并冒烟推送至 GHCR（零第三方云密钥即可验证）
+  gh workflow run cd.yaml -f module=sp_svc_twin_vt -f target=ghcr
+  # 将已在 GHCR 的镜像发布到谷歌云 Cloud Run 或阿里云 SAE 2.0 Web
+  gh workflow run cd.yaml -f module=sp_svc_twin_vt -f target=gcp-gar
+  gh workflow run cd.yaml -f module=sp_svc_twin_vt -f target=ali-acr
+  # 将单个 Flutter Web 应用发布到谷歌云 GCS+CDN 或阿里云 OSS+CDN
+  gh workflow run cd.yaml -f module=fl_app_client_riverpod -f target=gcp-gcs
+  gh workflow run cd.yaml -f module=fl_app_client_riverpod -f target=ali-oss
+  # 一键全量发布全部 11 个模块到双云（后端自动先跑 ghcr 再并行发双云）
+  gh workflow run cd.yaml -f module=all -f target=all
+  ```
+- **原生容器镜像双方案对照**：方案 A（默认，供 `cd_sp.yaml` 调用）为根目录 [build.gradle.kts](./build.gradle.kts) 中的 Cloud Native Buildpacks；方案 B 为可精细定制底层环境的多阶段 [docker/native.Dockerfile](./docker/native.Dockerfile)。
