@@ -1,0 +1,140 @@
+@startuml flsp_database_er
+' ==============================================================================
+' 【文件定位】flsp PostgreSQL 17 物理 ER 図与 Redis Key 结构全景图（ER 図）
+' 【作用与原理】严格对照 Liquibase 001 / 003 迁移脚本，完整呈现 resume Schema（4 表）、
+'   visitor Schema（3 表）、微服务间 slug 逻辑松耦合关联以及 Redis 2 类核心缓存键。
+' ==============================================================================
+title flsp 物理 ER 図（PostgreSQL 17 Schema 分離 + Redis 7 キー構成）
+
+hide circle
+skinparam linetype ortho
+skinparam shadowing false
+skinparam defaultFontSize 12
+
+package "PostgreSQL 17 · resume Schema（sp_svc_resume_jpa / mybatis 共有）" #EBF5FB {
+
+  entity "t_profile\n(TBL-RS-001: 個人プロフィール)" as t_profile {
+    * id : BIGINT <<PK, AUTO>>
+    --
+    * full_name : VARCHAR(64) <<NOT NULL>>
+    * headline : VARCHAR(200) <<NOT NULL>>
+    * bio : TEXT <<NOT NULL>>
+      location : VARCHAR(80)
+      email : VARCHAR(120)
+      github_url : VARCHAR(255)
+      avatar_model_url : VARCHAR(255)
+    * open_to_work : BOOLEAN <<NOT NULL, DEFAULT true>>
+      updated_at : TIMESTAMP <<DEFAULT CURRENT_TIMESTAMP>>
+  }
+
+  entity "t_experience\n(TBL-RS-002: 経歴タイムライン)" as t_experience {
+    * id : BIGINT <<PK, AUTO>>
+    --
+    * period : VARCHAR(40) <<NOT NULL>>
+    * organization : VARCHAR(120) <<NOT NULL>>
+    * role : VARCHAR(120) <<NOT NULL>>
+      icon : VARCHAR(64)
+      highlights_csv : TEXT <<縦棒 '|' 区切り>>
+      camera_preset : VARCHAR(40) <<DEFAULT 'orbit_left'>>
+    * display_order : INT <<NOT NULL, DEFAULT 0>>
+  }
+
+  entity "t_skill\n(TBL-RS-003: スキルマトリクス)" as t_skill {
+    * id : BIGINT <<PK, AUTO>>
+    --
+    * category : VARCHAR(60) <<NOT NULL>>
+    * name : VARCHAR(80) <<NOT NULL>>
+    * proficiency : INT <<NOT NULL, DEFAULT 85>>
+      summary : VARCHAR(255)
+    * display_order : INT <<NOT NULL, DEFAULT 0>>
+  }
+
+  entity "t_project\n(TBL-RS-004: 厳選プロジェクト)" as t_project {
+    * id : BIGINT <<PK, AUTO>>
+    --
+    * slug : VARCHAR(80) <<UK, NOT NULL>>
+    * title : VARCHAR(120) <<NOT NULL>>
+      subtitle : VARCHAR(180)
+    * category : VARCHAR(60) <<NOT NULL>>
+    * summary : VARCHAR(400) <<NOT NULL>>
+      content : TEXT
+      cover_url : VARCHAR(255)
+      tech_stack_csv : VARCHAR(400) <<カンマ ',' 区切り>>
+      repo_url : VARCHAR(255)
+      demo_url : VARCHAR(255)
+    * highlight : BOOLEAN <<NOT NULL, DEFAULT false>>
+    * display_order : INT <<NOT NULL, DEFAULT 0, IDX>>
+      created_at : TIMESTAMP <<DEFAULT CURRENT_TIMESTAMP>>
+    * version : BIGINT <<NOT NULL, DEFAULT 0, 楽観ロック>>
+  }
+}
+
+package "PostgreSQL 17 · visitor Schema（sp_svc_visitor_jpa / mybatis 共有）" #FEF9E7 {
+
+  entity "t_visitor_message\n(TBL-VS-001: 訪客メッセージ・面接招待)" as t_visitor_message {
+    * id : BIGINT <<PK, AUTO>>
+    --
+    * visitor_name : VARCHAR(64) <<NOT NULL>>
+      company : VARCHAR(120)
+      role : VARCHAR(80)
+      contact : VARCHAR(120)
+    * message_type : VARCHAR(32) <<NOT NULL, DEFAULT 'GUESTBOOK'>>
+    * content : TEXT <<NOT NULL>>
+    * approved : BOOLEAN <<NOT NULL, DEFAULT false, IDX>>
+      created_at : TIMESTAMP <<DEFAULT CURRENT_TIMESTAMP, IDX>>
+    --
+    <<INDEX>> idx_visitor_message_approved_created (approved, created_at)
+  }
+
+  entity "t_project_stats\n(TBL-VS-002: 作品いいね・閲覧統計)" as t_project_stats {
+    * id : BIGINT <<PK, AUTO>>
+    --
+    * project_slug : VARCHAR(80) <<UK, NOT NULL>>
+    * like_count : BIGINT <<NOT NULL, DEFAULT 0, 原子更新>>
+    * view_count : BIGINT <<NOT NULL, DEFAULT 0, 原子更新>>
+      updated_at : TIMESTAMP <<DEFAULT CURRENT_TIMESTAMP>>
+  }
+
+  entity "t_visitor_audit_log\n(TBL-VS-003: 独立子Tx監査ログ)" as t_visitor_audit_log {
+    * id : BIGINT <<PK, AUTO>>
+    --
+    * action : VARCHAR(64) <<NOT NULL>>
+    * outcome : VARCHAR(32) <<NOT NULL>>
+      client_key : VARCHAR(120)
+      trace_id : VARCHAR(64) <<IDX>>
+      detail : VARCHAR(500) <<連絡先マスク済>>
+    * created_at : TIMESTAMP <<NOT NULL, DEFAULT CURRENT_TIMESTAMP, IDX>>
+    --
+    <<INDEX>> idx_visitor_audit_log_trace_created (trace_id, created_at)
+  }
+}
+
+package "Redis 7 · インメモリキャッシュ・セッション" #E8F8F5 {
+  entity "RDS-001: Spring Cache\nkey = resumeBundle::default" as rds_bundle {
+    * value : ResumeBundleDto (JSON)
+    --
+    profile + experiences + skills + projects
+    @CacheEvict on write operations
+  }
+
+  entity "RDS-002: StringRedisTemplate\nkey = twin:session:<sessionId>" as rds_session {
+    * value : TwinSessionSnapshot (Jackson 3 JSON)
+    --
+    turns[] + traceId + updatedAt
+    TTL : 30 min (スライド延長)
+  }
+}
+
+' 論理関連（単一ポートフォリオ所有者の集約概念；物理FKは張らずスキーマ独立性を維持）
+t_profile ||..o{ t_experience : "論理所有（1:N）"
+t_profile ||..o{ t_skill : "論理所有（1:N）"
+t_profile ||..o{ t_project : "論理所有（1:N）"
+
+' マイクロサービス間疎結合リンク（物理FK禁止、slug 文字列で緩やかに結合）
+t_project ||..o| t_project_stats : "疎結合参照\nslug = project_slug"
+t_visitor_message ..> t_visitor_audit_log : "REQUIRES_NEW 監査記録\n(trace_id 紐付け)"
+
+' キャッシュ投影関係
+t_profile ..> rds_bundle : "集約キャッシュ"
+t_project ..> rds_bundle : "更新時 Evict"
+@enduml

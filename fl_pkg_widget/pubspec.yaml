@@ -17,15 +17,15 @@
 name: fl_pkg_widget
 description: Shared Flutter UI design system, Black-Cyan-Orange theme tokens, floating navbar, and 3D AvatarStage for flsp.
 version: 0.1.0
-# 【规则级别】[工程规范] 私有内部组件包不会发布到公开的 pub.dev；如果未来拆成独立仓库，可以通过独立 Git 仓库加版本标签供外部引用。
+# 【规则级别】[工程规范] 私有内部组件包不会发布到公开的 pub.dev；本仓库长期采用 Monorepo 内部直连，若外部项目需引用本包，可通过 Git URL + 固定 Tag（配合 path 子目录）引入。
 publish_to: none
 
 environment:
   sdk: ^3.14.0
   flutter: ">=3.27.0"
 
-# 【作用与原理】接入根目录 `pubspec.yaml` 的 Dart Pub Workspaces，让整个仓库里的多个 Dart/Flutter 包共享同一份依赖解析结果。
-# 【避坑提醒】如果以后把 `fl_pkg_widget` 拆出去放到独立的 GitHub 仓库里，必须删掉下面这行 `resolution: workspace`，
+# 【作用与原理】接入根目录 `pubspec.yaml` 的 Dart Pub Workspaces，让整个 Monorepo 里的 5 个 Dart/Flutter 包共享同一份依赖解析结果。
+# 【避坑提醒】本仓库长期坚持 Monorepo 工作区模式；若脱离根目录工作区单独运行本包，需移除下面这行 `resolution: workspace`，
 # 否则执行 `flutter pub get` 时会因为找不到上层工作区配置而报错。
 resolution: workspace
 
@@ -43,8 +43,8 @@ dependencies:
   # 1. 为什么不能把 `da_pkg_common` 或 `fl_pkg_widget` 发布到 GitHub Packages？
   #    GitHub Packages 目前只支持 Maven、Gradle、npm、Docker、NuGet 和 RubyGems，
   #    并不支持 Dart Pub 仓库协议（这与后端 `ja_lib_common` 和 `sp_lib_config` 不同）。
-  # 2. 最轻量的替代做法：把共享包放进独立 GitHub 仓库，并在发布稳定版本时打上不可变的 Git Tag（例如 `v0.1.0`）。
-  #    拆仓后删掉上面的 `resolution: workspace` 与 `da_pkg_common: ^0.1.0`，改用下方注释里的 Git 依赖写法，
+  # 2. 最轻量的替代做法：通过 Git URL + 不可变 Git Tag（例如 `v0.1.0`，若指向 Monorepo 内的子目录则额外补上 `path:`）进行跨项目引用。
+  #    在外部项目消费本共享包时，可参考下方注释里的 Git 依赖写法，
   #    并始终通过 `ref: v0.1.0` 锁定标签，不要指向会随时变动的 `main` 分支，以保证每次构建结果一致。
   # 3. 私有仓库的拉取认证方式：
   #    公开仓库可直接用 HTTPS 地址免密拉取；私有仓库在本地开发时推荐使用 SSH 地址复用本机密钥，

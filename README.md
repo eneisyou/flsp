@@ -2,8 +2,9 @@
 
 `flsp` 根目录不放具体业务代码，而是统一管理全部 **15 个平铺模块（10 个后端模块 + 5 个前端包）**，同时满足两个核心目标：
 
-1. **「代码即教材（Code-as-Textbook）」全栈对照学习工程**：全仓源码与配置文件统一使用 **11 个标准中文标签** 与通俗完整的大白话注释，把前后端标准分层、依赖注入的对象来源、跨文件调用顺序、数据一步步如何流转、每个 Java/Dart 注解以及 Flutter Widget 的底层原理全部讲透；同类主流技术按**相同业务功能拆成平级对照模块**，方便左右分屏学习（完整导览、标签说明表、分层箭头流程图与全量注解/Widget 索引见 [doc/instruct.md](./doc/instruct.md)）。
+1. **「代码即教材（Code-as-Textbook）」全栈对照学习工程**：全仓源码与配置文件统一使用 **14 个标准中文/日企标签（11 源码通用 + 3 工程文档专用）** 与通俗完整的大白话注释，把前后端标准分层、依赖注入的对象来源、跨文件调用顺序、数据一步步如何流转、每个 Java/Dart 注解以及 Flutter Widget 的底层原理全部讲透；同类主流技术按**相同业务功能拆成平级对照模块**，方便左右分屏学习（完整导览、标签说明表、分层箭头流程图与全量注解/Widget 索引见 [doc/instruct.md](./doc/instruct.md)）。
 2. **个人 3D 滚轮叙事简历展示站与管理后台**：黑·青·橙电影渐变 + 顶部悬浮胶囊导航栏 + 四阶段 3D 滚轮正倒放 + AI 数字分身问答 + 双路线 Thymeleaf 服务端渲染管理后台（视觉规范、组件对应表与 3D 资产替换指南见 [doc/vision.md](./doc/vision.md)）。
+3. **日本 IT 业界最佳实践瀑布开发实战教材（`doc/design/` 18 篇对称文档 + PlantUML）**：以本仓库真实业务为案例，按 **Spring 后端（`sp_`）**、**Flutter Web 前台（`fl_`）**、**Thymeleaf 管理台（`th_`）** 三条线完整演绎「需求定义 → 基本设计 → 详细设计 → 实装单体测试 → 系统集成测试 → 受入测试」6 大工程阶段的任务、成果物与日本 SIer 行业惯例（目录入口见下方或 [doc/instruct.md](./doc/instruct.md)）。
 
 ---
 
@@ -96,3 +97,23 @@ dart analyze da_pkg_common fl_pkg_widget fl_app_client_bloc fl_app_client_cubit 
 - **持续集成门禁（CI）**：[.github/workflows/ci.yaml](./.github/workflows/ci.yaml) 覆盖后端 Spotless + SpotBugs + UT + 真实 Docker Testcontainers + Playwright for Java + JaCoCo + `processAot`，前端 `build_runner` 防漂移 + `dart format` + `dart analyze` + 覆盖率测试 + 3 套 Web Release 预编译，以及零凭据 `terraform fmt -check` + `terraform validate`。
 - **全自动双云交付流水线（CD）**：[.github/workflows/cd.yaml](./.github/workflows/cd.yaml)（仓库内仅保留 `ci.yaml` 与 `cd.yaml` 两份工作流）在 `push: [main]` 时自动执行 **构建与业务冒烟 → 真实容器全栈 E2E（Playwright Java + Flutter 官方 `integration_test`）→ 推送 GHCR → 双云仅滚动更新镜像与静态资源**；谷歌云（GAR + Cloud Run / GCS + Cloud CDN）与阿里云（ACR + **函数计算 FC 3.0** / OSS + CDN）分别受 `vars.DEPLOY_GCP_ENABLED` 与 `vars.DEPLOY_ALIYUN_ENABLED` 开关控制，未配好密钥或未启用模块均优雅跳过。
 - **原生容器镜像双方案对照**：方案 A（默认，供 `cd.yaml` 调用）为根目录 [build.gradle.kts](./build.gradle.kts) 中的 Cloud Native Buildpacks；方案 B 为可精细定制底层环境的多阶段 [docker/native.Dockerfile](./docker/native.Dockerfile)。
+
+---
+
+## 日本 IT 业界瀑布开发实战文档（`doc/design/` 18 篇对称教材 + PlantUML）
+
+- **本地 PlantUML 预览服务**（脚本位于 [gradle/plantuml.gradle.kts](./gradle/plantuml.gradle.kts)，配 VS Code `"plantuml.server": "http://localhost:18080"`）：
+  ```bash
+  ./gradlew startPlantumlServer   # 后台启动本地 PlantUML 渲染服务器（http://localhost:18080）
+  ./gradlew stopPlantumlServer    # 停止并移除容器
+  ```
+- **跨文档共享全景 `.puml`**：[系统架构拓扑](./doc/design/uml/flsp_system_architecture.puml) · [7 表物理 ER 与 Redis](./doc/design/uml/flsp_database_er.puml) · [6 阶段 V 字模型闭环](./doc/design/uml/flsp_v_model_lifecycle.puml)
+
+| 阶段 | Spring 后端 (`sp_`) | Flutter Web (`fl_`) | Thymeleaf 管理台 (`th_`) |
+| :--- | :--- | :--- | :--- |
+| **01. 需求定义文档（要件定義書 / RDD）** | [sp_01_rdd.md](./doc/design/sp_01_rdd.md) | [fl_01_rdd.md](./doc/design/fl_01_rdd.md) | [th_01_rdd.md](./doc/design/th_01_rdd.md) |
+| **02. 基本设计文档（基本設計書 / BDD）** | [sp_02_bdd.md](./doc/design/sp_02_bdd.md) | [fl_02_bdd.md](./doc/design/fl_02_bdd.md) | [th_02_bdd.md](./doc/design/th_02_bdd.md) |
+| **03. 详细设计文档（詳細設計書 / DDD）** | [sp_03_ddd.md](./doc/design/sp_03_ddd.md) | [fl_03_ddd.md](./doc/design/fl_03_ddd.md) | [th_03_ddd.md](./doc/design/th_03_ddd.md) |
+| **04. 实装单体测试（実装・単体テスト / PUT）** | [sp_04_put.md](./doc/design/sp_04_put.md) | [fl_04_put.md](./doc/design/fl_04_put.md) | [th_04_put.md](./doc/design/th_04_put.md) |
+| **05. 系统集成测试（システム結合・総合 / SIT）** | [sp_05_sit.md](./doc/design/sp_05_sit.md) | [fl_05_sit.md](./doc/design/fl_05_sit.md) | [th_05_sit.md](./doc/design/th_05_sit.md) |
+| **06. 受入测试（ユーザー受入テスト / UAT）** | [sp_06_uat.md](./doc/design/sp_06_uat.md) | [fl_06_uat.md](./doc/design/fl_06_uat.md) | [th_06_uat.md](./doc/design/th_06_uat.md) |

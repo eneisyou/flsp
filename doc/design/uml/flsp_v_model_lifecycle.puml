@@ -1,0 +1,51 @@
+@startuml flsp_v_model_lifecycle
+' ==============================================================================
+' 【文件定位】日本 IT 业界瀑布开发 6 阶段 V 字模型闭环与全仓 ID 追溯总图
+' 【作用与原理】直观展示左边「上流設計（01_rdd → 02_bdd → 03_ddd）」、底部「実装・単体テスト（04_put）」
+'   与右边「テスト・検収（05_sit → 06_uat）」的左右严格对应关系及统一トレーサビリティ ID。
+' ==============================================================================
+title 日本 IT 業界ウォーターフォール 6 工程 V 字モデル & トレーサビリティ全体図
+
+skinparam shadowing false
+skinparam roundcorner 10
+skinparam rectangle {
+  BackgroundColor #FFFFFF
+  BorderColor #2C3E50
+}
+
+package "左側：上流定義・設計工程（作るものを段階的に具体化）" #EBF5FB {
+  rectangle "**01. 需求定义文档（要件定義書 / RDD）**\n`sp_01_rdd` · `fl_01_rdd` · `th_01_rdd`\nID発番：`BR-*` / `FR-*` / `NFR-*`" as RDD #D6EAF8
+  rectangle "**02. 基本设计文档（基本設計書 / BDD）**\n`sp_02_bdd` · `fl_02_bdd` · `th_02_bdd`\nID発番：`API-*` / `EVT-*` / `TBL-*` / `SCR-*`" as BDD #AED6F1
+  rectangle "**03. 详细设计文档（詳細設計書 / DDD）**\n`sp_03_ddd` · `fl_03_ddd` · `th_03_ddd`\nクラス・シーケンス・SQL・決定表・状態遷移" as DDD #85C1E9
+}
+
+package "最下段：製造・単体検証工程" #FEF9E7 {
+  rectangle "**04. 实装单体测试（実装・単体テスト / PUT）**\n`sp_04_put` · `fl_04_put` · `th_04_put`\nID検証：`UT-*`（C0/C1網羅・静的解析・Mock/Slice）" as PUT #F9E79F
+}
+
+package "右側：結合・総合・受入検収工程（左側の正しさを順に立証）" #E8F8F5 {
+  rectangle "**05. 系统集成测试（システム結合・総合 / SIT）**\n`sp_05_sit` · `fl_05_sit` · `th_05_sit`\nID検証：`SIT-*`（ITa 内部 → ITb 外部 → ST 総合）" as SIT #A3E4D7
+  rectangle "**06. 受入测试（ユーザー受入テスト / UAT）**\n`sp_06_uat` · `fl_06_uat` · `th_06_uat`\nID検証：`UAT-*`（RTM 追跡・Go/No-Go・検収・運用引継）" as UAT #76D7C4
+}
+
+' 下り（設計展開）
+RDD -down-> BDD : 業務・機能要件を\n外部仕様へ展開
+BDD -down-> DDD : 画面・API・DB仕様を\n内部構造へ展開
+DDD -down-> PUT : 処理仕様を\nコード＆UTへ実装
+
+' 上り（テスト積み上げ）
+PUT -up-> SIT : 単体合格済モジュールを\n真DB/Redis/ブラウザ結合
+SIT -up-> UAT : 全システム合格後\n発注者・運用者が実業務検収
+
+' V字の水平検証対応（トレーサビリティの要）
+RDD <-right-> UAT : **【要件整合性検証】**\nRTM（BR/FR/NFR ↔ UAT-*）
+BDD <-right-> SIT : **【外部仕様整合性検証】**\nAPI/SCR/TBL ↔ SIT-*（ITa/ITb/ST）
+DDD <-right-> PUT : **【内部ロジック検証】**\nクラス/SQL/分岐 ↔ UT-*（C0/C1）
+
+note bottom of PUT
+  **3 技術ラインの対称構成（計 18 篇）**
+  ・`sp_01~06`：Spring 后端 10 モジュール（JPA ∥ MyBatis、R4j ∥ VT）
+  ・`fl_01~06`：Flutter Web 5 パッケージ（Riverpod ∥ Bloc ∥ Cubit）
+  ・`th_01~06`：Thymeleaf 管理台 2 路線（Vendor ∥ Vanilla）
+end note
+@enduml

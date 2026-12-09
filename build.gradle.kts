@@ -9,8 +9,8 @@
 //      - 统一挂载三大企业级静态与质量门禁：Spotless（温和代码格式检查，不破坏中文教学注释与 ASCII 图）、
 //        SpotBugs（Java 25 字节码缺陷扫描，配合 `config/spotbugs/exclude.xml`）以及 JaCoCo（测试覆盖率报告与最低底线校验）；
 //      - 根项目启用 `jacoco-report-aggregation`，运行 `./gradlew testCodeCoverageReport` 可一键生成全后端 10 模块聚合覆盖率报告；
-//   2. 公共类库层（`ja_lib_common`、`sp_lib_config`）：保持普通库 JAR 打包，并附带未来拆仓可用的
-//      GitHub Packages `maven-publish` 发布模板（注释态）；
+//   2. 公共类库层（`ja_lib_common`、`sp_lib_config`）：保持普通库 JAR 打包，并保留
+//      GitHub Packages `maven-publish` 发布模板（注释态，便于需要对外发布通用库给其他项目复用时启用）；
 //   3. 8 个独立微服务层（全部 `sp_svc_*`）：
 //      - 自动启用 Spring Boot、GraalVM 原生编译与 Gradle 9 内置 `jvm-test-suite` 插件；
 //      - 严格切分测试金字塔：`src/test/java`（`./gradlew test`）只跑零 Docker 快速单测与内存切片测试；
@@ -103,7 +103,7 @@ subprojects {
     apply(plugin = "com.diffplug.spotless")
     apply(plugin = "com.github.spotbugs")
 
-    // 【作用与原理】统一 Maven 组织坐标（`group`）和版本号（`version`），刻意不带仓库名 `flsp`，方便未来拆仓复用。
+    // 【作用与原理】统一 Maven 组织坐标（`group`）和版本号（`version`），刻意不带仓库名 `flsp`，便于模块保持高内聚并支持对外发布复用。
     group = "me.eneisyou"
     version = "0.1.0-SNAPSHOT"
 
@@ -264,11 +264,11 @@ subprojects {
 // ==============================================================================
 // 【分区】第二层：共享类库模块（ja_lib_common / sp_lib_config）的 Maven 发布模板（注释态）
 // ------------------------------------------------------------------------------
-// 【对比学习】为什么类库模块发的是 Maven JAR，而不是 Docker / GraalVM 容器镜像？
+// 【对比学习】为什么类库模块发布的是 Maven JAR，而不是 Docker / GraalVM 容器镜像？
 //   1. `ja_lib_common` 和 `sp_lib_config` 没有 `@SpringBootApplication` 启动类和 `main()` 入口，不能作为独立进程运行；
-//   2. 在当前 Monorepo 里，它们会被直接编译打包进 8 个 `sp_svc_*` 微服务里；
-//   3. 未来把它们拆成独立 GitHub 仓库后，发布产物是标准 Maven JAR 到 GitHub Packages，
-//      供下游服务通过 `implementation("me.eneisyou:ja_lib_common:0.1.0")` 引入。
+//   2. 本仓库长期坚持 Monorepo + 多模块开发，仓库内 8 个 `sp_svc_*` 微服务直接通过源码依赖编译打包这两个公共库；
+//   3. 当需要把本仓库内的公共类库单独发布到 GitHub Packages 供外部其他项目直接引用（例如
+//      `implementation("me.eneisyou:ja_lib_common:0.1.0")`）时，可取消下方注释启用标准 Maven JAR 发布。
 // ==============================================================================
 /*
 configure(subprojects.filter { it.name.contains("_lib_") }) {
@@ -308,7 +308,7 @@ configure(subprojects.filter { it.name.startsWith("sp_svc_") }) {
     apply(plugin = "jvm-test-suite")                // Gradle 9 官方内置测试套件插件，声明独立的 integrationTest 源码集
 
     dependencies {
-        // 【依赖来源】当前 Monorepo 内源码直连两个公共库；未来拆仓后改成 Maven 坐标即可
+        // 【依赖来源】在长期 Monorepo 内通过 `project(...)` 源码直连两个公共库；若外部项目消费已发布 JAR，则改为对应 Maven 坐标即可
         "implementation"(project(":ja_lib_common"))
         "implementation"(project(":sp_lib_config"))
         // 为全部 8 个微服务统一提供 `/actuator/health` 健康检查端点，供云平台与 Docker 探活
@@ -421,3 +421,11 @@ configure(subprojects.filter { it.name.startsWith("sp_svc_") }) {
         }
     }
 }
+
+// ==============================================================================
+// 【分区】第四层：仓库级文档辅助脚本挂载（PlantUML 本地渲染服务器启停）
+// ------------------------------------------------------------------------------
+// 【作用与原理】仅在根项目引入零第三方插件依赖的 `gradle/plantuml.gradle.kts`（绝不写进 `subprojects {}`），
+//   提供 `./gradlew startPlantumlServer` 与 `./gradlew stopPlantumlServer` 任务，供 VS Code 预览架构图。
+// ==============================================================================
+apply(from = "gradle/plantuml.gradle.kts")

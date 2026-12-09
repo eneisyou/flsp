@@ -42,6 +42,30 @@ import org.springframework.resilience.annotation.EnableResilientMethods;
  *   激活 {@code TwinKnowledgeService#loadResumeBundle()} 上的内层 {@code @Retryable} 与外层 {@code @CircuitBreaker} 协同代理，
  *   以及 {@code TwinChatService#chat} 上的 {@code @ConcurrencyLimit(16)} 并发闸门。
  */
+// =============================================================================
+// 【避坑提醒】混合容错切面顺序对比（为何必须设置 beforeExistingAdvisors = false）
+// @startuml
+// skinparam shadowing false
+// package "错误默认顺序 (beforeExistingAdvisors = true)" #FDEDEC {
+//   [调用方] --> [外层 Spring 7 @Retryable]
+//   [外层 Spring 7 @Retryable] --> [内层 R4j @CircuitBreaker\n(含 fallbackMethod)]
+//   [内层 R4j @CircuitBreaker\n(含 fallbackMethod)] --> [下游 Resume API]
+//   note bottom of [内层 R4j @CircuitBreaker\n(含 fallbackMethod)]
+//     第 1 次失败即被 fallback 兜底返回，
+//     外层 @Retryable 看不到异常，1 次都不会重试！
+//   end note
+// }
+// package "本类修正后的正确顺序 (beforeExistingAdvisors = false)" #E8F8F5 {
+//   [调用方 ] --> [外层 R4j @CircuitBreaker\n(CLOSED / OPEN / HALF_OPEN)]
+//   [外层 R4j @CircuitBreaker\n(CLOSED / OPEN / HALF_OPEN)] --> [内层 Spring 7 @Retryable\n(指数退避最多 3 次)]
+//   [内层 Spring 7 @Retryable\n(指数退避最多 3 次)] --> [下游 Resume API ]
+//   note bottom of [外层 R4j @CircuitBreaker\n(CLOSED / OPEN / HALF_OPEN)]
+//     CLOSED 时内层先重试吸收抖动；3 次全败才计入熔断并降级；
+//     OPEN 时外层直接快速失败，不放请求进入内层空转！
+//   end note
+// }
+// @enduml
+// =============================================================================
 // 【注解】@Configuration（来自 Spring Framework）：声明本类为容错基础设施配置类，集中管理容器级方法拦截开关与切面顺序。
 @Configuration
 // 【注解】@EnableResilientMethods（来自 Spring Framework 7）：开启 Spring 7 内置容错能力的总开关，

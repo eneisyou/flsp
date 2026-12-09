@@ -59,6 +59,34 @@ import java.util.concurrent.ConcurrentHashMap;
  *   差异仅在于底层调用：这里使用 Spring Data JPA 的 {@code JpaRepository} 与 {@code @Modifying} JPQL 原子更新，
  *   而 MyBatis 版本调用 {@code Mapper} 接口中手写的原生 SQL 语句。
  */
+// =============================================================================
+// 【调用链路】访客提交事务全景（ScopedValue + REQUIRES_NEW 独立审计 + AFTER_COMMIT 防假消息）
+// @startuml
+// skinparam shadowing false
+// actor Client
+// participant "VisitorController\n(ScopedValue TRACE_ID)" as Ctrl
+// participant "VisitorService\n(@Transactional 主Tx A)" as Svc
+// participant "VisitorAuditManager\n(REQUIRES_NEW 独立子Tx B)" as Audit
+// participant "VisitorEventPublisher\n(AFTER_COMMIT + @Async)" as Pub
+// Client -> Ctrl : POST /api/v1/visitor/messages
+// Ctrl -> Svc : submitMessage(req, clientKey)
+// activate Svc
+// alt 1分钟内超限触发 429 限流
+//   Svc -> Audit : recordAudit("SUBMIT", "RATE_LIMITED")
+//   Audit --> Svc : 子Tx B 独立 COMMIT 落库
+//   Svc --> Ctrl : 抛 BusinessException(429) -> 主Tx A ROLLBACK
+//   note right of Pub : 主Tx A 回滚 -> AFTER_COMMIT 自动丢弃，绝不发假消息
+// else 校验与限流通过（正常落库）
+//   Svc -> Svc : VisitorMessageRepository.save(...)
+//   Svc -> Audit : recordAudit("SUBMIT", "ACCEPTED")
+//   Audit --> Svc : 子Tx B 独立 COMMIT 落库
+//   Svc -> Pub : publishEvent(VisitorMessageSubmittedEvent)
+//   Svc --> Ctrl : 主Tx A COMMIT 成功
+//   Pub -> Pub : 虚拟线程异步发送 CloudEvent
+// end
+// deactivate Svc
+// @enduml
+// =============================================================================
 // 【注解】@Service（来自 Spring Framework）：将本类注册为 Spring 容器管理的业务层单例 Bean。
 // 【避坑提醒】由于本类方法上贴有 `@Transactional`、`@ConcurrencyLimit` 和 `@AuditLog`，Spring 启动时会为本类创建动态代理对象。
 //   凡是需要独立事务传播（如 `REQUIRES_NEW`）的子方法，必须拆到外部独立 Bean（`VisitorAuditManager`），绝不能写在本类里通过 `this.` 自调用，否则代理会被绕过导致事务注解失效。

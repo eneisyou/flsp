@@ -46,6 +46,29 @@ import java.util.List;
  *   {@code GlobalExceptionHandler}（限定 {@code annotations = RestController.class}）就不会接管本控制器的网页渲染路径；
  *   同时，浏览器发出异步请求时必须在请求头中带上 {@code X-Requested-With: fetch} 和 CSRF 令牌，缺 CSRF 会被 Spring Security 返回 403，缺 {@code X-Requested-With} 则会落入 302 重定向分支。
  */
+// =============================================================================
+// 【调用链路】Vanilla 管理台双通道请求分流（原生 fetch JSON 更新 ∥ 禁 JS 传统 PRG 回退）
+// @startuml
+// skinparam shadowing false
+// actor Admin
+// participant "Browser\n(visitor-actions.js + <dialog>)" as Browser
+// participant "Spring Security 7\n(Session + ROLE_ADMIN + CSRF)" as Sec
+// participant "VisitorAdminController\n(@Controller)" as Ctrl
+// participant "sp_svc_visitor\n(PATCH / DELETE)" as Down
+// Admin -> Browser : 点击「审核通过」或经 <dialog> 确认删除
+// Browser -> Sec : POST /admin/visitors/{id}/approve
+// Sec -> Ctrl : 校验 Session 与 CSRF 通过
+// alt 请求头含 X-Requested-With: fetch（JS 启用 · 零依赖异步）
+//   Ctrl -> Down : PATCH /api/v1/visitor/messages/{id}/approve
+//   Down --> Ctrl : 最新 VisitorMessageDto
+//   Ctrl --> Browser : 200 OK ApiResponse JSON (@ResponseBody)
+//   Browser -> Browser : 原生 DOM textContent 更新状态徽章（防 XSS）
+// else 普通表单提交（禁 JS · 渐进增强 PRG 回退）
+//   Ctrl -> Down : PATCH /api/v1/visitor/messages/{id}/approve
+//   Ctrl --> Browser : 302 Redirect /admin/visitors (Flash 提示)
+// end
+// @enduml
+// =============================================================================
 // 【注解】@Slf4j（来自 Lombok）：编译期自动生成日志对象 log，用于在访客服务不可达或审核删除报错时打印告警日志。
 @Slf4j
 // 【注解】@Controller（来自 Spring MVC）：声明本类为服务端渲染页面控制器，支持返回 Thymeleaf 视图并在指定方法上返回 JSON。

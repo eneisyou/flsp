@@ -18,6 +18,31 @@
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
+// =============================================================================
+// 【作用与原理】四阶段 3D 滚轮叙事状态机与顶栏飞行打断机制（VS Code 光标置内按 Option+D 预览）
+// @startuml
+// skinparam shadowing false
+// [*] --> Stage1_Intro : masterProgress = 0.00
+// state "Stage 1 首屏待机\n[0.00 .. 0.25]" as Stage1_Intro
+// state "Stage 2 环绕特写 + Résumé\n[0.25 .. 1.50]" as Stage2_Resume
+// state "Stage 3 拉远停靠左侧 28%\n[1.50 .. 1.85]" as Stage3_Dock
+// state "Stage 4 分屏 28%/72% 专栏 01→04\n[1.85 .. 3.20]" as Stage4_Split
+// state "ScrubJumping\n顶栏点击 0.9s~2.2s 平滑飞行" as ScrubJump
+// state "ScrollLocked\n详情页或内滚列表锁外轴" as Locked
+// Stage1_Intro --> Stage2_Resume : 向下滚轮 (正放)
+// Stage2_Resume --> Stage1_Intro : 向上滚轮 (100% 倒放)
+// Stage2_Resume --> Stage3_Dock : 向下滚轮
+// Stage3_Dock --> Stage2_Resume : 向上滚轮
+// Stage3_Dock --> Stage4_Split : 向下滚轮
+// Stage4_Split --> Stage3_Dock : 向上滚轮
+// Stage1_Intro --> ScrubJump : 点击顶栏任意章节
+// Stage4_Split --> ScrubJump : 点击顶栏返回开场/经历
+// ScrubJump --> Stage4_Split : 到达目标进度 / 滚轮中途打断交还控制权
+// Stage4_Split --> Locked : 进入 /projects/:slug 或鼠标入内滚区 (lockScroll=true)
+// Locked --> Stage4_Split : 返回列表或移出内滚区 (lockScroll=false)
+// @enduml
+// =============================================================================
+
 // 【分区】叙事阶段与顶栏章节枚举
 
 /// 四个主叙事阶段的离散枚举，方便页面布局和单元测试快速判断当前所处幕次。

@@ -66,6 +66,34 @@ import java.util.concurrent.ConcurrentHashMap;
  *   1. {@code REQUIRES_NEW} 独立子事务必须跨 Bean 调用 {@link VisitorAuditManager}，绝不能写成同类内部方法自调用；
  *   2. 这里的 {@code rateLimitBuckets} 属于单机进程内滑动窗口限流，适合单实例演示；如果部署为多副本集群，需要替换为 Redis + Lua 原子脚本统一计数。
  */
+// =============================================================================
+// 【调用链路】访客提交事务全景（ScopedValue + REQUIRES_NEW 独立审计 + AFTER_COMMIT 防假消息）
+// @startuml
+// skinparam shadowing false
+// actor Client
+// participant "VisitorController\n(ScopedValue TRACE_ID)" as Ctrl
+// participant "VisitorService\n(@Transactional 主Tx A)" as Svc
+// participant "VisitorAuditManager\n(REQUIRES_NEW 独立子Tx B)" as Audit
+// participant "VisitorEventPublisher\n(AFTER_COMMIT + @Async)" as Pub
+// Client -> Ctrl : POST /api/v1/visitor/messages
+// Ctrl -> Svc : submitMessage(req, clientKey)
+// activate Svc
+// alt 1分钟内超限触发 429 限流
+//   Svc -> Audit : recordAudit("SUBMIT", "RATE_LIMITED")
+//   Audit --> Svc : 子Tx B 独立 COMMIT 落库
+//   Svc --> Ctrl : 抛 BusinessException(429) -> 主Tx A ROLLBACK
+//   note right of Pub : 主Tx A 回滚 -> AFTER_COMMIT 自动丢弃，绝不发假消息
+// else 校验与限流通过（正常落库）
+//   Svc -> Svc : VisitorMessageMapper.insert(...)
+//   Svc -> Audit : recordAudit("SUBMIT", "ACCEPTED")
+//   Audit --> Svc : 子Tx B 独立 COMMIT 落库
+//   Svc -> Pub : publishEvent(VisitorMessageSubmittedEvent)
+//   Svc --> Ctrl : 主Tx A COMMIT 成功
+//   Pub -> Pub : 虚拟线程异步发送 CloudEvent
+// end
+// deactivate Svc
+// @enduml
+// =============================================================================
 // 【注解】@Service（Spring Framework）：将本类注册为业务逻辑层单例 Bean，并在启动时由 Spring 生成动态代理，
 //   统一承载方法上的 @Transactional、@ConcurrencyLimit 与 @AuditLog 拦截逻辑。
 @Service

@@ -23,8 +23,8 @@ version: 1.0.0+1
 environment:
   sdk: ^3.14.0
 
-# 【作用与原理】接入根目录 `pubspec.yaml` 管理的 Dart Pub Workspaces，全仓共用同一份依赖解析图并直接链接本地兄弟包。
-# 【避坑提醒】如果以后把本应用拆分到独立 Git 仓库，需要删除下面这行 `resolution: workspace`，并改用下方注释里的 Git Tag 依赖写法。
+# 【作用与原理】接入根目录 `pubspec.yaml` 管理的 Dart Pub Workspaces，在长期 Monorepo 下全仓共用同一份依赖解析图并直接链接本地兄弟包。
+# 【避坑提醒】脱离本 Monorepo 根目录工作区单独使用时，需删除下面这行 `resolution: workspace`，并参考下方注释里的 Git Tag 远程依赖写法。
 resolution: workspace
 
 dependencies:
@@ -46,10 +46,10 @@ dependencies:
   fl_pkg_widget: ^0.1.0
 
   # ============================================================================
-  # 【分区】未来拆仓时的独立 Git 仓库 Tag 依赖参考模板
+  # 【分区】跨项目通过 Git URL + 固定 Git Tag 引用私有 Dart 包的参考模板
   # ----------------------------------------------------------------------------
-  # 如果未来将 `da_pkg_common` 和 `fl_pkg_widget` 拆到各自独立的 Git 仓库，
-  # 可以删除上面的 `resolution: workspace` 与本地版本声明，改为下面基于固定 Git Tag 的写法：
+  # 本仓库长期坚持 Monorepo 工作区直连；若外部其他项目需要复用 `da_pkg_common` 和 `fl_pkg_widget`，
+  # 可参考下面基于固定 Git Tag 的远程依赖写法（指向 Monorepo 内子包时可追加 `path:` 字段）：
   # ============================================================================
   # da_pkg_common:
   #   git:

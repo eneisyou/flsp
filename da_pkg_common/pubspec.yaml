@@ -31,7 +31,7 @@ environment:
 # 【作用与原理】声明本包加入根目录 pubspec.yaml 的 Dart Pub Workspaces 工作区。
 # 加入后，整个前端 5 个包共用根目录同一份 pubspec.lock，避免不同子包解析出互相冲突的依赖版本。
 # 【规则级别】[框架强制] 必须与根目录 pubspec.yaml 的 `workspace:` 列表同时配置才会生效。
-# 【避坑提醒】如果以后把 da_pkg_common 拆成独立 GitHub 仓库，拆出去后必须删除这一行，否则执行 pub get 会报找不到父工作区。
+# 【避坑提醒】本仓库长期坚持 Monorepo 工作区协同；若将来在工作区之外单独拷出本包做独立测试或复用，需移除这一行，否则执行 pub get 会报找不到父工作区。
 resolution: workspace
 
 # 【分区】运行时依赖区（这些包会被真正编译打包进前端 Web / App 产物中）

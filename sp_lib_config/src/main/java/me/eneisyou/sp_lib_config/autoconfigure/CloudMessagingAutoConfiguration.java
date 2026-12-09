@@ -37,6 +37,26 @@ import tools.jackson.databind.json.JsonMapper;
  *     <li>自动化测试：{@code sp_lib_config/.../AutoConfigurationTest} 验证三档配置切换、双云解码与鉴权幂等。</li>
  *   </ul>
  */
+// =============================================================================
+// 【调用链路】双云 Serverless CloudEvents 自动装配与入站幂等守卫架构（VS Code 光标置内按 Option+D 预览）
+// @startuml
+// skinparam shadowing false
+// skinparam componentStyle rectangle
+// package "業務マイクロサービス (Resume / Visitor / Twin)" {
+//   [Business Service] --> [DomainEventPublisher\n(Port Interface)]
+// }
+// package "sp_lib_config · CloudMessagingAutoConfiguration" {
+//   [DomainEventPublisher\n(Port Interface)] <|.. [LocalDomainEventPublisher\nprovider=local (default)]
+//   [DomainEventPublisher\n(Port Interface)] <|.. [GcpPubSubRestEventPublisher\nprovider=gcp-pubsub]
+//   [DomainEventPublisher\n(Port Interface)] <|.. [AliyunEventBridgeHttpEventPublisher\nprovider=aliyun-eventbridge]
+// }
+// package "Serverless 入站 HTTP Push (/internal/events/**)" {
+//   [Cloud Event Push] --> [EventPushGuard\nトークン認証 + eventId 冪等防重]
+//   [EventPushGuard\nトークン認証 + eventId 冪等防重] --> [CloudEventPushDecoder\nGCP/Aliyun/Local 封筒デコード]
+//   [CloudEventPushDecoder\nGCP/Aliyun/Local 封筒デコード] --> [Event Push Controller]
+// }
+// @enduml
+// =============================================================================
 // 【注解】@AutoConfiguration（来自 Spring Boot 4）：声明本类由 `AutoConfiguration.imports` 自动发现并加载。
 @AutoConfiguration
 // 【注解】@ConditionalOnClass（来自 Spring Boot）：仅当类路径存在 Spring Web `RestClient` 与 Jackson 3 `JsonMapper` 时激活，保护非 Web 命令行模块安全启动。

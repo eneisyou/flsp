@@ -24,9 +24,9 @@ environment:
   # 【规则级别】[框架强制] 与根目录工作区保持一致的 Dart SDK 要求，支持 Pub Workspaces 和 Dart 3 语法。
   sdk: ^3.14.0
 
-# 【作用与原理】加入根目录 pubspec.yaml 的 Dart Pub Workspaces，与其他 4 个前端子包共用一份 pubspec.lock，
+# 【作用与原理】加入根目录 pubspec.yaml 的 Dart Pub Workspaces，在长期 Monorepo 下与其他 4 个前端子包共用一份 pubspec.lock，
 # 并在本地直接链接兄弟包 `da_pkg_common` 和 `fl_pkg_widget`。
-# 【避坑提醒】如果将来把本应用拆分成独立 Git 仓库，必须删掉这一行并把下面两个兄弟包改为 Git Tag 依赖。
+# 【避坑提醒】脱离本 Monorepo 根目录工作区单独使用时，需删掉 `resolution: workspace` 并改用下方注释所示的 Git Tag 远程依赖模板。
 resolution: workspace
 
 # 【分区】运行时依赖区（会被打包进浏览器 Web 产物中）
@@ -54,8 +54,8 @@ dependencies:
   fl_pkg_widget: ^0.1.0
 
   # ----------------------------------------------------------------------------
-  # 如果未来把公共数据包和界面组件包拆到各自独立的 GitHub 仓库，删除上方 `resolution: workspace`
-  # 和同仓版本号声明后，可以按如下 Git Tag 方式引用固定版本：
+  # 【对比学习】跨项目通过 Git URL + 固定 Git Tag 引用私有 Dart 包的标准写法参考模板
+  # （本仓库长期保持 Monorepo 工作区直连；外部项目复用这些共享包时可参考如下写法，Monorepo 子目录可追加 `path:`）：
   # da_pkg_common:
   #   git:
   #     url: https://github.com/eneisyou/da_pkg_common.git

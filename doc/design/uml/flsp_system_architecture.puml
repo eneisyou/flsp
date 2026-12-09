@@ -1,0 +1,113 @@
+@startuml flsp_system_architecture
+' ==============================================================================
+' 【文件定位】flsp 全仓 15 模块平铺拓扑与双云部署全景架构图（システム構成図）
+' 【作用与原理】被 sp_02_bdd / fl_02_bdd / th_02_bdd / sp_05_sit / sp_06_uat 共同引用，
+'   一次看清前端 5 包、后端 10 模块、808x/818x 对照端口、数据存储与双云 Serverless 部署关系。
+' ==============================================================================
+title flsp 15 模块平铺拓扑与双云部署全景架构図（システム構成図）
+
+skinparam shadowing false
+skinparam roundcorner 8
+skinparam componentStyle rectangle
+skinparam defaultFontSize 12
+
+actor "訪客 / 面接官\n(Browser / Mobile)" as Visitor
+actor "站主管理者\n(Admin Browser)" as Admin
+
+package "フロントエンド層（Flutter Web 5 パッケージ · Pub Workspaces）" as FE #E8F8F5 {
+  component "fl_app_client_riverpod\n(Riverpod 3 · 公開主線)" as FlRiverpod
+  component "fl_app_client_bloc\n(Bloc + get_it/injectable)" as FlBloc
+  component "fl_app_client_cubit\n(Cubit + get_it/injectable)" as FlCubit
+  component "fl_pkg_widget\n(3D舞台 · テーマ · 6純粋View)" as FlWidget
+  component "da_pkg_common\n(Freezed DTO · Dio · 離線Demo)" as DaCommon
+
+  FlRiverpod --> FlWidget
+  FlBloc --> FlWidget
+  FlCubit --> FlWidget
+  FlRiverpod --> DaCommon
+  FlBloc --> DaCommon
+  FlCubit --> DaCommon
+  FlWidget --> DaCommon
+}
+
+package "管理画面 SSR 層（Thymeleaf + Spring Security 7）" as ADMIN #FEF9E7 {
+  component "sp_svc_admin_vendor (:8084)\nTailwind v4 CLI + HTMX + Alpine" as AdminVendor
+  component "sp_svc_admin_vanilla (:8184)\n純原生 CSS + ES fetch + <dialog>" as AdminVanilla
+}
+
+package "バックエンドマイクロサービス層（Spring Boot 4.2 · Java 25）" as BE #EBF5FB {
+  package "履歴・作品ドメイン（Resume）" {
+    component "sp_svc_resume_jpa (:8081)\nSpring Data JPA + @Version" as ResumeJpa
+    component "sp_svc_resume_mybatis (:8181)\nMyBatis 4 + CAS SQL" as ResumeMb
+  }
+  package "訪客・インタラクションドメイン（Visitor）" {
+    component "sp_svc_visitor_jpa (:8082)\nJPA + VT + ScopedValue + Tx全景" as VisitorJpa
+    component "sp_svc_visitor_mybatis (:8182)\nMyBatis + VT + 原子SQL" as VisitorMb
+  }
+  package "AI デジタルツインドメイン（Digital Twin）" {
+    component "sp_svc_twin_r4j (:8083)\n従来スレッド + Resilience4j 4点セット" as TwinR4j
+    component "sp_svc_twin_vt (:8183)\n仮想スレッド + Spring7 + R4j遮断器" as TwinVt
+  }
+  package "共通ライブラリ（Monorepo ソース直結）" #F4ECF7 {
+    component "sp_lib_config\n(@AutoConfiguration · AOP監査 · 例外 · CloudEvents)" as SpConfig
+    component "ja_lib_common\n(ApiResponse · ErrorCode · 10 DTO · EventPort)" as JaCommon
+    SpConfig --> JaCommon
+  }
+}
+
+package "データストア・非同期イベント・外部連携" as INFRA #FDEDEC {
+  database "PostgreSQL 17\n[resume Schema: 4 tables]\n[visitor Schema: 3 tables]\n[twin Schema: reserved]" as PG
+  database "Redis 7\n[Spring Cache: resumeBundle]\n[StringRedisTemplate: twin:session:*]" as Redis
+  queue "CloudEvents 1.0 イベントバス\nlocal / GCP Pub/Sub Push /\nAliyun EventBridge HTTP" as EventBus
+  cloud "LLM API\n(Spring AI 2.0 @Tool)" as LLM
+}
+
+cloud "デュアルクラウド本番基盤（Terraform IaC + GitHub Actions CD）" as CLOUD #F2F4F4 {
+  node "GCP 海外本番\nCloud Run + GAR + GCS/Cloud CDN + Pub/Sub" as GCP
+  node "Aliyun 国内本番\nFC 3.0 Custom Container + ACR + OSS/CDN + EventBridge" as Aliyun
+}
+
+Visitor --> FlRiverpod : HTTPS (CDN / SPA)
+Visitor ..> FlBloc : 対照学習
+Visitor ..> FlCubit : 対照学習
+Admin --> AdminVendor : HTTPS + Session/CSRF
+Admin ..> AdminVanilla : 対照学習
+
+DaCommon --> ResumeJpa : REST JSON /api/v1/resume/**
+DaCommon ..> ResumeMb : 互換切替 (:8181)
+DaCommon --> VisitorJpa : REST JSON /api/v1/visitor/**
+DaCommon ..> VisitorMb : 互換切替 (:8182)
+DaCommon --> TwinVt : REST JSON /api/v1/twin/**
+DaCommon ..> TwinR4j : 互換切替 (:8083)
+
+AdminVendor --> ResumeJpa : @HttpExchange + @Retryable
+AdminVendor --> VisitorJpa : @HttpExchange (PATCH/DELETE)
+AdminVanilla ..> ResumeMb : 互換切替
+AdminVanilla ..> VisitorMb : 互換切替
+
+TwinVt --> ResumeJpa : @HttpExchange + CircuitBreaker
+TwinVt --> VisitorJpa : @HttpExchange (面接招待代行)
+TwinR4j ..> ResumeMb : 互換切替
+TwinVt --> LLM : ChatClient / @Tool
+TwinR4j --> LLM : ChatClient / @Tool
+
+ResumeJpa --> PG : Liquibase 共通 logicalFilePath
+ResumeMb --> PG : Liquibase 共通 logicalFilePath
+VisitorJpa --> PG : Liquibase 共通 logicalFilePath
+VisitorMb --> PG : Liquibase 共通 logicalFilePath
+
+ResumeJpa --> Redis : @Cacheable / @CacheEvict
+ResumeMb --> Redis : @Cacheable / @CacheEvict
+TwinVt --> Redis : StringRedisTemplate (TTL 30m)
+TwinR4j --> Redis : StringRedisTemplate (TTL 30m)
+
+ResumeJpa --> EventBus : Publish resume.updated
+VisitorJpa --> EventBus : AFTER_COMMIT Publish
+EventBus --> TwinVt : HTTP Push /internal/events/**
+EventBus --> VisitorJpa : HTTP Push /internal/events/**
+
+BE ..> SpConfig : 共通自動設定
+ADMIN ..> SpConfig : 共通自動設定
+FE ..> CLOUD : Static Build
+BE ..> CLOUD : GraalVM Native / JVM Image
+@enduml

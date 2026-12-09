@@ -16,7 +16,7 @@
 
 // 【作用与原理】定义整个多模块工程的逻辑名称（全仓唯一保留仓库名 `"flsp"` 的配置文件）。
 //   业务 Java 包名（`me.eneisyou.<module>`）、Spring 配置前缀以及容器镜像名都与仓库名解耦，
-//   以后把任意子模块拆成独立仓库或跨项目复用时完全不用改名。
+//   在长期坚持 Monorepo 多模块开发的同时，也确保通用模块需要对外单独发布或跨项目复用时完全不用改名。
 // 【规则级别】[工程规范] 如果不显式写明，Gradle 默认拿文件夹名当工程名；CI 临时目录名变动时会破坏构建缓存。
 rootProject.name = "flsp"
 
@@ -26,16 +26,16 @@ rootProject.name = "flsp"
 // 【作用与原理】配置 Gradle 插件（如 Spring Boot、GraalVM Native 以及未来自研私有插件）的来源。
 // 【规则级别】[框架强制] `pluginManagement` 必须写在 `settings.gradle.kts` 顶部（仅次于 `rootProject.name`）。
 //
-// 【对比学习】未来自研私有 Gradle 插件（`sp_plg_xxx` / `ja_plg_xxx`）如何接入 GitHub Packages (Maven)？
-// 1. 哪些模块适合发布到 GitHub Packages (Maven)？
+// 【对比学习】自研私有 Gradle 插件（`sp_plg_xxx` / `ja_plg_xxx`）如何接入 GitHub Packages (Maven)？
+// 1. 哪些模块适合单独发布到 GitHub Packages (Maven) 供跨项目复用？
 //    - Java / Spring 共享类库（`ja_lib_common`、`sp_lib_config`）和自定义 Gradle 插件（`ja_plg_xxx`、`sp_plg_xxx`）
-//      本质都是标准的 Maven JAR + POM 文件，原生支持发布到 GitHub Packages (Maven)。
+//      本质都是标准的 Maven JAR + POM 文件，即使项目本身长期采用 Monorepo，也可按需单独发布到 GitHub Packages 供外部项目引用。
 //    - 注意：Dart / Flutter 包（`da_pkg_common`、`fl_pkg_widget`）不能发到 GitHub Packages，
-//      因为 GitHub Packages 尚未支持 Dart Pub 协议；前端私有包统一采用「独立私有 Git 仓库 + Git Tag」，
+//      因为 GitHub Packages 尚未支持 Dart Pub 协议；外部项目若需复用私有 Dart 包，通常采用「Git URL + 固定 Git Tag（可配合 path 指定子目录）」，
 //      详见 `fl_pkg_widget/pubspec.yaml` 与三套前端应用的 `pubspec.yaml` 注释说明。
-// 2. 为什么需要为每个独立仓库分别写一个 `maven { ... }` 块？
+// 2. 为什么接入多个外部 GitHub Packages 仓库时需要分别写 `maven { ... }` 块？
 //    - GitHub Packages (Maven) 的仓库地址按 GitHub 仓库隔离：`https://maven.pkg.github.com/<OWNER>/<REPOSITORY>`。
-//    - 未来拆仓后，每个仓库都需要单独声明一个 `maven {}` 块，并配上 `content { includeGroup(...) }` 精确分流，
+//    - 当本仓库需要引入外部已发布的私有插件或组件库时，每个来源仓库都需要单独声明一个 `maven {}` 块，并配上 `content { includeGroup(...) }` 精确分流，
 //      避免 Gradle 跑去 GitHub Packages 盲查 Spring 或 Apache 公共库（既拖慢速度又容易报 401）。
 // 3. 【避坑提醒】即使是 Public 公开仓库，从 GitHub Packages 下载也必须带 Token！
 //    - 这是 GitHub Packages 平台强制规则（不支持匿名拉取）。
@@ -50,9 +50,9 @@ pluginManagement {
         mavenCentral()       // 补充拉取发布在 Maven Central 的企业插件
 
         // ----------------------------------------------------------------------
-        // 【分区】注释态占位：个人 Spring 约定插件仓 sp_plg_xxx（未来拆成独立仓库后取消注释）
+        // 【分区】注释态参考模板：外部私有 Spring 约定插件仓 sp_plg_xxx（需要接入已发布插件时取消注释）
         // 操作步骤：
-        //   1. 在 GitHub 建好独立插件仓库（例如 eneisyou/sp_plg_conventions），替换下方 URL 末尾仓库名；
+        //   1. 将下方 URL 末尾替换为目标 GitHub Packages 插件仓库名（例如 eneisyou/sp_plg_conventions）；
         //   2. 在 ~/.gradle/gradle.properties 配好 gpr.user 和 gpr.key；
         //   3. 取消注释后即可在 build.gradle.kts 的 plugins {} 里写 `id("me.eneisyou.sp-conventions") version "0.1.0"`。
         // ----------------------------------------------------------------------
@@ -73,7 +73,7 @@ pluginManagement {
         */
 
         // ----------------------------------------------------------------------
-        // 【分区】注释态占位：个人纯 Java 代码规范插件仓 ja_plg_xxx（未来拆成独立仓库后取消注释）
+        // 【分区】注释态参考模板：外部私有纯 Java 代码规范插件仓 ja_plg_xxx（需要接入已发布插件时取消注释）
         // ----------------------------------------------------------------------
         /*
         maven {
@@ -99,16 +99,16 @@ pluginManagement {
 //   保证依赖来源清晰可控、符合企业供应链安全要求。
 // 【规则级别】[工程规范] 多模块仓库一律在根目录集中声明依赖源。
 //
-// 【对比学习】当前 Monorepo 直接源码依赖 vs 未来拆成独立 GitHub 仓库的切换步骤：
-// - 当前阶段（Monorepo 单仓开发）：
-//   `ja_lib_common` 和 `sp_lib_config` 直接放在根目录并通过下方 `include(...)` 纳入构建，
-//   8 个微服务用 `implementation(project(":ja_lib_common"))` 源码直连，改一行 DTO 立刻生效，无需发版；
-//   因此下方两个 GitHub Packages 仓库块保持注释状态。
-// - 未来拆仓阶段（一模块一仓库）：
-//   1. 为 `ja_lib_common` 和 `sp_lib_config` 建独立仓库，启用 `build.gradle.kts` 中的 `maven-publish` 发布 JAR
+// 【对比学习】Monorepo 内部源码直连 vs 从 GitHub Packages 引入已发布私有库的标准写法对照：
+// - 本仓库长期坚持 Monorepo + 多模块协同开发（适配统一 GitHub Actions CI/CD 流水线）：
+//   `ja_lib_common` 和 `sp_lib_config` 直接作为平铺子模块通过下方 `include(...)` 纳入构建，
+//   8 个微服务用 `implementation(project(":ja_lib_common"))` 源码直连，改一行 DTO 立刻生效，无需反复发版；
+//   因此下方两个 GitHub Packages 仓库块默认保持注释参考态。
+// - 当需要将 `ja_lib_common` / `sp_lib_config` 单独发布到 GitHub Packages 供外部项目复用，或在本仓库接入外部私有库时：
+//   1. 启用 `build.gradle.kts` 中的 `maven-publish` 发布对应公共库 JAR 到 GitHub Packages
 //      （注意：GitHub Packages 里的正式版如 `0.1.0` 发布后不可覆盖，开发期可用 `0.1.0-SNAPSHOT` 允许覆盖）；
-//   2. 取消下方对应 `maven { ... }` 块的注释，同时注释掉底部的 `include("ja_lib_common")` / `include("sp_lib_config")`；
-//   3. 把微服务里的 `implementation(project(":ja_lib_common"))` 改为 `implementation("me.eneisyou:ja_lib_common:0.1.0")`；
+//   2. 在消费方项目的 `settings.gradle.kts` 中配置下方对应 `maven { ... }` 块并精准限定 `includeModule(...)`；
+//   3. 消费方依赖写法为 `implementation("me.eneisyou:ja_lib_common:0.1.0")`；
 //   4. 切记：`sp_svc_*` 微服务最终打包成容器镜像推到 GHCR 或云镜像仓，不作为 Maven 库被其他项目依赖。
 // ==============================================================================
 dependencyResolutionManagement {
@@ -122,7 +122,7 @@ dependencyResolutionManagement {
         }
 
         // ----------------------------------------------------------------------
-        // 【分区】注释态占位：ja_lib_common 独立仓库的 GitHub Packages Maven 源
+        // 【分区】注释态参考模板：通过 GitHub Packages 引入已发布的 `ja_lib_common` 私有库
         // ----------------------------------------------------------------------
         /*
         maven {
@@ -140,7 +140,7 @@ dependencyResolutionManagement {
         */
 
         // ----------------------------------------------------------------------
-        // 【分区】注释态占位：sp_lib_config 独立仓库的 GitHub Packages Maven 源
+        // 【分区】注释态参考模板：通过 GitHub Packages 引入已发布的 `sp_lib_config` 私有库
         // ----------------------------------------------------------------------
         /*
         maven {

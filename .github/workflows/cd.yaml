@@ -54,6 +54,36 @@
 #   * `DEPLOY_GCP_ENABLED`：设为 `true` 时在 `push: [main]` 自动同步到谷歌云；未配时优雅跳过，不影响 GHCR 发布！
 #   * `DEPLOY_ALIYUN_ENABLED`：设为 `true` 时在 `push: [main]` 自动同步到阿里云；未配时优雅跳过，不影响 GHCR 发布！
 #   * 零人工审批门禁（不挂载 `environment: production` 阻塞），确保全自动顺滑交付。
+#
+# 【调用链路】CD 5 阶段发布与双云部署流程（VS Code 光标置内按 Option+D 预览）
+# @startuml
+# skinparam shadowing false
+# start
+# :Stage 1 · plan-release\n计算受影响模块 + 不可变标签 sha-<7位>;
+# :Stage 2 · build-and-smoke-backend\n构建 linux/amd64 原生/JVM 镜像 + 临时 PG17 冒烟（暂不推 GHCR）;
+# :Stage 3 · e2e-system-test（全栈真实容器 SIT/ST）;
+# fork
+#   :Playwright for Java 真实 Chromium\n验收 Admin SSR 后台全流程;
+# fork again
+#   :Flutter integration_test 真实 Chrome\n验收主前端在线读写（严禁离线假绿）;
+# end fork
+# :Stage 4 · publish-ghcr\n通过 E2E 的镜像正式推送 GHCR :sha-<7> & :latest;
+# :Stage 5 · 双云并行滚动部署（受仓库开关控制）;
+# fork
+#   if (vars.DEPLOY_GCP_ENABLED == true?) then (是)
+#     :谷歌云海外：GAR + Cloud Run（保留 Terraform 环境变量）\n+ GCS 三档缓存上传 + Cloud CDN 刷新;
+#   else (否)
+#     :优雅跳过 GCP;
+#   endif
+# fork again
+#   if (vars.DEPLOY_ALIYUN_ENABLED == true?) then (是)
+#     :阿里云国内：ACR + FC 3.0 Custom Container\n+ OSS 三档缓存上传 + 阿里云 CDN 刷新;
+#   else (否)
+#     :优雅跳过 Aliyun;
+#   endif
+# end fork
+# stop
+# @enduml
 # ==============================================================================
 
 name: flsp CD (Auto E2E, GHCR & Dual-Cloud Deploy)

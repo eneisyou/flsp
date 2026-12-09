@@ -48,6 +48,29 @@ import java.util.List;
  *   本类必须使用 {@code @Controller} 而不是 {@code @RestController}，既让 Thymeleaf 正常解析完整页面与 {@code "visitors/visitor-row :: row"} 碎片，
  *   也防止公共库 {@code GlobalExceptionHandler} 把页面异常截胡转换成 JSON；只有返回空体的 {@link #deleteMessageHtmx(Long)} 才单独标注 {@code @ResponseBody}。
  */
+// =============================================================================
+// 【调用链路】Vendor 管理台双通道请求分流（HTMX 单行碎片替换 ∥ 禁 JS 传统 PRG 回退）
+// @startuml
+// skinparam shadowing false
+// actor Admin
+// participant "Browser\n(HTMX + admin-htmx-csrf.js)" as Browser
+// participant "Spring Security 7\n(Session + ROLE_ADMIN + CSRF)" as Sec
+// participant "VisitorAdminController\n(@Controller)" as Ctrl
+// participant "sp_svc_visitor\n(PATCH / DELETE)" as Down
+// Admin -> Browser : 点击「审核通过」或「确认删除」
+// Browser -> Sec : POST /admin/visitors/{id}/approve
+// Sec -> Ctrl : 校验 Session 与 CSRF 通过
+// alt 请求头含 HX-Request: true（JS 启用 · HTMX 局部无刷新）
+//   Ctrl -> Down : PATCH /api/v1/visitor/messages/{id}/approve
+//   Down --> Ctrl : 最新 VisitorMessageDto
+//   Ctrl --> Browser : 返回单行碎片 "visitors/visitor-row :: row" (<tr>)
+//   Browser -> Browser : hx-target="closest tr" outerHTML 原地替换
+// else 不含 HX-Request（禁 JS · 渐进增强传统表单回退）
+//   Ctrl -> Down : PATCH /api/v1/visitor/messages/{id}/approve
+//   Ctrl --> Browser : 302 Redirect /admin/visitors (Flash 提示)
+// end
+// @enduml
+// =============================================================================
 // 【注解】@Slf4j（来自 Lombok）：编译期自动生成日志字段 log，用于记录拉取、审核或删除访客留言时的下游通信异常。
 @Slf4j
 // 【注解】@Controller（来自 Spring MVC）：声明本类为服务端渲染视图控制器，支持返回整页视图、Thymeleaf 局部碎片名和重定向指令。
