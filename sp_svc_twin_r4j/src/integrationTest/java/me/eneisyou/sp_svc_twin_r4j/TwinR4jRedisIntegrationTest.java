@@ -27,19 +27,15 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * 【文件定位】Resilience4j 版数字分身真实 Redis 7 容器与 HTTP Push 缓存失效集成测试（sp_svc_twin_r4j/src/integrationTest/java/.../TwinR4jRedisIntegrationTest.java）
- * <p>
- * - 所属层级：Gradle {@code jvm-test-suite} 独立集成测试套件（{@code src/integrationTest/java}）。
- * - 【作用与原理】
- *   拉起真实 {@code redis:7-alpine} Docker 容器，端到端验证两项核心云原生能力：
- *   <ol>
- *     <li>{@link TwinSessionManager} 使用 {@link StringRedisTemplate} + Jackson 3 把会话 JSON 写入真实 Redis 键
- *         {@code twin:session:<id>}，并正确设置 30 分钟（> 0 秒）滑动过期 TTL；</li>
- *     <li>{@code POST /internal/events/resume-updated} 校验令牌、解码 GCP Pub/Sub Push 与阿里云 EventBridge 信封，
- *         触发内存简历缓存失效并对重复 {@code eventId} 幂等忽略。</li>
- *   </ol>
- */
+/// 【文件定位】Resilience4j 版数字分身真实 Redis 7 容器与 HTTP Push 缓存失效集成测试（sp_svc_twin_r4j/src/integrationTest/java/.../TwinR4jRedisIntegrationTest.java）
+///
+/// - 所属层级：Gradle `jvm-test-suite` 独立集成测试套件（`src/integrationTest/java`）。
+/// - 【作用与原理】
+///   拉起真实 `redis:7-alpine` Docker 容器，端到端验证两项核心云原生能力：
+///   1. [TwinSessionManager] 使用 [StringRedisTemplate] + Jackson 3 把会话 JSON 写入真实 Redis 键
+///      `twin:session:<id>`，并正确设置 30 分钟（> 0 秒）滑动过期 TTL；
+///   2. `POST /internal/events/resume-updated` 校验令牌、解码 GCP Pub/Sub Push 与阿里云 EventBridge 信封，
+///      触发内存简历缓存失效并对重复 `eventId` 幂等忽略。
 @SpringBootTest(properties = {
         "me.eneisyou.sp-svc-twin.redis-enabled=true",
         "me.eneisyou.sp-lib-config.messaging.push-token=twin-r4j-it-secret"

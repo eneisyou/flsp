@@ -7,20 +7,18 @@ import lombok.NoArgsConstructor;
 
 import java.time.Instant;
 
-/**
- * 【文件定位】访客独立子事务审计流水纯 MyBatis 数据实体（sp_svc_visitor_mybatis/.../entity/VisitorAuditLogEntity.java）
- * <p>
- * - 所属层级：访客互动微服务（MyBatis 版）-> 持久层数据对象（对应物理表 {@code visitor.t_visitor_audit_log}，不含任何 JPA 注解）。
- * - 【作用与原理】
- *   对应 Liquibase 003 变更集创建的独立审计表，用于在纯 MyBatis + Spring JDBC（{@code DataSourceTransactionManager}）架构下，
- *   保存由 {@code VisitorAuditManager} 在 {@code Propagation.REQUIRES_NEW} 独立子事务中提交的受理与限流拦截记录。
- *   即便外层留言主事务因 429 限流或异常发生回滚，写入本表的审计记录依然完整保留。
- * - 【数据流向】
- *   {@code VisitorAuditManager#recordAudit} 构造本实体 -> {@code VisitorAuditLogMapper#insert} 在独立新连接上写入 {@code t_visitor_audit_log} 并回填主键 {@code id}
- *   -> 运维排查或自动化测试通过 {@code VisitorAuditLogMapper} 按 {@code trace_id} 或 {@code client_key} 查回本实体列表核验。
- * - 【避坑提醒】
- *   审计表用于风控追踪和日志核对，刻意不设 {@code contact} 列，{@code detail} 字段中也严禁拼接访客手机号或邮箱，避免隐私泄漏。
- */
+/// 【文件定位】访客独立子事务审计流水纯 MyBatis 数据实体（sp_svc_visitor_mybatis/.../entity/VisitorAuditLogEntity.java）
+///
+/// - 所属层级：访客互动微服务（MyBatis 版）-> 持久层数据对象（对应物理表 `visitor.t_visitor_audit_log`，不含任何 JPA 注解）。
+/// - 【作用与原理】
+///   对应 Liquibase 003 变更集创建的独立审计表，用于在纯 MyBatis + Spring JDBC（`DataSourceTransactionManager`）架构下，
+///   保存由 `VisitorAuditManager` 在 `Propagation.REQUIRES_NEW` 独立子事务中提交的受理与限流拦截记录。
+///   即便外层留言主事务因 429 限流或异常发生回滚，写入本表的审计记录依然完整保留。
+/// - 【数据流向】
+///   `VisitorAuditManager#recordAudit` 构造本实体 -> `VisitorAuditLogMapper#insert` 在独立新连接上写入 `t_visitor_audit_log` 并回填主键 `id`
+///   -> 运维排查或自动化测试通过 `VisitorAuditLogMapper` 按 `trace_id` 或 `client_key` 查回本实体列表核验。
+/// - 【避坑提醒】
+///   审计表用于风控追踪和日志核对，刻意不设 `contact` 列，`detail` 字段中也严禁拼接访客手机号或邮箱，避免隐私泄漏。
 // 【注解】@Data（Lombok 组合注解）：自动生成全部字段的 getter、setter、equals、hashCode 和可读的 toString。
 // 【作用与原理】本表不包含任何访客隐私联系方式，输出全部字段既安全又便于排查故障与编写测试断言。
 @Data

@@ -28,15 +28,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * 【文件定位】纯 MyBatis 4.0.1 版访客微服务真实 PostgreSQL 17 容器与双云 HTTP Push 集成测试（sp_svc_visitor_mybatis/src/integrationTest/java/.../VisitorMybatisSystemIntegrationTest.java）
- * <p>
- * - 所属层级：Gradle {@code jvm-test-suite} 独立集成测试套件（{@code src/integrationTest/java}）。
- * - 【作用与原理】
- *   与 {@code sp_svc_visitor_jpa} 中的同名测试保持 1:1 严格对称，在真实 {@code postgres:17-alpine} 容器下验证
- *   纯 MyBatis 注解 SQL、自增主键回填、原子点赞、{@code DataSourceTransactionManager} 的 {@code REQUIRES_NEW} 独立审计提交，
- *   以及 Serverless 入站端点 {@code POST /internal/events/visitor-invite} 的令牌鉴权、多云解码与幂等防重。
- */
+/// 【文件定位】纯 MyBatis 4.0.1 版访客微服务真实 PostgreSQL 17 容器与双云 HTTP Push 集成测试（sp_svc_visitor_mybatis/src/integrationTest/java/.../VisitorMybatisSystemIntegrationTest.java）
+///
+/// - 所属层级：Gradle `jvm-test-suite` 独立集成测试套件（`src/integrationTest/java`）。
+/// - 【作用与原理】
+///   与 `sp_svc_visitor_jpa` 中的同名测试保持 1:1 严格对称，在真实 `postgres:17-alpine` 容器下验证
+///   纯 MyBatis 注解 SQL、自增主键回填、原子点赞、`DataSourceTransactionManager` 的 `REQUIRES_NEW` 独立审计提交，
+///   以及 Serverless 入站端点 `POST /internal/events/visitor-invite` 的令牌鉴权、多云解码与幂等防重。
 @SpringBootTest(properties = {
         "me.eneisyou.sp-svc-visitor.rate-limit-per-minute=2",
         "me.eneisyou.sp-lib-config.messaging.push-token=visitor-mybatis-it-secret"

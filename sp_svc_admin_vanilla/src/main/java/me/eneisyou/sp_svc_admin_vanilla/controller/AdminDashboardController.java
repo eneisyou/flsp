@@ -15,27 +15,25 @@ import org.springframework.web.bind.annotation.RequestMapping;
 
 import java.util.List;
 
-/**
- * 【文件定位】管理后台总览仪表盘服务端渲染控制器（sp_svc_admin_vanilla/.../controller/AdminDashboardController.java）
- * <p>
- * - 所属层级：后端 Web 控制层（controller/） -> 仪表盘业务域。
- * - 【作用与原理】
- *   聚合拉取下游 {@code sp_svc_resume}（8081）和 {@code sp_svc_visitor}（8082）的运行在线状态、核心指标统计以及个人档案数据，
- *   全部填入 Spring MVC {@link Model} 后交给 Thymeleaf 渲染 {@code templates/dashboard/index.html}。
- *   两个下游服务的拉取各自用独立的 {@code try/catch} 隔离：哪怕某一个下游服务离线，也只会把该服务的徽章显示为离线并记一条告警日志，
- *   绝不会让整个后台首页崩溃报错。
- * - 【依赖来源】
- *   构造器注入的 {@link AdminGatewayService} 是由 {@code @Service} 注册进 Spring 容器、并经过 {@code AdminResilienceConfig}
- *   包装了 Spring 7 原生 {@code @Retryable} 退避重试代理的读取网关 Bean。
- * - 【调用链路】
- *   浏览器 {@code GET /admin} → Spring Security 7 校验 Session 与 {@code ROLE_ADMIN} → {@link #dashboard(Model)} →
- *   {@code AdminGatewayService}（含退避重试）→ {@code ResumeAdminClient} / {@code VisitorAdminClient} →
- *   Thymeleaf 渲染 {@code dashboard/index.html}（继承 {@code common/layout.html}，组合 4 个 {@code dashboard/stat-card.html} 与 {@code dashboard/profile-form.html}）→ 返回完整 HTML。
- * - 【避坑提醒】
- *   本类必须标注 {@code @Controller} 而不是 {@code @RestController}：一方面为了返回逻辑视图名触发 Thymeleaf 渲染，
- *   另一方面因为公共库 {@code sp_lib_config} 的 {@code GlobalExceptionHandler} 标注了 {@code @RestControllerAdvice(annotations = RestController.class)}，
- *   使用普通 {@code @Controller} 才能避开全局 REST 异常处理器的 JSON 接管，保证后台页面出错时仍按网页方式展示。
- */
+/// 【文件定位】管理后台总览仪表盘服务端渲染控制器（sp_svc_admin_vanilla/.../controller/AdminDashboardController.java）
+///
+/// - 所属层级：后端 Web 控制层（controller/） -> 仪表盘业务域。
+/// - 【作用与原理】
+///   聚合拉取下游 `sp_svc_resume`（8081）和 `sp_svc_visitor`（8082）的运行在线状态、核心指标统计以及个人档案数据，
+///   全部填入 Spring MVC [Model] 后交给 Thymeleaf 渲染 `templates/dashboard/index.html`。
+///   两个下游服务的拉取各自用独立的 `try/catch` 隔离：哪怕某一个下游服务离线，也只会把该服务的徽章显示为离线并记一条告警日志，
+///   绝不会让整个后台首页崩溃报错。
+/// - 【依赖来源】
+///   构造器注入的 [AdminGatewayService] 是由 `@Service` 注册进 Spring 容器、并经过 `AdminResilienceConfig`
+///   包装了 Spring 7 原生 `@Retryable` 退避重试代理的读取网关 Bean。
+/// - 【调用链路】
+///   浏览器 `GET /admin` → Spring Security 7 校验 Session 与 `ROLE_ADMIN` → [#dashboard(Model)] →
+///   `AdminGatewayService`（含退避重试）→ `ResumeAdminClient` / `VisitorAdminClient` →
+///   Thymeleaf 渲染 `dashboard/index.html`（继承 `common/layout.html`，组合 4 个 `dashboard/stat-card.html` 与 `dashboard/profile-form.html`）→ 返回完整 HTML。
+/// - 【避坑提醒】
+///   本类必须标注 `@Controller` 而不是 `@RestController`：一方面为了返回逻辑视图名触发 Thymeleaf 渲染，
+///   另一方面因为公共库 `sp_lib_config` 的 `GlobalExceptionHandler` 标注了 `@RestControllerAdvice(annotations = RestController.class)`，
+///   使用普通 `@Controller` 才能避开全局 REST 异常处理器的 JSON 接管，保证后台页面出错时仍按网页方式展示。
 // 【注解】@Slf4j（来自 Lombok）：编译期自动生成日志记录器 log，用于在下游简历或访客服务不可达时打印告警日志。
 @Slf4j
 // 【注解】@Controller（来自 Spring MVC）：声明本类为服务端渲染页面控制器，方法返回的字符串 "dashboard/index" 会被 Thymeleaf 视图解析器映射到 templates/dashboard/index.html。
@@ -52,12 +50,10 @@ public class AdminDashboardController {
     // 【分区】控制台总览页聚合查询与局部降级渲染
     // =========================================================================
 
-    /**
-     * 【作用与原理】分别向简历服务与访客服务拉取数据并统计数量，填入页面模型后渲染控制台总览页 {@code dashboard/index.html}。
-     * 【数据流向】
-     * {@code ResumeBundleDto} → 拆出项目/技能/经历计数与 {@code ProfileForm} 初始值；
-     * {@code VisitorMessageDto} 与 {@code ProjectLikeStatsDto} → 拆出总留言数、待审核数与累计获赞数 → 统一放入 {@code model}。
-     */
+    /// 【作用与原理】分别向简历服务与访客服务拉取数据并统计数量，填入页面模型后渲染控制台总览页 `dashboard/index.html`。
+    /// 【数据流向】
+    /// `ResumeBundleDto` → 拆出项目/技能/经历计数与 `ProfileForm` 初始值；
+    /// `VisitorMessageDto` 与 `ProjectLikeStatsDto` → 拆出总留言数、待审核数与累计获赞数 → 统一放入 `model`。
     // 【注解】@GetMapping（来自 Spring MVC）：不填子路径时直接映射类上的 HTTP GET /admin 请求。
     @GetMapping
     public String dashboard(Model model) {

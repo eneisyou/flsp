@@ -1,29 +1,29 @@
-# ==============================================================================
-# 【文件定位】谷歌云内网 VPC 与可选托管 PostgreSQL / Redis 编排（infra/gcp/network_and_data.tf）
-# ------------------------------------------------------------------------------
-# - 所属层级：基础设施即代码层（IaC）-> 网络与可选数据底座。
-# - 【作用与原理】
-#   本文件通过两个默认关闭的开关实现「零成本省钱模式 ↔ 企业级全托管数据底座」一键切换：
-#   1. `enable_managed_postgres = true`：自动创建 VPC + 私有服务访问（PSA）+ Cloud SQL for PostgreSQL 17
-#      （纯内网私有 IP，Cloud Run 通过原生 Direct VPC Egress 直连，**无需在 Java 中引入 Cloud SQL Socket 依赖**，
-#      100% 保持 GraalVM 原生镜像轻量化）；
-#   2. `enable_managed_redis = true`：在同一私有 VPC 内创建 Memorystore for Redis 7（开启密码认证 AUTH），
-#      并自动向简历与 AI 服务注入 `SPRING_CACHE_TYPE=redis`、`REDIS_ENABLED=true`、`HEALTH_REDIS_ENABLED=true`；
-#   3. 两个开关都保持默认 `false` 时：不建任何按小时计费的 VPC/数据库/缓存资源，直接透传 `external_*` 外部免费库
-#      连接参数（如 Neon PostgreSQL / Upstash Redis，或 Redis 留空走内存降级）。
-# - 【避坑提醒】
-#   首次开启 `enable_managed_postgres = true` 建出全新的空数据库后，请执行一次仓库里的
-#   `docker/postgres/init-schemas.sql`（仅 3 行 `CREATE SCHEMA IF NOT EXISTS`），创建 `resume` 与 `visitor` Schema；
-#   之后所有业务表均由各微服务内的 Liquibase 启动自动创建与演进，无需手动建表。
-# ==============================================================================
+// ==============================================================================
+// 【文件定位】谷歌云内网 VPC 与可选托管 PostgreSQL / Redis 编排（infra/gcp/network_and_data.tf）
+// ------------------------------------------------------------------------------
+// - 所属层级：基础设施即代码层（IaC）-> 网络与可选数据底座。
+// - 【作用与原理】
+//   本文件通过两个默认关闭的开关实现「零成本省钱模式 ↔ 企业级全托管数据底座」一键切换：
+//   1. `enable_managed_postgres = true`：自动创建 VPC + 私有服务访问（PSA）+ Cloud SQL for PostgreSQL 17
+//      （纯内网私有 IP，Cloud Run 通过原生 Direct VPC Egress 直连，**无需在 Java 中引入 Cloud SQL Socket 依赖**，
+//      100% 保持 GraalVM 原生镜像轻量化）；
+//   2. `enable_managed_redis = true`：在同一私有 VPC 内创建 Memorystore for Redis 7（开启密码认证 AUTH），
+//      并自动向简历与 AI 服务注入 `SPRING_CACHE_TYPE=redis`、`REDIS_ENABLED=true`、`HEALTH_REDIS_ENABLED=true`；
+//   3. 两个开关都保持默认 `false` 时：不建任何按小时计费的 VPC/数据库/缓存资源，直接透传 `external_*` 外部免费库
+//      连接参数（如 Neon PostgreSQL / Upstash Redis，或 Redis 留空走内存降级）。
+// - 【避坑提醒】
+//   首次开启 `enable_managed_postgres = true` 建出全新的空数据库后，请执行一次仓库里的
+//   `docker/postgres/init-schemas.sql`（仅 3 行 `CREATE SCHEMA IF NOT EXISTS`），创建 `resume` 与 `visitor` Schema；
+//   之后所有业务表均由各微服务内的 Liquibase 启动自动创建与演进，无需手动建表。
+// ==============================================================================
 
 locals {
   use_private_vpc = var.enable_managed_postgres || var.enable_managed_redis
 }
 
-# ------------------------------------------------------------------------------
-# 【分区】一、按需创建私有 VPC 与 Private Service Access（供 Cloud SQL / Memorystore 内网直连）
-# ------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------
+// 【分区】一、按需创建私有 VPC 与 Private Service Access（供 Cloud SQL / Memorystore 内网直连）
+// ------------------------------------------------------------------------------
 
 resource "google_compute_network" "main" {
   count = local.use_private_vpc ? 1 : 0
@@ -64,9 +64,9 @@ resource "google_service_networking_connection" "private_vpc_connection" {
   depends_on = [google_project_service.enabled_apis]
 }
 
-# ------------------------------------------------------------------------------
-# 【分区】二、可选云托管 PostgreSQL 17（Cloud SQL，默认关闭防产生月费）
-# ------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------
+// 【分区】二、可选云托管 PostgreSQL 17（Cloud SQL，默认关闭防产生月费）
+// ------------------------------------------------------------------------------
 
 resource "random_password" "managed_postgres" {
   count = var.enable_managed_postgres && var.postgres_password == "" ? 1 : 0
@@ -123,9 +123,9 @@ resource "google_sql_user" "app_user" {
   password = local.managed_postgres_password
 }
 
-# ------------------------------------------------------------------------------
-# 【分区】三、可选云托管 Redis 7（Memorystore，默认关闭防产生月费）
-# ------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------
+// 【分区】三、可选云托管 Redis 7（Memorystore，默认关闭防产生月费）
+// ------------------------------------------------------------------------------
 
 resource "google_redis_instance" "redis" {
   count = var.enable_managed_redis ? 1 : 0
@@ -142,9 +142,9 @@ resource "google_redis_instance" "redis" {
   depends_on = [google_service_networking_connection.private_vpc_connection]
 }
 
-# ------------------------------------------------------------------------------
-# 【分区】四、自动汇总最终注入微服务的数据库与 Redis 环境变量（托管 / 外置 / 降级自动切换）
-# ------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------
+// 【分区】四、自动汇总最终注入微服务的数据库与 Redis 环境变量（托管 / 外置 / 降级自动切换）
+// ------------------------------------------------------------------------------
 
 locals {
   pg_host     = var.enable_managed_postgres ? google_sql_database_instance.postgres[0].private_ip_address : var.external_postgres_host
@@ -161,7 +161,7 @@ locals {
   redis_password   = var.enable_managed_redis ? google_redis_instance.redis[0].auth_string : var.external_redis_password
   redis_ssl        = var.enable_managed_redis ? "false" : tostring(var.external_redis_ssl_enabled)
 
-  # 仅当真正接通了云托管 Redis 或外置 Redis 时才开启 Redis 缓存、会话与健康检查探针；否则零报错自动降级为内存模式
+  // 仅当真正接通了云托管 Redis 或外置 Redis 时才开启 Redis 缓存、会话与健康检查探针；否则零报错自动降级为内存模式
   common_redis_env = local.redis_configured ? {
     SPRING_CACHE_TYPE             = "redis"
     REDIS_ENABLED                 = "true"

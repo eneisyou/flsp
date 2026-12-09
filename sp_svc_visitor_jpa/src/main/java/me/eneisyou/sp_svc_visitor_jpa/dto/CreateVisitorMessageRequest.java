@@ -4,25 +4,23 @@ import com.fasterxml.jackson.annotation.JsonAlias;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
-/**
- * 【文件定位】访客提交留言或面试邀约的 HTTP 请求体对象（sp_svc_visitor_jpa/.../dto/CreateVisitorMessageRequest.java）
- * <p>
- * - 所属层级：微服务 Web 入参 DTO 层（Java 25 不可变 {@code record}）。
- * - 【作用与原理】
- *   接收外部 HTTP 请求体 JSON，并在进入业务层之前借助 Jakarta Validation 注解完成非空与最大长度检查。
- *   通过 {@code @JsonAlias} 同时兼容蛇形字段名（{@code visitor_name}、{@code message_type}）和驼峰字段名
- *   （{@code visitorName}、{@code messageType}），让不同命名风格的调用方都能直接调用同一个接口。
- * - 【数据流向】
- *   Flutter 前端 {@code da_pkg_common}（发送蛇形 JSON）或数字分身服务 {@code sp_svc_twin}（发送驼峰 JSON）
- *   -> {@code VisitorController#submitMessage} 通过 {@code @Valid @RequestBody} 反序列化并校验
- *   -> 校验不通过直接由 {@code sp_lib_config/.../GlobalExceptionHandler} 返回 400 错误响应；
- *      校验通过则交给 {@code VisitorService#submitMessage} 转为 {@code VisitorMessageEntity} 写入数据库。
- * - 【对比学习】为什么这里使用 Java 25 原生 {@code record}，而不再用旧版 Lombok {@code @Value}？
- *   在 Java 16 之前，为了让不可变 DTO 自动拥有 {@code private final} 字段、全参构造器、读取方法以及 {@code equals/hashCode/toString}，
- *   通常要写成 Lombok {@code @Value public class CreateVisitorMessageRequest { ... }}。
- *   在 Java 25 中，语言原生 {@code record} 已经把不可变数据载体做成标准语法，不需要 Lombok 修改字节码，
- *   而且 Spring Boot 4 默认使用的 Jackson 3 与 GraalVM 原生编译对 {@code record} 支持更加直接稳定。
- */
+/// 【文件定位】访客提交留言或面试邀约的 HTTP 请求体对象（sp_svc_visitor_jpa/.../dto/CreateVisitorMessageRequest.java）
+///
+/// - 所属层级：微服务 Web 入参 DTO 层（Java 25 不可变 `record`）。
+/// - 【作用与原理】
+///   接收外部 HTTP 请求体 JSON，并在进入业务层之前借助 Jakarta Validation 注解完成非空与最大长度检查。
+///   通过 `@JsonAlias` 同时兼容蛇形字段名（`visitor_name`、`message_type`）和驼峰字段名
+///   （`visitorName`、`messageType`），让不同命名风格的调用方都能直接调用同一个接口。
+/// - 【数据流向】
+///   Flutter 前端 `da_pkg_common`（发送蛇形 JSON）或数字分身服务 `sp_svc_twin`（发送驼峰 JSON）
+///   -> `VisitorController#submitMessage` 通过 `@Valid @RequestBody` 反序列化并校验
+///   -> 校验不通过直接由 `sp_lib_config/.../GlobalExceptionHandler` 返回 400 错误响应；
+///      校验通过则交给 `VisitorService#submitMessage` 转为 `VisitorMessageEntity` 写入数据库。
+/// - 【对比学习】为什么这里使用 Java 25 原生 `record`，而不再用旧版 Lombok `@Value`？
+///   在 Java 16 之前，为了让不可变 DTO 自动拥有 `private final` 字段、全参构造器、读取方法以及 `equals/hashCode/toString`，
+///   通常要写成 Lombok `@Value public class CreateVisitorMessageRequest { ... }`。
+///   在 Java 25 中，语言原生 `record` 已经把不可变数据载体做成标准语法，不需要 Lombok 修改字节码，
+///   而且 Spring Boot 4 默认使用的 Jackson 3 与 GraalVM 原生编译对 `record` 支持更加直接稳定。
 public record CreateVisitorMessageRequest(
         // 【注解】@JsonAlias("visitor_name")（来自 Jackson）：在反序列化 JSON 时，除了默认的驼峰字段名 `visitorName` 外，
         //   也能识别 Flutter 前端发送的蛇形字段名 `visitor_name`。

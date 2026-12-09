@@ -16,22 +16,20 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * 【文件定位】访客互动微服务 Web 接口层 MockMvc 集成测试（sp_svc_visitor_mybatis/.../VisitorControllerTest.java）
- * <p>
- * - 所属层级：访客互动微服务（纯 MyBatis 版）-> Web 接口自动化测试层。
- * - 【作用与原理】
- *   在不监听真实网络端口的前提下，通过 {@link MockMvc} 将模拟 HTTP 请求送入完整的 Spring MVC + MyBatis 执行链，
- *   验证全部核心 REST 接口的 URL 路由、蛇形 JSON 字段编解码、{@code X-Trace-Id} 原样返回、400 参数校验拦截与 404 异常统一包装。
- * - 【依赖来源】
- *   1. {@code @SpringBootTest} 启动完整测试容器，自动装配 {@code VisitorController}、{@code VisitorService}、三个 {@code @Mapper} 代理 Bean
- *      以及公共库 {@code sp_lib_config} 的 {@code GlobalExceptionHandler}；
- *   2. {@code @AutoConfigureMockMvc}（Spring Boot 4 模块化包 {@code org.springframework.boot.webmvc.test.autoconfigure}）自动注册 {@link MockMvc} Bean；
- *   3. {@code @ActiveProfiles("test")} 加载 {@code src/test/resources/application-test.yaml}，切换到独立随机 H2 内存库并保持 {@code MESSAGING_PROVIDER=local} 本地事件模式。
- * - 【对比学习】
- *   本测试类的所有请求路径与 JSON 断言和 {@code sp_svc_visitor_jpa} 中的控制器测试完全一致，
- *   从自动化测试层面确保 8182（MyBatis）与 8082（JPA）对外表现完全等价、可直接互换。
- */
+/// 【文件定位】访客互动微服务 Web 接口层 MockMvc 集成测试（sp_svc_visitor_mybatis/.../VisitorControllerTest.java）
+///
+/// - 所属层级：访客互动微服务（纯 MyBatis 版）-> Web 接口自动化测试层。
+/// - 【作用与原理】
+///   在不监听真实网络端口的前提下，通过 [MockMvc] 将模拟 HTTP 请求送入完整的 Spring MVC + MyBatis 执行链，
+///   验证全部核心 REST 接口的 URL 路由、蛇形 JSON 字段编解码、`X-Trace-Id` 原样返回、400 参数校验拦截与 404 异常统一包装。
+/// - 【依赖来源】
+///   1. `@SpringBootTest` 启动完整测试容器，自动装配 `VisitorController`、`VisitorService`、三个 `@Mapper` 代理 Bean
+///      以及公共库 `sp_lib_config` 的 `GlobalExceptionHandler`；
+///   2. `@AutoConfigureMockMvc`（Spring Boot 4 模块化包 `org.springframework.boot.webmvc.test.autoconfigure`）自动注册 [MockMvc] Bean；
+///   3. `@ActiveProfiles("test")` 加载 `src/test/resources/application-test.yaml`，切换到独立随机 H2 内存库并保持 `MESSAGING_PROVIDER=local` 本地事件模式。
+/// - 【对比学习】
+///   本测试类的所有请求路径与 JSON 断言和 `sp_svc_visitor_jpa` 中的控制器测试完全一致，
+///   从自动化测试层面确保 8182（MyBatis）与 8082（JPA）对外表现完全等价、可直接互换。
 // 【注解】@SpringBootTest（Spring Boot Test）：启动完整的纯 MyBatis 应用上下文，串联控制器、业务服务、MyBatis 映射器与全局异常处理器。
 @SpringBootTest
 // 【注解】@AutoConfigureMockMvc（Spring Boot 4 Web MVC Test）：自动创建并注册 MockMvc Bean，支持在内存中直接测试 DispatcherServlet 链路。

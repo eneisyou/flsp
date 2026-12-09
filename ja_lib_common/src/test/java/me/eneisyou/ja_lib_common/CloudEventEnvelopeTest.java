@@ -11,15 +11,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
-/**
- * 【文件定位】CloudEvents 1.0 事件信封纯 Java 单元测试（ja_lib_common/.../CloudEventEnvelopeTest.java）
- * <p>
- * - 所属层级：测试金字塔最底层（纯 Java 单元测试，零 Spring 容器、零网络，毫秒级执行）。
- * - 【作用与原理】
- *   验证 {@link CloudEventEnvelope} 静态工厂自动补齐规范版本号、UUID 与时间戳，
- *   验证对 {@code data} 映射的防御性只读拷贝生效（防止外部修改污染已构造事件），
- *   并验证缺失必填字段 {@code source}/{@code type} 时立即快速失败。
- */
+/// 【文件定位】CloudEvents 1.0 事件信封纯 Java 单元测试（ja_lib_common/.../CloudEventEnvelopeTest.java）
+///
+/// - 所属层级：测试金字塔最底层（纯 Java 单元测试，零 Spring 容器、零网络，毫秒级执行）。
+/// - 【作用与原理】
+///   验证 [CloudEventEnvelope] 静态工厂自动补齐规范版本号、UUID 与时间戳，
+///   验证对 `data` 映射的防御性只读拷贝生效（防止外部修改污染已构造事件），
+///   并验证缺失必填字段 `source`/`type` 时立即快速失败。
 class CloudEventEnvelopeTest {
 
     // 【注解】@Test（来自 JUnit 5）：标记独立单元测试方法，验证静态工厂自动补全标准 CloudEvents 1.0 必填字段。

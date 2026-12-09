@@ -24,29 +24,23 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 
 import java.util.List;
 
-/**
- * 【文件定位】简历档案与作品集项目管理控制器（sp_svc_admin_vendor/.../controller/ResumeAdminController.java）
- * <p>
- * - 所属层级：后端服务端渲染控制器层（controller/）。
- * - 【作用与原理】
- *   负责作品集列表展示、新建项目表单校验与保存、仪表盘个人档案快捷更新，以及同时兼容 HTMX 无刷新删除与传统表单回退的项目删除接口。
- * - 【依赖来源】
- *   <ul>
- *     <li>{@code gatewayService}：来自 {@link AdminGatewayService}（带 Spring 7 {@code @Retryable} 的只读查询服务）；</li>
- *     <li>{@code resumeAdminClient}：由 {@link me.eneisyou.sp_svc_admin_vendor.config.AdminHttpClientConfig#resumeAdminClient(String)} 创建动态代理，供非幂等写操作直接调用。</li>
- *   </ul>
- * - 【调用链路】
- *   <ol>
- *     <li>列表与表单：浏览器请求 -> Spring Security 7 鉴权 -> 本类查询或保存 -> Thymeleaf 渲染 {@code projects/list.html} / {@code projects/form.html} 或 PRG 302 重定向；</li>
- *     <li>HTMX 局部删除：浏览器点击「确认删除」-> {@code static/js/admin-htmx-csrf.js} 注入 CSRF 请求头且 HTMX 自动带上 {@code HX-Request: true} ->
- *         命中 {@link #deleteProjectHtmx(Long)} -> 调用下游 {@code DELETE /api/v1/resume/projects/{id}} -> 返回 {@code 200 OK} 空响应体 ->
- *         模板上的 {@code hx-target="closest tr"} + {@code hx-swap="outerHTML swap:200ms"} 直接把这一行淡出移除；</li>
- *     <li>渐进增强回退：若浏览器禁用 JS，传统表单 POST 不含 {@code HX-Request} 请求头，自动落入 {@link #deleteProject(Long, RedirectAttributes)} 走标准 PRG 重定向。</li>
- *   </ol>
- * - 【避坑提醒】
- *   本类使用 {@code @Controller} 而非 {@code @RestController}，确保页面渲染、表单校验回显和重定向不被公共库 {@code GlobalExceptionHandler} 改写成 JSON；
- *   仅在需要直接返回空响应体的 {@link #deleteProjectHtmx(Long)} 方法上单独加 {@code @ResponseBody}。
- */
+/// 【文件定位】简历档案与作品集项目管理控制器（sp_svc_admin_vendor/.../controller/ResumeAdminController.java）
+///
+/// - 所属层级：后端服务端渲染控制器层（controller/）。
+/// - 【作用与原理】
+///   负责作品集列表展示、新建项目表单校验与保存、仪表盘个人档案快捷更新，以及同时兼容 HTMX 无刷新删除与传统表单回退的项目删除接口。
+/// - 【依赖来源】
+///   - `gatewayService`：来自 [AdminGatewayService]（带 Spring 7 `@Retryable` 的只读查询服务）；
+///   - `resumeAdminClient`：由 [me.eneisyou.sp_svc_admin_vendor.config.AdminHttpClientConfig#resumeAdminClient(String)] 创建动态代理，供非幂等写操作直接调用。
+/// - 【调用链路】
+///   1. 列表与表单：浏览器请求 -> Spring Security 7 鉴权 -> 本类查询或保存 -> Thymeleaf 渲染 `projects/list.html` / `projects/form.html` 或 PRG 302 重定向；
+///   2. HTMX 局部删除：浏览器点击「确认删除」-> `static/js/admin-htmx-csrf.js` 注入 CSRF 请求头且 HTMX 自动带上 `HX-Request: true` ->
+///      命中 [#deleteProjectHtmx(Long)] -> 调用下游 `DELETE /api/v1/resume/projects/{id}` -> 返回 `200 OK` 空响应体 ->
+///      模板上的 `hx-target="closest tr"` + `hx-swap="outerHTML swap:200ms"` 直接把这一行淡出移除；
+///   3. 渐进增强回退：若浏览器禁用 JS，传统表单 POST 不含 `HX-Request` 请求头，自动落入 [#deleteProject(Long, RedirectAttributes)] 走标准 PRG 重定向。
+/// - 【避坑提醒】
+///   本类使用 `@Controller` 而非 `@RestController`，确保页面渲染、表单校验回显和重定向不被公共库 `GlobalExceptionHandler` 改写成 JSON；
+///   仅在需要直接返回空响应体的 [#deleteProjectHtmx(Long)] 方法上单独加 `@ResponseBody`。
 // 【注解】@Slf4j（来自 Lombok）：编译期自动生成日志对象 log，用于在调用下游简历服务失败时打印清晰的告警信息。
 @Slf4j
 // 【注解】@Controller（来自 Spring MVC）：声明本类为服务端渲染视图控制器，负责渲染模板、执行 PRG 重定向以及局部响应。
@@ -64,9 +58,7 @@ public class ResumeAdminController {
     // 【分区】一、作品集项目列表查询与新建项目表单
     // =========================================================================
 
-    /**
-     * 【作用与原理】通过带重试的网关拉取全部作品集项目，渲染 {@code templates/projects/list.html}（表格每行由 {@code projects/project-row.html} 碎片渲染）。
-     */
+    /// 【作用与原理】通过带重试的网关拉取全部作品集项目，渲染 `templates/projects/list.html`（表格每行由 `projects/project-row.html` 碎片渲染）。
     // 【注解】@GetMapping（来自 Spring Web）：处理 HTTP GET /admin/projects 请求，拉取项目列表并渲染作品集管理页。
     @GetMapping("/projects")
     public String listProjects(Model model) {
@@ -85,9 +77,7 @@ public class ResumeAdminController {
         return "projects/list";
     }
 
-    /**
-     * 【作用与原理】往页面模型放入空的 {@link ProjectForm} 对象并渲染新建项目页面 {@code templates/projects/form.html}。
-     */
+    /// 【作用与原理】往页面模型放入空的 [ProjectForm] 对象并渲染新建项目页面 `templates/projects/form.html`。
     // 【注解】@GetMapping（来自 Spring Web）：处理 HTTP GET /admin/projects/new 请求，准备初始表单对象供模板 th:object 使用。
     @GetMapping("/projects/new")
     public String newProjectForm(Model model) {
@@ -98,11 +88,9 @@ public class ResumeAdminController {
         return "projects/form";
     }
 
-    /**
-     * 【作用与原理】接收新建项目表单提交并执行参数校验：有错误时留在表单页原地回显错误信息，校验通过后转为不可变载荷发送给下游简历服务并执行 PRG 重定向。
-     * 【数据流向】浏览器 POST 表单字段 -> Spring MVC 填入 {@link ProjectForm} -> {@code @Valid} 校验 -> {@code form.toPayload()} 转为 {@code ProjectCreatePayload} ->
-     * {@code ResumeAdminClient#createProject} -> 写入 Flash 提示并 302 跳转 {@code /admin/projects} 防止 F5 重复提交。
-     */
+    /// 【作用与原理】接收新建项目表单提交并执行参数校验：有错误时留在表单页原地回显错误信息，校验通过后转为不可变载荷发送给下游简历服务并执行 PRG 重定向。
+    /// 【数据流向】浏览器 POST 表单字段 -> Spring MVC 填入 [ProjectForm] -> `@Valid` 校验 -> `form.toPayload()` 转为 `ProjectCreatePayload` ->
+    /// `ResumeAdminClient#createProject` -> 写入 Flash 提示并 302 跳转 `/admin/projects` 防止 F5 重复提交。
     // 【注解】@PostMapping（来自 Spring Web）：处理带 CSRF 令牌校验的 HTTP POST /admin/projects 表单提交请求。
     @PostMapping("/projects")
     public String createProject(
@@ -132,12 +120,10 @@ public class ResumeAdminController {
     // 【分区】二、作品集项目删除（HTMX 局部无刷新分支 + 传统表单回退分支）
     // =========================================================================
 
-    /**
-     * 【作用与原理】HTMX 局部删除分支：仅匹配带 {@code HX-Request: true} 请求头的删除请求。
-     * 下游删除成功后返回 {@code 200 OK} 空响应体，前端 HTMX 根据 {@code hx-target="closest tr"} 与 {@code hx-swap="outerHTML swap:200ms"}
-     * 把这一整行替换为“空”，实现零整页刷新的平滑移除。
-     * 【避坑提醒】下游删除失败时必须返回 5xx（此处为 {@code 502 Bad Gateway}），绝不能返回 {@code 200 OK}，否则 HTMX 会在后端没删掉的情况下把前端行误删！
-     */
+    /// 【作用与原理】HTMX 局部删除分支：仅匹配带 `HX-Request: true` 请求头的删除请求。
+    /// 下游删除成功后返回 `200 OK` 空响应体，前端 HTMX 根据 `hx-target="closest tr"` 与 `hx-swap="outerHTML swap:200ms"`
+    /// 把这一整行替换为“空”，实现零整页刷新的平滑移除。
+    /// 【避坑提醒】下游删除失败时必须返回 5xx（此处为 `502 Bad Gateway`），绝不能返回 `200 OK`，否则 HTMX 会在后端没删掉的情况下把前端行误删！
     // 【注解】@PostMapping（来自 Spring Web）：利用 headers = "HX-Request=true" 专门分流 HTMX 发起的项目删除请求，与下方传统表单方法互不冲突。
     @PostMapping(value = "/projects/{id}/delete", headers = "HX-Request=true")
     // 【注解】@ResponseBody（来自 Spring Web）：直接把 ResponseEntity 的状态码与空响应体发给浏览器，不经过 Thymeleaf 模板视图解析。
@@ -156,9 +142,7 @@ public class ResumeAdminController {
         }
     }
 
-    /**
-     * 【作用与原理】传统表单删除回退分支：当请求未携带 {@code HX-Request} 请求头时，删除完成后写入 Flash 提示并按 PRG 模式 302 重定向回项目列表页。
-     */
+    /// 【作用与原理】传统表单删除回退分支：当请求未携带 `HX-Request` 请求头时，删除完成后写入 Flash 提示并按 PRG 模式 302 重定向回项目列表页。
     // 【注解】@PostMapping（来自 Spring Web）：接收普通 HTML 表单提交的删除请求（原生 HTML form 只支持 GET/POST，由本方法再转调下游 REST DELETE）。
     @PostMapping("/projects/{id}/delete")
     public String deleteProject(
@@ -180,9 +164,7 @@ public class ResumeAdminController {
     // 【分区】三、仪表盘个人档案快捷更新
     // =========================================================================
 
-    /**
-     * 【作用与原理】接收控制台首页个人档案编辑表单的提交，校验通过后调用下游 {@code PUT /api/v1/resume/profile} 更新档案并刷新缓存，最后 PRG 重定向回总览页。
-     */
+    /// 【作用与原理】接收控制台首页个人档案编辑表单的提交，校验通过后调用下游 `PUT /api/v1/resume/profile` 更新档案并刷新缓存，最后 PRG 重定向回总览页。
     // 【注解】@PostMapping（来自 Spring Web）：处理 HTTP POST /admin/profile 个人档案快捷更新表单提交。
     @PostMapping("/profile")
     public String updateProfile(

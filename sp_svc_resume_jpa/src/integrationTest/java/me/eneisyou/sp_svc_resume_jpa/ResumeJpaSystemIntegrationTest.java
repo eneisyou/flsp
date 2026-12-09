@@ -13,20 +13,18 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * 【文件定位】纯 Spring Data JPA 版真实 PostgreSQL 17 容器集成测试（sp_svc_resume_jpa/src/integrationTest/java/.../ResumeJpaSystemIntegrationTest.java）
- * <p>
- * - 所属层级：Gradle {@code jvm-test-suite} 独立集成测试套件（{@code src/integrationTest/java}，执行 {@code ./gradlew integrationTest}）。
- * - 【作用与原理】
- *   不启用 {@code test} Profile，直接拉起一个临时的 {@code postgres:17-alpine} Docker 容器，
- *   在真实 PostgreSQL 17 引擎上完整跑通 Liquibase 001/002/003 迁移、Hibernate {@code ddl-auto: validate} 严格结构校验
- *   以及 JPQL {@code GROUP BY} 分组聚合统计；测试结束后容器自动停止并销毁，不留垃圾数据。
- * - 【避坑提醒】
- *   本类刻意移除了早期的 {@code disabledWithoutDocker = true}：
- *   如今单元测试（{@code src/test/java}）与容器集成测试（{@code src/integrationTest/java}）已经彻底拆层，
- *   日常离线开发跑 {@code ./gradlew test} 毫秒级完成；一旦执行 {@code ./gradlew integrationTest} 或 CI 门禁，
- *   必须强制真实运行 Docker 容器，绝不允许因为环境缺少 Docker 而悄悄“假绿跳过”。
- */
+/// 【文件定位】纯 Spring Data JPA 版真实 PostgreSQL 17 容器集成测试（sp_svc_resume_jpa/src/integrationTest/java/.../ResumeJpaSystemIntegrationTest.java）
+///
+/// - 所属层级：Gradle `jvm-test-suite` 独立集成测试套件（`src/integrationTest/java`，执行 `./gradlew integrationTest`）。
+/// - 【作用与原理】
+///   不启用 `test` Profile，直接拉起一个临时的 `postgres:17-alpine` Docker 容器，
+///   在真实 PostgreSQL 17 引擎上完整跑通 Liquibase 001/002/003 迁移、Hibernate `ddl-auto: validate` 严格结构校验
+///   以及 JPQL `GROUP BY` 分组聚合统计；测试结束后容器自动停止并销毁，不留垃圾数据。
+/// - 【避坑提醒】
+///   本类刻意移除了早期的 `disabledWithoutDocker = true`：
+///   如今单元测试（`src/test/java`）与容器集成测试（`src/integrationTest/java`）已经彻底拆层，
+///   日常离线开发跑 `./gradlew test` 毫秒级完成；一旦执行 `./gradlew integrationTest` 或 CI 门禁，
+///   必须强制真实运行 Docker 容器，绝不允许因为环境缺少 Docker 而悄悄“假绿跳过”。
 // 【注解】@SpringBootTest（来自 Spring Boot Test）：加载生产默认配置（`application.yaml`，开启 `ddl-auto: validate`），
 //   连接下方 Testcontainers 启动的真实 PostgreSQL 17 容器。
 @SpringBootTest

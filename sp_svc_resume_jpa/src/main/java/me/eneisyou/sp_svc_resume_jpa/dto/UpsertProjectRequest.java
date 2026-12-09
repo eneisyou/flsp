@@ -6,41 +6,41 @@ import jakarta.validation.constraints.Size;
 
 import java.util.List;
 
-/**
- * 【文件定位】新增或更新精选项目作品的 HTTP 请求参数对象（sp_svc_resume_jpa/.../dto/UpsertProjectRequest.java）
- * <p>
- * - 所属层级：接口入参模型层（DTO）。
- * - 【数据流向】
- *   前端或管理后台发送 {@code POST /api/v1/resume/projects} 或 {@code PUT /api/v1/resume/projects/{id}} JSON 请求体 ->
- *   Jackson 3 反序列化为本 {@code record} -> {@code ResumeController} 上的 {@code @Valid} 执行字段校验 ->
- *   {@code ResumeJpaService} 将合法字段复制到受管的 {@code ProjectEntity} 后由 JPA 写入 {@code t_project} 表。
- * - 【避坑提醒】
- *   绝对不能直接把数据库实体 {@code ProjectEntity} 当作 Controller 的请求入参！
- *   否则外部调用方可以在 JSON 中恶意传入 {@code id}、{@code version} 或 {@code createdAt}（批量赋值漏洞），
- *   轻则篡改主键或创建时间，重则绕过乐观锁版本号检查。把外部入参 DTO 与内部持久化实体彻底分开，是后端最基本的安全边界。
- * - 【对比学习】在没有 {@code record} 的旧版 Java 8/11 中，不可变入参类通常需要用 Lombok {@code @Value} 编写：
- * <pre>{@code
- * @Value
- * public class UpsertProjectRequest {
- *     @NotBlank(message = "项目标识 slug 不能为空")
- *     @Pattern(regexp = "^[a-z0-9-]+$", message = "slug 仅支持小写字母、数字与连字符")
- *     @Size(max = 80)
- *     String slug;
- *     @NotBlank(message = "项目标题不能为空") @Size(max = 120) String title;
- *     @Size(max = 180) String subtitle;
- *     @NotBlank(message = "分类不能为空") @Size(max = 60) String category;
- *     @NotBlank(message = "简介不能为空") @Size(max = 400) String summary;
- *     String content;
- *     @Size(max = 255) String coverUrl;
- *     List<String> techStack;
- *     @Size(max = 255) String repoUrl;
- *     @Size(max = 255) String demoUrl;
- *     boolean highlight;
- *     int displayOrder;
- * }
- * }</pre>
- *   Java 25 直接使用原生 {@code record}，既保留全部字段不可变的安全性，又无需 Lombok 介入。
- */
+/// 【文件定位】新增或更新精选项目作品的 HTTP 请求参数对象（sp_svc_resume_jpa/.../dto/UpsertProjectRequest.java）
+///
+/// - 所属层级：接口入参模型层（DTO）。
+/// - 【数据流向】
+///   前端或管理后台发送 `POST /api/v1/resume/projects` 或 `PUT /api/v1/resume/projects/{id}` JSON 请求体 ->
+///   Jackson 3 反序列化为本 `record` -> `ResumeController` 上的 `@Valid` 执行字段校验 ->
+///   `ResumeJpaService` 将合法字段复制到受管的 `ProjectEntity` 后由 JPA 写入 `t_project` 表。
+/// - 【避坑提醒】
+///   绝对不能直接把数据库实体 `ProjectEntity` 当作 Controller 的请求入参！
+///   否则外部调用方可以在 JSON 中恶意传入 `id`、`version` 或 `createdAt`（批量赋值漏洞），
+///   轻则篡改主键或创建时间，重则绕过乐观锁版本号检查。把外部入参 DTO 与内部持久化实体彻底分开，是后端最基本的安全边界。
+/// - 【对比学习】在没有 `record` 的旧版 Java 8/11 中，不可变入参类通常需要用 Lombok `@Value` 编写：
+///
+///   ```java
+///   @Value
+///   public class UpsertProjectRequest {
+///       @NotBlank(message = "项目标识 slug 不能为空")
+///       @Pattern(regexp = "^[a-z0-9-]+$", message = "slug 仅支持小写字母、数字与连字符")
+///       @Size(max = 80)
+///       String slug;
+///       @NotBlank(message = "项目标题不能为空") @Size(max = 120) String title;
+///       @Size(max = 180) String subtitle;
+///       @NotBlank(message = "分类不能为空") @Size(max = 60) String category;
+///       @NotBlank(message = "简介不能为空") @Size(max = 400) String summary;
+///       String content;
+///       @Size(max = 255) String coverUrl;
+///       List<String> techStack;
+///       @Size(max = 255) String repoUrl;
+///       @Size(max = 255) String demoUrl;
+///       boolean highlight;
+///       int displayOrder;
+///   }
+///   ```
+///
+///   Java 25 直接使用原生 `record`，既保留全部字段不可变的安全性，又无需 Lombok 介入。
 public record UpsertProjectRequest(
         // 【注解】@NotBlank（来自 Jakarta Bean Validation）：要求项目唯一路径标识 `slug` 不能为空白，防止生成无法访问的空路由。
         @NotBlank(message = "项目标识 slug 不能为空")

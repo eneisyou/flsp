@@ -14,29 +14,25 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
 
-/**
- * 【文件定位】Spring Security 7 表单登录、角色权限与 CSRF 安全核心配置类（sp_svc_admin_vanilla/.../config/AdminSecurityConfig.java）
- * <p>
- * - 所属层级：后端安全配置层（config/）。
- * - 【作用与原理】
- *   向 Spring 容器注册整套管理后台安全组件：
- *   1. {@link SecurityFilterChain}：放行登录页、纯原生 CSS/JS 静态资源与健康探针，强制所有 {@code /admin/**} 页面、表单与原生 {@code fetch()} 写接口必须持有 {@code ADMIN} 角色；
- *   2. {@link PasswordEncoder}：提供 BCrypt 强哈希密码编码器，确保口令不在内存中以明文存放；
- *   3. {@link UserDetailsService}：读取环境变量或配置文件中的单管理员账号密码并托管在内存中。
- * - 【依赖来源】
- *   <ul>
- *     <li>配置项来源：{@code application.yaml} 中的 {@code me.eneisyou.sp-svc-admin-vanilla.username / password}（可被环境变量 {@code ADMIN_USERNAME / ADMIN_PASSWORD} 覆盖）；</li>
- *     <li>内部协作：{@link #userDetailsService(String, String, PasswordEncoder)} 方法的第三个参数 {@code passwordEncoder} 直接注入本类上方 {@link #passwordEncoder()} 注册的 {@code BCryptPasswordEncoder} Bean；</li>
- *     <li>模板协作：登录页面由 {@link me.eneisyou.sp_svc_admin_vanilla.controller.LoginController#loginPage()} 返回 {@code templates/auth/login.html}，安全过滤链自动处理 {@code POST /admin/login} 与 {@code POST /admin/logout}。</li>
- *   </ul>
- * - 【数据流向】
- *   浏览器请求 {@code /admin/**} → Spring Security {@code SecurityFilterChain} 校验 Session 登录态与 {@code ROLE_ADMIN} 权限 →
- *   未登录则 302 跳转至 {@code /admin/login}；普通 {@code USER} 角色返回 403；合法管理员的写请求还需通过 CSRF 校验（普通表单靠 Thymeleaf 自动生成的隐藏字段 {@code _csrf}，
- *   原生 {@code fetch()} 靠 {@code static/js/admin-csrf.js} 从 {@code <meta name="_csrf">} 读取令牌并放进请求头）→ 放行进入对应 {@code @Controller}。
- * - 【避坑提醒】
- *   千万不要为了图省事在安全配置里关闭 {@code .csrf(...)}！因为本后台基于浏览器 Cookie + Session 维持登录态，一旦关闭 CSRF 防护，攻击者就能诱导已登录管理员在第三方网页静默删除项目或审核留言。
- *   保留 Spring Security 7 默认 CSRF 防护，再让原生 {@code fetch()} 从 {@code <meta>} 读取令牌放入请求头，才是兼顾体验与安全的正确做法。
- */
+/// 【文件定位】Spring Security 7 表单登录、角色权限与 CSRF 安全核心配置类（sp_svc_admin_vanilla/.../config/AdminSecurityConfig.java）
+///
+/// - 所属层级：后端安全配置层（config/）。
+/// - 【作用与原理】
+///   向 Spring 容器注册整套管理后台安全组件：
+///   1. [SecurityFilterChain]：放行登录页、纯原生 CSS/JS 静态资源与健康探针，强制所有 `/admin/**` 页面、表单与原生 `fetch()` 写接口必须持有 `ADMIN` 角色；
+///   2. [PasswordEncoder]：提供 BCrypt 强哈希密码编码器，确保口令不在内存中以明文存放；
+///   3. [UserDetailsService]：读取环境变量或配置文件中的单管理员账号密码并托管在内存中。
+/// - 【依赖来源】
+///   - 配置项来源：`application.yaml` 中的 `me.eneisyou.sp-svc-admin-vanilla.username / password`（可被环境变量 `ADMIN_USERNAME / ADMIN_PASSWORD` 覆盖）；
+///   - 内部协作：[#userDetailsService(String, String, PasswordEncoder)] 方法的第三个参数 `passwordEncoder` 直接注入本类上方 [#passwordEncoder()] 注册的 `BCryptPasswordEncoder` Bean；
+///   - 模板协作：登录页面由 [me.eneisyou.sp_svc_admin_vanilla.controller.LoginController#loginPage()] 返回 `templates/auth/login.html`，安全过滤链自动处理 `POST /admin/login` 与 `POST /admin/logout`。
+/// - 【数据流向】
+///   浏览器请求 `/admin/**` → Spring Security `SecurityFilterChain` 校验 Session 登录态与 `ROLE_ADMIN` 权限 →
+///   未登录则 302 跳转至 `/admin/login`；普通 `USER` 角色返回 403；合法管理员的写请求还需通过 CSRF 校验（普通表单靠 Thymeleaf 自动生成的隐藏字段 `_csrf`，
+///   原生 `fetch()` 靠 `static/js/admin-csrf.js` 从 `<meta name="_csrf">` 读取令牌并放进请求头）→ 放行进入对应 `@Controller`。
+/// - 【避坑提醒】
+///   千万不要为了图省事在安全配置里关闭 `.csrf(...)`！因为本后台基于浏览器 Cookie + Session 维持登录态，一旦关闭 CSRF 防护，攻击者就能诱导已登录管理员在第三方网页静默删除项目或审核留言。
+///   保留 Spring Security 7 默认 CSRF 防护，再让原生 `fetch()` 从 `<meta>` 读取令牌放入请求头，才是兼顾体验与安全的正确做法。
 // 【注解】@Configuration（来自 Spring Framework）：声明这是一个配置类，容器启动时会执行里面的三个 @Bean 方法并注册安全核心组件。
 @Configuration
 // 【注解】@EnableWebSecurity（来自 Spring Security 7）：启用 Web 安全过滤链配置，使用现代 Lambda DSL 风格装配 HttpSecurity。
@@ -49,10 +45,8 @@ public class AdminSecurityConfig {
     // 【分区】一、HTTP 请求安全过滤链（白名单、角色鉴权、表单登录与安全退出）
     // =========================================================================
 
-    /**
-     * 【作用与原理】组装 Spring Security 7 的 HTTP 请求过滤链，遵循“具体放行规则在前、角色限制居中、最小权限兜底在后”的顺序配置访问策略。
-     * 【规则级别】[框架强制] 路径匹配按声明顺序自上而下生效，必须把 {@code /admin/login} 放在 {@code /admin/**} 之前，否则未登录用户跳到登录页时会陷入无限重定向循环。
-     */
+    /// 【作用与原理】组装 Spring Security 7 的 HTTP 请求过滤链，遵循“具体放行规则在前、角色限制居中、最小权限兜底在后”的顺序配置访问策略。
+    /// 【规则级别】`[框架强制]` 路径匹配按声明顺序自上而下生效，必须把 `/admin/login` 放在 `/admin/**` 之前，否则未登录用户跳到登录页时会陷入无限重定向循环。
     // 【注解】@Bean（来自 Spring Framework）：注册自定义 SecurityFilterChain Bean，取代 Spring Security 默认的全局拦截规则。
     @Bean
     public SecurityFilterChain adminSecurityFilterChain(HttpSecurity http) throws Exception {
@@ -90,19 +84,15 @@ public class AdminSecurityConfig {
     // 【分区】二、BCrypt 密码哈希编码器与内存态单管理员身份源
     // =========================================================================
 
-    /**
-     * 【作用与原理】向 Spring 容器注册 BCrypt 强哈希密码编码器；登录校验时 Spring Security 会自动取出这个 Bean，用加盐单向哈希比对用户输入密码与内存哈希值。
-     */
+    /// 【作用与原理】向 Spring 容器注册 BCrypt 强哈希密码编码器；登录校验时 Spring Security 会自动取出这个 Bean，用加盐单向哈希比对用户输入密码与内存哈希值。
     // 【注解】@Bean（来自 Spring Framework）：注册全局唯一的 PasswordEncoder Bean，供认证管理器和下方 userDetailsService() 自动注入。
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
 
-    /**
-     * 【作用与原理】读取外部配置的单个管理员账号与口令，立刻用 {@link PasswordEncoder} 计算 BCrypt 哈希后再交给 {@link InMemoryUserDetailsManager} 保管，避免在 JVM 内存中留存明文密码。
-     * 【依赖来源】形参 {@code passwordEncoder} 由 Spring 容器自动注入上方 {@link #passwordEncoder()} 创建的 {@code BCryptPasswordEncoder} 实例。
-     */
+    /// 【作用与原理】读取外部配置的单个管理员账号与口令，立刻用 [PasswordEncoder] 计算 BCrypt 哈希后再交给 [InMemoryUserDetailsManager] 保管，避免在 JVM 内存中留存明文密码。
+    /// 【依赖来源】形参 `passwordEncoder` 由 Spring 容器自动注入上方 [#passwordEncoder()] 创建的 `BCryptPasswordEncoder` 实例。
     // 【注解】@Bean（来自 Spring Framework）：注册 UserDetailsService Bean，为 Spring Security 表单登录提供管理员账号与角色数据。
     @Bean
     public UserDetailsService userDetailsService(

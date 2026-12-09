@@ -45,17 +45,15 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/**
- * 【文件定位】Spring Boot 自动配置条件装配与双云事件解码专项测试（sp_lib_config/.../AutoConfigurationTest.java）
- * <p>
- * - 所属层级：测试金字塔第二层 —— 轻量级容器上下文与协议单元测试（不启动 Tomcat、零 Docker，毫秒级运行）。
- * - 【作用与原理】
- *   专门验证 {@link AuditAopAutoConfiguration}、{@link WebCommonAutoConfiguration} 以及
- *   {@link CloudMessagingAutoConfiguration} 的条件装配开关是否按预期生效，同时验证：
- *   1. 单一配置 {@code me.eneisyou.sp-lib-config.messaging.provider} 在 {@code local} / {@code gcp-pubsub} / {@code aliyun-eventbridge} 间精准切换适配器；
- *   2. {@link CloudEventPushDecoder} 能无损解码 GCP Pub/Sub Push（Base64）、阿里云 EventBridge（HTTP 事件源嵌套）与标准 CloudEvents 三种入站格式；
- *   3. {@link EventPushGuard} 的令牌鉴权（401 拦截）与 {@code eventId} 幂等去重逻辑准确可靠。
- */
+/// 【文件定位】Spring Boot 自动配置条件装配与双云事件解码专项测试（sp_lib_config/.../AutoConfigurationTest.java）
+///
+/// - 所属层级：测试金字塔第二层 —— 轻量级容器上下文与协议单元测试（不启动 Tomcat、零 Docker，毫秒级运行）。
+/// - 【作用与原理】
+///   专门验证 [AuditAopAutoConfiguration]、[WebCommonAutoConfiguration] 以及
+///   [CloudMessagingAutoConfiguration] 的条件装配开关是否按预期生效，同时验证：
+///   1. 单一配置 `me.eneisyou.sp-lib-config.messaging.provider` 在 `local` / `gcp-pubsub` / `aliyun-eventbridge` 间精准切换适配器；
+///   2. [CloudEventPushDecoder] 能无损解码 GCP Pub/Sub Push（Base64）、阿里云 EventBridge（HTTP 事件源嵌套）与标准 CloudEvents 三种入站格式；
+///   3. [EventPushGuard] 的令牌鉴权（401 拦截）与 `eventId` 幂等去重逻辑准确可靠。
 class AutoConfigurationTest {
 
     // =========================================================================

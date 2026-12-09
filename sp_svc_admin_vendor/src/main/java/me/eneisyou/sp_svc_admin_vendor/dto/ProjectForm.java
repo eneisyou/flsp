@@ -9,21 +9,19 @@ import lombok.Setter;
 import java.util.Arrays;
 import java.util.List;
 
-/**
- * 【文件定位】新建作品集项目页面表单数据模型（sp_svc_admin_vendor/.../dto/ProjectForm.java）
- * <p>
- * - 所属层级：后端表单数据传输对象层（dto/）。
- * - 【作用与原理】
- *   对应 {@code templates/projects/form.html} 表单页面，负责接收管理员提交的新建项目输入、执行 Jakarta Bean Validation 字段校验，
- *   并在校验不通过时原样保留已填内容便于页面原地回显红字提示。
- * - 【数据流向】
- *   页面输入框接收逗号分隔的 {@code techStackText}（例如 {@code "Java 25, Spring Boot 4, HTMX"}）->
- *   校验通过后由 {@link #toPayload()} 去空格过滤空项并拆分为 {@code List<String>} ->
- *   封装成不可变 {@link ProjectCreatePayload} 发往下游 {@code sp_svc_resume}。
- * - 【对比学习】
- *   表单对象故意让管理员直接填写一行逗号分隔文本，而不是在前端编写复杂的多标签动态增删控件，
- *   既保持纯服务端表单轻量化，又在转换到下游对象时保证接口数据格式规范统一。
- */
+/// 【文件定位】新建作品集项目页面表单数据模型（sp_svc_admin_vendor/.../dto/ProjectForm.java）
+///
+/// - 所属层级：后端表单数据传输对象层（dto/）。
+/// - 【作用与原理】
+///   对应 `templates/projects/form.html` 表单页面，负责接收管理员提交的新建项目输入、执行 Jakarta Bean Validation 字段校验，
+///   并在校验不通过时原样保留已填内容便于页面原地回显红字提示。
+/// - 【数据流向】
+///   页面输入框接收逗号分隔的 `techStackText`（例如 `"Java 25, Spring Boot 4, HTMX"`）->
+///   校验通过后由 [#toPayload()] 去空格过滤空项并拆分为 `List<String>` ->
+///   封装成不可变 [ProjectCreatePayload] 发往下游 `sp_svc_resume`。
+/// - 【对比学习】
+///   表单对象故意让管理员直接填写一行逗号分隔文本，而不是在前端编写复杂的多标签动态增删控件，
+///   既保持纯服务端表单轻量化，又在转换到下游对象时保证接口数据格式规范统一。
 // 【注解】@Getter（来自 Lombok）：编译期生成所有字段的 getter 方法，供 Thymeleaf 表达式 th:field="*{...}" 读取并回显内容。
 @Getter
 // 【注解】@Setter（来自 Lombok）：编译期生成所有字段的 setter 方法，供 Spring MVC @ModelAttribute 把 POST 表单参数逐项填入对象。
@@ -92,10 +90,8 @@ public class ProjectForm {
     // 【分区】二、表单清洗并转换为下游不可变请求对象
     // =========================================================================
 
-    /**
-     * 【作用与原理】把逗号分隔的 {@code techStackText} 去空格并过滤空字符串后拆成 {@code List<String>}，
-     * 再组装为发往 {@code sp_svc_resume} 的不可变 {@link ProjectCreatePayload}。
-     */
+    /// 【作用与原理】把逗号分隔的 `techStackText` 去空格并过滤空字符串后拆成 `List<String>`，
+    /// 再组装为发往 `sp_svc_resume` 的不可变 [ProjectCreatePayload]。
     public ProjectCreatePayload toPayload() {
         List<String> techStack = (techStackText == null || techStackText.isBlank())
                 ? List.of()

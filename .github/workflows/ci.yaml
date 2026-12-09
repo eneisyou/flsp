@@ -18,34 +18,7 @@
 #   * IaC 引擎：调用 `infra/gcp` 与 `infra/aliyun` 的零凭据 `terraform fmt -check` + `terraform validate`；
 #   * 下游衔接：PR 绿灯合并进 `main` 后，由同目录的 `.github/workflows/cd.yaml` 自动接棒执行镜像构建、全栈 E2E 与双云发布。
 # - 【规则级别】[工程规范] 本流水线仅申请 `contents: read` 最小只读权限，绝不接触任何容器推送令牌或云厂商密钥。
-#
-# 【调用链路】CI 触发策略与 15 模块依赖图扩散流程（VS Code 光标置内按 Option+D 预览）
-# @startuml
-# skinparam shadowing false
-# start
-# if (触发事件?) then (push feat/*)
-#   :不触发任何 Actions（零额度开销）;
-#   stop
-# elseif (push dev) then (增量模式)
-#   :detect-changes 计算 git diff 与依赖图扩散;
-#   note right
-#     改根构建 / ja_lib_common / sp_lib_config -> 扩散全后端 10 模块
-#     改根 pubspec / da_pkg_common / fl_pkg_widget -> 扩散全前端 5 包
-#     改 infra/** -> 触发双云 Terraform 离线体检
-#   end note
-# else (PR -> main / 手动触发)
-#   :开启全仓 15 模块 + Terraform 全量回归;
-# endif
-# fork
-#   :后端质量门禁\nSpotless -> SpotBugs -> UT -> Testcontainers/Playwright IT -> JaCoCo -> processAot;
-# fork again
-#   :前端质量门禁\nbuild_runner 防漂移 -> dart format -> dart analyze -> 覆盖率测试 -> 3套 Web Release;
-# fork again
-#   :双云 Terraform IaC 离线门禁\nterraform fmt -check -> terraform validate;
-# end fork
-# :全部绿灯 -> 允许合并至 main 触发 cd.yaml;
-# stop
-# @enduml
+# - 【可视化流程图】YAML 无多行块注释，本流水线 PlantUML 流程图独立存放于 `doc/design/uml/flsp_cicd_pipeline.puml`（打开按 Alt+D 预览）。
 # ==============================================================================
 
 name: flsp CI (Quality Gates, UT & IT)

@@ -7,23 +7,21 @@ import lombok.Getter;
 import lombok.Setter;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ProfileDto;
 
-/**
- * 【文件定位】仪表盘个人档案快捷编辑表单模型（sp_svc_admin_vanilla/.../dto/ProfileForm.java）
- * <p>
- * - 所属层级：后端 Web 视图表单对象层（dto/）。
- * - 【作用与原理】
- *   专门服务于 {@code templates/dashboard/profile-form.html} 的双向数据回显与表单提交接收：
- *   打开总览页时，控制器把下游返回的只读 {@link ProfileDto} 通过 {@link #from(ProfileDto)} 复制成可变表单对象放入 {@code Model}；
- *   管理员点击保存后，Spring MVC 把请求参数逐项写入本对象，再触发 Jakarta Bean Validation 字段校验，校验通过后通过 {@link #toPayload()} 转为不可变 {@link ProfileUpdatePayload} 发往下游。
- * - 【数据流向】
- *   下游 {@code ProfileDto} → {@link #from(ProfileDto)} → {@code dashboard/profile-form.html} 渲染输入值 →
- *   浏览器 {@code POST /admin/profile} → {@code ResumeAdminController#updateProfile} 接收并校验 {@code ProfileForm} →
- *   {@link #toPayload()} 生成 {@link ProfileUpdatePayload} → {@code ResumeAdminClient#updateProfile}。
- * - 【对比学习】
- *   为什么这里用普通类加 Lombok {@code @Getter/@Setter}，而下游请求载荷 {@link ProfileUpdatePayload} 用 Java 25 {@code record}？
- *   因为 Spring MVC 的 {@code @ModelAttribute} 配合 Thymeleaf {@code th:field="*{...}"} 在渲染空白表单和失败回显时需要可变对象与无参构造器；
- *   而跨服务发送 JSON 请求体只需要只读快照，用 {@code record} 更简洁安全。
- */
+/// 【文件定位】仪表盘个人档案快捷编辑表单模型（sp_svc_admin_vanilla/.../dto/ProfileForm.java）
+///
+/// - 所属层级：后端 Web 视图表单对象层（dto/）。
+/// - 【作用与原理】
+///   专门服务于 `templates/dashboard/profile-form.html` 的双向数据回显与表单提交接收：
+///   打开总览页时，控制器把下游返回的只读 [ProfileDto] 通过 [#from(ProfileDto)] 复制成可变表单对象放入 `Model`；
+///   管理员点击保存后，Spring MVC 把请求参数逐项写入本对象，再触发 Jakarta Bean Validation 字段校验，校验通过后通过 [#toPayload()] 转为不可变 [ProfileUpdatePayload] 发往下游。
+/// - 【数据流向】
+///   下游 `ProfileDto` → [#from(ProfileDto)] → `dashboard/profile-form.html` 渲染输入值 →
+///   浏览器 `POST /admin/profile` → `ResumeAdminController#updateProfile` 接收并校验 `ProfileForm` →
+///   [#toPayload()] 生成 [ProfileUpdatePayload] → `ResumeAdminClient#updateProfile`。
+/// - 【对比学习】
+///   为什么这里用普通类加 Lombok `@Getter/@Setter`，而下游请求载荷 [ProfileUpdatePayload] 用 Java 25 `record`？
+///   因为 Spring MVC 的 `@ModelAttribute` 配合 Thymeleaf `th:field="*{...}"` 在渲染空白表单和失败回显时需要可变对象与无参构造器；
+///   而跨服务发送 JSON 请求体只需要只读快照，用 `record` 更简洁安全。
 // 【注解】@Getter（来自 Lombok）：编译期为所有字段生成标准 getter 方法，供 Thymeleaf 的 th:field="*{...}" 表达式读取并回显表单当前值。
 @Getter
 // 【注解】@Setter（来自 Lombok）：编译期为所有字段生成标准 setter 方法，供 Spring MVC 在收到 POST /admin/profile 表单请求时把每个输入框的值填入对应属性。
@@ -75,9 +73,7 @@ public class ProfileForm {
     // 【分区】二、视图表单对象与下游只读 DTO / 请求载荷的相互转换
     // =========================================================================
 
-    /**
-     * 【作用与原理】把下游简历服务返回的只读 {@link ProfileDto} 复制为可编辑的表单对象，供仪表盘个人档案卡片填充初始展示值。
-     */
+    /// 【作用与原理】把下游简历服务返回的只读 [ProfileDto] 复制为可编辑的表单对象，供仪表盘个人档案卡片填充初始展示值。
     public static ProfileForm from(ProfileDto dto) {
         ProfileForm form = new ProfileForm();
         if (dto == null) {
@@ -94,9 +90,7 @@ public class ProfileForm {
         return form;
     }
 
-    /**
-     * 【作用与原理】在后端参数校验通过后，把可变表单对象转换为不可变的 {@link ProfileUpdatePayload}，准备序列化为 JSON 发往 {@code sp_svc_resume}。
-     */
+    /// 【作用与原理】在后端参数校验通过后，把可变表单对象转换为不可变的 [ProfileUpdatePayload]，准备序列化为 JSON 发往 `sp_svc_resume`。
     public ProfileUpdatePayload toPayload() {
         return new ProfileUpdatePayload(
                 fullName, headline, bio, location, email, githubUrl, avatarModelUrl, openToWork

@@ -14,18 +14,16 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * 【文件定位】纯 JPA 持久层切片测试（sp_svc_resume_jpa/.../ResumeJpaRepositorySliceTest.java）
- * <p>
- * - 所属层级：测试金字塔第三层 —— Repository 持久层轻量切片测试（{@code @DataJpaTest}）。
- * - 【作用与原理】
- *   只装配 JPA 实体扫描、Spring Data JPA 仓储接口、H2 数据源和 Liquibase，完全不启动 Controller、Service、Cache 和云端事件适配器；
- *   启动极快，专门用来验证自定义 JPQL 检索、技能分类 {@code GROUP BY} 接口投影以及 Hibernate {@code @Version} 自动递增版本号。
- *   同时 {@code @DataJpaTest} 默认给每个测试方法套上自动回滚事务，用例结束后数据库改动自动撤销，不会互相污染。
- * - 【避坑提醒】
- *   本切片测试能够顺利启动，正得益于我们把 {@code @EnableCaching} 拆进了独立的 {@code config/ResumeCacheConfig}，
- *   而不是直接贴在 {@code ResumeJpaApplication} 上；否则切片测试不创建 {@code CacheManager} 会直接启动失败。
- */
+/// 【文件定位】纯 JPA 持久层切片测试（sp_svc_resume_jpa/.../ResumeJpaRepositorySliceTest.java）
+///
+/// - 所属层级：测试金字塔第三层 —— Repository 持久层轻量切片测试（`@DataJpaTest`）。
+/// - 【作用与原理】
+///   只装配 JPA 实体扫描、Spring Data JPA 仓储接口、H2 数据源和 Liquibase，完全不启动 Controller、Service、Cache 和云端事件适配器；
+///   启动极快，专门用来验证自定义 JPQL 检索、技能分类 `GROUP BY` 接口投影以及 Hibernate `@Version` 自动递增版本号。
+///   同时 `@DataJpaTest` 默认给每个测试方法套上自动回滚事务，用例结束后数据库改动自动撤销，不会互相污染。
+/// - 【避坑提醒】
+///   本切片测试能够顺利启动，正得益于我们把 `@EnableCaching` 拆进了独立的 `config/ResumeCacheConfig`，
+///   而不是直接贴在 `ResumeJpaApplication` 上；否则切片测试不创建 `CacheManager` 会直接启动失败。
 // 【注解】@DataJpaTest（来自 Spring Boot 4 Data JPA Test）：JPA 持久层切片测试注解，
 //   只加载实体、Repository、数据源和 Liquibase，并自带 `@Transactional` 自动回滚。
 @DataJpaTest

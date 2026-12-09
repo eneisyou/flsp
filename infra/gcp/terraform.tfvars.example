@@ -1,19 +1,19 @@
-# ==============================================================================
-# 【文件定位】谷歌云 Terraform 参数填写示例模板（infra/gcp/terraform.tfvars.example）
-# ------------------------------------------------------------------------------
-# - 【使用方式】
-#   1. 在 `infra/gcp/` 目录执行 `cp terraform.tfvars.example terraform.tfvars`；
-#   2. 把下面带 `<...>` 的占位符替换成你自己的真实配置；
-#   3. 真实文件 `terraform.tfvars` 已被根目录 `.gitignore` 自动忽略，绝不会被误提交到 Git 泄露密钥！
-# ==============================================================================
+// ==============================================================================
+// 【文件定位】谷歌云 Terraform 参数填写示例模板（infra/gcp/terraform.tfvars.example）
+// ------------------------------------------------------------------------------
+// - 【使用方式】
+//   1. 在 `infra/gcp/` 目录执行 `cp terraform.tfvars.example terraform.tfvars`；
+//   2. 把下面带 `<...>` 的占位符替换成你自己的真实配置；
+//   3. 真实文件 `terraform.tfvars` 已被根目录 `.gitignore` 自动忽略，绝不会被误提交到 Git 泄露密钥！
+// ==============================================================================
 
-# 1. 必填：你的谷歌云项目 ID 与 GitHub 仓库全名（owner/repo）
+// 1. 必填：你的谷歌云项目 ID 与 GitHub 仓库全名（owner/repo）
 project_id        = "<your-gcp-project-id>"
 github_repository = "<your-github-username>/flsp"
 region            = "asia-northeast1"
 env               = "prod"
 
-# 2. 按需选择部署哪些后端微服务（默认全 8 个，Cloud Run 闲置缩容到 0 不收计算费；想只部署 4 个主线服务删掉其余 4 行即可）
+// 2. 按需选择部署哪些后端微服务（默认全 8 个，Cloud Run 闲置缩容到 0 不收计算费；想只部署 4 个主线服务删掉其余 4 行即可）
 enabled_services = [
   "sp_svc_resume_jpa",
   "sp_svc_resume_mybatis",
@@ -25,16 +25,16 @@ enabled_services = [
   "sp_svc_admin_vanilla",
 ]
 
-# 3. 线上跨域白名单与管理后台密码（生产务必改为强密码）
+// 3. 线上跨域白名单与管理后台密码（生产务必改为强密码）
 cors_allowed_origins = "https://eneisyou.me,https://*.eneisyou.me"
 admin_username       = "admin"
 admin_password       = "<replace-with-strong-admin-password>"
 
-# 4. 数据库与 Redis 策略（默认双 false = 零云库月费，可填 Neon PG / Upstash Redis；改为 true 则自动建 Cloud SQL + Memorystore）
+// 4. 数据库与 Redis 策略（默认双 false = 零云库月费，可填 Neon PG / Upstash Redis；改为 true 则自动建 Cloud SQL + Memorystore）
 enable_managed_postgres = false
 enable_managed_redis    = false
 
-# 当 enable_managed_postgres = false 时，填外部免费 PostgreSQL（如 Neon）连接信息：
+// 当 enable_managed_postgres = false 时，填外部免费 PostgreSQL（如 Neon）连接信息：
 external_postgres_host     = ""
 external_postgres_port     = 5432
 external_postgres_db       = "eneisyou_db"
@@ -42,12 +42,12 @@ external_postgres_sslmode  = "require"
 external_postgres_username = ""
 external_postgres_password = ""
 
-# 当 enable_managed_redis = false 时，填外部免费 Redis（如 Upstash）连接信息；留空则自动降级内存模式：
+// 当 enable_managed_redis = false 时，填外部免费 Redis（如 Upstash）连接信息；留空则自动降级内存模式：
 external_redis_host        = ""
 external_redis_port        = 6379
 external_redis_username    = "default"
 external_redis_password    = ""
 external_redis_ssl_enabled = true
 
-# 5. 是否启用 Cloud CDN 后端桶与 URL Map（默认 false；绑定自定义域名展示时改为 true）
+// 5. 是否启用 Cloud CDN 后端桶与 URL Map（默认 false；绑定自定义域名展示时改为 true）
 enable_gcp_cloud_cdn = false

@@ -1,0 +1,65 @@
+@startuml flsp_ci_pipeline
+' ==============================================================================
+' 【文件定位】CI 触发策略与 15 模块依赖图扩散流程（对应 .github/workflows/ci.yaml）
+' 【作用与原理】YAML 语法不支持 /* ... */ 多行块注释，而 VS Code PlantUMLServer 模式
+'   不会剥离每行开头的 `# ` 前缀；因此将 CI/CD 流水线 PlantUML 图独立沉淀于此，按 Alt+D 直接预览。
+' ==============================================================================
+title flsp CI 触发策略与 15 模块依赖图扩散流程（.github/workflows/ci.yaml）
+skinparam shadowing false
+start
+if (触发事件?) then (push feat/*)
+  :不触发任何 Actions（零额度开销）;
+  stop
+elseif (push dev) then (增量模式)
+  :detect-changes 计算 git diff 与依赖图扩散;
+  note right
+    改根构建 / ja_lib_common / sp_lib_config -> 扩散全后端 10 模块
+    改根 pubspec / da_pkg_common / fl_pkg_widget -> 扩散全前端 5 包
+    改 infra/** -> 触发双云 Terraform 离线体检
+  end note
+else (PR -> main / 手动触发)
+  :开启全仓 15 模块 + Terraform 全量回归;
+endif
+fork
+  :后端质量门禁\nSpotless -> SpotBugs -> UT -> Testcontainers/Playwright IT -> JaCoCo -> processAot;
+fork again
+  :前端质量门禁\nbuild_runner 防漂移 -> dart format -> dart analyze -> 覆盖率测试 -> 3套 Web Release;
+fork again
+  :双云 Terraform IaC 离线门禁\nterraform fmt -check -> terraform validate;
+end fork
+:全部绿灯 -> 允许合并至 main 触发 cd.yaml;
+stop
+@enduml
+
+@startuml flsp_cd_pipeline
+' ==============================================================================
+' 【文件定位】CD 5 阶段发布与双云部署流程（对应 .github/workflows/cd.yaml）
+' ==============================================================================
+title flsp CD 5 阶段发布与双云部署流程（.github/workflows/cd.yaml）
+skinparam shadowing false
+start
+:Stage 1 · plan-release\n计算受影响模块 + 不可变标签 sha-<7位>;
+:Stage 2 · build-and-smoke-backend\n构建 linux/amd64 原生/JVM 镜像 + 临时 PG17 冒烟（暂不推 GHCR）;
+:Stage 3 · e2e-system-test（全栈真实容器 SIT/ST）;
+fork
+  :Playwright for Java 真实 Chromium\n验收 Admin SSR 后台全流程;
+fork again
+  :Flutter integration_test 真实 Chrome\n验收主前端在线读写（严禁离线假绿）;
+end fork
+:Stage 4 · publish-ghcr\n通过 E2E 的镜像正式推送 GHCR :sha-<7> & :latest;
+:Stage 5 · 双云并行滚动部署（受仓库开关控制）;
+fork
+  if (vars.DEPLOY_GCP_ENABLED == true?) then (是)
+    :谷歌云海外：GAR + Cloud Run（保留 Terraform 环境变量）\n+ GCS 三档缓存上传 + Cloud CDN 刷新;
+  else (否)
+    :优雅跳过 GCP;
+  endif
+fork again
+  if (vars.DEPLOY_ALIYUN_ENABLED == true?) then (是)
+    :阿里云国内：ACR + FC 3.0 Custom Container\n+ OSS 三档缓存上传 + 阿里云 CDN 刷新;
+  else (否)
+    :优雅跳过 Aliyun;
+  endif
+end fork
+stop
+@enduml

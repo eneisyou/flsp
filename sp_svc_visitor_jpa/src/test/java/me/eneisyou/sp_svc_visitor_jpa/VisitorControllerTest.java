@@ -16,21 +16,19 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * 【文件定位】{@code sp_svc_visitor_jpa} Web 接口层 MockMvc 集成测试（sp_svc_visitor_jpa/.../VisitorControllerTest.java）
- * <p>
- * - 所属层级：微服务 Web 接入层自动化集成测试。
- * - 【作用与原理】
- *   在不占用真实 8082 网络端口的情况下，通过 {@link MockMvc} 将模拟 HTTP 请求送入完整的 Spring MVC 处理链，
- *   端到端验证 URL 路由、蛇形 JSON 字段反序列化与输出、{@code X-Trace-Id} 原样传递、{@code @Valid} 参数校验拦截（400）、
- *   {@code GlobalExceptionHandler} 不存在资源错误包装（404），以及点赞浏览接口的完整返回格式。
- * - 【依赖来源】
- *   {@link MockMvc} 由类顶部的 {@code @AutoConfigureMockMvc}（Spring Boot 4 位于 {@code org.springframework.boot.webmvc.test.autoconfigure} 包下）
- *   自动装配进测试 Spring 容器，再由 {@code @Autowired} 注入本测试类。
- * - 【对比学习】
- *   本测试类中的全部请求路径、状态码和 JSON 字段断言与 {@code sp_svc_visitor_mybatis} 的控制器测试保持完全一致，
- *   用自动化测试保证纯 JPA 版与纯 MyBatis 版对外 HTTP 接口行为零差异。
- */
+/// 【文件定位】`sp_svc_visitor_jpa` Web 接口层 MockMvc 集成测试（sp_svc_visitor_jpa/.../VisitorControllerTest.java）
+///
+/// - 所属层级：微服务 Web 接入层自动化集成测试。
+/// - 【作用与原理】
+///   在不占用真实 8082 网络端口的情况下，通过 [MockMvc] 将模拟 HTTP 请求送入完整的 Spring MVC 处理链，
+///   端到端验证 URL 路由、蛇形 JSON 字段反序列化与输出、`X-Trace-Id` 原样传递、`@Valid` 参数校验拦截（400）、
+///   `GlobalExceptionHandler` 不存在资源错误包装（404），以及点赞浏览接口的完整返回格式。
+/// - 【依赖来源】
+///   [MockMvc] 由类顶部的 `@AutoConfigureMockMvc`（Spring Boot 4 位于 `org.springframework.boot.webmvc.test.autoconfigure` 包下）
+///   自动装配进测试 Spring 容器，再由 `@Autowired` 注入本测试类。
+/// - 【对比学习】
+///   本测试类中的全部请求路径、状态码和 JSON 字段断言与 `sp_svc_visitor_mybatis` 的控制器测试保持完全一致，
+///   用自动化测试保证纯 JPA 版与纯 MyBatis 版对外 HTTP 接口行为零差异。
 // 【注解】@SpringBootTest（来自 Spring Boot Test）：启动完整的 `sp_svc_visitor_jpa` 应用上下文，串联控制器、业务层、
 //   JPA 仓储、公共库 `GlobalExceptionHandler` 以及 H2 内存测试库。
 @SpringBootTest

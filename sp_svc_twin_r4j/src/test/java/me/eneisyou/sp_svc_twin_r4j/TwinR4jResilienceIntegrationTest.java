@@ -28,22 +28,20 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/**
- * 【文件定位】{@code sp_svc_twin_r4j} Resilience4j 真实 AOP 代理集成测试（sp_svc_twin_r4j/.../TwinR4jResilienceIntegrationTest.java）
- * <p>
- * - 所属层级：测试金字塔顶层 —— 启动完整 Spring Boot 4 容器的集成测试。
- * - 【作用与原理】
- *   Resilience4j 的 {@code @CircuitBreaker}、{@code @Retry}、{@code @RateLimiter} 和 {@code @Bulkhead}
- *   全部靠 Spring 容器启动时自动生成的动态代理才生效；如果像纯单测那样直接 {@code new} 对象，这些注解会被完全跳过。
- *   因此本测试启动完整容器，并用 Spring Boot 4 官方的 {@link MockitoBean} 替换掉下游 {@link ResumeHttpClient}，
- *   真实演练 3 个关键故障场景：
- *   1. 首次请求闪断后，内层 {@code @Retry} 自动重试救活，不触发外层断路器降级；
- *   2. 下游持续宕机 3 轮后，外层 {@code @CircuitBreaker} 跳闸进入 {@code OPEN} 状态，第 4 次请求秒级走降级、0 次网络重试；
- *   3. 突发请求超出入口 {@code @RateLimiter} 配额时，拦截并返回友好的中文限流提示。
- * - 【依赖来源】
- *   测试类里的 {@code knowledgeService} 和 {@code twinChatService} 都是由 Spring 容器注入的**带 AOP 代理的真实 Bean**，
- *   而 {@code resumeHttpClient} 则被 {@code @MockitoBean} 替换成可控替身，方便精确模拟网络抖动与宕机。
- */
+/// 【文件定位】`sp_svc_twin_r4j` Resilience4j 真实 AOP 代理集成测试（sp_svc_twin_r4j/.../TwinR4jResilienceIntegrationTest.java）
+///
+/// - 所属层级：测试金字塔顶层 —— 启动完整 Spring Boot 4 容器的集成测试。
+/// - 【作用与原理】
+///   Resilience4j 的 `@CircuitBreaker`、`@Retry`、`@RateLimiter` 和 `@Bulkhead`
+///   全部靠 Spring 容器启动时自动生成的动态代理才生效；如果像纯单测那样直接 `new` 对象，这些注解会被完全跳过。
+///   因此本测试启动完整容器，并用 Spring Boot 4 官方的 [MockitoBean] 替换掉下游 [ResumeHttpClient]，
+///   真实演练 3 个关键故障场景：
+///   1. 首次请求闪断后，内层 `@Retry` 自动重试救活，不触发外层断路器降级；
+///   2. 下游持续宕机 3 轮后，外层 `@CircuitBreaker` 跳闸进入 `OPEN` 状态，第 4 次请求秒级走降级、0 次网络重试；
+///   3. 突发请求超出入口 `@RateLimiter` 配额时，拦截并返回友好的中文限流提示。
+/// - 【依赖来源】
+///   测试类里的 `knowledgeService` 和 `twinChatService` 都是由 Spring 容器注入的**带 AOP 代理的真实 Bean**，
+///   而 `resumeHttpClient` 则被 `@MockitoBean` 替换成可控替身，方便精确模拟网络抖动与宕机。
 // 【注解】@SpringBootTest（来自 Spring Boot）：启动完整 Spring 容器并激活真实 Resilience4j AOP 切面；
 //   同时把重试间隔调短到 10ms、限流周期配额调紧到 2 次，让整套容错测试在 1 秒内稳定可重复跑完。
 @SpringBootTest(properties = {

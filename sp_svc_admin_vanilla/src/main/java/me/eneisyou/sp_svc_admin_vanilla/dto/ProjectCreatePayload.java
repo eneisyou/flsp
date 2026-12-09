@@ -2,20 +2,18 @@ package me.eneisyou.sp_svc_admin_vanilla.dto;
 
 import java.util.List;
 
-/**
- * 【文件定位】发往 {@code sp_svc_resume} 的新建作品项目不可变 JSON 请求载荷（sp_svc_admin_vanilla/.../dto/ProjectCreatePayload.java）
- * <p>
- * - 所属层级：后端远程调用请求数据结构层（dto/）。
- * - 【作用与原理】
- *   对应下游简历服务 {@code POST /api/v1/resume/projects} 接口的 JSON 请求体结构，把经过表单校验与技术栈拆分清洗后的项目数据
- *   打包为只读不可变对象，交由 {@code RestClient} 序列化后发往下游简历服务保存。
- * - 【调用链路】
- *   由 {@link ProjectForm#toPayload()} 构造 → 传入 {@link me.eneisyou.sp_svc_admin_vanilla.client.ResumeAdminClient#createProject(ProjectCreatePayload)} →
- *   序列化为 JSON 发往 8081 简历服务。
- * - 【对比学习】
- *   相比早期依赖 Lombok {@code @Value} 生成不可变类的做法，Java 25 原生 {@code record} 是语言内置的一等语法，
- *   代码量更少、语义更直白，Jackson 3 可直接读取规范构造器完成序列化，没有任何反射黑盒。
- */
+/// 【文件定位】发往 `sp_svc_resume` 的新建作品项目不可变 JSON 请求载荷（sp_svc_admin_vanilla/.../dto/ProjectCreatePayload.java）
+///
+/// - 所属层级：后端远程调用请求数据结构层（dto/）。
+/// - 【作用与原理】
+///   对应下游简历服务 `POST /api/v1/resume/projects` 接口的 JSON 请求体结构，把经过表单校验与技术栈拆分清洗后的项目数据
+///   打包为只读不可变对象，交由 `RestClient` 序列化后发往下游简历服务保存。
+/// - 【调用链路】
+///   由 [ProjectForm#toPayload()] 构造 → 传入 [me.eneisyou.sp_svc_admin_vanilla.client.ResumeAdminClient#createProject(ProjectCreatePayload)] →
+///   序列化为 JSON 发往 8081 简历服务。
+/// - 【对比学习】
+///   相比早期依赖 Lombok `@Value` 生成不可变类的做法，Java 25 原生 `record` 是语言内置的一等语法，
+///   代码量更少、语义更直白，Jackson 3 可直接读取规范构造器完成序列化，没有任何反射黑盒。
 public record ProjectCreatePayload(
         // 项目 URL 友好唯一标识（仅包含小写字母、数字与连字符）
         String slug,

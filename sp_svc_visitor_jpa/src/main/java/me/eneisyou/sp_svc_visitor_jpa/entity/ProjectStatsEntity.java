@@ -13,24 +13,22 @@ import lombok.ToString;
 
 import java.time.Instant;
 
-/**
- * 【文件定位】项目作品点赞与浏览计数 JPA 实体类（sp_svc_visitor_jpa/.../entity/ProjectStatsEntity.java）
- * <p>
- * - 所属层级：微服务数据持久层（映射 PostgreSQL 表 {@code visitor.t_project_stats}）。
- * - 【作用与原理】
- *   负责记录每个作品的累计点赞数和浏览数，并与简历服务中的项目文本内容拆开存放：
- *   简历项目正文属于极少修改、适合长久缓存的读多写少数据，而点赞和浏览计数随时都在高频写入。
- *   将统计表独立存放在访客服务下并只靠 {@code projectSlug} 逻辑关联，能够避免访客高频点赞反复清空简历服务的页面缓存。
- * - 【调用链路】
- *   由 {@code ProjectStatsRepository} 读写，再由 {@code VisitorService#listProjectStats}、
- *   {@code VisitorService#incrementLike} 与 {@code VisitorService#incrementView} 转为 {@code ProjectLikeStatsDto} 返回给前端。
- * - 【避坑提醒】
- *   1. JPA 实体类严禁使用 Lombok {@code @Data}：{@code @Data} 会把所有字段纳入 {@code equals/hashCode}，
- *      而本实体的 {@code likeCount}、{@code viewCount} 和 {@code updatedAt} 会高频变化，放入集合后修改字段会导致哈希值变化而再也查不到对象。
- *      因此这里改用 {@code @Getter}、{@code @Setter}、{@code @EqualsAndHashCode(onlyExplicitlyIncluded = true)} 只按主键 {@code id} 判等；
- *   2. 对已有作品的点赞和浏览加一不要走「查出实体 -> {@code setLikeCount(old + 1)} -> {@code save}」，
- *      而应调用 {@code ProjectStatsRepository} 中的数据库级原子 {@code UPDATE}，防止高并发下计数覆盖丢失。
- */
+/// 【文件定位】项目作品点赞与浏览计数 JPA 实体类（sp_svc_visitor_jpa/.../entity/ProjectStatsEntity.java）
+///
+/// - 所属层级：微服务数据持久层（映射 PostgreSQL 表 `visitor.t_project_stats`）。
+/// - 【作用与原理】
+///   负责记录每个作品的累计点赞数和浏览数，并与简历服务中的项目文本内容拆开存放：
+///   简历项目正文属于极少修改、适合长久缓存的读多写少数据，而点赞和浏览计数随时都在高频写入。
+///   将统计表独立存放在访客服务下并只靠 `projectSlug` 逻辑关联，能够避免访客高频点赞反复清空简历服务的页面缓存。
+/// - 【调用链路】
+///   由 `ProjectStatsRepository` 读写，再由 `VisitorService#listProjectStats`、
+///   `VisitorService#incrementLike` 与 `VisitorService#incrementView` 转为 `ProjectLikeStatsDto` 返回给前端。
+/// - 【避坑提醒】
+///   1. JPA 实体类严禁使用 Lombok `@Data`：`@Data` 会把所有字段纳入 `equals/hashCode`，
+///      而本实体的 `likeCount`、`viewCount` 和 `updatedAt` 会高频变化，放入集合后修改字段会导致哈希值变化而再也查不到对象。
+///      因此这里改用 `@Getter`、`@Setter`、`@EqualsAndHashCode(onlyExplicitlyIncluded = true)` 只按主键 `id` 判等；
+///   2. 对已有作品的点赞和浏览加一不要走「查出实体 -> `setLikeCount(old + 1)` -> `save`」，
+///      而应调用 `ProjectStatsRepository` 中的数据库级原子 `UPDATE`，防止高并发下计数覆盖丢失。
 // 【注解】@Getter（来自 Lombok）：在编译期为所有字段生成标准读取方法，保持 JPA 实体代码简洁。
 @Getter
 // 【注解】@Setter（来自 Lombok）：在编译期为所有可变字段生成修改方法，供首次初始化统计行以及 Hibernate 反射装配对象使用。

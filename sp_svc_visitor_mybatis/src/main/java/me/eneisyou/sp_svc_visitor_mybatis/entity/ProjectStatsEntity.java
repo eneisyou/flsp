@@ -7,20 +7,18 @@ import lombok.NoArgsConstructor;
 
 import java.time.Instant;
 
-/**
- * 【文件定位】项目作品点赞与浏览计数纯 MyBatis 数据实体（sp_svc_visitor_mybatis/.../entity/ProjectStatsEntity.java）
- * <p>
- * - 所属层级：访客互动微服务（MyBatis 版）-> 持久层数据对象（对应物理表 {@code visitor.t_project_stats}，不含任何 JPA 注解）。
- * - 【作用与原理】
- *   承载作品热度榜单查询结果以及全新作品首次插入统计行时的入参；
- *   对于已有作品的点赞和浏览累加，不通过本对象在内存里改值再整行更新，而是直接执行 {@code ProjectStatsMapper} 中的数据库原子 {@code @Update} 语句，
- *   防止高并发请求互相覆盖导致点赞数或浏览数丢失。
- * - 【数据流向】
- *   {@code ProjectStatsMapper} 查询或首次建行 -> 本实体对象 -> {@code VisitorService#toStatsDto} 转换为公共 {@code ProjectLikeStatsDto} 返回给前端。
- * - 【对比学习】
- *   与 {@code sp_svc_visitor_jpa} 中的同名实体对应同一张 {@code t_project_stats} 表，区别在于本类没有任何 ORM 映射注解，
- *   所有列名映射完全依靠 MyBatis 蛇形转驼峰规则完成，更加轻巧直观。
- */
+/// 【文件定位】项目作品点赞与浏览计数纯 MyBatis 数据实体（sp_svc_visitor_mybatis/.../entity/ProjectStatsEntity.java）
+///
+/// - 所属层级：访客互动微服务（MyBatis 版）-> 持久层数据对象（对应物理表 `visitor.t_project_stats`，不含任何 JPA 注解）。
+/// - 【作用与原理】
+///   承载作品热度榜单查询结果以及全新作品首次插入统计行时的入参；
+///   对于已有作品的点赞和浏览累加，不通过本对象在内存里改值再整行更新，而是直接执行 `ProjectStatsMapper` 中的数据库原子 `@Update` 语句，
+///   防止高并发请求互相覆盖导致点赞数或浏览数丢失。
+/// - 【数据流向】
+///   `ProjectStatsMapper` 查询或首次建行 -> 本实体对象 -> `VisitorService#toStatsDto` 转换为公共 `ProjectLikeStatsDto` 返回给前端。
+/// - 【对比学习】
+///   与 `sp_svc_visitor_jpa` 中的同名实体对应同一张 `t_project_stats` 表，区别在于本类没有任何 ORM 映射注解，
+///   所有列名映射完全依靠 MyBatis 蛇形转驼峰规则完成，更加轻巧直观。
 // 【注解】@Data（Lombok 组合注解）：自动生成全部 getter、setter、equals、hashCode 和 toString。
 // 【作用与原理】本实体既不受 Hibernate 代理管理，也不含访客隐私字段，直接使用 @Data 安全且简洁。
 @Data

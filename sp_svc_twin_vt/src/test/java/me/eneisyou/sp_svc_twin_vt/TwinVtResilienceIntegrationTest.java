@@ -34,28 +34,24 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * 【文件定位】Spring 7 原生容错 + Resilience4j 断路器混搭与 {@code ScopedValue} 全链路集成测试（sp_svc_twin_vt/.../TwinVtResilienceIntegrationTest.java）
- * <p>
- * - 所属层级：后端容器级集成测试层（拉起完整 Spring Boot 4.2 应用上下文）。
- * - 【作用与原理】
- *   启动包含 {@code TwinResilienceConfig}（{@code @EnableResilientMethods} + 静态 {@code BeanFactoryPostProcessor}）、
- *   Resilience4j 断路器切面以及真实 Web MVC 控制器的完整容器，实证验证三大核心能力：
- *   1. <b>内层 Spring 7 {@code @Retryable} 瞬态自愈</b>：下游首次抖动报错、第 2 次成功时，内层重试自动拉回实时简历，外层断路器保持 {@code CLOSED} 且不走降级；
- *   2. <b>外层 Resilience4j {@code @CircuitBreaker} + 内层 Spring 7 {@code @Retryable} 联动熔断</b>：
- *      下游持续宕机时，每次调用先经由内层 {@code @Retryable(maxRetries = 2)} 执行 1 + 2 = 3 次尝试，全部失败后才交给外层断路器走降级；
- *      连续 3 次外层调用（底层共 9 次）后断路器跳闸进入 {@code OPEN}，随后的第 4 次调用由外层直接秒级降级，零重试、底层调用数仍停在 9；
- *   3. <b>Java 25 {@code ScopedValue} 端到端链路验证</b>：通过 MockMvc 携带 {@code X-Trace-Id} 请求 {@code POST /api/v1/twin/chat}，
- *      确认该追踪号同时出现在返回 JSON 的 {@code trace_id} 字段与 {@link TwinSessionManager} 保存的会话快照中。
- * - 【依赖来源】
- *   <ul>
- *     <li>{@code resumeHttpClient}：通过 {@code @MockitoBean} 替换容器里由 {@code config/TwinHttpClientConfig#resumeHttpClient} 注册的声明式 HTTP 代理；</li>
- *     <li>{@code knowledgeService}：注入套有外层 Resilience4j 断路器与内层 Spring 7 重试代理的 {@code service/TwinKnowledgeService} Bean；</li>
- *     <li>{@code circuitBreakerRegistry}：由 {@code resilience4j-spring-boot4} 自动配置注册，用于重置和核查断路器状态；</li>
- *     <li>{@code sessionManager}：注入 {@code manager/TwinSessionManager} 单例 Bean，验证 {@code lastTraceId} 写入结果；</li>
- *     <li>{@code webApplicationContext}：由 {@code @SpringBootTest} 创建的 Web 应用上下文，用于初始化 {@link MockMvc}。</li>
- *   </ul>
- */
+/// 【文件定位】Spring 7 原生容错 + Resilience4j 断路器混搭与 `ScopedValue` 全链路集成测试（sp_svc_twin_vt/.../TwinVtResilienceIntegrationTest.java）
+///
+/// - 所属层级：后端容器级集成测试层（拉起完整 Spring Boot 4.2 应用上下文）。
+/// - 【作用与原理】
+///   启动包含 `TwinResilienceConfig`（`@EnableResilientMethods` + 静态 `BeanFactoryPostProcessor`）、
+///   Resilience4j 断路器切面以及真实 Web MVC 控制器的完整容器，实证验证三大核心能力：
+///   1. **内层 Spring 7 `@Retryable` 瞬态自愈**：下游首次抖动报错、第 2 次成功时，内层重试自动拉回实时简历，外层断路器保持 `CLOSED` 且不走降级；
+///   2. **外层 Resilience4j `@CircuitBreaker` + 内层 Spring 7 `@Retryable` 联动熔断**：
+///      下游持续宕机时，每次调用先经由内层 `@Retryable(maxRetries = 2)` 执行 1 + 2 = 3 次尝试，全部失败后才交给外层断路器走降级；
+///      连续 3 次外层调用（底层共 9 次）后断路器跳闸进入 `OPEN`，随后的第 4 次调用由外层直接秒级降级，零重试、底层调用数仍停在 9；
+///   3. **Java 25 `ScopedValue` 端到端链路验证**：通过 MockMvc 携带 `X-Trace-Id` 请求 `POST /api/v1/twin/chat`，
+///      确认该追踪号同时出现在返回 JSON 的 `trace_id` 字段与 [TwinSessionManager] 保存的会话快照中。
+/// - 【依赖来源】
+///   - `resumeHttpClient`：通过 `@MockitoBean` 替换容器里由 `config/TwinHttpClientConfig#resumeHttpClient` 注册的声明式 HTTP 代理；
+///   - `knowledgeService`：注入套有外层 Resilience4j 断路器与内层 Spring 7 重试代理的 `service/TwinKnowledgeService` Bean；
+///   - `circuitBreakerRegistry`：由 `resilience4j-spring-boot4` 自动配置注册，用于重置和核查断路器状态；
+///   - `sessionManager`：注入 `manager/TwinSessionManager` 单例 Bean，验证 `lastTraceId` 写入结果；
+///   - `webApplicationContext`：由 `@SpringBootTest` 创建的 Web 应用上下文，用于初始化 [MockMvc]。
 // 【注解】@SpringBootTest（来自 Spring Boot Test）：启动完整 Spring Boot 4 应用上下文，
 //   确保 `TwinResilienceConfig` 的切面顺序调整、Resilience4j 断路器代理与 Web MVC 路由全部按生产真实方式运行。
 @SpringBootTest

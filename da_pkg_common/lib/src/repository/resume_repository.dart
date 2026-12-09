@@ -27,29 +27,29 @@ import '../client/flsp_api_client.dart';
 import '../local/demo_resume_data.dart';
 import '../model/resume_models.dart';
 
-// =============================================================================
-// 【数据流向】首屏并发拉取与断网自动切换本地离线演示数据（VS Code 光标置内按 Option+D 预览）
-// @startuml
-// skinparam shadowing false
-// participant "LoadResumeOverviewUseCase" as UC
-// participant "ResumeRepository" as Repo
-// participant "FlspApiClient (Dio)" as Api
-// participant "DemoResumeData (Local)" as Demo
-// UC -> Repo : loadResumeSnapshot()
-// activate Repo
-// Repo -> Api : 并发等待 (fetchResumeBundle(), fetchResumeAnalytics()).wait
-// alt 两个远端接口全部成功
-//   Api --> Repo : (ResumeBundleDto, ResumeAnalyticsDto)
-//   Repo --> UC : ResumeLoadResult(isDemoMode: false, notice: null)
-// else 后端未启动 / 网络超时 / 任一请求抛 ApiException
-//   Api --> Repo : 抛出异常（被仓储统一捕获，不外泄给界面）
-//   Repo -> Demo : 读取编译期常量 DemoResumeData.bundle & analytics
-//   Demo --> Repo : 完整 3D 本地演示快照
-//   Repo --> UC : ResumeLoadResult(isDemoMode: true, notice: demoFallbackNotice)
-// end
-// deactivate Repo
-// @enduml
-// =============================================================================
+/*
+【数据流向】首屏并发拉取与断网自动切换本地离线演示数据（VS Code 光标置内按 Alt+D / Option+D 预览）
+@startuml
+skinparam shadowing false
+participant "LoadResumeOverviewUseCase" as UC
+participant "ResumeRepository" as Repo
+participant "FlspApiClient (Dio)" as Api
+participant "DemoResumeData (Local)" as Demo
+UC -> Repo : loadResumeSnapshot()
+activate Repo
+Repo -> Api : 并发等待 (fetchResumeBundle(), fetchResumeAnalytics()).wait
+alt 两个远端接口全部成功
+  Api --> Repo : (ResumeBundleDto, ResumeAnalyticsDto)
+  Repo --> UC : ResumeLoadResult(isDemoMode: false, notice: null)
+else 后端未启动 / 网络超时 / 任一请求抛 ApiException
+  Api --> Repo : 抛出异常（被仓储统一捕获，不外泄给界面）
+  Repo -> Demo : 读取编译期常量 DemoResumeData.bundle & analytics
+  Demo --> Repo : 完整 3D 本地演示快照
+  Repo --> UC : ResumeLoadResult(isDemoMode: true, notice: demoFallbackNotice)
+end
+deactivate Repo
+@enduml
+*/
 
 // 【分区】仓储返回结果不可变数据类
 

@@ -24,20 +24,20 @@ import 'package:material_ui/material_ui.dart';
 
 import '../pages/portfolio_shell_page.dart';
 
-// =============================================================================
-// 【作用与原理】go_router ShellRoute 持久化外壳保活结构（切换项目详情不重绘左侧 3D 舞台）
-// @startuml
-// skinparam shadowing false
-// component "ShellRoute\nPortfolioShellPage（常驻不销毁）" as Shell {
-//   component "左侧 28% 3D 舞台\nNarrativeScrollController 进度保活" as Left3D
-//   component "右侧 72% 面板\nAnimatedSwitcher 局部淡入淡出" as RightPanel
-// }
-// component "GoRoute '/'\nNoTransitionPage(SizedBox.shrink)" as Home
-// component "GoRoute '/projects/:slug'\nProjectDetailRouteOverlay(slug)" as Detail
-// Home -up-> RightPanel : detailChild = null（显示 01~04 四专栏）
-// Detail -up-> RightPanel : detailChild = 详情视图（锁定外层滚轮）
-// @enduml
-// =============================================================================
+/*
+【作用与原理】go_router ShellRoute 持久化外壳保活结构（切换项目详情不重绘左侧 3D 舞台）
+@startuml
+skinparam shadowing false
+component "ShellRoute\nPortfolioShellPage（常驻不销毁）" as Shell {
+  component "左侧 28% 3D 舞台\nNarrativeScrollController 进度保活" as Left3D
+  component "右侧 72% 面板\nAnimatedSwitcher 局部淡入淡出" as RightPanel
+}
+component "GoRoute '/'\nNoTransitionPage(SizedBox.shrink)" as Home
+component "GoRoute '/projects/:slug'\nProjectDetailRouteOverlay(slug)" as Detail
+Home -up-> RightPanel : detailChild = null（显示 01~04 四专栏）
+Detail -up-> RightPanel : detailChild = 详情视图（锁定外层滚轮）
+@enduml
+*/
 
 // 【分区】声明式路由表工厂函数
 

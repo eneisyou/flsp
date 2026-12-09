@@ -1,28 +1,28 @@
-# ==============================================================================
-# 【文件定位】阿里云 ACR 与双层函数计算 FC 3.0 Custom Container 编排（infra/aliyun/services.tf）
-# ------------------------------------------------------------------------------
-# - 所属层级：基础设施即代码层（IaC）-> 镜像仓库与 Serverless 计算底座。
-# - 【作用与原理】
-#   全面采用阿里云新一代 **函数计算 FC 3.0 Custom Container（`alicloud_fcv3_*` 一等原生资源）**，
-#   架构与成本模型 100% 对标谷歌云 Cloud Run：
-#   1. 创建 ACR 命名空间（`alicloud_cr_namespace`）与 FC 3.0 执行 RAM 角色（允许拉取 ACR 与挂 VPC）；
-#   2. 与 `infra/gcp/services.tf` 保持相同的两层无循环依赖编排：
-#      * **第 1 层（`core_functions` + `core_http_triggers`）**：`sp_svc_resume_{jpa,mybatis}`、`sp_svc_visitor_{jpa,mybatis}`；
-#      * **第 2 层（`edge_functions` + `edge_http_triggers`）**：`sp_svc_twin_{r4j,vt}`、`sp_svc_admin_{vendor,vanilla}`，
-#        自动读取第 1 层 HTTP 触发器的真实 `url_internet` 注入 `RESUME_SERVICE_URL` / `VISITOR_SERVICE_URL`；
-#   3. 所有函数原生**无请求缩容到 0（闲置 0 元）**，配置 `port = 8080` 与 `/actuator/health` 探针，
-#      并自动注入 `MESSAGING_PROVIDER=aliyun-eventbridge`、`CORS_ALLOWED_ORIGINS` 与 `ADMIN_COOKIE_SECURE=true`；
-#   4. 当传入 `var.fc_custom_domain` 时，自动通过 `alicloud_fcv3_custom_domain` 按路径把单个域名分流到
-#      简历、访客、AI 与管理后台函数，免去额外购买 SLB 负载均衡器的固定费用！
-# - 【避坑提醒（Terraform 与 cd.yaml 防打架黄金法则）】
-#   两个 `alicloud_fcv3_function` 资源均配置了 `lifecycle { ignore_changes = [custom_container_config[0].image] }`；
-#   同时 `.github/workflows/cd.yaml` Stage 5B 每次更新时都会先读取现有 `customContainerConfig` 再只替换 `.image`，
-#   双方各司其职、永不互相覆盖配置！
-# ==============================================================================
+// ==============================================================================
+// 【文件定位】阿里云 ACR 与双层函数计算 FC 3.0 Custom Container 编排（infra/aliyun/services.tf）
+// ------------------------------------------------------------------------------
+// - 所属层级：基础设施即代码层（IaC）-> 镜像仓库与 Serverless 计算底座。
+// - 【作用与原理】
+//   全面采用阿里云新一代 **函数计算 FC 3.0 Custom Container（`alicloud_fcv3_*` 一等原生资源）**，
+//   架构与成本模型 100% 对标谷歌云 Cloud Run：
+//   1. 创建 ACR 命名空间（`alicloud_cr_namespace`）与 FC 3.0 执行 RAM 角色（允许拉取 ACR 与挂 VPC）；
+//   2. 与 `infra/gcp/services.tf` 保持相同的两层无循环依赖编排：
+//      * **第 1 层（`core_functions` + `core_http_triggers`）**：`sp_svc_resume_{jpa,mybatis}`、`sp_svc_visitor_{jpa,mybatis}`；
+//      * **第 2 层（`edge_functions` + `edge_http_triggers`）**：`sp_svc_twin_{r4j,vt}`、`sp_svc_admin_{vendor,vanilla}`，
+//        自动读取第 1 层 HTTP 触发器的真实 `url_internet` 注入 `RESUME_SERVICE_URL` / `VISITOR_SERVICE_URL`；
+//   3. 所有函数原生**无请求缩容到 0（闲置 0 元）**，配置 `port = 8080` 与 `/actuator/health` 探针，
+//      并自动注入 `MESSAGING_PROVIDER=aliyun-eventbridge`、`CORS_ALLOWED_ORIGINS` 与 `ADMIN_COOKIE_SECURE=true`；
+//   4. 当传入 `var.fc_custom_domain` 时，自动通过 `alicloud_fcv3_custom_domain` 按路径把单个域名分流到
+//      简历、访客、AI 与管理后台函数，免去额外购买 SLB 负载均衡器的固定费用！
+// - 【避坑提醒（Terraform 与 cd.yaml 防打架黄金法则）】
+//   两个 `alicloud_fcv3_function` 资源均配置了 `lifecycle { ignore_changes = [custom_container_config[0].image] }`；
+//   同时 `.github/workflows/cd.yaml` Stage 5B 每次更新时都会先读取现有 `customContainerConfig` 再只替换 `.image`，
+//   双方各司其职、永不互相覆盖配置！
+// ==============================================================================
 
-# ------------------------------------------------------------------------------
-# 【分区】一、共享事件口令、ACR 命名空间与 FC 3.0 执行角色
-# ------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------
+// 【分区】一、共享事件口令、ACR 命名空间与 FC 3.0 执行角色
+// ------------------------------------------------------------------------------
 
 resource "random_password" "event_push_token" {
   length  = 32
@@ -72,9 +72,9 @@ resource "alicloud_ram_role_policy_attachment" "fc_vpc_access" {
   policy_type = "System"
 }
 
-# ------------------------------------------------------------------------------
-# 【分区】二、两层微服务元数据与动态环境变量拼装（无循环依赖）
-# ------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------
+// 【分区】二、两层微服务元数据与动态环境变量拼装（无循环依赖）
+// ------------------------------------------------------------------------------
 
 locals {
   enabled_service_set = toset(var.enabled_services)
@@ -166,9 +166,9 @@ locals {
   }
 }
 
-# ------------------------------------------------------------------------------
-# 【分区】三、第 1 层核心微服务（resume_* / visitor_*）FC 3.0 Custom Container + HTTP 触发器
-# ------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------
+// 【分区】三、第 1 层核心微服务（resume_* / visitor_*）FC 3.0 Custom Container + HTTP 触发器
+// ------------------------------------------------------------------------------
 
 resource "alicloud_fcv3_function" "core_functions" {
   for_each = local.active_core_services
@@ -211,7 +211,7 @@ resource "alicloud_fcv3_function" "core_functions" {
   }
 
   lifecycle {
-    # 【规则级别】[工程规范] 忽略由 cd.yaml 滚动发布的容器镜像地址，确保 Terraform 与 CD 绝不互相覆盖！
+    // 【规则级别】[工程规范] 忽略由 cd.yaml 滚动发布的容器镜像地址，确保 Terraform 与 CD 绝不互相覆盖！
     ignore_changes = [
       custom_container_config[0].image,
     ]
@@ -238,9 +238,9 @@ resource "alicloud_fcv3_trigger" "core_http_triggers" {
   })
 }
 
-# ------------------------------------------------------------------------------
-# 【分区】四、第 2 层聚合与管理后台微服务（twin_* / admin_*）FC 3.0 + HTTP 触发器
-# ------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------
+// 【分区】四、第 2 层聚合与管理后台微服务（twin_* / admin_*）FC 3.0 + HTTP 触发器
+// ------------------------------------------------------------------------------
 
 locals {
   edge_function_envs = {
@@ -333,9 +333,9 @@ resource "alicloud_fcv3_trigger" "edge_http_triggers" {
   })
 }
 
-# ------------------------------------------------------------------------------
-# 【分区】五、可选 FC 3.0 统一自定义域名按路径路由（省掉 SLB 负载均衡固定费用）
-# ------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------
+// 【分区】五、可选 FC 3.0 统一自定义域名按路径路由（省掉 SLB 负载均衡固定费用）
+// ------------------------------------------------------------------------------
 
 locals {
   custom_domain_routes = compact([

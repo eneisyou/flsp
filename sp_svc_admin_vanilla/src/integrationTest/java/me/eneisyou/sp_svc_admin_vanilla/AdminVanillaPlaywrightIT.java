@@ -40,15 +40,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.when;
 
-/**
- * 【文件定位】纯原生 SSR 管理后台 Playwright for Java 真实浏览器端到端集成测试（sp_svc_admin_vanilla/src/integrationTest/java/.../AdminVanillaPlaywrightIT.java）
- * <p>
- * - 所属层级：Gradle {@code jvm-test-suite} 独立集成测试套件（{@code src/integrationTest/java}），纯 Java 25 + JUnit 5 零 Node.js 驱动真实 Chromium。
- * - 【对比学习】
- *   与兄弟模块 {@code sp_svc_admin_vendor} 中的 {@code AdminVendorPlaywrightIT} 覆盖完全相同的业务验收路径，
- *   但底层交互由浏览器原生 ES JS {@code fetch()} + HTML5 原生 {@code <dialog id="flsp-confirm-dialog">} 弹窗完成，
- *   用自动化真实浏览器测试证明两套 SSR 路线业务行为 100% 等价。
- */
+/// 【文件定位】纯原生 SSR 管理后台 Playwright for Java 真实浏览器端到端集成测试（sp_svc_admin_vanilla/src/integrationTest/java/.../AdminVanillaPlaywrightIT.java）
+///
+/// - 所属层级：Gradle `jvm-test-suite` 独立集成测试套件（`src/integrationTest/java`），纯 Java 25 + JUnit 5 零 Node.js 驱动真实 Chromium。
+/// - 【对比学习】
+///   与兄弟模块 `sp_svc_admin_vendor` 中的 `AdminVendorPlaywrightIT` 覆盖完全相同的业务验收路径，
+///   但底层交互由浏览器原生 ES JS `fetch()` + HTML5 原生 `<dialog id="flsp-confirm-dialog">` 弹窗完成，
+///   用自动化真实浏览器测试证明两套 SSR 路线业务行为 100% 等价。
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class AdminVanillaPlaywrightIT {
 

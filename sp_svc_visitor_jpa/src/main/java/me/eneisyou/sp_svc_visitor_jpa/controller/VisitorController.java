@@ -22,29 +22,25 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/**
- * 【文件定位】访客留言、面试邀约与作品互动统计 REST 控制器（sp_svc_visitor_jpa/.../controller/VisitorController.java）
- * <p>
- * - 所属层级：微服务 Web 接入层（纯 JPA 版，默认端口 8082）。
- * - 【作用与原理】
- *   对外暴露全部 8 个 {@code /api/v1/visitor/**} HTTP 接口，负责请求路由、参数校验触发、客户端来源解析、
- *   Java 25 {@code ScopedValue} 请求追踪作用域开启，以及将业务层返回值包装为全后端统一的 {@link ApiResponse} JSON 对象。
- * - 【依赖来源】
- *   通过 Lombok {@code @RequiredArgsConstructor} 构造器注入 {@link VisitorService}（定义在同模块
- *   {@code service/VisitorService.java}，由类上的 {@code @Service} 注册为 Spring 单例 Bean 并套上事务、并发限流与审计代理）。
- * - 【调用链路】
- *   <ul>
- *     <li>上游调用方：Flutter 前端 {@code fl_app_client}（留言墙查询、提交与作品点赞/浏览）、数字分身服务 {@code sp_svc_twin}
- *         （代发面试邀约）以及管理后台 {@code sp_svc_admin}（查询全量留言、审核通过与删除）；</li>
- *     <li>下游处理链：内嵌 Tomcat 虚拟线程 -> Spring MVC 路由到本控制器 -> {@link VisitorService} 读写事务
- *         -> {@code VisitorAuditManager} 独立 {@code REQUIRES_NEW} 审计子事务 -> {@code VisitorEventPublisher} 事务提交后虚拟线程异步通知；</li>
- *     <li>异常处理链：本控制器不手写 {@code try-catch}，参数校验失败（400）或业务异常（404/429）统一交由
- *         {@code sp_lib_config/.../web/GlobalExceptionHandler} 捕获并转为标准 {@code ApiResponse} 错误 JSON。</li>
- *   </ul>
- * - 【对比学习】
- *   与 {@code sp_svc_visitor_mybatis/.../VisitorController.java}（端口 8182）对外暴露的 8 个 URL 路径、
- *   HTTP 方法、请求参数和返回 JSON 结构完全一致，前端与调用方只需切换端口即可在纯 JPA 与纯 MyBatis 两种实现之间无缝切换。
- */
+/// 【文件定位】访客留言、面试邀约与作品互动统计 REST 控制器（sp_svc_visitor_jpa/.../controller/VisitorController.java）
+///
+/// - 所属层级：微服务 Web 接入层（纯 JPA 版，默认端口 8082）。
+/// - 【作用与原理】
+///   对外暴露全部 8 个 `/api/v1/visitor/**` HTTP 接口，负责请求路由、参数校验触发、客户端来源解析、
+///   Java 25 `ScopedValue` 请求追踪作用域开启，以及将业务层返回值包装为全后端统一的 [ApiResponse] JSON 对象。
+/// - 【依赖来源】
+///   通过 Lombok `@RequiredArgsConstructor` 构造器注入 [VisitorService]（定义在同模块
+///   `service/VisitorService.java`，由类上的 `@Service` 注册为 Spring 单例 Bean 并套上事务、并发限流与审计代理）。
+/// - 【调用链路】
+///   - 上游调用方：Flutter 前端 `fl_app_client`（留言墙查询、提交与作品点赞/浏览）、数字分身服务 `sp_svc_twin`
+///     （代发面试邀约）以及管理后台 `sp_svc_admin`（查询全量留言、审核通过与删除）；
+///   - 下游处理链：内嵌 Tomcat 虚拟线程 -> Spring MVC 路由到本控制器 -> [VisitorService] 读写事务
+///     -> `VisitorAuditManager` 独立 `REQUIRES_NEW` 审计子事务 -> `VisitorEventPublisher` 事务提交后虚拟线程异步通知；
+///   - 异常处理链：本控制器不手写 `try-catch`，参数校验失败（400）或业务异常（404/429）统一交由
+///     `sp_lib_config/.../web/GlobalExceptionHandler` 捕获并转为标准 `ApiResponse` 错误 JSON。
+/// - 【对比学习】
+///   与 `sp_svc_visitor_mybatis/.../VisitorController.java`（端口 8182）对外暴露的 8 个 URL 路径、
+///   HTTP 方法、请求参数和返回 JSON 结构完全一致，前端与调用方只需切换端口即可在纯 JPA 与纯 MyBatis 两种实现之间无缝切换。
 // 【注解】@RestController（来自 Spring MVC）：组合了 `@Controller` 与 `@ResponseBody`，表示本类所有方法的返回值
 //   都直接由 Jackson 序列化为 JSON 写入 HTTP 响应体，而不是跳转到 HTML 模板页面。
 @RestController
@@ -67,10 +63,8 @@ public class VisitorController {
     // 【分区】一、访客留言与面试邀约接口（公开查询、提交、后台全量查询、审核、删除）
     // =========================================================================
 
-    /**
-     * 【作用与原理】返回所有已经过管理员审核通过（{@code approved = true}）的公开留言列表，供前台留言墙展示。
-     * 未审核留言和待确认的私密面试邀约不会在此接口返回，保障首页展示内容安全。
-     */
+    /// 【作用与原理】返回所有已经过管理员审核通过（`approved = true`）的公开留言列表，供前台留言墙展示。
+    /// 未审核留言和待确认的私密面试邀约不会在此接口返回，保障首页展示内容安全。
     // 【注解】@GetMapping("/messages")（来自 Spring MVC）：将 HTTP `GET /api/v1/visitor/messages` 请求映射到本只读查询方法。
     @GetMapping("/messages")
     // 【注解】@Operation（来自 SpringDoc OpenAPI 3）：为 Swagger 在线文档补充接口中文说明。
@@ -79,14 +73,12 @@ public class VisitorController {
         return ApiResponse.ok(visitorService.listApprovedMessages());
     }
 
-    /**
-     * 【作用与原理】接收访客提交的留言或面试邀约请求，在调用业务层之前提取客户端来源标识与追踪编号，
-     * 并通过 Java 25 {@link ScopedValue} 开启受控的只读追踪作用域。当业务方法执行结束走出作用域代码块时，
-     * 追踪编号会自动清除回收，彻底避免传统 {@code ThreadLocal} 忘记清理导致的内存泄漏和跨请求串号问题。
-     * 【数据流向】HTTP JSON -> {@link CreateVisitorMessageRequest}（触发 {@code @Valid} 校验）
-     * -> {@code ScopedValue} 写入 {@code traceId} -> {@code VisitorService#submitMessage} 写入数据库并触发独立审计与提交后异步事件
-     * -> 返回包含最新记录和 {@code trace_id} 的 {@link ApiResponse}。
-     */
+    /// 【作用与原理】接收访客提交的留言或面试邀约请求，在调用业务层之前提取客户端来源标识与追踪编号，
+    /// 并通过 Java 25 [ScopedValue] 开启受控的只读追踪作用域。当业务方法执行结束走出作用域代码块时，
+    /// 追踪编号会自动清除回收，彻底避免传统 `ThreadLocal` 忘记清理导致的内存泄漏和跨请求串号问题。
+    /// 【数据流向】HTTP JSON -> [CreateVisitorMessageRequest]（触发 `@Valid` 校验）
+    /// -> `ScopedValue` 写入 `traceId` -> `VisitorService#submitMessage` 写入数据库并触发独立审计与提交后异步事件
+    /// -> 返回包含最新记录和 `trace_id` 的 [ApiResponse]。
     // 【注解】@PostMapping("/messages")（来自 Spring MVC）：将 HTTP `POST /api/v1/visitor/messages` 写请求映射到本方法，
     //   同时接收前台访客留言表单和数字分身服务代发的面试邀约。
     @PostMapping("/messages")
@@ -114,9 +106,7 @@ public class VisitorController {
         return ApiResponse.ok(saved, traceId);
     }
 
-    /**
-     * 【作用与原理】返回包含未审核与已审核在内的全部访客留言列表（按创建时间倒序），专门供 {@code sp_svc_admin} 管理后台审核使用。
-     */
+    /// 【作用与原理】返回包含未审核与已审核在内的全部访客留言列表（按创建时间倒序），专门供 `sp_svc_admin` 管理后台审核使用。
     // 【注解】@GetMapping("/messages/all")（来自 Spring MVC）：将 HTTP `GET /api/v1/visitor/messages/all` 请求映射到本方法。
     @GetMapping("/messages/all")
     // 【注解】@Operation（来自 SpringDoc OpenAPI 3）：说明该端点为管理后台专用全量列表查询接口，与前台公开接口区分开。
@@ -125,10 +115,8 @@ public class VisitorController {
         return ApiResponse.ok(visitorService.listAllMessages());
     }
 
-    /**
-     * 【作用与原理】审核通过指定主键的访客留言，将其 {@code approved} 状态更新为 {@code true} 使其在前台公开展示。
-     * 如果指定主键不存在，业务层会抛出 404 {@code BusinessException} 并由全局异常处理器转为标准 404 JSON。
-     */
+    /// 【作用与原理】审核通过指定主键的访客留言，将其 `approved` 状态更新为 `true` 使其在前台公开展示。
+    /// 如果指定主键不存在，业务层会抛出 404 `BusinessException` 并由全局异常处理器转为标准 404 JSON。
     // 【注解】@PatchMapping("/messages/{id}/approve")（来自 Spring MVC）：将 HTTP `PATCH` 局部更新请求映射到本方法。
     // 【规则级别】[工程规范] 这里只修改 `approved` 单个布尔状态位，不覆盖整条留言正文，因此采用 `PATCH` 比全量替换的 `PUT` 更贴切。
     @PatchMapping("/messages/{id}/approve")
@@ -141,9 +129,7 @@ public class VisitorController {
         return ApiResponse.ok(visitorService.approveMessage(id));
     }
 
-    /**
-     * 【作用与原理】按主键删除指定留言，供管理员清理垃圾留言或过期测试记录；删除成功后返回 {@code code = 200}、{@code data = null} 的成功响应。
-     */
+    /// 【作用与原理】按主键删除指定留言，供管理员清理垃圾留言或过期测试记录；删除成功后返回 `code = 200`、`data = null` 的成功响应。
     // 【注解】@DeleteMapping("/messages/{id}")（来自 Spring MVC）：将 HTTP `DELETE /api/v1/visitor/messages/{id}` 删除请求映射到本方法。
     @DeleteMapping("/messages/{id}")
     // 【注解】@Operation（来自 SpringDoc OpenAPI 3）：说明本接口按主键删除指定留言，目标不存在时返回 404 错误提示。
@@ -159,9 +145,7 @@ public class VisitorController {
     // 【分区】二、作品互动统计接口（查询榜单、原子点赞、原子浏览计数）
     // =========================================================================
 
-    /**
-     * 【作用与原理】查询全部作品的累计点赞数和浏览数榜单（按点赞数降序排列），供前端作品集页面首屏渲染时按 {@code project_slug} 拼装展示。
-     */
+    /// 【作用与原理】查询全部作品的累计点赞数和浏览数榜单（按点赞数降序排列），供前端作品集页面首屏渲染时按 `project_slug` 拼装展示。
     // 【注解】@GetMapping("/stats")（来自 Spring MVC）：将 HTTP `GET /api/v1/visitor/stats` 查询请求映射到本方法。
     @GetMapping("/stats")
     // 【注解】@Operation（来自 SpringDoc OpenAPI 3）：说明本接口返回所有作品的实时点赞与浏览统计列表。
@@ -170,10 +154,8 @@ public class VisitorController {
         return ApiResponse.ok(visitorService.listProjectStats());
     }
 
-    /**
-     * 【作用与原理】为指定作品短标识原子增加一次点赞数并返回最新统计快照。
-     * 底层直接执行数据库级原子 {@code UPDATE}，防止高并发下多个访客同时点赞造成计数覆盖丢失。
-     */
+    /// 【作用与原理】为指定作品短标识原子增加一次点赞数并返回最新统计快照。
+    /// 底层直接执行数据库级原子 `UPDATE`，防止高并发下多个访客同时点赞造成计数覆盖丢失。
     // 【注解】@PostMapping("/stats/{slug}/like")（来自 Spring MVC）：将 HTTP `POST /api/v1/visitor/stats/{slug}/like` 请求映射到本方法。
     @PostMapping("/stats/{slug}/like")
     // 【注解】@Operation（来自 SpringDoc OpenAPI 3）：说明本接口使用数据库原子递增为作品点赞加一。
@@ -185,9 +167,7 @@ public class VisitorController {
         return ApiResponse.ok(visitorService.incrementLike(slug));
     }
 
-    /**
-     * 【作用与原理】为指定作品短标识原子增加一次浏览量并返回最新统计快照，通常在访客打开作品详情页时由前端静默上报。
-     */
+    /// 【作用与原理】为指定作品短标识原子增加一次浏览量并返回最新统计快照，通常在访客打开作品详情页时由前端静默上报。
     // 【注解】@PostMapping("/stats/{slug}/view")（来自 Spring MVC）：将 HTTP `POST /api/v1/visitor/stats/{slug}/view` 请求映射到本方法。
     @PostMapping("/stats/{slug}/view")
     // 【注解】@Operation（来自 SpringDoc OpenAPI 3）：说明本接口使用数据库原子递增累加作品浏览数。

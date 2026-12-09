@@ -160,7 +160,7 @@ CuResume ..> PortfolioShellView : BlocBuilder / BlocConsumer
 ### 3.4 3D 滚轮状态机详细算法 & 并发离线降级时序图
 
 #### （1）`NarrativeScrollController` 进度数学映射表（源码：[narrative_scroll_controller.dart](../../fl_pkg_widget/lib/src/stage/narrative_scroll_controller.dart)）
-> 完整状态迁移图亦已以普通 `// ` 注释直接内嵌在该 Dart 文件中，可按 `Option+D` 实时预览。
+> 完整状态迁移图亦已以普通块注释（`/* @startuml ... @enduml */`）直接内嵌在该 Dart 文件中，可按 `Alt+D` / `Option+D` 实时预览。
 
 | 主轴区间 (`masterProgress`) | 所属幕次枚举 | 子进度派生公式（全部钳位在 `0.0..1.0`） | 视觉与交互表现 |
 | :--- | :--- | :--- | :--- |

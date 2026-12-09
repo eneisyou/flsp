@@ -8,29 +8,27 @@ import lombok.ToString;
 
 import java.time.Instant;
 
-/**
- * 【文件定位】访客留言与面试邀约纯 MyBatis 数据实体（sp_svc_visitor_mybatis/.../entity/VisitorMessageEntity.java）
- * <p>
- * - 所属层级：访客互动微服务（MyBatis 版）-> 持久层数据对象（对应物理表 {@code visitor.t_visitor_message}，不含任何 JPA 注解）。
- * - 【作用与原理】
- *   作为普通 Java POJO 承载 {@code t_visitor_message} 表的读写字段；依靠 {@code application.yaml} 中的
- *   {@code mybatis.configuration.map-underscore-to-camel-case=true}，数据库蛇形列名（如 {@code visitor_name}、{@code message_type}）
- *   会自动对应到本类的驼峰属性。
- * - 【数据流向】
- *   {@code VisitorService#submitMessage} 用 {@code builder()} 组装本实体 -> {@code VisitorMessageMapper#insert} 执行 SQL 写入数据库并回填自增主键 {@code id}
- *   -> 查询或审核时由 {@code VisitorMessageMapper} 将结果集映射回本实体 -> {@code VisitorService#toMessageDto} 转为公共 {@code VisitorMessageDto} 返回前端。
- * - 【对比学习】
- *   1. 与 {@code sp_svc_visitor_jpa} 中的实体选型差异：JPA 实体受 Hibernate 动态代理和一级缓存管理，贴 {@code @Data} 容易引发
- *      {@code equals/hashCode} 错乱或延迟加载触发额外 SQL，必须拆写成 {@code @Getter + @Setter + @EqualsAndHashCode(onlyExplicitlyIncluded = true)}；
- *      而在纯 MyBatis 中，实体只是普通的字段容器，没有代理与级联关系，可以放心使用 {@code @Data + @Builder + @NoArgsConstructor + @AllArgsConstructor}；
- *   2. 为什么 MyBatis 写入实体不能用 Java {@code record}？因为执行 {@code @Insert} 配合 {@code @Options(useGeneratedKeys = true)} 时，
- *      MyBatis 需要调用 {@code setId(Long)} 把数据库刚生成的自增主键写回原对象，不可变的 {@code record} 无法原地修改字段。
- * - 【避坑提醒】
- *   1. 隐私保护不能放松：即使在纯 MyBatis 中使用了 {@code @Data}，也必须显式叠加 {@code @ToString(exclude = "contact")}
- *      覆盖默认 {@code toString()}，防止访客邮箱或手机号在打印日志时明文外泄；
- *   2. 只要给 MyBatis 实体加了 {@code @Builder}，就必须同时显式加上 {@code @NoArgsConstructor} 和 {@code @AllArgsConstructor}，
- *      否则编译器不再自动生成无参构造器，MyBatis 查库反射创建对象时会直接报错。
- */
+/// 【文件定位】访客留言与面试邀约纯 MyBatis 数据实体（sp_svc_visitor_mybatis/.../entity/VisitorMessageEntity.java）
+///
+/// - 所属层级：访客互动微服务（MyBatis 版）-> 持久层数据对象（对应物理表 `visitor.t_visitor_message`，不含任何 JPA 注解）。
+/// - 【作用与原理】
+///   作为普通 Java POJO 承载 `t_visitor_message` 表的读写字段；依靠 `application.yaml` 中的
+///   `mybatis.configuration.map-underscore-to-camel-case=true`，数据库蛇形列名（如 `visitor_name`、`message_type`）
+///   会自动对应到本类的驼峰属性。
+/// - 【数据流向】
+///   `VisitorService#submitMessage` 用 `builder()` 组装本实体 -> `VisitorMessageMapper#insert` 执行 SQL 写入数据库并回填自增主键 `id`
+///   -> 查询或审核时由 `VisitorMessageMapper` 将结果集映射回本实体 -> `VisitorService#toMessageDto` 转为公共 `VisitorMessageDto` 返回前端。
+/// - 【对比学习】
+///   1. 与 `sp_svc_visitor_jpa` 中的实体选型差异：JPA 实体受 Hibernate 动态代理和一级缓存管理，贴 `@Data` 容易引发
+///      `equals/hashCode` 错乱或延迟加载触发额外 SQL，必须拆写成 `@Getter + @Setter + @EqualsAndHashCode(onlyExplicitlyIncluded = true)`；
+///      而在纯 MyBatis 中，实体只是普通的字段容器，没有代理与级联关系，可以放心使用 `@Data + @Builder + @NoArgsConstructor + @AllArgsConstructor`；
+///   2. 为什么 MyBatis 写入实体不能用 Java `record`？因为执行 `@Insert` 配合 `@Options(useGeneratedKeys = true)` 时，
+///      MyBatis 需要调用 `setId(Long)` 把数据库刚生成的自增主键写回原对象，不可变的 `record` 无法原地修改字段。
+/// - 【避坑提醒】
+///   1. 隐私保护不能放松：即使在纯 MyBatis 中使用了 `@Data`，也必须显式叠加 `@ToString(exclude = "contact")`
+///      覆盖默认 `toString()`，防止访客邮箱或手机号在打印日志时明文外泄；
+///   2. 只要给 MyBatis 实体加了 `@Builder`，就必须同时显式加上 `@NoArgsConstructor` 和 `@AllArgsConstructor`，
+///      否则编译器不再自动生成无参构造器，MyBatis 查库反射创建对象时会直接报错。
 // 【注解】@Data（Lombok 组合注解）：自动生成全部字段的 getter、setter、equals、hashCode 和默认 toString。
 // 【作用与原理】生成的 setId(Long) 正好供 MyBatis 在插入记录后自动回填数据库自增主键。
 @Data

@@ -13,18 +13,16 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/**
- * 【文件定位】纯 MyBatis 4.0.1 版真实 PostgreSQL 17 容器集成测试（sp_svc_resume_mybatis/src/integrationTest/java/.../ResumeMybatisSystemIntegrationTest.java）
- * <p>
- * - 所属层级：Gradle {@code jvm-test-suite} 独立集成测试套件（{@code src/integrationTest/java}，执行 {@code ./gradlew integrationTest}）。
- * - 【作用与原理】
- *   启动真实的 {@code postgres:17-alpine} Docker 容器，完整验证 Liquibase 001/002/003 迁移以及
- *   {@code SkillMapper#aggregateByCategory} 中的原生 PostgreSQL 函数
- *   {@code ROUND(CAST(AVG(proficiency) AS NUMERIC), 1)} 在真实数据库引擎中正确运行。
- * - 【避坑提醒】
- *   已彻底移除 {@code disabledWithoutDocker = true}：本套件只会在显式执行 {@code integrationTest} / {@code check} 时运行，
- *   CI 环境中如果 Docker 不可用必须直接红灯报错，严防“假绿跳过”。
- */
+/// 【文件定位】纯 MyBatis 4.0.1 版真实 PostgreSQL 17 容器集成测试（sp_svc_resume_mybatis/src/integrationTest/java/.../ResumeMybatisSystemIntegrationTest.java）
+///
+/// - 所属层级：Gradle `jvm-test-suite` 独立集成测试套件（`src/integrationTest/java`，执行 `./gradlew integrationTest`）。
+/// - 【作用与原理】
+///   启动真实的 `postgres:17-alpine` Docker 容器，完整验证 Liquibase 001/002/003 迁移以及
+///   `SkillMapper#aggregateByCategory` 中的原生 PostgreSQL 函数
+///   `ROUND(CAST(AVG(proficiency) AS NUMERIC), 1)` 在真实数据库引擎中正确运行。
+/// - 【避坑提醒】
+///   已彻底移除 `disabledWithoutDocker = true`：本套件只会在显式执行 `integrationTest` / `check` 时运行，
+///   CI 环境中如果 Docker 不可用必须直接红灯报错，严防“假绿跳过”。
 // 【注解】@SpringBootTest（Spring Boot 测试注解）：加载完整的纯 MyBatis 生产配置上下文，连接下方 Testcontainers 拉起的真实 PostgreSQL 容器。
 @SpringBootTest
 // 【注解】@Testcontainers（Testcontainers JUnit 5 扩展注解）：强制启用真实 Docker 容器生命周期管理。

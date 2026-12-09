@@ -11,28 +11,26 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.List;
 
-/**
- * 【文件定位】访客独立子事务审计管理器（sp_svc_visitor_jpa/.../manager/VisitorAuditManager.java）
- * <p>
- * - 所属层级：微服务独立事务管理层（{@code Propagation.REQUIRES_NEW} 核心组件）。
- * - 【作用与原理】
- *   将写入审计表 {@code t_visitor_audit_log} 的数据库操作抽离到一个独立的 Spring Bean 中，
- *   并在 {@link #recordAudit} 上声明 {@code @Transactional(propagation = Propagation.REQUIRES_NEW)}。
- *   当外层业务方法 {@code VisitorService#submitMessage} 因为触发防刷限流抛出 429 异常、导致外层事务整体回滚时，
- *   本方法已经在新开启的独立数据库连接和事务中将拦截审计记录提交保存，绝不会跟着外层事务一起撤销。
- * - 【依赖来源】
- *   通过构造器注入 {@link VisitorAuditLogRepository}（定义在同模块 {@code repository/VisitorAuditLogRepository.java}，
- *   应用启动时由 Spring Data JPA 自动生成代理实现类并注册为 Spring Bean）。
- * - 【调用链路】
- *   {@code VisitorService#submitMessage}（外层事务 A）
- *   -> 跨 Bean 经由 Spring 事务代理调用本类 {@link #recordAudit}（挂起事务 A，开启独立事务 B 并立即提交，再恢复事务 A）
- *   -> {@link VisitorAuditLogRepository#saveAndFlush} 写入 {@code visitor.t_visitor_audit_log}。
- * - 【避坑提醒】为什么 {@code REQUIRES_NEW} 必须写在独立的 {@code VisitorAuditManager} Bean 里，而不能写在 {@code VisitorService} 内部？
- *   因为 Spring 的 {@code @Transactional} 依靠动态代理对象在方法外部拦截调用来管理事务。
- *   如果把 {@code recordAudit} 直接写在 {@code VisitorService} 里并用 {@code this.recordAudit(...)} 内部自调用，
- *   调用会绕过 Spring 动态代理对象，导致 {@code Propagation.REQUIRES_NEW} 彻底失效！外层一抛 429 回滚，审计记录也会跟着消失。
- *   拆成独立的 {@code VisitorAuditManager} 后，每次调用都必须穿过 Spring 代理边界，独立子事务才能稳定生效。
- */
+/// 【文件定位】访客独立子事务审计管理器（sp_svc_visitor_jpa/.../manager/VisitorAuditManager.java）
+///
+/// - 所属层级：微服务独立事务管理层（`Propagation.REQUIRES_NEW` 核心组件）。
+/// - 【作用与原理】
+///   将写入审计表 `t_visitor_audit_log` 的数据库操作抽离到一个独立的 Spring Bean 中，
+///   并在 [#recordAudit] 上声明 `@Transactional(propagation = Propagation.REQUIRES_NEW)`。
+///   当外层业务方法 `VisitorService#submitMessage` 因为触发防刷限流抛出 429 异常、导致外层事务整体回滚时，
+///   本方法已经在新开启的独立数据库连接和事务中将拦截审计记录提交保存，绝不会跟着外层事务一起撤销。
+/// - 【依赖来源】
+///   通过构造器注入 [VisitorAuditLogRepository]（定义在同模块 `repository/VisitorAuditLogRepository.java`，
+///   应用启动时由 Spring Data JPA 自动生成代理实现类并注册为 Spring Bean）。
+/// - 【调用链路】
+///   `VisitorService#submitMessage`（外层事务 A）
+///   -> 跨 Bean 经由 Spring 事务代理调用本类 [#recordAudit]（挂起事务 A，开启独立事务 B 并立即提交，再恢复事务 A）
+///   -> [VisitorAuditLogRepository#saveAndFlush] 写入 `visitor.t_visitor_audit_log`。
+/// - 【避坑提醒】为什么 `REQUIRES_NEW` 必须写在独立的 `VisitorAuditManager` Bean 里，而不能写在 `VisitorService` 内部？
+///   因为 Spring 的 `@Transactional` 依靠动态代理对象在方法外部拦截调用来管理事务。
+///   如果把 `recordAudit` 直接写在 `VisitorService` 里并用 `this.recordAudit(...)` 内部自调用，
+///   调用会绕过 Spring 动态代理对象，导致 `Propagation.REQUIRES_NEW` 彻底失效！外层一抛 429 回滚，审计记录也会跟着消失。
+///   拆成独立的 `VisitorAuditManager` 后，每次调用都必须穿过 Spring 代理边界，独立子事务才能稳定生效。
 // 【注解】@Slf4j（来自 Lombok）：编译期自动生成 `private static final Logger log`，用于记录独立子事务提交后的主键、追踪编号与当前虚拟线程。
 @Slf4j
 // 【注解】@Component（来自 Spring Framework）：将本类注册为独立于 `VisitorService` 的 Spring 单例 Bean。
@@ -49,16 +47,14 @@ public class VisitorAuditManager {
     // 【分区】一、独立子事务写入审计流水（REQUIRES_NEW）
     // =========================================================================
 
-    /**
-     * 【作用与原理】在一个全新独立的数据库事务中写入一条风控或操作审计记录，并在返回前立即提交保存，不受外层事务提交或回滚影响。
-     *
-     * @param action    业务动作代码（例如 {@code SUBMIT_MESSAGE}）
-     * @param outcome   执行结果代码（例如 {@code ACCEPTED} 或 {@code REJECTED_RATE_LIMIT}）
-     * @param clientKey 请求来源客户端标识（通常为提取后的真实客户端地址）
-     * @param traceId   从 Java 25 {@code ScopedValue} 读取的当前请求追踪编号
-     * @param detail    脱敏后的中文说明（严禁包含访客隐私联系方式）
-     * @return 已在独立子事务中提交保存并带有数据库自增主键的审计实体
-     */
+    /// 【作用与原理】在一个全新独立的数据库事务中写入一条风控或操作审计记录，并在返回前立即提交保存，不受外层事务提交或回滚影响。
+    ///
+    /// @param action    业务动作代码（例如 `SUBMIT_MESSAGE`）
+    /// @param outcome   执行结果代码（例如 `ACCEPTED` 或 `REJECTED_RATE_LIMIT`）
+    /// @param clientKey 请求来源客户端标识（通常为提取后的真实客户端地址）
+    /// @param traceId   从 Java 25 `ScopedValue` 读取的当前请求追踪编号
+    /// @param detail    脱敏后的中文说明（严禁包含访客隐私联系方式）
+    /// @return 已在独立子事务中提交保存并带有数据库自增主键的审计实体
     // 【注解】@Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)（来自 Spring Framework）：
     //   要求 Spring 事务管理器先把外层事务 A 暂时挂起，从连接池再借一条新连接开启全新的事务 B；
     //   事务 B 写入审计表并立刻提交释放连接，之后再恢复外层事务 A。即使事务 A 紧接着抛出 429 异常回滚，事务 B 的记录也已安全保存在数据库中。
@@ -91,9 +87,7 @@ public class VisitorAuditManager {
     // 【分区】二、只读查询审计流水（按追踪编号或客户端来源反查）
     // =========================================================================
 
-    /**
-     * 【作用与原理】按请求追踪编号查询已经提交保存的审计流水列表（按时间倒序），用于集成测试核验或线上排查风控过程。
-     */
+    /// 【作用与原理】按请求追踪编号查询已经提交保存的审计流水列表（按时间倒序），用于集成测试核验或线上排查风控过程。
     // 【注解】@Transactional(readOnly = true)（来自 Spring Framework）：声明本查询方法运行在只读事务中，
     //   提示 Hibernate 跳过脏检查快照创建，降低查询时的内存与 CPU 开销。
     @Transactional(readOnly = true)
@@ -101,18 +95,14 @@ public class VisitorAuditManager {
         return auditLogRepository.findByTraceIdOrderByCreatedAtDescIdDesc(traceId);
     }
 
-    /**
-     * 【作用与原理】按客户端来源标识查询该访客名下的全部审计记录，用于核对同一来源触发限流后的完整记录。
-     */
+    /// 【作用与原理】按客户端来源标识查询该访客名下的全部审计记录，用于核对同一来源触发限流后的完整记录。
     // 【注解】@Transactional(readOnly = true)（来自 Spring Framework）：开启只读事务查询已提交的审计记录，与上方写方法形成清晰的读写边界。
     @Transactional(readOnly = true)
     public List<VisitorAuditLogEntity> findByClientKey(String clientKey) {
         return auditLogRepository.findByClientKeyOrderByCreatedAtDescIdDesc(clientKey);
     }
 
-    /**
-     * 【作用与原理】安全截断超长说明文本，避免写入长度超过数据库列 `detail VARCHAR(500)` 上限导致审计写入失败。
-     */
+    /// 【作用与原理】安全截断超长说明文本，避免写入长度超过数据库列 `detail VARCHAR(500)` 上限导致审计写入失败。
     private String truncate(String raw, int maxLen) {
         if (raw == null || raw.length() <= maxLen) {
             return raw;

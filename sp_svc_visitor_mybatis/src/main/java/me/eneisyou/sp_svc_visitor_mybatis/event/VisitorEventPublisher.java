@@ -12,18 +12,16 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * 【文件定位】事务提交后虚拟线程异步 CloudEvents 发布器（sp_svc_visitor_mybatis/.../event/VisitorEventPublisher.java）
- * <p>
- * - 所属层级：访客互动微服务（纯 MyBatis 4.0.1 版）-> 事务后置异步事件发布层（event/）。
- * - 【作用与原理】
- *   通过组合 {@code @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)} 与 {@code @Async}，
- *   确保只有在 MyBatis 写入留言的 JDBC 事务<b>真正提交成功后</b>，才由 Java 25 虚拟线程构造标准 CloudEvents 1.0 事件并交给
- *   {@link DomainEventPublisher} 发布（通过配置 {@code MESSAGING_PROVIDER} 在本地、谷歌云 Pub/Sub 与阿里云 EventBridge 间无缝切换）。
- * - 【对比学习】
- *   与 {@code sp_svc_visitor_jpa/.../event/VisitorEventPublisher} 保持完全一致的事务提交后防幽灵消息语义，
- *   印证 Spring {@code @TransactionalEventListener} 与底层是 JPA 还是纯 MyBatis 无关。
- */
+/// 【文件定位】事务提交后虚拟线程异步 CloudEvents 发布器（sp_svc_visitor_mybatis/.../event/VisitorEventPublisher.java）
+///
+/// - 所属层级：访客互动微服务（纯 MyBatis 4.0.1 版）-> 事务后置异步事件发布层（event/）。
+/// - 【作用与原理】
+///   通过组合 `@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)` 与 `@Async`，
+///   确保只有在 MyBatis 写入留言的 JDBC 事务**真正提交成功后**，才由 Java 25 虚拟线程构造标准 CloudEvents 1.0 事件并交给
+///   [DomainEventPublisher] 发布（通过配置 `MESSAGING_PROVIDER` 在本地、谷歌云 Pub/Sub 与阿里云 EventBridge 间无缝切换）。
+/// - 【对比学习】
+///   与 `sp_svc_visitor_jpa/.../event/VisitorEventPublisher` 保持完全一致的事务提交后防幽灵消息语义，
+///   印证 Spring `@TransactionalEventListener` 与底层是 JPA 还是纯 MyBatis 无关。
 // 【注解】@Slf4j（来自 Lombok）：生成日志记录器 `log`，打印虚拟线程与事件发布追踪信息。
 @Slf4j
 // 【注解】@Component（来自 Spring Framework）：注册为 Spring 单例 Bean。
@@ -41,9 +39,7 @@ public class VisitorEventPublisher {
     // 【分区】事务提交后异步 CloudEvents 发布回调（防幽灵消息）
     // =========================================================================
 
-    /**
-     * 【作用与原理】仅在外层 JDBC 事务提交成功后于虚拟线程推送标准 CloudEvent；若外层事务回滚，事件直接丢弃。
-     */
+    /// 【作用与原理】仅在外层 JDBC 事务提交成功后于虚拟线程推送标准 CloudEvent；若外层事务回滚，事件直接丢弃。
     // 【注解】@Async（来自 Spring Framework）：交由 Java 25 虚拟线程异步执行，不阻塞主 HTTP 请求。
     @Async
     // 【注解】@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)（来自 Spring Framework）：

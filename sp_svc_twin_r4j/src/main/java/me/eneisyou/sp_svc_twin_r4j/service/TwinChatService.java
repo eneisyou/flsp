@@ -25,32 +25,28 @@ import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
 
-/**
- * 【文件定位】传统 Resilience4j 路线数字分身核心对话服务（sp_svc_twin_r4j/.../service/TwinChatService.java）
- * <p>
- * - 所属层级：后端核心业务服务层（service/）。
- * - 【作用与原理】
- *   串联数字分身一次完整问答的 4 个核心步骤：
- *   1. <b>入口限流与并发舱壁保护</b>：通过 Resilience4j {@code @RateLimiter} 限制高频刷接口，再通过
- *      {@code @Bulkhead(type = Bulkhead.Type.SEMAPHORE)} 限制同时进入本方法的 Tomcat 平台线程数，防止慢请求耗尽线程池；
- *   2. <b>双模智能应答</b>：若环境里配置了真实大模型（存在 {@code ChatClient.Builder} Bean），优先交由 Spring AI 2.0
- *      带着 {@link TwinResumeAiTools} 回答；未配置大模型密钥或调用失败时，自动切换内置规则引擎生成确定性中文回复；
- *   3. <b>跨服务取数与代发面试邀约</b>：通过受断路器和重试保护的 {@link TwinKnowledgeService#loadResumeBundle()} 获取简历数据；
- *      若识别到面试邀约关键词，则调用 {@link VisitorHttpClient#submitMessage} 提交邀约，失败时温和引导改发邮件；
- *   4. <b>会话快照记录</b>：调用 {@link TwinSessionManager#recordTurn} 把本轮问答写入 Redis（或本地内存兜底）并续期 30 分钟。
- * - 【依赖来源】
- *   <ul>
- *     <li>{@code knowledgeService}：定义在 {@code service/TwinKnowledgeService.java}，由 Spring 扫描 {@code @Service} 创建并套上熔断/重试代理后注入；</li>
- *     <li>{@code visitorHttpClient}：接口定义在 {@code client/VisitorHttpClient.java}，动态代理实例由 {@code config/TwinHttpClientConfig#visitorHttpClient} 注册；</li>
- *     <li>{@code sessionManager}：定义在 {@code manager/TwinSessionManager.java}，由 {@code @Component} 注册；</li>
- *     <li>{@code resumeAiTools}：定义在 {@code ai/TwinResumeAiTools.java}，由 {@code @Component} 注册；</li>
- *     <li>{@code chatClientBuilderProvider}：用 {@link ObjectProvider} 包装可选依赖——只有引入并配置了 Gemini/OpenAI 等大模型 Starter 时才存在，未配时安全为 {@code null}。</li>
- *   </ul>
- * - 【调用链路】
- *   {@code TwinController#chat} → 本服务动态代理（{@code @AuditLog} → {@code @RateLimiter} → {@code @Bulkhead}） →
- *   {@code ChatClient} 或 {@code TwinKnowledgeService#loadResumeBundle()} + {@code VisitorHttpClient} →
- *   {@code TwinSessionManager#recordTurn} → 返回 {@link TwinChatResponseDto}。
- */
+/// 【文件定位】传统 Resilience4j 路线数字分身核心对话服务（sp_svc_twin_r4j/.../service/TwinChatService.java）
+///
+/// - 所属层级：后端核心业务服务层（service/）。
+/// - 【作用与原理】
+///   串联数字分身一次完整问答的 4 个核心步骤：
+///   1. **入口限流与并发舱壁保护**：通过 Resilience4j `@RateLimiter` 限制高频刷接口，再通过
+///      `@Bulkhead(type = Bulkhead.Type.SEMAPHORE)` 限制同时进入本方法的 Tomcat 平台线程数，防止慢请求耗尽线程池；
+///   2. **双模智能应答**：若环境里配置了真实大模型（存在 `ChatClient.Builder` Bean），优先交由 Spring AI 2.0
+///      带着 [TwinResumeAiTools] 回答；未配置大模型密钥或调用失败时，自动切换内置规则引擎生成确定性中文回复；
+///   3. **跨服务取数与代发面试邀约**：通过受断路器和重试保护的 [TwinKnowledgeService#loadResumeBundle()] 获取简历数据；
+///      若识别到面试邀约关键词，则调用 [VisitorHttpClient#submitMessage] 提交邀约，失败时温和引导改发邮件；
+///   4. **会话快照记录**：调用 [TwinSessionManager#recordTurn] 把本轮问答写入 Redis（或本地内存兜底）并续期 30 分钟。
+/// - 【依赖来源】
+///   - `knowledgeService`：定义在 `service/TwinKnowledgeService.java`，由 Spring 扫描 `@Service` 创建并套上熔断/重试代理后注入；
+///   - `visitorHttpClient`：接口定义在 `client/VisitorHttpClient.java`，动态代理实例由 `config/TwinHttpClientConfig#visitorHttpClient` 注册；
+///   - `sessionManager`：定义在 `manager/TwinSessionManager.java`，由 `@Component` 注册；
+///   - `resumeAiTools`：定义在 `ai/TwinResumeAiTools.java`，由 `@Component` 注册；
+///   - `chatClientBuilderProvider`：用 [ObjectProvider] 包装可选依赖——只有引入并配置了 Gemini/OpenAI 等大模型 Starter 时才存在，未配时安全为 `null`。
+/// - 【调用链路】
+///   `TwinController#chat` → 本服务动态代理（`@AuditLog` → `@RateLimiter` → `@Bulkhead`） →
+///   `ChatClient` 或 `TwinKnowledgeService#loadResumeBundle()` + `VisitorHttpClient` →
+///   `TwinSessionManager#recordTurn` → 返回 [TwinChatResponseDto]。
 // 【注解】@Slf4j（来自 Lombok）：生成日志对象 `log`，记录大模型降级、访客邀约失败以及触发限流/并发舱壁时的告警。
 @Slf4j
 // 【注解】@Service（来自 Spring Framework）：将本类注册为业务层单例 Bean，并交由 Spring AOP 在外层生成代理以激活 `@AuditLog`、`@RateLimiter` 与 `@Bulkhead`。
@@ -74,9 +70,7 @@ public class TwinChatService {
     // 可选大模型构造器提供者：接入真实大模型 Starter 时可取到实例，未配密钥时返回 null 绝不阻断服务启动
     private final ObjectProvider<ChatClient.Builder> chatClientBuilderProvider;
 
-    /**
-     * 【作用与原理】唯一构造器，Spring 启动时会自动把容器中已经创建好的 5 个依赖对象依次注入进来。
-     */
+    /// 【作用与原理】唯一构造器，Spring 启动时会自动把容器中已经创建好的 5 个依赖对象依次注入进来。
     public TwinChatService(
             TwinKnowledgeService knowledgeService,
             VisitorHttpClient visitorHttpClient,
@@ -95,11 +89,9 @@ public class TwinChatService {
     // 【分区】主对话入口、限流降级回调与推荐提问清单
     // =========================================================================
 
-    /**
-     * 【作用与原理】执行一次完整的数字分身对话，方法外围叠加了审计计时、Resilience4j 限流与信号量并发隔离。
-     * 【数据流向】校验后的 {@link TwinChatRequest} → 优先尝试 Spring AI 大模型，否则读取 {@link TwinKnowledgeService} 简历快照按意图生成中文回答 →
-     * 如为面试邀约则调 {@link VisitorHttpClient} → 调用 {@link TwinSessionManager#recordTurn} 保存本轮记录 → 返回 {@link TwinChatResponseDto}。
-     */
+    /// 【作用与原理】执行一次完整的数字分身对话，方法外围叠加了审计计时、Resilience4j 限流与信号量并发隔离。
+    /// 【数据流向】校验后的 [TwinChatRequest] → 优先尝试 Spring AI 大模型，否则读取 [TwinKnowledgeService] 简历快照按意图生成中文回答 →
+    /// 如为面试邀约则调 [VisitorHttpClient] → 调用 [TwinSessionManager#recordTurn] 保存本轮记录 → 返回 [TwinChatResponseDto]。
     // 【注解】@AuditLog（来自公共库 `ja_lib_common`）：由 `sp_lib_config/.../AuditAspect` 自动拦截记录每次问答耗时与成功/失败状态。
     @AuditLog(module = "twin", action = "数字分身对话处理")
     // 【注解】@RateLimiter（来自 Resilience4j 2.4.0）：读取 `application.yaml` 中名为 `"twinChat"` 的限流配额（order=3 位于外层），
@@ -167,11 +159,9 @@ public class TwinChatService {
         return new TwinChatResponseDto(answer, List.copyOf(toolsUsed), degraded);
     }
 
-    /**
-     * 【作用与原理】当 {@code @RateLimiter} 触发限流或 {@code @Bulkhead} 并发槽位已满时执行的降级方法，
-     * 返回通俗友好的中文提示并把 {@code degraded} 置为 {@code true}，避免直接把 500 报错抛给前端。
-     * 【规则级别】[框架强制] Resilience4j 的降级方法必须与原方法在同一个类里、返回类型相同、前面的入参一致，并在末尾多接收一个 {@link Throwable}。
-     */
+    /// 【作用与原理】当 `@RateLimiter` 触发限流或 `@Bulkhead` 并发槽位已满时执行的降级方法，
+    /// 返回通俗友好的中文提示并把 `degraded` 置为 `true`，避免直接把 500 报错抛给前端。
+    /// 【规则级别】`[框架强制]` Resilience4j 的降级方法必须与原方法在同一个类里、返回类型相同、前面的入参一致，并在末尾多接收一个 [Throwable]。
     public TwinChatResponseDto rateLimitedChatFallback(TwinChatRequest request, Throwable cause) {
         boolean isBulkheadFull = cause instanceof BulkheadFullException;
         String toolTag = isBulkheadFull ? TOOL_BULKHEAD_FULL : TOOL_RATE_LIMITED;
@@ -186,9 +176,7 @@ public class TwinChatService {
         return new TwinChatResponseDto(message, List.of(toolTag), true);
     }
 
-    /**
-     * 【作用与原理】返回展示在前端聊天输入框上方的快捷推荐提问列表。
-     */
+    /// 【作用与原理】返回展示在前端聊天输入框上方的快捷推荐提问列表。
     public List<String> getSuggestions() {
         return List.of(
                 "介绍一下核心工作经历与技术背景",

@@ -61,6 +61,7 @@ package "层 3：无头 Widget 强交互单测（flutter test · 内存渲染引
 | `CODE-FL-03` | **零生成代码手改与防漂移**：`*.freezed.dart`、`*.g.dart`、`*.config.dart` 严禁手工编辑，改完注解立即跑 `dart run build_runner build`。 | `[框架强制]` | [.github/workflows/ci.yaml](../../.github/workflows/ci.yaml) |
 | `CODE-FL-04` | **只用 `MediaQuery.sizeOf(context)`**：禁止在高频页面里调用全量 `MediaQuery.of(context)` 导致键盘/字体变化引发整树无谓重绘。 | `[工程規範]` | [flsp_theme.dart](../../fl_pkg_widget/lib/src/theme/flsp_theme.dart) |
 | `CODE-FL-05` | **测试无限动画页禁用 `pumpAndSettle()`**：统一使用有限步长 `pump(Duration)` 或 `_pumpUntilFound(...)` 循环等待控件出现。 | `[避坑铁律]` | [app_e2e_test.dart](../../fl_app_client_riverpod/integration_test/app_e2e_test.dart#L29-L45) |
+| `CODE-FL-06` | **与后端对齐的 `///` Markdown 文档注释规范**：公开类/方法/字段文档注释统一用 `///`（善用 Markdown 代码块与反引号），普通解释用多行 `//`，内嵌 PlantUML 图用无行前缀普通块注释 `/* @startuml ... @enduml */`，全仓弃用 `/** ... */`。 | `[工程規範]` | [narrative_scroll_controller.dart](../../fl_pkg_widget/lib/src/stage/narrative_scroll_controller.dart) |
 
 ---
 

@@ -5,18 +5,16 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
-/**
- * 【文件定位】新增或更新技能条目的请求入参对象（sp_svc_resume_mybatis/.../dto/UpsertSkillRequest.java）
- * <p>
- * - 所属层级：简历业务微服务（纯 MyBatis 实现） -> 接口请求模型（DTO）层。
- * - 【数据流向】
- *   前端或管理后台向 {@code POST /api/v1/resume/skills} 或 {@code PUT /api/v1/resume/skills/{id}} 提交 JSON ->
- *   {@code ResumeController} 通过 {@code @Valid} 自动校验 -> {@code ResumeMybatisService} 组装成 {@code SkillEntity} ->
- *   {@code SkillMapper} 执行显式 SQL 插入或动态 {@code <set>} 更新。
- * - 【对比学习】
- *   使用 Java 25 原生 {@code record} 替代旧版 Lombok {@code @Value}；各字段校验规则和中文提示与
- *   {@code sp_svc_resume_jpa} 完全一致，确保两套实现对外表现没有差异。
- */
+/// 【文件定位】新增或更新技能条目的请求入参对象（sp_svc_resume_mybatis/.../dto/UpsertSkillRequest.java）
+///
+/// - 所属层级：简历业务微服务（纯 MyBatis 实现） -> 接口请求模型（DTO）层。
+/// - 【数据流向】
+///   前端或管理后台向 `POST /api/v1/resume/skills` 或 `PUT /api/v1/resume/skills/{id}` 提交 JSON ->
+///   `ResumeController` 通过 `@Valid` 自动校验 -> `ResumeMybatisService` 组装成 `SkillEntity` ->
+///   `SkillMapper` 执行显式 SQL 插入或动态 `<set>` 更新。
+/// - 【对比学习】
+///   使用 Java 25 原生 `record` 替代旧版 Lombok `@Value`；各字段校验规则和中文提示与
+///   `sp_svc_resume_jpa` 完全一致，确保两套实现对外表现没有差异。
 public record UpsertSkillRequest(
         // 【注解】@NotBlank（Jakarta Bean Validation）：确保技能分类不能为空白，该字段同时用于 MyBatis `GROUP BY` 分类统计报表。
         // 【注解】@Size(max = 60)（Jakarta Bean Validation）：限制分类最多 60 个字符，与表 `t_skill.category VARCHAR(60)` 保持一致。

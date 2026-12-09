@@ -61,6 +61,7 @@ stop
 | `CODE-SP-05` | **外部入参 DTO 与数据库 Entity 彻底隔离**：Controller 严禁直接把 `@Entity` 当 `@RequestBody`，杜绝外部 JSON 篡改主键或乐观锁 `version`（批量赋值漏洞）。 | `[業界標準]` | 见 [UpsertProjectRequest.java](../../sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/dto/UpsertProjectRequest.java) |
 | `CODE-SP-06` | **隐私字段脱敏与零 `${}` SQL**：`contact` 必须从 `toString()` 与审计表排除；MyBatis 一律用 `#{}` 预编译占位符严禁 `${}` 拼接。 | `[業界標準]` | 见 [ProjectMapper.java](../../sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/mapper/ProjectMapper.java#L95-L96) |
 | `CODE-SP-07` | **Boot 4 测试 Mock 规范**：需要替换 Spring 容器 Bean 时一律用官方 **`@MockitoBean`**，严禁再使用已废弃移除的旧版 `@MockBean`。 | `[框架强制]` | 见 [TwinVtResilienceIntegrationTest.java](../../sp_svc_twin_vt/src/test/java/me/eneisyou/sp_svc_twin_vt/TwinVtResilienceIntegrationTest.java) |
+| `CODE-SP-08` | **全仓统一 `///` Markdown 文档注释（Java 25 JEP 467）**：类/方法文档注释统一用 `///` + 原生 Markdown（彻底弃用 `/** ... */` 与 HTML 标签），普通解释统一用 `//`，源码内嵌 PlantUML 图统一用无行前缀普通块注释 `/* @startuml ... @enduml */`（Gradle `.kts` 与 Terraform `.tf` 亦统一用 `//`）。 | `[工程規範]` | 见 [ApiResponse.java](../../ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/model/ApiResponse.java) 与 [VisitorService.java](../../sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/service/VisitorService.java) |
 
 ---
 

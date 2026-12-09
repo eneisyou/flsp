@@ -35,27 +35,23 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * 【文件定位】{@code sp_svc_admin_vanilla} 全链路安全、静态资源可达性与 Spring 7 {@code @Retryable} 集成测试（sp_svc_admin_vanilla/src/test/.../AdminVanillaSecurityTest.java）
- * <p>
- * - 所属层级：后端自动化集成测试层。
- * - 【作用与原理】
- *   在不启动外部 {@code sp_svc_resume}（8081）和 {@code sp_svc_visitor}（8082）的前提下，
- *   拉起完整的 Spring Boot 应用上下文、真实的 Spring Security 7 过滤链以及 Thymeleaf 模板引擎，
- *   用 {@code @MockitoBean} 替换两个下游声明式 HTTP 客户端，一次性验证 6 条核心能力：
- *   1. 未认证用户访问 {@code /admin} 被 302 重定向到 {@code /admin/login}；
- *   2. 登录页以及全部 6 个纯原生 CSS/JS 静态资源允许匿名访问并返回 {@code 200 OK}；
- *   3. 角色权限隔离（{@code USER} 返回 403，{@code ADMIN} 返回 200 并正确渲染母版、指标卡片、确认弹窗与 CSRF 元数据）；
- *   4. CSRF 防护生效（漏传令牌被拦返回 403；带上令牌提交合法表单走 PRG 302 跳转）；
- *   5. 原生 {@code fetch()} 渐进增强审核分支（携带 {@code X-Requested-With: fetch} + CSRF 返回 200 JSON）；
- *   6. Spring Framework 7 原生 {@code @Retryable} 在下游首调瞬时异常后自动重试并成功渲染列表页。
- * - 【依赖来源】
- *   <ul>
- *     <li>{@code context}：由 {@code @SpringBootTest} 启动的完整 {@link WebApplicationContext} 自动注入；</li>
- *     <li>{@code resumeAdminClient} 与 {@code visitorAdminClient}：通过 {@code @MockitoBean} 覆盖 {@code AdminHttpClientConfig} 注册的真实动态代理 Bean，使测试完全隔离外部网络；</li>
- *     <li>{@code mockMvc}：在 {@link #setUp()} 中通过 {@code MockMvcBuilders.webAppContextSetup(context).apply(springSecurity())} 挂载真实安全过滤器链。</li>
- *   </ul>
- */
+/// 【文件定位】`sp_svc_admin_vanilla` 全链路安全、静态资源可达性与 Spring 7 `@Retryable` 集成测试（sp_svc_admin_vanilla/src/test/.../AdminVanillaSecurityTest.java）
+///
+/// - 所属层级：后端自动化集成测试层。
+/// - 【作用与原理】
+///   在不启动外部 `sp_svc_resume`（8081）和 `sp_svc_visitor`（8082）的前提下，
+///   拉起完整的 Spring Boot 应用上下文、真实的 Spring Security 7 过滤链以及 Thymeleaf 模板引擎，
+///   用 `@MockitoBean` 替换两个下游声明式 HTTP 客户端，一次性验证 6 条核心能力：
+///   1. 未认证用户访问 `/admin` 被 302 重定向到 `/admin/login`；
+///   2. 登录页以及全部 6 个纯原生 CSS/JS 静态资源允许匿名访问并返回 `200 OK`；
+///   3. 角色权限隔离（`USER` 返回 403，`ADMIN` 返回 200 并正确渲染母版、指标卡片、确认弹窗与 CSRF 元数据）；
+///   4. CSRF 防护生效（漏传令牌被拦返回 403；带上令牌提交合法表单走 PRG 302 跳转）；
+///   5. 原生 `fetch()` 渐进增强审核分支（携带 `X-Requested-With: fetch` + CSRF 返回 200 JSON）；
+///   6. Spring Framework 7 原生 `@Retryable` 在下游首调瞬时异常后自动重试并成功渲染列表页。
+/// - 【依赖来源】
+///   - `context`：由 `@SpringBootTest` 启动的完整 [WebApplicationContext] 自动注入；
+///   - `resumeAdminClient` 与 `visitorAdminClient`：通过 `@MockitoBean` 覆盖 `AdminHttpClientConfig` 注册的真实动态代理 Bean，使测试完全隔离外部网络；
+///   - `mockMvc`：在 [#setUp()] 中通过 `MockMvcBuilders.webAppContextSetup(context).apply(springSecurity())` 挂载真实安全过滤器链。
 // 【注解】@SpringBootTest（来自 Spring Boot Test）：启动完整的 Spring Boot 4 应用上下文，真实加载 AdminSecurityConfig、AdminResilienceConfig、Thymeleaf 模板和静态资源映射。
 @SpringBootTest
 class AdminVanillaSecurityTest {

@@ -11,26 +11,22 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * 【文件定位】HTTP Push 事件端点安全鉴权与幂等防重守卫（sp_lib_config/.../messaging/EventPushGuard.java）
- * <p>
- * - 所属层级：后端基础设施公共库 -> Serverless 入站事件防线组件。
- * - 【作用与原理】
- *   在谷歌云 Cloud Run 与阿里云函数计算 FC 3.0（Custom Container）上使用 HTTP Push 消费事件时，必须同时守住两条生产底线：
- *   <ol>
- *     <li><b>防公网伪造推送（鉴权校验 {@link #verifyToken}）</b>：
- *         一旦配置了 {@code me.eneisyou.sp-lib-config.messaging.push-token}（环境变量 {@code EVENT_PUSH_TOKEN}），
- *         入站请求必须在请求头 {@code X-Event-Token} 或查询参数 {@code ?token=...} 中携带完全匹配的口令，
- *         否则直接抛出 {@link BusinessException}（HTTP 401）；且使用 {@link MessageDigest#isEqual} 做常量时间比对防计时攻击；</li>
- *     <li><b>防重复消费（幂等守卫 {@link #tryAcquireIdempotency}）</b>：
- *         GCP Pub/Sub 与阿里云 EventBridge 均承诺「<b>At-Least-Once（至少一次投递）</b>」，网络抖动时同一条 {@code event.id()}
- *         可能被再次推送；本守卫在内存窗口（默认保留 1 小时，最多 10,000 条防内存溢出）里记录已处理的事件 ID：
- *         首次出现返回 {@code true} 放行业务处理，重复到达返回 {@code false} 让控制器直接返回 {@code 200 OK} 幂等确认即可。</li>
- *   </ol>
- * - 【依赖来源】由 {@link me.eneisyou.sp_lib_config.autoconfigure.CloudMessagingAutoConfiguration} 自动装配为单例 Bean。
- * - 【避坑提醒】多实例高并发关键资金/订单场景应将幂等表下沉至 Redis {@code SETNX} 或数据库唯一约束；
- *   对于本项目“清缓存 / 记录访客通知日志”这类低频 Serverless 场景，单实例内存防重窗口（配合业务天然幂等）已足够轻快可靠。
- */
+/// 【文件定位】HTTP Push 事件端点安全鉴权与幂等防重守卫（sp_lib_config/.../messaging/EventPushGuard.java）
+///
+/// - 所属层级：后端基础设施公共库 -> Serverless 入站事件防线组件。
+/// - 【作用与原理】
+///   在谷歌云 Cloud Run 与阿里云函数计算 FC 3.0（Custom Container）上使用 HTTP Push 消费事件时，必须同时守住两条生产底线：
+///   1. **防公网伪造推送（鉴权校验 [#verifyToken]）**：
+///      一旦配置了 `me.eneisyou.sp-lib-config.messaging.push-token`（环境变量 `EVENT_PUSH_TOKEN`），
+///      入站请求必须在请求头 `X-Event-Token` 或查询参数 `?token=...` 中携带完全匹配的口令，
+///      否则直接抛出 [BusinessException]（HTTP 401）；且使用 [MessageDigest#isEqual] 做常量时间比对防计时攻击；
+///   2. **防重复消费（幂等守卫 [#tryAcquireIdempotency]）**：
+///      GCP Pub/Sub 与阿里云 EventBridge 均承诺「**At-Least-Once（至少一次投递）**」，网络抖动时同一条 `event.id()`
+///      可能被再次推送；本守卫在内存窗口（默认保留 1 小时，最多 10,000 条防内存溢出）里记录已处理的事件 ID：
+///      首次出现返回 `true` 放行业务处理，重复到达返回 `false` 让控制器直接返回 `200 OK` 幂等确认即可。
+/// - 【依赖来源】由 [me.eneisyou.sp_lib_config.autoconfigure.CloudMessagingAutoConfiguration] 自动装配为单例 Bean。
+/// - 【避坑提醒】多实例高并发关键资金/订单场景应将幂等表下沉至 Redis `SETNX` 或数据库唯一约束；
+///   对于本项目“清缓存 / 记录访客通知日志”这类低频 Serverless 场景，单实例内存防重窗口（配合业务天然幂等）已足够轻快可靠。
 public class EventPushGuard {
 
     public static final String TOKEN_HEADER = "X-Event-Token";
@@ -44,10 +40,8 @@ public class EventPushGuard {
         this.messaging = messaging;
     }
 
-    /**
-     * 【作用与原理】校验云端事件推送请求携带的共享口令；
-     * 本地开发或单元测试未配置 {@code pushToken} 时自动放行，配置了 {@code pushToken} 时严格要求匹配否则抛 HTTP 401。
-     */
+    /// 【作用与原理】校验云端事件推送请求携带的共享口令；
+    /// 本地开发或单元测试未配置 `pushToken` 时自动放行，配置了 `pushToken` 时严格要求匹配否则抛 HTTP 401。
     public void verifyToken(String headerToken, String queryToken) {
         String expected = messaging.pushToken();
         if (expected.isBlank()) {
@@ -64,13 +58,9 @@ public class EventPushGuard {
         }
     }
 
-    /**
-     * 【作用与原理】尝试登记一条事件 ID 的消费权：
-     * <ul>
-     *   <li>首次见到该 {@code eventId}（或上次记录已过 1 小时窗口）→ 登记并返回 {@code true}（允许执行业务逻辑）；</li>
-     *   <li>窗口期内已经处理过该 {@code eventId} → 返回 {@code false}（调用方应跳过重复业务并直接返回 HTTP 200 ACK）。</li>
-     * </ul>
-     */
+    /// 【作用与原理】尝试登记一条事件 ID 的消费权：
+    /// - 首次见到该 `eventId`（或上次记录已过 1 小时窗口）→ 登记并返回 `true`（允许执行业务逻辑）；
+    /// - 窗口期内已经处理过该 `eventId` → 返回 `false`（调用方应跳过重复业务并直接返回 HTTP 200 ACK）。
     public boolean tryAcquireIdempotency(String eventId) {
         if (eventId == null || eventId.isBlank()) {
             return true;
@@ -88,9 +78,7 @@ public class EventPushGuard {
         return false;
     }
 
-    /**
-     * 【作用与原理】清空内存幂等记录，仅用于自动化测试在用例之间重置状态。
-     */
+    /// 【作用与原理】清空内存幂等记录，仅用于自动化测试在用例之间重置状态。
     public void clearIdempotencyStore() {
         processedEventIds.clear();
     }

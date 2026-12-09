@@ -6,22 +6,20 @@ import jakarta.validation.constraints.Size;
 
 import java.util.List;
 
-/**
- * 【文件定位】新增或更新项目作品的请求入参对象（sp_svc_resume_mybatis/.../dto/UpsertProjectRequest.java）
- * <p>
- * - 所属层级：简历业务微服务（纯 MyBatis 实现） -> 接口请求模型（DTO）层。
- * - 【数据流向】
- *   前端或管理后台向 {@code POST /api/v1/resume/projects} 或 {@code PUT /api/v1/resume/projects/{id}} 提交 JSON ->
- *   {@code ResumeController} 触发 {@code @Valid} 参数校验 -> {@code ResumeMybatisService} 把本对象转换成 {@code ProjectEntity} ->
- *   {@code ProjectMapper} 执行显式 SQL 插入或带乐观锁版本的更新。
- * - 【避坑提醒】
- *   即使 MyBatis 使用的是普通 Java 对象而不是 JPA 受管实体，也不能把 {@code ProjectEntity} 直接当作 Controller 入参；
- *   必须通过独立请求对象把客户端可修改的字段与服务端控制的 {@code id}、{@code version}、{@code createdAt} 隔离开，
- *   防止外部请求体伪造主键或版本号绕过乐观锁检查。
- * - 【对比学习】
- *   使用 Java 25 原生 {@code record} 直接替代旧版 Lombok {@code @Value}，并且所有字段校验规则和报错提示均与
- *   {@code sp_svc_resume_jpa} 保持完全一致。
- */
+/// 【文件定位】新增或更新项目作品的请求入参对象（sp_svc_resume_mybatis/.../dto/UpsertProjectRequest.java）
+///
+/// - 所属层级：简历业务微服务（纯 MyBatis 实现） -> 接口请求模型（DTO）层。
+/// - 【数据流向】
+///   前端或管理后台向 `POST /api/v1/resume/projects` 或 `PUT /api/v1/resume/projects/{id}` 提交 JSON ->
+///   `ResumeController` 触发 `@Valid` 参数校验 -> `ResumeMybatisService` 把本对象转换成 `ProjectEntity` ->
+///   `ProjectMapper` 执行显式 SQL 插入或带乐观锁版本的更新。
+/// - 【避坑提醒】
+///   即使 MyBatis 使用的是普通 Java 对象而不是 JPA 受管实体，也不能把 `ProjectEntity` 直接当作 Controller 入参；
+///   必须通过独立请求对象把客户端可修改的字段与服务端控制的 `id`、`version`、`createdAt` 隔离开，
+///   防止外部请求体伪造主键或版本号绕过乐观锁检查。
+/// - 【对比学习】
+///   使用 Java 25 原生 `record` 直接替代旧版 Lombok `@Value`，并且所有字段校验规则和报错提示均与
+///   `sp_svc_resume_jpa` 保持完全一致。
 public record UpsertProjectRequest(
         // 【注解】@NotBlank（Jakarta Bean Validation）：确保项目唯一标识 `slug` 不能为空白，它用于拼接前端详情页路径 `/projects/:slug`。
         @NotBlank(message = "项目标识 slug 不能为空")

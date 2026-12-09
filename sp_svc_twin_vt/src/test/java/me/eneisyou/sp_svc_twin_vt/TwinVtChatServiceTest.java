@@ -39,22 +39,20 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/**
- * 【文件定位】数字分身纯 Mockito 单元测试（sp_svc_twin_vt/.../TwinVtChatServiceTest.java）
- * <p>
- * - 所属层级：后端快速单元测试层（不启动 Spring 容器，毫秒级执行）。
- * - 【作用与原理】
- *   直接通过构造器手工组装被测服务与替身对象，快速验证 5 条核心业务路径：
- *   1. 在线问答并在 Java 25 {@link ScopedValue} 作用域中将 {@code traceId} 无参数写入 {@link TwinSessionManager} 快照；
- *   2. 开启 Redis 时通过 {@link StringRedisTemplate} + Jackson 3 {@link JsonMapper} 写入规范键 {@code twin:session:<id>}、JSON（含 {@code lastTraceId}）及 30 分钟过期时间；
- *   3. 识别面试邀约意图时调用 {@link VisitorHttpClient} 提交记录；
- *   4. Spring AI 2.0 {@link TwinResumeAiTools} 工具方法输出正确的简历摘要与关键词项目检索结果；
- *   5. 访客微服务不可达时面试邀约平滑降级为候选人邮箱指引。
- * - 【对比学习】
- *   本类专注纯业务规则、{@code ScopedValue} 读写与 JSON 序列化正确性；
- *   同目录下的 {@link TwinVtResilienceIntegrationTest} 则负责启动完整 Spring Boot 4 容器，
- *   实证检验 Spring 7 {@code @Retryable}、Resilience4j {@code @CircuitBreaker} 真实代理切面联动以及 MockMvc 端到端链路。
- */
+/// 【文件定位】数字分身纯 Mockito 单元测试（sp_svc_twin_vt/.../TwinVtChatServiceTest.java）
+///
+/// - 所属层级：后端快速单元测试层（不启动 Spring 容器，毫秒级执行）。
+/// - 【作用与原理】
+///   直接通过构造器手工组装被测服务与替身对象，快速验证 5 条核心业务路径：
+///   1. 在线问答并在 Java 25 [ScopedValue] 作用域中将 `traceId` 无参数写入 [TwinSessionManager] 快照；
+///   2. 开启 Redis 时通过 [StringRedisTemplate] + Jackson 3 [JsonMapper] 写入规范键 `twin:session:<id>`、JSON（含 `lastTraceId`）及 30 分钟过期时间；
+///   3. 识别面试邀约意图时调用 [VisitorHttpClient] 提交记录；
+///   4. Spring AI 2.0 [TwinResumeAiTools] 工具方法输出正确的简历摘要与关键词项目检索结果；
+///   5. 访客微服务不可达时面试邀约平滑降级为候选人邮箱指引。
+/// - 【对比学习】
+///   本类专注纯业务规则、`ScopedValue` 读写与 JSON 序列化正确性；
+///   同目录下的 [TwinVtResilienceIntegrationTest] 则负责启动完整 Spring Boot 4 容器，
+///   实证检验 Spring 7 `@Retryable`、Resilience4j `@CircuitBreaker` 真实代理切面联动以及 MockMvc 端到端链路。
 // 【注解】@ExtendWith(MockitoExtension.class)（来自 JUnit 5 + Mockito）：启用 Mockito 扩展，
 //   自动为标注 `@Mock` 的字段创建替身对象，并在用例结束时检查是否存在未使用的冗余打桩。
 @ExtendWith(MockitoExtension.class)

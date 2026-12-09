@@ -24,39 +24,35 @@ import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
 
-/**
- * 【文件定位】现代虚拟线程路线数字分身核心对话服务（sp_svc_twin_vt/.../service/TwinChatService.java）
- * <p>
- * - 所属层级：后端核心业务服务层（service/）。
- * - 【作用与原理】
- *   在 Java 25 虚拟线程环境下串联一次数字分身问答的 4 个核心步骤：
- *   1. <b>虚拟线程并发上限闸门</b>：通过 Spring Framework 7 零额外依赖的 {@code @ConcurrencyLimit(16)}
- *      （由 {@code TwinResilienceConfig} 的 {@code @EnableResilientMethods} 激活），把同一时刻进入外部 I/O 调用的并发虚拟线程数控制在 16 以内，
- *      多出来的虚拟线程会轻量挂起排队而不会占着操作系统线程，防止海量并发瞬间压垮下游大模型或微服务；
- *   2. <b>读取 {@link ScopedValue} 请求追踪号</b>：直接调用 {@link TwinTraceContext#currentTraceId()} 获取由控制器放入作用域的只读追踪号，
- *      把对话日志与 {@link TwinSessionManager} 写入 Redis 的快照完整串起来；
- *   3. <b>双模智能应答与跨服务调用</b>：若环境配置了真实大模型（存在 {@code ChatClient.Builder} Bean），优先交由 Spring AI 2.0 带着
- *      {@link TwinResumeAiTools} 作答；未配置密钥或调用失败时，自动切换内置规则引擎，通过受熔断与重试保护的 {@link TwinKnowledgeService} 获取简历数据；
- *      识别到面试邀约意图时，通过 {@link VisitorHttpClient} 提交邀约，失败则友好转为邮箱指引；
- *   4. <b>会话快照记录</b>：调用 {@link TwinSessionManager#recordTurn} 保存本轮问答与 {@code traceId} 并自动续期 30 分钟。
- * - 【对比学习】
- *   在传统路线 {@code sp_svc_twin_r4j} 中，因为运行在固定数量的 Tomcat 平台线程池上，入口处用 Resilience4j 的
- *   {@code @RateLimiter} + {@code @Bulkhead(SEMAPHORE)} 防止线程池被拖死；
- *   而本模块开启了 Java 25 虚拟线程，接住上万并发请求非常轻松，真正需要保护的是下游有限的接口和连接池，
- *   因此这里改用 Spring Framework 7 原生 {@code @ConcurrencyLimit(16)} 作为轻量化并发水闸。
- * - 【依赖来源】
- *   <ul>
- *     <li>{@code knowledgeService}：定义在 {@code service/TwinKnowledgeService.java}，由 Spring 扫描 {@code @Service} 并套上外层 Resilience4j 断路器与内层 Spring 7 重试代理后注入；</li>
- *     <li>{@code visitorHttpClient}：接口定义在 {@code client/VisitorHttpClient.java}，动态代理实例由 {@code config/TwinHttpClientConfig#visitorHttpClient} 注册；</li>
- *     <li>{@code sessionManager}：定义在 {@code manager/TwinSessionManager.java}，由 {@code @Component} 注册；</li>
- *     <li>{@code resumeAiTools}：定义在 {@code ai/TwinResumeAiTools.java}，由 {@code @Component} 注册；</li>
- *     <li>{@code chatClientBuilderProvider}：使用 {@link ObjectProvider} 包装的可选依赖——仅当环境引入并配置了 Gemini/OpenAI 等大模型 Starter 时才会提供实例，未配置时安全返回 {@code null}。</li>
- *   </ul>
- * - 【调用链路】
- *   {@code TwinController#chat}（在 {@code ScopedValue} 作用域内调用）→ 本服务动态代理（{@code @AuditLog} → Spring 7 {@code @ConcurrencyLimit(16)}）→
- *   {@code ChatClient} 或 {@link TwinKnowledgeService#loadResumeBundle()} + {@link VisitorHttpClient} →
- *   {@link TwinSessionManager#recordTurn} → 返回 {@link TwinChatResponseDto}。
- */
+/// 【文件定位】现代虚拟线程路线数字分身核心对话服务（sp_svc_twin_vt/.../service/TwinChatService.java）
+///
+/// - 所属层级：后端核心业务服务层（service/）。
+/// - 【作用与原理】
+///   在 Java 25 虚拟线程环境下串联一次数字分身问答的 4 个核心步骤：
+///   1. **虚拟线程并发上限闸门**：通过 Spring Framework 7 零额外依赖的 `@ConcurrencyLimit(16)`
+///      （由 `TwinResilienceConfig` 的 `@EnableResilientMethods` 激活），把同一时刻进入外部 I/O 调用的并发虚拟线程数控制在 16 以内，
+///      多出来的虚拟线程会轻量挂起排队而不会占着操作系统线程，防止海量并发瞬间压垮下游大模型或微服务；
+///   2. **读取 [ScopedValue] 请求追踪号**：直接调用 [TwinTraceContext#currentTraceId()] 获取由控制器放入作用域的只读追踪号，
+///      把对话日志与 [TwinSessionManager] 写入 Redis 的快照完整串起来；
+///   3. **双模智能应答与跨服务调用**：若环境配置了真实大模型（存在 `ChatClient.Builder` Bean），优先交由 Spring AI 2.0 带着
+///      [TwinResumeAiTools] 作答；未配置密钥或调用失败时，自动切换内置规则引擎，通过受熔断与重试保护的 [TwinKnowledgeService] 获取简历数据；
+///      识别到面试邀约意图时，通过 [VisitorHttpClient] 提交邀约，失败则友好转为邮箱指引；
+///   4. **会话快照记录**：调用 [TwinSessionManager#recordTurn] 保存本轮问答与 `traceId` 并自动续期 30 分钟。
+/// - 【对比学习】
+///   在传统路线 `sp_svc_twin_r4j` 中，因为运行在固定数量的 Tomcat 平台线程池上，入口处用 Resilience4j 的
+///   `@RateLimiter` + `@Bulkhead(SEMAPHORE)` 防止线程池被拖死；
+///   而本模块开启了 Java 25 虚拟线程，接住上万并发请求非常轻松，真正需要保护的是下游有限的接口和连接池，
+///   因此这里改用 Spring Framework 7 原生 `@ConcurrencyLimit(16)` 作为轻量化并发水闸。
+/// - 【依赖来源】
+///   - `knowledgeService`：定义在 `service/TwinKnowledgeService.java`，由 Spring 扫描 `@Service` 并套上外层 Resilience4j 断路器与内层 Spring 7 重试代理后注入；
+///   - `visitorHttpClient`：接口定义在 `client/VisitorHttpClient.java`，动态代理实例由 `config/TwinHttpClientConfig#visitorHttpClient` 注册；
+///   - `sessionManager`：定义在 `manager/TwinSessionManager.java`，由 `@Component` 注册；
+///   - `resumeAiTools`：定义在 `ai/TwinResumeAiTools.java`，由 `@Component` 注册；
+///   - `chatClientBuilderProvider`：使用 [ObjectProvider] 包装的可选依赖——仅当环境引入并配置了 Gemini/OpenAI 等大模型 Starter 时才会提供实例，未配置时安全返回 `null`。
+/// - 【调用链路】
+///   `TwinController#chat`（在 `ScopedValue` 作用域内调用）→ 本服务动态代理（`@AuditLog` → Spring 7 `@ConcurrencyLimit(16)`）→
+///   `ChatClient` 或 [TwinKnowledgeService#loadResumeBundle()] + [VisitorHttpClient] →
+///   [TwinSessionManager#recordTurn] → 返回 [TwinChatResponseDto]。
 // 【注解】@Slf4j（来自 Lombok）：生成日志对象 `log`，配合 `TwinTraceContext.currentTraceId()` 记录虚拟线程对话日志与降级告警。
 @Slf4j
 // 【注解】@Service（来自 Spring Framework）：将本类注册为业务层单例 Bean，由 Spring AOP 为它生成代理以激活 `@AuditLog` 和 Spring 7 `@ConcurrencyLimit(16)`。
@@ -82,9 +78,7 @@ public class TwinChatService {
     // 【依赖来源】可选大模型构造器提供者：接入真实大模型 Starter 时可取到实例，未配密钥时返回 null 绝不阻断服务启动
     private final ObjectProvider<ChatClient.Builder> chatClientBuilderProvider;
 
-    /**
-     * 【作用与原理】唯一构造器，Spring 启动时会自动把容器中创建好的 5 个协作 Bean 依次注入进来。
-     */
+    /// 【作用与原理】唯一构造器，Spring 启动时会自动把容器中创建好的 5 个协作 Bean 依次注入进来。
     public TwinChatService(
             TwinKnowledgeService knowledgeService,
             VisitorHttpClient visitorHttpClient,
@@ -103,12 +97,10 @@ public class TwinChatService {
     // 【分区】主对话入口与推荐提问清单
     // =========================================================================
 
-    /**
-     * 【作用与原理】在虚拟线程并发闸门保护下完成一次完整数字分身问答，自动沿用 {@code ScopedValue} 追踪号并更新 Redis 会话快照。
-     * 【数据流向】校验后的 {@link TwinChatRequest} + {@code ScopedValue} 追踪号 → 优先尝试 Spring AI 大模型，
-     * 否则调用 {@link TwinKnowledgeService#loadResumeBundle()} 按意图生成中文回答 → 如为面试邀约则调用 {@link VisitorHttpClient} →
-     * 调用 {@link TwinSessionManager#recordTurn} 保存本轮记录 → 返回 {@link TwinChatResponseDto}。
-     */
+    /// 【作用与原理】在虚拟线程并发闸门保护下完成一次完整数字分身问答，自动沿用 `ScopedValue` 追踪号并更新 Redis 会话快照。
+    /// 【数据流向】校验后的 [TwinChatRequest] + `ScopedValue` 追踪号 → 优先尝试 Spring AI 大模型，
+    /// 否则调用 [TwinKnowledgeService#loadResumeBundle()] 按意图生成中文回答 → 如为面试邀约则调用 [VisitorHttpClient] →
+    /// 调用 [TwinSessionManager#recordTurn] 保存本轮记录 → 返回 [TwinChatResponseDto]。
     // 【注解】@AuditLog（来自公共库 `ja_lib_common`）：由 `sp_lib_config/.../AuditAspect` 自动拦截统计每次问答耗时与成败状态。
     @AuditLog(module = "twin", action = "数字分身对话处理")
     // 【注解】@ConcurrencyLimit(16)（来自 Spring Framework 7）：原生零外部依赖并发限制注解（由 `TwinResilienceConfig` 上的 `@EnableResilientMethods` 激活），
@@ -178,9 +170,7 @@ public class TwinChatService {
         return new TwinChatResponseDto(answer, List.copyOf(toolsUsed), degraded);
     }
 
-    /**
-     * 【作用与原理】返回前端首屏展示的快捷推荐提问列表，返回内容与传统路线模块保持完全一致。
-     */
+    /// 【作用与原理】返回前端首屏展示的快捷推荐提问列表，返回内容与传统路线模块保持完全一致。
     public List<String> getSuggestions() {
         return List.of(
                 "介绍一下核心工作经历与技术背景",

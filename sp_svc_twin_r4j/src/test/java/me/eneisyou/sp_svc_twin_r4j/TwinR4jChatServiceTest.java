@@ -38,18 +38,16 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/**
- * 【文件定位】{@code sp_svc_twin_r4j} 纯 Mockito 单元测试（sp_svc_twin_r4j/.../TwinR4jChatServiceTest.java）
- * <p>
- * - 所属层级：测试金字塔最底层 —— 零 Spring 容器、毫秒级运行的纯业务单元测试。
- * - 【作用与原理】
- *   直接通过构造器手工组装 {@link TwinKnowledgeService}、{@link TwinSessionManager}、{@link TwinResumeAiTools} 和
- *   {@link TwinChatService}，快速验证问答分支路由、面试邀约调用与降级、Spring AI {@code @Tool} 输出，
- *   以及开启 Redis 时 {@code StringRedisTemplate} + Jackson 3 的规范键写入和 30 分钟 TTL 续期。
- * - 【对比学习】
- *   本类不启动 Spring 容器，所以不触发 Resilience4j 的 AOP 切面，专注快速测纯业务逻辑；
- *   同目录下的 {@link TwinR4jResilienceIntegrationTest} 则启动真实 Spring 容器，专门验证断路器、重试和限流代理的真实拦截效果。
- */
+/// 【文件定位】`sp_svc_twin_r4j` 纯 Mockito 单元测试（sp_svc_twin_r4j/.../TwinR4jChatServiceTest.java）
+///
+/// - 所属层级：测试金字塔最底层 —— 零 Spring 容器、毫秒级运行的纯业务单元测试。
+/// - 【作用与原理】
+///   直接通过构造器手工组装 [TwinKnowledgeService]、[TwinSessionManager]、[TwinResumeAiTools] 和
+///   [TwinChatService]，快速验证问答分支路由、面试邀约调用与降级、Spring AI `@Tool` 输出，
+///   以及开启 Redis 时 `StringRedisTemplate` + Jackson 3 的规范键写入和 30 分钟 TTL 续期。
+/// - 【对比学习】
+///   本类不启动 Spring 容器，所以不触发 Resilience4j 的 AOP 切面，专注快速测纯业务逻辑；
+///   同目录下的 [TwinR4jResilienceIntegrationTest] 则启动真实 Spring 容器，专门验证断路器、重试和限流代理的真实拦截效果。
 // 【注解】@ExtendWith(MockitoExtension.class)（来自 JUnit 5 + Mockito）：启用 Mockito 扩展，自动创建下方 `@Mock` 替身并在用例结束时检查多余打桩。
 @ExtendWith(MockitoExtension.class)
 class TwinR4jChatServiceTest {

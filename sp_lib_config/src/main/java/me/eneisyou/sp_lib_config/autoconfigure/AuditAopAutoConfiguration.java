@@ -8,24 +8,20 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 
-/**
- * 【文件定位】AOP 操作审计自动配置类（sp_lib_config/.../autoconfigure/AuditAopAutoConfiguration.java）
- * <p>
- * - 所属层级：后端基础设施公共库 -> Spring Boot 4 自动配置层。
- * - 【作用与原理】
- *   在全部 8 个微服务启动时，只要同时满足 3 个条件：① 当前服务引入了 AspectJ 依赖；
- *   ② 配置文件没有把审计开关设成 {@code false}；③ 当前服务自己没有定义替代的 {@code AuditAspect} Bean，
- *   本配置类就会自动把 {@link AuditAspect} 注册进 Spring 容器，让 {@code @AuditLog} 注解开箱即用。
- * - 【规则级别】[架构取舍] 之所以把审计配置拆成独立的 {@code AuditAopAutoConfiguration}，而不是和
- *   {@link WebCommonAutoConfiguration} 合并成一个大类，是因为“审计切面”并不依赖 Servlet Web 环境；
- *   拆分后，哪怕将来新增一个非 Web 的定时任务服务，也能照常启用 {@code @AuditLog} 而不会因为缺少 Tomcat 被连带跳过。
- * - 【调用链路】
- *   <ul>
- *     <li>自动发现入口：{@code src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports}；</li>
- *     <li>配置开关项：各微服务 {@code application.yaml} 中的 {@code me.eneisyou.sp-lib-config.audit.enabled}；</li>
- *     <li>自动化测试：{@code sp_lib_config/.../AutoConfigurationTest#shouldConditionallyRegisterAuditAspect}。</li>
- *   </ul>
- */
+/// 【文件定位】AOP 操作审计自动配置类（sp_lib_config/.../autoconfigure/AuditAopAutoConfiguration.java）
+///
+/// - 所属层级：后端基础设施公共库 -> Spring Boot 4 自动配置层。
+/// - 【作用与原理】
+///   在全部 8 个微服务启动时，只要同时满足 3 个条件：① 当前服务引入了 AspectJ 依赖；
+///   ② 配置文件没有把审计开关设成 `false`；③ 当前服务自己没有定义替代的 `AuditAspect` Bean，
+///   本配置类就会自动把 [AuditAspect] 注册进 Spring 容器，让 `@AuditLog` 注解开箱即用。
+/// - 【规则级别】`[架构取舍]` 之所以把审计配置拆成独立的 `AuditAopAutoConfiguration`，而不是和
+///   [WebCommonAutoConfiguration] 合并成一个大类，是因为“审计切面”并不依赖 Servlet Web 环境；
+///   拆分后，哪怕将来新增一个非 Web 的定时任务服务，也能照常启用 `@AuditLog` 而不会因为缺少 Tomcat 被连带跳过。
+/// - 【调用链路】
+///   - 自动发现入口：`src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`；
+///   - 配置开关项：各微服务 `application.yaml` 中的 `me.eneisyou.sp-lib-config.audit.enabled`；
+///   - 自动化测试：`sp_lib_config/.../AutoConfigurationTest#shouldConditionallyRegisterAuditAspect`。
 // 【注解】@AutoConfiguration（来自 Spring Boot 3/4）：标记这是一个供自动配置机制发现的配置类。
 // 【作用与原理】它默认关闭了配置类内部方法互调的 CGLIB 代理（`proxyBeanMethods = false`），启动更快、占内存更少，也更利于 GraalVM AOT 提前编译。
 // 【规则级别】[框架强制] 必须同时把本类的全限定名写进 `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`，下游服务才会自动加载它。
@@ -43,11 +39,9 @@ public class AuditAopAutoConfiguration {
     // 【分区】审计切面默认 Bean 注册方法
     // =========================================================================
 
-    /**
-     * 【作用与原理】创建默认的 {@link AuditAspect} 实例并放进 Spring 容器。
-     * 【依赖来源】{@link AuditAspect} 类型定义在 {@code sp_lib_config/.../aspect/AuditAspect.java}，
-     * 它的默认运行实例就是在这里通过 {@code new AuditAspect()} 创建并注册的。
-     */
+    /// 【作用与原理】创建默认的 [AuditAspect] 实例并放进 Spring 容器。
+    /// 【依赖来源】[AuditAspect] 类型定义在 `sp_lib_config/.../aspect/AuditAspect.java`，
+    /// 它的默认运行实例就是在这里通过 `new AuditAspect()` 创建并注册的。
     // 【注解】@Bean（来自 Spring Framework）：告诉 Spring 调用本方法，并把返回的 `AuditAspect` 对象以单例形式放进 IoC 容器（Bean 名称默认为方法名 `auditAspect`）。
     @Bean
     // 【注解】@ConditionalOnMissingBean（来自 Spring Boot）：仅当容器里还没有任何 `AuditAspect` 类型的 Bean 时才执行本方法。

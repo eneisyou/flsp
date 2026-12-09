@@ -1,20 +1,20 @@
-# ==============================================================================
-# 【文件定位】阿里云按需 VPC 与可选托管 RDS PostgreSQL / Redis 编排（infra/aliyun/network_and_data.tf）
-# ------------------------------------------------------------------------------
-# - 所属层级：基础设施即代码层（IaC）-> 网络与可选数据底座。
-# - 【作用与原理】
-#   与 `infra/gcp/network_and_data.tf` 100% 镜像对称：
-#   1. 仅当 `enable_managed_postgres = true` 或 `enable_managed_redis = true` 时才自动创建专有网络 VPC、
-#      可用区交换机 VSwitch 与安全组，避免在“零成本纯 FC 3.0 + 外置免费库”模式下创建多余网络资源；
-#   2. 开启 `enable_managed_postgres = true`：创建阿里云 RDS PostgreSQL + `eneisyou_db` 数据库 + `alicloud_rds_account`
-#      高权限账号，并把内网连接串自动注入到 4 个连库 FC 3.0 函数；
-#   3. 开启 `enable_managed_redis = true`：创建阿里云托管 Redis（Tair 社区版）并把内网地址、密码以及
-#      `SPRING_CACHE_TYPE=redis` / `REDIS_ENABLED=true` / `HEALTH_REDIS_ENABLED=true` 注入到简历与 AI 函数。
-# - 【避坑提醒】
-#   1. 首次建出全新云端 PostgreSQL 空库后，请通过阿里云 DMS 或 psql 执行一次 `docker/postgres/init-schemas.sql`
-#      创建 `resume` 与 `visitor` Schema；随后 Liquibase 会在函数首次启动时自动建表；
-#   2. 使用 `alicloud_rds_account` 替代已废弃的 `alicloud_db_account`，紧跟新版 Provider 规范。
-# ==============================================================================
+// ==============================================================================
+// 【文件定位】阿里云按需 VPC 与可选托管 RDS PostgreSQL / Redis 编排（infra/aliyun/network_and_data.tf）
+// ------------------------------------------------------------------------------
+// - 所属层级：基础设施即代码层（IaC）-> 网络与可选数据底座。
+// - 【作用与原理】
+//   与 `infra/gcp/network_and_data.tf` 100% 镜像对称：
+//   1. 仅当 `enable_managed_postgres = true` 或 `enable_managed_redis = true` 时才自动创建专有网络 VPC、
+//      可用区交换机 VSwitch 与安全组，避免在“零成本纯 FC 3.0 + 外置免费库”模式下创建多余网络资源；
+//   2. 开启 `enable_managed_postgres = true`：创建阿里云 RDS PostgreSQL + `eneisyou_db` 数据库 + `alicloud_rds_account`
+//      高权限账号，并把内网连接串自动注入到 4 个连库 FC 3.0 函数；
+//   3. 开启 `enable_managed_redis = true`：创建阿里云托管 Redis（Tair 社区版）并把内网地址、密码以及
+//      `SPRING_CACHE_TYPE=redis` / `REDIS_ENABLED=true` / `HEALTH_REDIS_ENABLED=true` 注入到简历与 AI 函数。
+// - 【避坑提醒】
+//   1. 首次建出全新云端 PostgreSQL 空库后，请通过阿里云 DMS 或 psql 执行一次 `docker/postgres/init-schemas.sql`
+//      创建 `resume` 与 `visitor` Schema；随后 Liquibase 会在函数首次启动时自动建表；
+//   2. 使用 `alicloud_rds_account` 替代已废弃的 `alicloud_db_account`，紧跟新版 Provider 规范。
+// ==============================================================================
 
 data "alicloud_caller_identity" "current" {}
 
@@ -26,9 +26,9 @@ locals {
   use_private_vpc = var.enable_managed_postgres || var.enable_managed_redis
 }
 
-# ------------------------------------------------------------------------------
-# 【分区】一、按需创建专有网络 VPC、交换机 VSwitch 与安全组
-# ------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------
+// 【分区】一、按需创建专有网络 VPC、交换机 VSwitch 与安全组
+// ------------------------------------------------------------------------------
 
 resource "alicloud_vpc" "main" {
   count = local.use_private_vpc ? 1 : 0
@@ -54,9 +54,9 @@ resource "alicloud_security_group" "main" {
   description         = "供阿里云函数计算 FC 3.0 内网访问托管 RDS PostgreSQL 与 Redis。"
 }
 
-# ------------------------------------------------------------------------------
-# 【分区】二、可选托管 RDS PostgreSQL（默认关闭防产生月费）
-# ------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------
+// 【分区】二、可选托管 RDS PostgreSQL（默认关闭防产生月费）
+// ------------------------------------------------------------------------------
 
 resource "random_password" "managed_postgres" {
   count = var.enable_managed_postgres && var.postgres_password == "" ? 1 : 0
@@ -106,9 +106,9 @@ resource "alicloud_db_database" "app_db" {
   depends_on = [alicloud_rds_account.app_user]
 }
 
-# ------------------------------------------------------------------------------
-# 【分区】三、可选托管 Redis / Tair（默认关闭防产生月费）
-# ------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------
+// 【分区】三、可选托管 Redis / Tair（默认关闭防产生月费）
+// ------------------------------------------------------------------------------
 
 resource "random_password" "managed_redis" {
   count = var.enable_managed_redis && var.redis_password == "" ? 1 : 0
@@ -139,9 +139,9 @@ resource "alicloud_kvstore_instance" "redis" {
   security_ips     = ["10.30.0.0/16"]
 }
 
-# ------------------------------------------------------------------------------
-# 【分区】四、自动汇总最终注入 FC 3.0 函数的数据库与 Redis 环境变量
-# ------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------
+// 【分区】四、自动汇总最终注入 FC 3.0 函数的数据库与 Redis 环境变量
+// ------------------------------------------------------------------------------
 
 locals {
   pg_host     = var.enable_managed_postgres ? alicloud_db_instance.postgres[0].connection_string : var.external_postgres_host

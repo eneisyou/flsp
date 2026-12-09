@@ -28,20 +28,16 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * 【文件定位】纯 JPA 版访客微服务真实 PostgreSQL 17 容器与双云 HTTP Push 集成测试（sp_svc_visitor_jpa/src/integrationTest/java/.../VisitorJpaSystemIntegrationTest.java）
- * <p>
- * - 所属层级：Gradle {@code jvm-test-suite} 独立集成测试套件（{@code src/integrationTest/java}）。
- * - 【作用与原理】
- *   在真实 {@code postgres:17-alpine} 容器上验证 H2 内存库无法完全模拟的生产级核心链路：
- *   <ol>
- *     <li>Liquibase 建表迁移 + Hibernate {@code ddl-auto: validate} 在真实 PostgreSQL 17 引擎上零偏差通过；</li>
- *     <li>数据库级原子 {@code UPDATE like_count = like_count + 1} 点赞递增；</li>
- *     <li>{@code Propagation.REQUIRES_NEW} 独立审计子事务在真实 PostgreSQL 连接池下独立提交（外层主事务因 429 限流回滚时审计记录依然保留）；</li>
- *     <li>Serverless 入站端点 {@code POST /internal/events/visitor-invite} 对谷歌云 Pub/Sub Base64 信封、阿里云 EventBridge 信封、
- *         非法令牌 401 拦截以及相同 {@code eventId} 幂等去重的端到端校验。</li>
- *   </ol>
- */
+/// 【文件定位】纯 JPA 版访客微服务真实 PostgreSQL 17 容器与双云 HTTP Push 集成测试（sp_svc_visitor_jpa/src/integrationTest/java/.../VisitorJpaSystemIntegrationTest.java）
+///
+/// - 所属层级：Gradle `jvm-test-suite` 独立集成测试套件（`src/integrationTest/java`）。
+/// - 【作用与原理】
+///   在真实 `postgres:17-alpine` 容器上验证 H2 内存库无法完全模拟的生产级核心链路：
+///   1. Liquibase 建表迁移 + Hibernate `ddl-auto: validate` 在真实 PostgreSQL 17 引擎上零偏差通过；
+///   2. 数据库级原子 `UPDATE like_count = like_count + 1` 点赞递增；
+///   3. `Propagation.REQUIRES_NEW` 独立审计子事务在真实 PostgreSQL 连接池下独立提交（外层主事务因 429 限流回滚时审计记录依然保留）；
+///   4. Serverless 入站端点 `POST /internal/events/visitor-invite` 对谷歌云 Pub/Sub Base64 信封、阿里云 EventBridge 信封、
+///      非法令牌 401 拦截以及相同 `eventId` 幂等去重的端到端校验。
 // 【注解】@SpringBootTest（来自 Spring Boot Test）：加载生产默认配置（开启 ddl-auto: validate），仅覆写限流阈值与内部 Push 校验口令便于测试断言。
 @SpringBootTest(properties = {
         "me.eneisyou.sp-svc-visitor.rate-limit-per-minute=2",

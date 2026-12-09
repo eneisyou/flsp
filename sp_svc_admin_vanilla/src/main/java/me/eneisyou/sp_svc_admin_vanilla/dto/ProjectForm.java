@@ -9,19 +9,17 @@ import lombok.Setter;
 import java.util.Arrays;
 import java.util.List;
 
-/**
- * 【文件定位】新建作品集项目表单数据模型（sp_svc_admin_vanilla/.../dto/ProjectForm.java）
- * <p>
- * - 所属层级：后端 Web 视图表单对象层（dto/）。
- * - 【作用与原理】
- *   专门用于接收 {@code templates/projects/form.html} 页面提交的新建项目表单数据、执行 Jakarta Bean Validation 字段校验，
- *   并在校验不通过时原样回显用户输入和字段级红字错误。
- *   同时负责把页面友好的输入形式转换成下游接口需要的结构化格式：管理员只需在单个文本框里输入英文逗号分隔的技术栈字符串
- *   （{@code techStackText}），校验通过后由 {@link #toPayload()} 拆分成去空白后的 {@code List<String>} 装入 {@link ProjectCreatePayload}。
- * - 【数据流向】
- *   浏览器填写 {@code projects/form.html} 并提交 {@code POST /admin/projects} → Spring MVC 填充 {@code ProjectForm} 并执行 {@code @Valid} 校验 →
- *   若有错则退回表单页原地标红；若无错则经 {@link #toPayload()} 构造 {@link ProjectCreatePayload} 发往 {@code ResumeAdminClient#createProject}。
- */
+/// 【文件定位】新建作品集项目表单数据模型（sp_svc_admin_vanilla/.../dto/ProjectForm.java）
+///
+/// - 所属层级：后端 Web 视图表单对象层（dto/）。
+/// - 【作用与原理】
+///   专门用于接收 `templates/projects/form.html` 页面提交的新建项目表单数据、执行 Jakarta Bean Validation 字段校验，
+///   并在校验不通过时原样回显用户输入和字段级红字错误。
+///   同时负责把页面友好的输入形式转换成下游接口需要的结构化格式：管理员只需在单个文本框里输入英文逗号分隔的技术栈字符串
+///   （`techStackText`），校验通过后由 [#toPayload()] 拆分成去空白后的 `List<String>` 装入 [ProjectCreatePayload]。
+/// - 【数据流向】
+///   浏览器填写 `projects/form.html` 并提交 `POST /admin/projects` → Spring MVC 填充 `ProjectForm` 并执行 `@Valid` 校验 →
+///   若有错则退回表单页原地标红；若无错则经 [#toPayload()] 构造 [ProjectCreatePayload] 发往 `ResumeAdminClient#createProject`。
 // 【注解】@Getter（来自 Lombok）：编译期自动生成全部字段的 getter 方法，供 Thymeleaf 模板渲染空白输入框以及校验失败时回显已填内容。
 @Getter
 // 【注解】@Setter（来自 Lombok）：编译期自动生成全部字段的 setter 方法，供 Spring MVC 把浏览器提交的表单参数逐项写入对应属性。
@@ -90,9 +88,7 @@ public class ProjectForm {
     // 【分区】二、转换为发往下游简历服务的不可变请求载荷
     // =========================================================================
 
-    /**
-     * 【作用与原理】把单行逗号分隔的技术栈文本清洗、去空白、过滤空串后转为 {@code List<String>}，再打包成不可变的 {@link ProjectCreatePayload}。
-     */
+    /// 【作用与原理】把单行逗号分隔的技术栈文本清洗、去空白、过滤空串后转为 `List<String>`，再打包成不可变的 [ProjectCreatePayload]。
     public ProjectCreatePayload toPayload() {
         List<String> techStack = (techStackText == null || techStackText.isBlank())
                 ? List.of()

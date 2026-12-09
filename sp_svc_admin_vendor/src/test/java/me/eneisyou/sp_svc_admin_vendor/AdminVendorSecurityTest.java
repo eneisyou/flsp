@@ -35,23 +35,21 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * 【文件定位】{@code sp_svc_admin_vendor} 安全防线、HTMX 局部碎片与 Spring 7 {@code @Retryable} 端到端集成测试
- * <p>
- * - 所属层级：自动化集成测试层（src/test/java）。
- * - 【作用与原理】
- *   在不启动外部下游微服务的隔离测试环境中，组合使用 {@link MockMvc}、真实 {@code AdminSecurityConfig} 过滤链、
- *   真实 Thymeleaf 模板引擎和真实 {@code AdminResilienceConfig} 重试代理，覆盖验证六项关键能力：
- *   1. 未登录请求被 302 跳转至 {@code /admin/login}，且登录页和本地静态文件匿名可访问；
- *   2. 角色权限边界：{@code USER} 角色访问管理页返回 403，{@code ADMIN} 角色能完整渲染公共母版与仪表盘模板；
- *   3. CSRF 防护：漏传 CSRF 令牌返回 403，通过 {@code .with(csrf())} 携带合法令牌后正常提交并走 PRG 重定向；
- *   4. HTMX 单行局部替换：携带 {@code HX-Request: true} 审核留言时只返回单个 {@code <tr>} 碎片，不包含 {@code <html>} 或 {@code <!DOCTYPE}；
- *   5. HTMX 局部删除：携带 {@code HX-Request: true} 删除留言返回 {@code 200 OK} 空响应体；
- *   6. Spring Framework 7 原生 {@code @Retryable}：下游首次抛异常后自动重试并成功渲染页面。
- * - 【依赖来源】
- *   本类通过 {@code @MockitoBean} 把 {@code AdminHttpClientConfig} 创建的真实 {@link ResumeAdminClient} 与
- *   {@link VisitorAdminClient} 代理替换为可控 Mockito 替身，使所有断言可以离线稳定运行。
- */
+/// 【文件定位】`sp_svc_admin_vendor` 安全防线、HTMX 局部碎片与 Spring 7 `@Retryable` 端到端集成测试
+///
+/// - 所属层级：自动化集成测试层（src/test/java）。
+/// - 【作用与原理】
+///   在不启动外部下游微服务的隔离测试环境中，组合使用 [MockMvc]、真实 `AdminSecurityConfig` 过滤链、
+///   真实 Thymeleaf 模板引擎和真实 `AdminResilienceConfig` 重试代理，覆盖验证六项关键能力：
+///   1. 未登录请求被 302 跳转至 `/admin/login`，且登录页和本地静态文件匿名可访问；
+///   2. 角色权限边界：`USER` 角色访问管理页返回 403，`ADMIN` 角色能完整渲染公共母版与仪表盘模板；
+///   3. CSRF 防护：漏传 CSRF 令牌返回 403，通过 `.with(csrf())` 携带合法令牌后正常提交并走 PRG 重定向；
+///   4. HTMX 单行局部替换：携带 `HX-Request: true` 审核留言时只返回单个 `<tr>` 碎片，不包含 `<html>` 或 `<!DOCTYPE`；
+///   5. HTMX 局部删除：携带 `HX-Request: true` 删除留言返回 `200 OK` 空响应体；
+///   6. Spring Framework 7 原生 `@Retryable`：下游首次抛异常后自动重试并成功渲染页面。
+/// - 【依赖来源】
+///   本类通过 `@MockitoBean` 把 `AdminHttpClientConfig` 创建的真实 [ResumeAdminClient] 与
+///   [VisitorAdminClient] 代理替换为可控 Mockito 替身，使所有断言可以离线稳定运行。
 // 【注解】@SpringBootTest（来自 Spring Boot Test）：启动完整应用上下文，加载真实安全过滤链、Thymeleaf 模板引擎和 @Retryable 代理。
 @SpringBootTest
 class AdminVendorSecurityTest {

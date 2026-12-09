@@ -1,27 +1,27 @@
-# ==============================================================================
-# 【文件定位】谷歌云 Artifact Registry 与双层 Cloud Run v2 微服务编排（infra/gcp/services.tf）
-# ------------------------------------------------------------------------------
-# - 所属层级：基础设施即代码层（IaC）-> 镜像仓库与 Serverless 计算底座。
-# - 【作用与原理】
-#   1. 创建 Google Artifact Registry（GAR）Docker 私有镜像仓，承接 `.github/workflows/cd.yaml`
-#      从 GHCR 同步过来的已验真 `linux/amd64` GraalVM 原生镜像；
-#   2. 把 8 个微服务按真实调用依赖拆为两层声明，彻底杜绝 Terraform 循环依赖报错：
-#      * **第 1 层（`core_services` 叶子数据服务）**：`sp_svc_resume_{jpa,mybatis}`、`sp_svc_visitor_{jpa,mybatis}`，
-#        不依赖其他微服务 URL，直连 PostgreSQL（及可选 Redis）；
-#      * **第 2 层（`edge_services` 聚合与后台服务）**：`sp_svc_twin_{r4j,vt}`、`sp_svc_admin_{vendor,vanilla}`，
-#        直接引用第 1 层产出的真实 `.uri`，自动注入 `RESUME_SERVICE_URL` 与 `VISITOR_SERVICE_URL`！
-#   3. 所有服务均配置 `min_instance_count = 0`（无访问缩容到 0 不收计算费）与 `/actuator/health` 启动探针；
-#      并统一自动注入 `MESSAGING_PROVIDER=gcp-pubsub`、`CORS_ALLOWED_ORIGINS` 与 `ADMIN_COOKIE_SECURE=true`。
-# - 【避坑提醒（Terraform 与 cd.yaml 防打架黄金法则）】
-#   两个 `google_cloud_run_v2_service` 资源上均显式写了 `lifecycle { ignore_changes = [template[0].containers[0].image] }`！
-#   这样首次 `terraform apply` 用占位镜像建好服务骨架与环境变量后，日常发版由 `cd.yaml` 通过
-#   `gcloud run services update --image=...` 滚动替换新镜像；未来再用 Terraform 调内存或加环境变量时，
-#   绝不会把刚刚上线的业务镜像回滚成占位镜像！
-# ==============================================================================
+// ==============================================================================
+// 【文件定位】谷歌云 Artifact Registry 与双层 Cloud Run v2 微服务编排（infra/gcp/services.tf）
+// ------------------------------------------------------------------------------
+// - 所属层级：基础设施即代码层（IaC）-> 镜像仓库与 Serverless 计算底座。
+// - 【作用与原理】
+//   1. 创建 Google Artifact Registry（GAR）Docker 私有镜像仓，承接 `.github/workflows/cd.yaml`
+//      从 GHCR 同步过来的已验真 `linux/amd64` GraalVM 原生镜像；
+//   2. 把 8 个微服务按真实调用依赖拆为两层声明，彻底杜绝 Terraform 循环依赖报错：
+//      * **第 1 层（`core_services` 叶子数据服务）**：`sp_svc_resume_{jpa,mybatis}`、`sp_svc_visitor_{jpa,mybatis}`，
+//        不依赖其他微服务 URL，直连 PostgreSQL（及可选 Redis）；
+//      * **第 2 层（`edge_services` 聚合与后台服务）**：`sp_svc_twin_{r4j,vt}`、`sp_svc_admin_{vendor,vanilla}`，
+//        直接引用第 1 层产出的真实 `.uri`，自动注入 `RESUME_SERVICE_URL` 与 `VISITOR_SERVICE_URL`！
+//   3. 所有服务均配置 `min_instance_count = 0`（无访问缩容到 0 不收计算费）与 `/actuator/health` 启动探针；
+//      并统一自动注入 `MESSAGING_PROVIDER=gcp-pubsub`、`CORS_ALLOWED_ORIGINS` 与 `ADMIN_COOKIE_SECURE=true`。
+// - 【避坑提醒（Terraform 与 cd.yaml 防打架黄金法则）】
+//   两个 `google_cloud_run_v2_service` 资源上均显式写了 `lifecycle { ignore_changes = [template[0].containers[0].image] }`！
+//   这样首次 `terraform apply` 用占位镜像建好服务骨架与环境变量后，日常发版由 `cd.yaml` 通过
+//   `gcloud run services update --image=...` 滚动替换新镜像；未来再用 Terraform 调内存或加环境变量时，
+//   绝不会把刚刚上线的业务镜像回滚成占位镜像！
+// ==============================================================================
 
-# ------------------------------------------------------------------------------
-# 【分区】一、Google Artifact Registry（GAR）容器镜像仓库
-# ------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------
+// 【分区】一、Google Artifact Registry（GAR）容器镜像仓库
+// ------------------------------------------------------------------------------
 
 resource "google_artifact_registry_repository" "services" {
   location      = var.region
@@ -32,14 +32,14 @@ resource "google_artifact_registry_repository" "services" {
   depends_on = [google_project_service.enabled_apis]
 }
 
-# ------------------------------------------------------------------------------
-# 【分区】二、两层微服务元数据与动态环境变量拼装（无循环依赖）
-# ------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------
+// 【分区】二、两层微服务元数据与动态环境变量拼装（无循环依赖）
+// ------------------------------------------------------------------------------
 
 locals {
   enabled_service_set = toset(var.enabled_services)
 
-  # 第 1 层：无下游微服务 HTTP 依赖的核心数据服务
+  // 第 1 层：无下游微服务 HTTP 依赖的核心数据服务
   core_service_specs = {
     sp_svc_resume_jpa = {
       service_name = "sp-svc-resume-jpa"
@@ -63,7 +63,7 @@ locals {
     }
   }
 
-  # 第 2 层：依赖第 1 层服务 URL 的 AI 数字分身与管理后台服务
+  // 第 2 层：依赖第 1 层服务 URL 的 AI 数字分身与管理后台服务
   edge_service_specs = {
     sp_svc_twin_r4j = {
       service_name   = "sp-svc-twin-r4j"
@@ -105,7 +105,7 @@ locals {
     if contains(local.enabled_service_set, k)
   }
 
-  # 为第 1 层服务按需注入 JDBC 数据源、Liquibase 生产模式、Redis、CORS 与 GCP Pub/Sub 环境变量
+  // 为第 1 层服务按需注入 JDBC 数据源、Liquibase 生产模式、Redis、CORS 与 GCP Pub/Sub 环境变量
   core_service_envs = {
     for k, v in local.active_core_services : k => merge(
       {
@@ -129,9 +129,9 @@ locals {
   }
 }
 
-# ------------------------------------------------------------------------------
-# 【分区】三、第 1 层核心微服务（resume_* / visitor_*）Cloud Run v2
-# ------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------
+// 【分区】三、第 1 层核心微服务（resume_* / visitor_*）Cloud Run v2
+// ------------------------------------------------------------------------------
 
 resource "google_cloud_run_v2_service" "core_services" {
   for_each = local.active_core_services
@@ -149,7 +149,7 @@ resource "google_cloud_run_v2_service" "core_services" {
       max_instance_count = var.cloud_run_max_instances
     }
 
-    # 【作用与原理】仅在开启云托管 Cloud SQL / Memorystore 时挂上 Direct VPC Egress（纯内网直连且免额外 Connector 固定月费）
+    // 【作用与原理】仅在开启云托管 Cloud SQL / Memorystore 时挂上 Direct VPC Egress（纯内网直连且免额外 Connector 固定月费）
     dynamic "vpc_access" {
       for_each = local.use_private_vpc ? [1] : []
       content {
@@ -199,7 +199,7 @@ resource "google_cloud_run_v2_service" "core_services" {
   }
 
   lifecycle {
-    # 【规则级别】[工程规范] 忽略由 cd.yaml 滚动发布更新的镜像版本，彻底杜绝 Terraform 与 CD 互相覆盖！
+    // 【规则级别】[工程规范] 忽略由 cd.yaml 滚动发布更新的镜像版本，彻底杜绝 Terraform 与 CD 互相覆盖！
     ignore_changes = [
       template[0].containers[0].image,
       client,
@@ -223,9 +223,9 @@ resource "google_cloud_run_v2_service_iam_member" "core_public_invoker" {
   member   = "allUsers"
 }
 
-# ------------------------------------------------------------------------------
-# 【分区】四、第 2 层聚合与管理后台微服务（twin_* / admin_*）Cloud Run v2
-# ------------------------------------------------------------------------------
+// ------------------------------------------------------------------------------
+// 【分区】四、第 2 层聚合与管理后台微服务（twin_* / admin_*）Cloud Run v2
+// ------------------------------------------------------------------------------
 
 locals {
   edge_service_envs = {

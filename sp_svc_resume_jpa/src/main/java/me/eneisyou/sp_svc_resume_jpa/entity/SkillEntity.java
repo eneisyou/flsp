@@ -11,23 +11,21 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.ToString;
 
-/**
- * 【文件定位】技能矩阵 Spring Data JPA 实体类（sp_svc_resume_jpa/.../entity/SkillEntity.java）
- * <p>
- * - 所属层级：持久层数据库实体（映射物理表 {@code resume.t_skill}）。
- * - 【对比学习】
- *   在早期的混合版简历服务中，{@code t_skill} 表曾由 MyBatis 单独操作；拆分成对照双服务后，
- *   本服务保持 100% 纯 Spring Data JPA，因此用本实体类搭配 {@link me.eneisyou.sp_svc_resume_jpa.repository.SkillRepository}
- *   在纯 JPA + JPQL 体系内完成技能增删改查、多条件可选筛选与分类聚合统计，
- *   与 {@code sp_svc_resume_mybatis} 中的 {@code SkillEntity} + {@code SkillMapper} 形成一一对应。
- * - 【调用链路】
- *   物理表由 Liquibase {@code 001-init-resume-schema.yaml} 创建 ->
- *   {@code SkillRepository} 读写本实体 -> {@code ResumeJpaService} 转换为不可变的 {@code SkillDto} 对外输出。
- * - 【避坑提醒】
- *   本类是 JPA 实体，严禁使用 Lombok {@code @Data}，必须显式组合 {@code @Getter}、{@code @Setter}、{@code @ToString}
- *   和 {@code @EqualsAndHashCode(onlyExplicitlyIncluded = true)} 并只在主键 {@code id} 上加 {@code @EqualsAndHashCode.Include}，
- *   防止修改技能熟练度或名称后实体在集合里的哈希值发生变化。
- */
+/// 【文件定位】技能矩阵 Spring Data JPA 实体类（sp_svc_resume_jpa/.../entity/SkillEntity.java）
+///
+/// - 所属层级：持久层数据库实体（映射物理表 `resume.t_skill`）。
+/// - 【对比学习】
+///   在早期的混合版简历服务中，`t_skill` 表曾由 MyBatis 单独操作；拆分成对照双服务后，
+///   本服务保持 100% 纯 Spring Data JPA，因此用本实体类搭配 [me.eneisyou.sp_svc_resume_jpa.repository.SkillRepository]
+///   在纯 JPA + JPQL 体系内完成技能增删改查、多条件可选筛选与分类聚合统计，
+///   与 `sp_svc_resume_mybatis` 中的 `SkillEntity` + `SkillMapper` 形成一一对应。
+/// - 【调用链路】
+///   物理表由 Liquibase `001-init-resume-schema.yaml` 创建 ->
+///   `SkillRepository` 读写本实体 -> `ResumeJpaService` 转换为不可变的 `SkillDto` 对外输出。
+/// - 【避坑提醒】
+///   本类是 JPA 实体，严禁使用 Lombok `@Data`，必须显式组合 `@Getter`、`@Setter`、`@ToString`
+///   和 `@EqualsAndHashCode(onlyExplicitlyIncluded = true)` 并只在主键 `id` 上加 `@EqualsAndHashCode.Include`，
+///   防止修改技能熟练度或名称后实体在集合里的哈希值发生变化。
 // 【注解】@Getter（来自 Lombok）：编译期自动生成所有技能字段的 getter 方法，避开 `@Data` 在 JPA 实体上的判等隐患。
 @Getter
 // 【注解】@Setter（来自 Lombok）：编译期自动生成所有字段的 setter 方法，方便 `ResumeJpaService` 修改受管实体后触发 Hibernate 脏检查。

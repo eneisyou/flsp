@@ -40,24 +40,20 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.when;
 
-/**
- * 【文件定位】现代 SSR 管理后台 Playwright for Java 真实浏览器端到端集成测试（sp_svc_admin_vendor/src/integrationTest/java/.../AdminVendorPlaywrightIT.java）
- * <p>
- * - 所属层级：Gradle {@code jvm-test-suite} 独立集成测试套件（{@code src/integrationTest/java}），零 Node.js、纯 Java 25 + JUnit 5 驱动真实 Chromium。
- * - 【作用与原理】
- *   本测试同时支持两种运行模式，一份代码复用在 CI 与 CD 两个阶段：
- *   <ol>
- *     <li><b>独立集成模式（默认，未设置 {@code ADMIN_URL} 环境变量）</b>：
- *         由 {@code @SpringBootTest(RANDOM_PORT)} 在随机端口拉起真实 Tomcat + Spring Security 7 + Thymeleaf +
- *         Tailwind/HTMX/Alpine 静态资产，并用有状态内存列表支撑 {@code @MockitoBean} 下游客户端，在 CI 阶段秒级验证整条浏览器交互；</li>
- *     <li><b>全栈容器联调模式（CD 流水线设置 {@code ADMIN_URL}、{@code VISITOR_API_URL}、{@code RESUME_API_URL}）</b>：
- *         直接访问已构建启动的真实 Docker / GraalVM Native 容器，通过 JDK {@link HttpClient} 向真实 {@code sp_svc_visitor}
- *         提交留言并核验审核公开、删除落库以及跨服务数据一致性。</li>
- *   </ol>
- * - 【调用链路】
- *   先执行 {@code ./gradlew :sp_svc_admin_vendor:installPlaywrightChromium} 下载 Chromium（仅首次需要），
- *   再执行 {@code ./gradlew :sp_svc_admin_vendor:integrationTest --no-daemon} 即可运行。
- */
+/// 【文件定位】现代 SSR 管理后台 Playwright for Java 真实浏览器端到端集成测试（sp_svc_admin_vendor/src/integrationTest/java/.../AdminVendorPlaywrightIT.java）
+///
+/// - 所属层级：Gradle `jvm-test-suite` 独立集成测试套件（`src/integrationTest/java`），零 Node.js、纯 Java 25 + JUnit 5 驱动真实 Chromium。
+/// - 【作用与原理】
+///   本测试同时支持两种运行模式，一份代码复用在 CI 与 CD 两个阶段：
+///   1. **独立集成模式（默认，未设置 `ADMIN_URL` 环境变量）**：
+///      由 `@SpringBootTest(RANDOM_PORT)` 在随机端口拉起真实 Tomcat + Spring Security 7 + Thymeleaf +
+///      Tailwind/HTMX/Alpine 静态资产，并用有状态内存列表支撑 `@MockitoBean` 下游客户端，在 CI 阶段秒级验证整条浏览器交互；
+///   2. **全栈容器联调模式（CD 流水线设置 `ADMIN_URL`、`VISITOR_API_URL`、`RESUME_API_URL`）**：
+///      直接访问已构建启动的真实 Docker / GraalVM Native 容器，通过 JDK [HttpClient] 向真实 `sp_svc_visitor`
+///      提交留言并核验审核公开、删除落库以及跨服务数据一致性。
+/// - 【调用链路】
+///   先执行 `./gradlew :sp_svc_admin_vendor:installPlaywrightChromium` 下载 Chromium（仅首次需要），
+///   再执行 `./gradlew :sp_svc_admin_vendor:integrationTest --no-daemon` 即可运行。
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class AdminVendorPlaywrightIT {
 

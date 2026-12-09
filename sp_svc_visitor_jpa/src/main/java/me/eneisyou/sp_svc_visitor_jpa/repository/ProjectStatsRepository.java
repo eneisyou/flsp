@@ -10,43 +10,35 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * 【文件定位】项目作品点赞与浏览统计 JPA 仓储接口（sp_svc_visitor_jpa/.../repository/ProjectStatsRepository.java）
- * <p>
- * - 所属层级：微服务数据访问层（映射表 {@code visitor.t_project_stats}）。
- * - 【作用与原理】
- *   继承 {@link JpaRepository}，提供按作品短标识查询统计、按点赞数降序查询热门榜单，以及最核心的
- *   <b>数据库行锁级原子递增点赞与浏览量</b>方法。应用启动时，Spring Data JPA 会自动扫描本接口、
- *   生成动态代理实现类并注册为 Spring Bean，无需手写实现类或额外标注 {@code @Repository}。
- * - 【调用链路】
- *   由 {@code VisitorService#listProjectStats}、{@code VisitorService#incrementLike} 与 {@code VisitorService#incrementView} 调用；
- *   当原子更新返回受影响行数为 {@code 0}（说明该新作品从未建过统计行）时，业务层再插入初始统计记录。
- * - 【对比学习】
- *   本接口用 JPA 的 {@code @Modifying(clearAutomatically = true) + @Query("UPDATE ...")} 写 JPQL 原子更新；
- *   对照组 {@code sp_svc_visitor_mybatis/.../ProjectStatsMapper.java} 则直接编写原生 SQL 的
- *   {@code UPDATE t_project_stats SET like_count = like_count + 1 ...}。两者在数据库层面都依赖行锁实现原子加一，
- *   但 JPA 版本必须额外处理 Hibernate 一级缓存失效问题（见下方避坑提醒）。
- * - 【避坑提醒】
- *   1. 防高并发丢赞：绝不能写成「先查出实体拿到旧值 42 -> Java 内存算 42+1=43 -> {@code save} 写回 43」，
- *      否则两条并发线程同时读到 42 并各自写回 43 会凭空丢掉 1 个赞；交给数据库执行 {@code like_count = like_count + 1} 才能保证并发不丢数；
- *   2. 必须开启 {@code @Modifying(clearAutomatically = true)}：JPQL 批量更新会绕过 Hibernate 一级缓存直接改数据库，
- *      如果不清空一级缓存，同一事务里紧接着调用 {@link #findByProjectSlug} 可能读回缓存里尚未加一的旧数值。
- */
+/// 【文件定位】项目作品点赞与浏览统计 JPA 仓储接口（sp_svc_visitor_jpa/.../repository/ProjectStatsRepository.java）
+///
+/// - 所属层级：微服务数据访问层（映射表 `visitor.t_project_stats`）。
+/// - 【作用与原理】
+///   继承 [JpaRepository]，提供按作品短标识查询统计、按点赞数降序查询热门榜单，以及最核心的
+///   **数据库行锁级原子递增点赞与浏览量**方法。应用启动时，Spring Data JPA 会自动扫描本接口、
+///   生成动态代理实现类并注册为 Spring Bean，无需手写实现类或额外标注 `@Repository`。
+/// - 【调用链路】
+///   由 `VisitorService#listProjectStats`、`VisitorService#incrementLike` 与 `VisitorService#incrementView` 调用；
+///   当原子更新返回受影响行数为 `0`（说明该新作品从未建过统计行）时，业务层再插入初始统计记录。
+/// - 【对比学习】
+///   本接口用 JPA 的 `@Modifying(clearAutomatically = true) + @Query("UPDATE ...")` 写 JPQL 原子更新；
+///   对照组 `sp_svc_visitor_mybatis/.../ProjectStatsMapper.java` 则直接编写原生 SQL 的
+///   `UPDATE t_project_stats SET like_count = like_count + 1 ...`。两者在数据库层面都依赖行锁实现原子加一，
+///   但 JPA 版本必须额外处理 Hibernate 一级缓存失效问题（见下方避坑提醒）。
+/// - 【避坑提醒】
+///   1. 防高并发丢赞：绝不能写成「先查出实体拿到旧值 42 -> Java 内存算 42+1=43 -> `save` 写回 43」，
+///      否则两条并发线程同时读到 42 并各自写回 43 会凭空丢掉 1 个赞；交给数据库执行 `like_count = like_count + 1` 才能保证并发不丢数；
+///   2. 必须开启 `@Modifying(clearAutomatically = true)`：JPQL 批量更新会绕过 Hibernate 一级缓存直接改数据库，
+///      如果不清空一级缓存，同一事务里紧接着调用 [#findByProjectSlug] 可能读回缓存里尚未加一的旧数值。
 public interface ProjectStatsRepository extends JpaRepository<ProjectStatsEntity, Long> {
 
-    /**
-     * 【作用与原理】按作品短标识精确查找统计行；Spring Data JPA 会根据方法名自动生成按 {@code project_slug} 查询的 SQL。
-     */
+    /// 【作用与原理】按作品短标识精确查找统计行；Spring Data JPA 会根据方法名自动生成按 `project_slug` 查询的 SQL。
     Optional<ProjectStatsEntity> findByProjectSlug(String projectSlug);
 
-    /**
-     * 【作用与原理】按累计点赞数降序、点赞数相同时按作品短标识升序查询全部统计榜单，确保列表顺序稳定。
-     */
+    /// 【作用与原理】按累计点赞数降序、点赞数相同时按作品短标识升序查询全部统计榜单，确保列表顺序稳定。
     List<ProjectStatsEntity> findAllByOrderByLikeCountDescProjectSlugAsc();
 
-    /**
-     * 【作用与原理】利用关系型数据库行级锁原子执行点赞数加一并刷新更新时间，返回受影响行数（1 表示递增成功，0 表示该作品尚未建立统计行）。
-     */
+    /// 【作用与原理】利用关系型数据库行级锁原子执行点赞数加一并刷新更新时间，返回受影响行数（1 表示递增成功，0 表示该作品尚未建立统计行）。
     // 【注解】@Modifying(clearAutomatically = true)（来自 Spring Data JPA）：
     //   声明下方 `@Query` 是数据修改语句而非查询语句，并在更新执行完毕后自动清空 Hibernate 一级缓存，
     //   确保同一事务后续再调用 `findByProjectSlug` 时会重新查数据库拿到加一后的最新数值。
@@ -64,9 +56,7 @@ public interface ProjectStatsRepository extends JpaRepository<ProjectStatsEntity
             @Param("now") Instant now
     );
 
-    /**
-     * 【作用与原理】利用数据库行级锁原子执行浏览数加一并刷新更新时间，返回受影响行数（1 表示成功加一，0 表示尚未建立统计行）。
-     */
+    /// 【作用与原理】利用数据库行级锁原子执行浏览数加一并刷新更新时间，返回受影响行数（1 表示成功加一，0 表示尚未建立统计行）。
     // 【注解】@Modifying(clearAutomatically = true)（来自 Spring Data JPA）：标识更新操作并在执行后清空 Hibernate 一级缓存，防止读到旧计数。
     @Modifying(clearAutomatically = true)
     // 【注解】@Query（来自 Spring Data JPA）：手写 JPQL 原子更新语句，高并发打开作品详情页时也能准确累加每一次浏览。

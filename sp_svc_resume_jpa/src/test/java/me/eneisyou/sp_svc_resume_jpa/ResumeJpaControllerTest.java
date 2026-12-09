@@ -16,18 +16,16 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * 【文件定位】纯 JPA 版 MockMvc Web 接口全链路集成测试（sp_svc_resume_jpa/.../ResumeJpaControllerTest.java）
- * <p>
- * - 所属层级：测试金字塔第二层 —— HTTP 接口集成测试（进程内模拟 Servlet，不占用真实网络端口）。
- * - 【作用与原理】
- *   使用 {@link MockMvc} 在内存中走完完整请求链路：Spring MVC 路由分发 -> Jackson 3 JSON 反序列化 ->
- *   {@code @Valid} 入参校验 -> {@code ResumeController} -> {@code ResumeJpaService} -> JPA Repository ->
- *   H2 内存库 -> {@code ApiResponse} JSON 序列化（异常场景则经过 {@code sp_lib_config} 的 {@code GlobalExceptionHandler}）。
- * - 【对比学习】
- *   本类发出的每一个请求路径、JSON 请求体和断言字段路径都与 {@code sp_svc_resume_mybatis} 的
- *   {@code ResumeMybatisControllerTest} 保持完全一致，证明两套服务的 HTTP 接口格式与错误响应完全相同。
- */
+/// 【文件定位】纯 JPA 版 MockMvc Web 接口全链路集成测试（sp_svc_resume_jpa/.../ResumeJpaControllerTest.java）
+///
+/// - 所属层级：测试金字塔第二层 —— HTTP 接口集成测试（进程内模拟 Servlet，不占用真实网络端口）。
+/// - 【作用与原理】
+///   使用 [MockMvc] 在内存中走完完整请求链路：Spring MVC 路由分发 -> Jackson 3 JSON 反序列化 ->
+///   `@Valid` 入参校验 -> `ResumeController` -> `ResumeJpaService` -> JPA Repository ->
+///   H2 内存库 -> `ApiResponse` JSON 序列化（异常场景则经过 `sp_lib_config` 的 `GlobalExceptionHandler`）。
+/// - 【对比学习】
+///   本类发出的每一个请求路径、JSON 请求体和断言字段路径都与 `sp_svc_resume_mybatis` 的
+///   `ResumeMybatisControllerTest` 保持完全一致，证明两套服务的 HTTP 接口格式与错误响应完全相同。
 // 【注解】@SpringBootTest（来自 Spring Boot Test）：启动完整 Spring Web 与 JPA 应用上下文，默认采用模拟 Servlet 环境避免端口冲突。
 @SpringBootTest
 // 【注解】@AutoConfigureMockMvc（来自 Spring Boot 4 WebMVC Test）：自动配置并向容器注册 `MockMvc` Bean，用于发送模拟 HTTP 请求并断言状态码和 JSON 字段。

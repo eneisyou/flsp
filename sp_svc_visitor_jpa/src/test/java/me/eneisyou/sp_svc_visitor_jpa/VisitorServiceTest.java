@@ -23,25 +23,21 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/**
- * 【文件定位】{@code sp_svc_visitor_jpa} 核心业务、Spring 事务隔离与 Java 25 {@code ScopedValue} 集成测试（sp_svc_visitor_jpa/.../VisitorServiceTest.java）
- * <p>
- * - 所属层级：微服务业务层与数据持久层集成测试。
- * - 【作用与原理】
- *   在 H2 内存库和完整 Spring 容器环境下，端到端验证本模块最核心的五项业务与事务行为：
- *   1. Liquibase 三份脚本（001 建表 + 002 示例数据 + 003 审计表）正确初始化且实体读写正常；
- *   2. Java 25 {@code ScopedValue} 在作用域内传递追踪编号、退出代码块后自动清理不泄漏，并验证实体 {@code @ToString(exclude = "contact")} 屏蔽隐私联系方式；
- *   3. 数据库原子点赞与浏览递增（同时覆盖已有示例作品与首次动态建行的新作品，并验证 {@code clearAutomatically = true} 不读旧缓存）；
- *   4. 滑动窗口第 4 次提交精准抛出 429 业务异常并回滚外层事务，但 {@code REQUIRES_NEW} 写入的 {@code REJECTED_RATE_LIMIT} 审计流水依然保存到数据库；
- *   5. 显式对照实验：外层事务先真实向留言表插入数据再抛异常回滚，内层跨 Bean 调用的 {@code REQUIRES_NEW} 审计记录依然完整保留。
- * - 【依赖来源】
- *   <ul>
- *     <li>{@code visitorService}：同模块 {@code service/VisitorService.java}（含事务、并发与审计代理）；</li>
- *     <li>{@code visitorAuditManager}：同模块 {@code manager/VisitorAuditManager.java}（独立 {@code REQUIRES_NEW} 事务 Bean）；</li>
- *     <li>{@code visitorMessageRepository}：Spring Data JPA 启动时为 {@code repository/VisitorMessageRepository.java} 生成的代理 Bean；</li>
- *     <li>{@code transactionTemplate}：Spring Boot 事务自动配置（{@code TransactionAutoConfiguration}）基于 JPA {@code PlatformTransactionManager} 自动注册的编程式事务模板 Bean。</li>
- *   </ul>
- */
+/// 【文件定位】`sp_svc_visitor_jpa` 核心业务、Spring 事务隔离与 Java 25 `ScopedValue` 集成测试（sp_svc_visitor_jpa/.../VisitorServiceTest.java）
+///
+/// - 所属层级：微服务业务层与数据持久层集成测试。
+/// - 【作用与原理】
+///   在 H2 内存库和完整 Spring 容器环境下，端到端验证本模块最核心的五项业务与事务行为：
+///   1. Liquibase 三份脚本（001 建表 + 002 示例数据 + 003 审计表）正确初始化且实体读写正常；
+///   2. Java 25 `ScopedValue` 在作用域内传递追踪编号、退出代码块后自动清理不泄漏，并验证实体 `@ToString(exclude = "contact")` 屏蔽隐私联系方式；
+///   3. 数据库原子点赞与浏览递增（同时覆盖已有示例作品与首次动态建行的新作品，并验证 `clearAutomatically = true` 不读旧缓存）；
+///   4. 滑动窗口第 4 次提交精准抛出 429 业务异常并回滚外层事务，但 `REQUIRES_NEW` 写入的 `REJECTED_RATE_LIMIT` 审计流水依然保存到数据库；
+///   5. 显式对照实验：外层事务先真实向留言表插入数据再抛异常回滚，内层跨 Bean 调用的 `REQUIRES_NEW` 审计记录依然完整保留。
+/// - 【依赖来源】
+///   - `visitorService`：同模块 `service/VisitorService.java`（含事务、并发与审计代理）；
+///   - `visitorAuditManager`：同模块 `manager/VisitorAuditManager.java`（独立 `REQUIRES_NEW` 事务 Bean）；
+///   - `visitorMessageRepository`：Spring Data JPA 启动时为 `repository/VisitorMessageRepository.java` 生成的代理 Bean；
+///   - `transactionTemplate`：Spring Boot 事务自动配置（`TransactionAutoConfiguration`）基于 JPA `PlatformTransactionManager` 自动注册的编程式事务模板 Bean。
 // 【注解】@SpringBootTest（来自 Spring Boot Test）：启动完整的 Spring 容器上下文，连同 Liquibase、JPA 代理、AOP 审计切面与事务管理器一起真实验证。
 @SpringBootTest
 // 【注解】@ActiveProfiles("test")（来自 Spring Test）：激活 `application-test.yaml`，使用随机隔离的 H2 内存库并将每分钟限流上限设为 3 次。

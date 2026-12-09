@@ -12,22 +12,18 @@ import org.springframework.context.annotation.ImportRuntimeHints;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-/**
- * 【文件定位】Servlet Web 公共设施自动配置类（sp_lib_config/.../autoconfigure/WebCommonAutoConfiguration.java）
- * <p>
- * - 所属层级：后端基础设施公共库 -> Spring Boot 4 自动配置层。
- * - 【作用与原理】
- *   为全部 8 个基于 Spring MVC 的微服务（简历双服务、访客双服务、AI 分身双服务、管理后台双服务）一次自动装好 3 项 Web 公共能力：
- *   1. 注册 {@link GlobalExceptionHandler}：自动拦截所有 {@code @RestController} 抛出的异常，转成统一的 {@code ApiResponse} JSON；
- *   2. 注册 {@link WebMvcConfigurer}：统一配置 {@code /api/**} 的浏览器跨域（CORS）白名单，让不同端口/域名的 Flutter Web 前端合法访问；
- *   3. 挂载 {@link SpLibConfigRuntimeHints}：向 GraalVM 原生编译报备数据库脚本与 HTML 模板资源白名单。
- * - 【调用链路】
- *   <ul>
- *     <li>自动发现入口：{@code META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports}；</li>
- *     <li>读取配置来源：{@link SpLibConfigProperties}（读取 {@code me.eneisyou.sp-lib-config.cors.*}）；</li>
- *     <li>自动化测试：{@code sp_lib_config/.../AutoConfigurationTest#shouldRegisterGlobalExceptionHandlerInWebApp}。</li>
- *   </ul>
- */
+/// 【文件定位】Servlet Web 公共设施自动配置类（sp_lib_config/.../autoconfigure/WebCommonAutoConfiguration.java）
+///
+/// - 所属层级：后端基础设施公共库 -> Spring Boot 4 自动配置层。
+/// - 【作用与原理】
+///   为全部 8 个基于 Spring MVC 的微服务（简历双服务、访客双服务、AI 分身双服务、管理后台双服务）一次自动装好 3 项 Web 公共能力：
+///   1. 注册 [GlobalExceptionHandler]：自动拦截所有 `@RestController` 抛出的异常，转成统一的 `ApiResponse` JSON；
+///   2. 注册 [WebMvcConfigurer]：统一配置 `/api/**` 的浏览器跨域（CORS）白名单，让不同端口/域名的 Flutter Web 前端合法访问；
+///   3. 挂载 [SpLibConfigRuntimeHints]：向 GraalVM 原生编译报备数据库脚本与 HTML 模板资源白名单。
+/// - 【调用链路】
+///   - 自动发现入口：`META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`；
+///   - 读取配置来源：[SpLibConfigProperties]（读取 `me.eneisyou.sp-lib-config.cors.*`）；
+///   - 自动化测试：`sp_lib_config/.../AutoConfigurationTest#shouldRegisterGlobalExceptionHandlerInWebApp`。
 // 【注解】@AutoConfiguration（来自 Spring Boot 3/4）：声明这是一个由 `AutoConfiguration.imports` 驱动加载的自动配置类。
 @AutoConfiguration
 // 【注解】@ConditionalOnWebApplication(type = SERVLET)（来自 Spring Boot）：限定仅在传统 Servlet Web 应用（Spring MVC）中生效。
@@ -49,11 +45,9 @@ public class WebCommonAutoConfiguration {
     // 【分区】一、全局 REST 异常处理器 Bean 注册
     // =========================================================================
 
-    /**
-     * 【作用与原理】创建并注册默认的 {@link GlobalExceptionHandler} 实例。
-     * 【依赖来源】{@link GlobalExceptionHandler} 定义在 {@code sp_lib_config/.../web/GlobalExceptionHandler.java}，
-     * 通过本方法进入 Spring 容器后，Spring MVC 的异常解析器就会自动识别它并接管所有 REST 接口的异常处理。
-     */
+    /// 【作用与原理】创建并注册默认的 [GlobalExceptionHandler] 实例。
+    /// 【依赖来源】[GlobalExceptionHandler] 定义在 `sp_lib_config/.../web/GlobalExceptionHandler.java`，
+    /// 通过本方法进入 Spring 容器后，Spring MVC 的异常解析器就会自动识别它并接管所有 REST 接口的异常处理。
     // 【注解】@Bean（来自 Spring Framework）：把创建的默认 `GlobalExceptionHandler` 注册进 Spring 容器。
     @Bean
     // 【注解】@ConditionalOnMissingBean（来自 Spring Boot）：如果下游微服务自己注册了定制版 `GlobalExceptionHandler`，这里的默认实现自动退让。
@@ -66,18 +60,16 @@ public class WebCommonAutoConfiguration {
     // 【分区】二、跨端 Flutter Web 跨域（CORS）策略 Bean 注册
     // =========================================================================
 
-    /**
-     * 【作用与原理】为所有 {@code /api/**} 接口配置跨域放行规则，让运行在不同端口（如本地 Chrome 调试随机端口
-     * {@code http://localhost:52341}）或不同域名（如云端静态站点域名）的 Flutter Web 页面能合法调用后端接口。
-     * 【依赖来源】参数 {@code properties} 的类型定义在 {@link SpLibConfigProperties}，
-     * 由类顶部 {@code @EnableConfigurationProperties(SpLibConfigProperties.class)} 触发 Spring Boot 创建并自动注入到这里。
-     * 【避坑提醒】
-     * 1. 当开启 {@code allowCredentials(true)}（允许携带 Cookie 或认证请求头）时，浏览器 CORS 规范严禁返回 {@code Access-Control-Allow-Origin: *}，
-     *    所以必须调用 Spring 的 {@code allowedOriginPatterns(...)} 而不是 {@code allowedOrigins("*")}；前者会按通配模式校验后动态回写请求的真实来源域名；
-     * 2. 这里的 {@code @ConditionalOnMissingBean} 必须写成 {@code name = "spLibConfigCorsConfigurer"} 按名字判断，
-     *    不能只按类型 {@code WebMvcConfigurer} 判断，因为 Spring 容器里往往已经存在其他模块或 Spring MVC 自带的 {@code WebMvcConfigurer}，
-     *    按类型判断会导致本跨域配置被误跳过！
-     */
+    /// 【作用与原理】为所有 `/api/**` 接口配置跨域放行规则，让运行在不同端口（如本地 Chrome 调试随机端口
+    /// `http://localhost:52341`）或不同域名（如云端静态站点域名）的 Flutter Web 页面能合法调用后端接口。
+    /// 【依赖来源】参数 `properties` 的类型定义在 [SpLibConfigProperties]，
+    /// 由类顶部 `@EnableConfigurationProperties(SpLibConfigProperties.class)` 触发 Spring Boot 创建并自动注入到这里。
+    /// 【避坑提醒】
+    /// 1. 当开启 `allowCredentials(true)`（允许携带 Cookie 或认证请求头）时，浏览器 CORS 规范严禁返回 `Access-Control-Allow-Origin: *`，
+    ///    所以必须调用 Spring 的 `allowedOriginPatterns(...)` 而不是 `allowedOrigins("*")`；前者会按通配模式校验后动态回写请求的真实来源域名；
+    /// 2. 这里的 `@ConditionalOnMissingBean` 必须写成 `name = "spLibConfigCorsConfigurer"` 按名字判断，
+    ///    不能只按类型 `WebMvcConfigurer` 判断，因为 Spring 容器里往往已经存在其他模块或 Spring MVC 自带的 `WebMvcConfigurer`，
+    ///    按类型判断会导致本跨域配置被误跳过！
     // 【注解】@Bean（来自 Spring Framework）：注册一个名字为 `spLibConfigCorsConfigurer` 的 `WebMvcConfigurer` Bean，
     //   Spring MVC 启动时会收集容器内所有 `WebMvcConfigurer` 并依次回调 `addCorsMappings(...)`。
     @Bean

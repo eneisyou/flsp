@@ -6,34 +6,28 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 
 import java.time.Instant;
 
-/**
- * 【文件定位】全后端统一的 REST 接口 JSON 返回包装类（ja_lib_common/.../model/ApiResponse.java）
- * <p>
- * - 所属层级：后端纯 Java 公共库 -> 通用响应模型层。
- * - 【作用与原理】
- *   让全部 REST 后端微服务（简历双服务、访客双服务、AI 分身双服务）不管请求成功还是出错，
- *   都返回结构完全一致的外层 JSON 对象：{@code {"code": 200, "message": "OK", "data": ..., "trace_id": "...", "timestamp": "..."}}。
- *   这样前端网络客户端只需要写一套统一的拆包与错误处理逻辑，就能对接全部后端接口。
- * - 【调用链路】
- *   <ul>
- *     <li>后端成功返回方：各微服务的 {@code @RestController} 调用 {@link #ok(Object)} 或 {@link #ok(Object, String)}；</li>
- *     <li>后端异常返回方：{@code sp_lib_config/.../web/GlobalExceptionHandler} 捕获异常后统一调用 {@link #error(int, String, String)}；</li>
- *     <li>前端解析方：{@code da_pkg_common/lib/src/model/api_response.dart} 中的 {@code ApiResponse<T>} 与本类 JSON 字段一一对应，
- *         由 {@code da_pkg_common/lib/src/client/flsp_api_client.dart} 负责把里面的 {@code data} 取出给仓储层。</li>
- *   </ul>
- * - 【对比学习】为什么这里用 Java 25 的 {@code record}，而不用传统普通类搭配 Lombok {@code @Value} 或 {@code @Data}？
- *   <ul>
- *     <li><b>Java 25 {@code record} 直接替代旧版 Lombok {@code @Value}</b>：
- *         旧写法需要写 {@code @Value public class ApiResponse<T> { int code; String message; ... }}；
- *         Java 25 直接写成 {@code public record ApiResponse<T>(int code, String message, ...)}，
- *         编译器原生生成不可变字段、全参构造器、无 {@code get} 前缀的读取方法（如 {@code code()}、{@code data()}）以及 {@code equals/hashCode/toString}，
- *         而且 Spring Boot 4 默认的 Jackson 3 和 GraalVM 原生镜像对 {@code record} 都有更好的原生支持。</li>
- *     <li><b>{@code final var} / {@code var} 替代 Lombok {@code val}</b>：
- *         旧写法 {@code val resp = ApiResponse.ok("hello");}，Java 25 直接写 {@code final var resp = ApiResponse.ok("hello");}。</li>
- *     <li><b>{@code try-with-resources} 替代 Lombok {@code @Cleanup}</b>：
- *         旧写法 {@code @Cleanup BufferedReader r = ...;}，Java 25 直接写 {@code try (var r = ...) { ... }}，退出大括号自动安全关闭资源。</li>
- *   </ul>
- */
+/// 【文件定位】全后端统一的 REST 接口 JSON 返回包装类（ja_lib_common/.../model/ApiResponse.java）
+///
+/// - 所属层级：后端纯 Java 公共库 -> 通用响应模型层。
+/// - 【作用与原理】
+///   让全部 REST 后端微服务（简历双服务、访客双服务、AI 分身双服务）不管请求成功还是出错，
+///   都返回结构完全一致的外层 JSON 对象：`{"code": 200, "message": "OK", "data": ..., "trace_id": "...", "timestamp": "..."}`。
+///   这样前端网络客户端只需要写一套统一的拆包与错误处理逻辑，就能对接全部后端接口。
+/// - 【调用链路】
+///   - 后端成功返回方：各微服务的 `@RestController` 调用 [#ok(Object)] 或 [#ok(Object, String)]；
+///   - 后端异常返回方：`sp_lib_config/.../web/GlobalExceptionHandler` 捕获异常后统一调用 [#error(int, String, String)]；
+///   - 前端解析方：`da_pkg_common/lib/src/model/api_response.dart` 中的 `ApiResponse<T>` 与本类 JSON 字段一一对应，
+///     由 `da_pkg_common/lib/src/client/flsp_api_client.dart` 负责把里面的 `data` 取出给仓储层。
+/// - 【对比学习】为什么这里用 Java 25 的 `record`，而不用传统普通类搭配 Lombok `@Value` 或 `@Data`？
+///   - **Java 25 `record` 直接替代旧版 Lombok `@Value`**：
+///     旧写法需要写 `@Value public class ApiResponse<T> { int code; String message; ... }`；
+///     Java 25 直接写成 `public record ApiResponse<T>(int code, String message, ...)`，
+///     编译器原生生成不可变字段、全参构造器、无 `get` 前缀的读取方法（如 `code()`、`data()`）以及 `equals/hashCode/toString`，
+///     而且 Spring Boot 4 默认的 Jackson 3 和 GraalVM 原生镜像对 `record` 都有更好的原生支持。
+///   - **`final var` / `var` 替代 Lombok `val`**：
+///     旧写法 `val resp = ApiResponse.ok("hello");`，Java 25 直接写 `final var resp = ApiResponse.ok("hello");`。
+///   - **`try-with-resources` 替代 Lombok `@Cleanup`**：
+///     旧写法 `@Cleanup BufferedReader r = ...;`，Java 25 直接写 `try (var r = ...) { ... }`，退出大括号自动安全关闭资源。
 // 【注解】@JsonInclude(JsonInclude.Include.NON_NULL)（Jackson 类级别序列化注解）：
 //   告诉 Jackson 在把这个对象转成 JSON 字符串时，如果某个字段的值是 `null`，就直接省略该字段，不要写出 `"data": null`。
 // 【作用与原理】当接口报错调用 `ApiResponse.error(...)` 时，`data` 是 `null`，省略它既能缩小响应体大小，
@@ -61,26 +55,20 @@ public record ApiResponse<T>(
     // 【分区】静态工厂方法（统一构造成功返回与错误返回）
     // =========================================================================
 
-    /**
-     * 【作用与原理】构造不带链路追踪编号的标准成功响应，自动填入状态码 {@code 200}、文案 {@code "OK"} 和当前 UTC 时间戳，
-     * 省去每个 Controller 手动拼装 5 个构造参数的麻烦，也避免填错默认值。
-     */
+    /// 【作用与原理】构造不带链路追踪编号的标准成功响应，自动填入状态码 `200`、文案 `"OK"` 和当前 UTC 时间戳，
+    /// 省去每个 Controller 手动拼装 5 个构造参数的麻烦，也避免填错默认值。
     public static <T> ApiResponse<T> ok(T data) {
         return new ApiResponse<>(200, "OK", data, null, Instant.now());
     }
 
-    /**
-     * 【作用与原理】构造携带链路追踪编号（{@code traceId}）的成功响应。
-     * 【调用链路】当访客服务或全局过滤器通过 Java 25 {@code ScopedValue} 生成追踪编号后，可传入本方法一并返回给前端方便排查日志。
-     */
+    /// 【作用与原理】构造携带链路追踪编号（`traceId`）的成功响应。
+    /// 【调用链路】当访客服务或全局过滤器通过 Java 25 `ScopedValue` 生成追踪编号后，可传入本方法一并返回给前端方便排查日志。
     public static <T> ApiResponse<T> ok(T data, String traceId) {
         return new ApiResponse<>(200, "OK", data, traceId, Instant.now());
     }
 
-    /**
-     * 【作用与原理】构造统一错误响应，业务数据固定传 {@code null}（输出 JSON 时会被类上的 {@code @JsonInclude(NON_NULL)} 自动省略）。
-     * 【调用链路】由 {@code sp_lib_config/.../web/GlobalExceptionHandler} 中的各个异常处理方法统一调用。
-     */
+    /// 【作用与原理】构造统一错误响应，业务数据固定传 `null`（输出 JSON 时会被类上的 `@JsonInclude(NON_NULL)` 自动省略）。
+    /// 【调用链路】由 `sp_lib_config/.../web/GlobalExceptionHandler` 中的各个异常处理方法统一调用。
     public static <T> ApiResponse<T> error(int code, String message, String traceId) {
         return new ApiResponse<>(code, message, null, traceId, Instant.now());
     }

@@ -16,22 +16,20 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import java.util.stream.Collectors;
 
-/**
- * 【文件定位】全局 REST 接口异常统一拦截处理器（sp_lib_config/.../web/GlobalExceptionHandler.java）
- * <p>
- * - 所属层级：后端基础设施公共库 -> Web 控制层全局异常处理组件。
- * - 【作用与原理】
- *   当任意微服务的 {@code @RestController} 链路中抛出业务异常、参数校验异常、JSON 格式解析异常或未预料的系统异常时，
- *   Spring MVC 会自动把异常交给本类对应的 {@code @ExceptionHandler} 方法处理，统一包装成带有准确 HTTP 状态码和
- *   {@link ApiResponse} 结构的 JSON 返回给调用方，避免直接把难看的默认报错页面或敏感服务器堆栈暴露出去。
- * - 【依赖来源】
- *   本类没有贴 {@code @Component}，而是由 {@link me.eneisyou.sp_lib_config.autoconfigure.WebCommonAutoConfiguration#globalExceptionHandler()}
- *   通过 {@code @Bean} 条件装配进全部 8 个微服务的 Spring 容器。
- * - 【数据流向】
- *   Controller / Service 抛出异常 → Spring MVC {@code DispatcherServlet} 捕获并转交本类 →
- *   按异常类型匹配最具体的 {@code @ExceptionHandler} 方法 → 读出请求头 {@code X-Trace-Id} 并包装成 {@code ResponseEntity<ApiResponse<Void>>} →
- *   序列化为 JSON 返回前端 {@code FlspApiClient} 翻译成 {@code ApiException}。
- */
+/// 【文件定位】全局 REST 接口异常统一拦截处理器（sp_lib_config/.../web/GlobalExceptionHandler.java）
+///
+/// - 所属层级：后端基础设施公共库 -> Web 控制层全局异常处理组件。
+/// - 【作用与原理】
+///   当任意微服务的 `@RestController` 链路中抛出业务异常、参数校验异常、JSON 格式解析异常或未预料的系统异常时，
+///   Spring MVC 会自动把异常交给本类对应的 `@ExceptionHandler` 方法处理，统一包装成带有准确 HTTP 状态码和
+///   [ApiResponse] 结构的 JSON 返回给调用方，避免直接把难看的默认报错页面或敏感服务器堆栈暴露出去。
+/// - 【依赖来源】
+///   本类没有贴 `@Component`，而是由 [me.eneisyou.sp_lib_config.autoconfigure.WebCommonAutoConfiguration#globalExceptionHandler()]
+///   通过 `@Bean` 条件装配进全部 8 个微服务的 Spring 容器。
+/// - 【数据流向】
+///   Controller / Service 抛出异常 → Spring MVC `DispatcherServlet` 捕获并转交本类 →
+///   按异常类型匹配最具体的 `@ExceptionHandler` 方法 → 读出请求头 `X-Trace-Id` 并包装成 `ResponseEntity<ApiResponse<Void>>` →
+///   序列化为 JSON 返回前端 `FlspApiClient` 翻译成 `ApiException`。
 // 【注解】@Slf4j（来自 Lombok）：编译期自动生成静态日志对象 `log`，供下方兜底异常处理记录完整的服务端堆栈信息。
 @Slf4j
 // 【注解】@RestControllerAdvice(annotations = RestController.class)（来自 Spring MVC）：
@@ -48,10 +46,8 @@ public class GlobalExceptionHandler {
     // 【分区】一、可预期的业务异常（BusinessException -> 精确对应 4xx / 503）
     // =========================================================================
 
-    /**
-     * 【作用与原理】拦截业务服务层主动抛出的 {@link BusinessException}（如找不到项目 404、乐观锁版本冲突 409、限流 429），
-     * 用 Java 25 的 {@code switch} 表达式把业务错误码精确转换成同义的标准 HTTP 状态码返回。
-     */
+    /// 【作用与原理】拦截业务服务层主动抛出的 [BusinessException]（如找不到项目 404、乐观锁版本冲突 409、限流 429），
+    /// 用 Java 25 的 `switch` 表达式把业务错误码精确转换成同义的标准 HTTP 状态码返回。
     // 【注解】@ExceptionHandler(BusinessException.class)（来自 Spring MVC）：声明本方法专门处理 `BusinessException` 及其子类。
     // 【作用与原理】Spring 的异常解析器会按“最具体的异常子类优先”规则路由，所以 `BusinessException` 会优先命中本方法，而不会落入最下面的 `Exception` 兜底方法。
     @ExceptionHandler(BusinessException.class)
@@ -80,10 +76,8 @@ public class GlobalExceptionHandler {
     // 【分区】二、请求参数校验失败与 JSON 解析失败（统一返回 HTTP 400）
     // =========================================================================
 
-    /**
-     * 【作用与原理】拦截 Controller 入参上贴了 {@code @Valid} 或 {@code @Validated} 后校验不通过抛出的异常，
-     * 把所有不合法字段上的中文错误提示用分号一次性拼接返回，避免用户改完一个字段才被告知下一个字段也不对。
-     */
+    /// 【作用与原理】拦截 Controller 入参上贴了 `@Valid` 或 `@Validated` 后校验不通过抛出的异常，
+    /// 把所有不合法字段上的中文错误提示用分号一次性拼接返回，避免用户改完一个字段才被告知下一个字段也不对。
     // 【注解】@ExceptionHandler(MethodArgumentNotValidException.class)（来自 Spring MVC）：专门拦截表单或 JSON 请求体的参数校验失败异常。
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ApiResponse<Void>> handleValidationException(
@@ -99,12 +93,10 @@ public class GlobalExceptionHandler {
                 .body(ApiResponse.error(ErrorCode.BAD_REQUEST.getCode(), detail, traceId));
     }
 
-    /**
-     * 【作用与原理】拦截客户端发来损坏的 JSON 文本、字段类型不匹配，或必填基本类型字段收到 {@code null} 时抛出的解析异常。
-     * 【避坑提醒】Spring Boot 4 默认升级到了 Jackson 3，对 JSON 字段类型和基本类型（如 {@code int}、{@code boolean}）的检查更加严格；
-     * 必须显式拦截本异常并返回 HTTP 400，明确告诉客户端“请求数据格式不对”，而不能放任它掉进下面的 500 系统异常里误报服务器故障。
-     * 【规则级别】[工程规范] 明确区分 400（调用方参数错）和 500（服务端程序错），监控告警才不会误报。
-     */
+    /// 【作用与原理】拦截客户端发来损坏的 JSON 文本、字段类型不匹配，或必填基本类型字段收到 `null` 时抛出的解析异常。
+    /// 【避坑提醒】Spring Boot 4 默认升级到了 Jackson 3，对 JSON 字段类型和基本类型（如 `int`、`boolean`）的检查更加严格；
+    /// 必须显式拦截本异常并返回 HTTP 400，明确告诉客户端“请求数据格式不对”，而不能放任它掉进下面的 500 系统异常里误报服务器故障。
+    /// 【规则级别】`[工程规范]` 明确区分 400（调用方参数错）和 500（服务端程序错），监控告警才不会误报。
     // 【注解】@ExceptionHandler(HttpMessageNotReadableException.class)（来自 Spring MVC）：专门拦截请求体 JSON 反序列化失败异常。
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ApiResponse<Void>> handleUnreadableMessage(
@@ -120,12 +112,10 @@ public class GlobalExceptionHandler {
     // 【分区】三、未预料系统异常的最终安全兜底（服务端留全量堆栈 + 对外脱敏返回 500）
     // =========================================================================
 
-    /**
-     * 【作用与原理】兜底拦截前面未覆盖的所有未知异常（例如数据库临时断连、空指针等）。
-     * 【避坑提醒】服务端日志必须把完整异常对象 {@code ex} 打印出来方便开发人员定位根因，
-     * 但返回给外部客户端的响应体只能给脱敏后的通用提示“服务繁忙，请稍后再试”，绝不能把 SQL 语句、类名或内网地址泄露出去！
-     * 【规则级别】[工程规范] 服务端留痕、对外脱敏是生产接口的基本安全底线。
-     */
+    /// 【作用与原理】兜底拦截前面未覆盖的所有未知异常（例如数据库临时断连、空指针等）。
+    /// 【避坑提醒】服务端日志必须把完整异常对象 `ex` 打印出来方便开发人员定位根因，
+    /// 但返回给外部客户端的响应体只能给脱敏后的通用提示“服务繁忙，请稍后再试”，绝不能把 SQL 语句、类名或内网地址泄露出去！
+    /// 【规则级别】`[工程规范]` 服务端留痕、对外脱敏是生产接口的基本安全底线。
     // 【注解】@ExceptionHandler(Exception.class)（来自 Spring MVC）：最低优先级兜底，接住所有未被前面方法处理的异常。
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> handleUnexpectedException(

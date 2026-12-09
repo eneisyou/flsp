@@ -31,27 +31,25 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 
-/**
- * 【文件定位】纯 Spring Data JPA 版简历与作品集核心业务服务（sp_svc_resume_jpa/.../service/ResumeJpaService.java）
- * <p>
- * - 所属层级：业务逻辑层（Service 层）。
- * - 【作用与原理】
- *   负责串联全部简历核心业务，包括：首屏四表聚合查询、个人档案读写、精选项目作品全套增删改查（含 {@code @Version} 乐观锁防覆盖）、
- *   技能矩阵全套增删改查（含 JPQL 动态筛选与分类聚合统计）、写后清理缓存以及发布双云 Serverless CloudEvents 变更通知。
- * - 【调用链路】
- *   {@link me.eneisyou.sp_svc_resume_jpa.controller.ResumeController}
- *   -> 本 {@code ResumeJpaService}（经过 Spring 事务代理与 {@code sp_lib_config} 的 {@code AuditAspect} 审计代理）
- *   -> {@link ResumeCacheManager}（读写本地内存或 Redis 缓存）
- *   -> 4 个 Spring Data JPA Repository（访问 PostgreSQL / H2 数据库）
- *   -> {@link ResumeEventPublisher}（写操作成功后通过 CloudEvents 端口通知本地/GCP Pub/Sub/阿里云 EventBridge）。
- * - 【数据流向】
- *   写请求：HTTP JSON -> {@code Upsert*Request} DTO -> 复制字段到受管 JPA {@code *Entity} -> Hibernate 生成 SQL 写入数据库 ->
- *   清缓存并发布事件 -> 转换为 {@code ja_lib_common} 的不可变 {@code *Dto} -> {@code ApiResponse} JSON 返回；
- *   读请求：优先经 {@code ResumeCacheManager} 命中缓存，未命中时查询 JPA 实体并转换成 {@code *Dto} 写回缓存再返回。
- * - 【对比学习】
- *   本类 100% 使用 4 个 Spring Data JPA 仓储，与 {@code sp_svc_resume_mybatis} 中的 {@code ResumeMybatisService}
- *   保持完全相同的业务规则、事务边界和返回格式，便于逐方法对比 JPA 脏检查/自动乐观锁与 MyBatis 显式 SQL/手写 CAS 的区别。
- */
+/// 【文件定位】纯 Spring Data JPA 版简历与作品集核心业务服务（sp_svc_resume_jpa/.../service/ResumeJpaService.java）
+///
+/// - 所属层级：业务逻辑层（Service 层）。
+/// - 【作用与原理】
+///   负责串联全部简历核心业务，包括：首屏四表聚合查询、个人档案读写、精选项目作品全套增删改查（含 `@Version` 乐观锁防覆盖）、
+///   技能矩阵全套增删改查（含 JPQL 动态筛选与分类聚合统计）、写后清理缓存以及发布双云 Serverless CloudEvents 变更通知。
+/// - 【调用链路】
+///   [me.eneisyou.sp_svc_resume_jpa.controller.ResumeController]
+///   -> 本 `ResumeJpaService`（经过 Spring 事务代理与 `sp_lib_config` 的 `AuditAspect` 审计代理）
+///   -> [ResumeCacheManager]（读写本地内存或 Redis 缓存）
+///   -> 4 个 Spring Data JPA Repository（访问 PostgreSQL / H2 数据库）
+///   -> [ResumeEventPublisher]（写操作成功后通过 CloudEvents 端口通知本地/GCP Pub/Sub/阿里云 EventBridge）。
+/// - 【数据流向】
+///   写请求：HTTP JSON -> `Upsert*Request` DTO -> 复制字段到受管 JPA `*Entity` -> Hibernate 生成 SQL 写入数据库 ->
+///   清缓存并发布事件 -> 转换为 `ja_lib_common` 的不可变 `*Dto` -> `ApiResponse` JSON 返回；
+///   读请求：优先经 `ResumeCacheManager` 命中缓存，未命中时查询 JPA 实体并转换成 `*Dto` 写回缓存再返回。
+/// - 【对比学习】
+///   本类 100% 使用 4 个 Spring Data JPA 仓储，与 `sp_svc_resume_mybatis` 中的 `ResumeMybatisService`
+///   保持完全相同的业务规则、事务边界和返回格式，便于逐方法对比 JPA 脏检查/自动乐观锁与 MyBatis 显式 SQL/手写 CAS 的区别。
 // 【注解】@Service（来自 Spring Framework）：将本类注册为 Spring 业务层单例 Bean，
 //   容器会自动为它生成代理对象，使方法上的 `@Transactional` 事务管理和 `@AuditLog` 耗时审计拦截生效。
 @Service
@@ -96,15 +94,13 @@ public class ResumeJpaService {
     // 【分区】一、首屏聚合查询（先查声明式缓存，未命中再查四张 JPA 表）
     // =========================================================================
 
-    /**
-     * 【作用与原理】
-     * 一次性读取并组装首屏展示所需的完整简历数据包（个人档案、履历时间线、技能矩阵与精选项目）。
-     * 【避坑提醒】
-     * 这里必须调用独立组件 {@link ResumeCacheManager#getOrLoadBundle}，而不能把 {@code @Cacheable} 直接贴在本类其他方法上再用 {@code this.xxx()} 调用，
-     * 否则 Spring AOP 同类自调用会绕过代理对象导致缓存静默失效。
-     * 另外，Lambda 内调用的 {@code getProfile()} 虽然属于同类自调用，但当前 {@code getBundle()} 外层已经开启了 {@code @Transactional(readOnly = true)}，
-     * 所以整个 Lambda 依然运行在同一个只读事务里。
-     */
+    /// 【作用与原理】
+    /// 一次性读取并组装首屏展示所需的完整简历数据包（个人档案、履历时间线、技能矩阵与精选项目）。
+    /// 【避坑提醒】
+    /// 这里必须调用独立组件 [ResumeCacheManager#getOrLoadBundle]，而不能把 `@Cacheable` 直接贴在本类其他方法上再用 `this.xxx()` 调用，
+    /// 否则 Spring AOP 同类自调用会绕过代理对象导致缓存静默失效。
+    /// 另外，Lambda 内调用的 `getProfile()` 虽然属于同类自调用，但当前 `getBundle()` 外层已经开启了 `@Transactional(readOnly = true)`，
+    /// 所以整个 Lambda 依然运行在同一个只读事务里。
     // 【注解】@AuditLog（来自 ja_lib_common）：自定义操作审计注解，调用时会被 `sp_lib_config` 自动注册的 `AuditAspect` 切面拦截，记录模块名、动作名、耗时与执行结果。
     @AuditLog(module = "resume-jpa", action = "加载完整简历聚合数据")
     // 【注解】@Transactional(readOnly = true)（来自 Spring Framework）：开启只读数据库事务，
@@ -205,19 +201,17 @@ public class ResumeJpaService {
         return toProjectDto(saved);
     }
 
-    /**
-     * 【作用与原理】
-     * 按主键更新指定项目作品，并配合 {@code ProjectEntity} 上的 JPA {@code @Version} 乐观锁防止多端并发写覆盖。
-     * 1. 若调用方传入了 {@code expectedVersion}（例如编辑页最初读到的版本号），先与当前数据库版本号比对；
-     *    如果不一致，说明期间已被他人抢先修改，立刻抛出 HTTP 409 业务冲突异常阻止覆盖；
-     * 2. 校验通过后调用 {@code saveAndFlush} 立即发出 {@code UPDATE} 语句，触发 Hibernate 生成带
-     *    {@code SET ..., version = version + 1 WHERE id = ? AND version = ?} 的乐观锁更新 SQL。
-     * 【避坑提醒】
-     * 这里刻意调用 {@code saveAndFlush} 而不是普通 {@code save}：因为普通 {@code save} 会把 {@code UPDATE} 推迟到事务提交瞬间才发，
-     * 提前 {@code flush} 可以立刻在方法内拿到递增后的新版本号，并在发生数据库级并发冲突时尽早发现、避免继续执行后续清缓存和发事件。
-     * 【对比学习】
-     * 在 {@code sp_svc_resume_mybatis} 中，这里由 {@code ProjectMapper#updateWithOptimisticLock} 手写带 {@code AND version = #{expectedVersion}} 的 SQL 并检查影响行数是否等于 0。
-     */
+    /// 【作用与原理】
+    /// 按主键更新指定项目作品，并配合 `ProjectEntity` 上的 JPA `@Version` 乐观锁防止多端并发写覆盖。
+    /// 1. 若调用方传入了 `expectedVersion`（例如编辑页最初读到的版本号），先与当前数据库版本号比对；
+    ///    如果不一致，说明期间已被他人抢先修改，立刻抛出 HTTP 409 业务冲突异常阻止覆盖；
+    /// 2. 校验通过后调用 `saveAndFlush` 立即发出 `UPDATE` 语句，触发 Hibernate 生成带
+    ///    `SET ..., version = version + 1 WHERE id = ? AND version = ?` 的乐观锁更新 SQL。
+    /// 【避坑提醒】
+    /// 这里刻意调用 `saveAndFlush` 而不是普通 `save`：因为普通 `save` 会把 `UPDATE` 推迟到事务提交瞬间才发，
+    /// 提前 `flush` 可以立刻在方法内拿到递增后的新版本号，并在发生数据库级并发冲突时尽早发现、避免继续执行后续清缓存和发事件。
+    /// 【对比学习】
+    /// 在 `sp_svc_resume_mybatis` 中，这里由 `ProjectMapper#updateWithOptimisticLock` 手写带 `AND version = #{expectedVersion}` 的 SQL 并检查影响行数是否等于 0。
     // 【注解】@AuditLog（来自 ja_lib_common）：记录更新项目与乐观锁校验的审计日志与耗时。
     @AuditLog(module = "resume-jpa", action = "更新项目作品（JPA @Version 乐观锁）")
     // 【注解】@Transactional(rollbackFor = Exception.class)（来自 Spring Framework）：开启读写事务，保证版本校验与实体刷盘原子执行。
@@ -326,13 +320,11 @@ public class ResumeJpaService {
         eventPublisher.publishResumeUpdated("skill_deleted:" + id);
     }
 
-    /**
-     * 【作用与原理】
-     * 纯 Spring Data JPA 聚合统计报表：调用 {@link SkillRepository#aggregateByCategory} 的 JPQL {@code GROUP BY}
-     * 统计每个技能分类的数量、平均熟练度（在 Java 层统一四舍五入保留 1 位小数）与最高熟练度，并汇总项目总数与精选项目数。
-     * 【对比学习】
-     * 输出的 {@link ResumeAnalyticsDto} 字段和小数精度与 {@code sp_svc_resume_mybatis} 完全一致，前端看板可直接无感切换后端服务。
-     */
+    /// 【作用与原理】
+    /// 纯 Spring Data JPA 聚合统计报表：调用 [SkillRepository#aggregateByCategory] 的 JPQL `GROUP BY`
+    /// 统计每个技能分类的数量、平均熟练度（在 Java 层统一四舍五入保留 1 位小数）与最高熟练度，并汇总项目总数与精选项目数。
+    /// 【对比学习】
+    /// 输出的 [ResumeAnalyticsDto] 字段和小数精度与 `sp_svc_resume_mybatis` 完全一致，前端看板可直接无感切换后端服务。
     // 【注解】@AuditLog（来自 ja_lib_common）：记录查询简历统计报表的审计日志与耗时。
     @AuditLog(module = "resume-jpa", action = "查询简历聚合分析统计（JPA JPQL）")
     // 【注解】@Transactional(readOnly = true)（来自 Spring Framework）：开启只读事务，确保技能计数、分类聚合和项目计数在同一事务快照内保持统计口径一致。

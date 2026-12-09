@@ -18,28 +18,22 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/**
- * 【文件定位】谷歌云 Pub/Sub REST 轻量事件发布适配器（sp_lib_config/.../messaging/GcpPubSubRestEventPublisher.java）
- * <p>
- * - 所属层级：后端基础设施公共库 -> 六边形架构「谷歌云 GCP 出站适配器（Outbound Adapter）」。
- * - 【作用与原理】
- *   当在谷歌云 Cloud Run 部署并配置环境变量 {@code MESSAGING_PROVIDER=gcp-pubsub} 时，由 {@code CloudMessagingAutoConfiguration} 自动装配本类。
- *   它的完整发送流程只有 4 步纯标准 HTTP 操作：
- *   <ol>
- *     <li>把标准 {@link CloudEventEnvelope} 序列化为 UTF-8 JSON 并做 Base64 编码（符合 GCP Pub/Sub REST API 规范）；</li>
- *     <li>在 {@code attributes} 里附加标准 {@code ce-*} 元数据头，方便 Pub/Sub 订阅端做过滤与追踪；</li>
- *     <li>从 Cloud Run 内置的 <b>Metadata Server</b>（带请求头 {@code Metadata-Flavor: Google}）免静态私钥换取短期 OAuth2 Bearer Token，
- *         并在内存中缓存至过期前 60 秒自动续期（也支持配置静态 {@code accessToken} 方便本地调试）；</li>
- *     <li>用 Spring 7 内置 {@link RestClient} 调用官方接口 {@code POST {endpoint}/v1/projects/{project}/topics/{topic}:publish}。</li>
- *   </ol>
- * - 【对比学习】为什么不用 Google 官方重量级 {@code google-cloud-pubsub} gRPC Java SDK，而直接用 Spring 7 {@code RestClient} 调官方 REST API？
- *   <ul>
- *     <li><b>100% 友好支持 GraalVM Native Image</b>：gRPC + Netty + Protobuf 会引入数十 MB 依赖和大量动态反射配置，极易拖慢甚至炸掉原生镜像编译；
- *         基于 {@code RestClient} 的纯 JSON HTTP 调用几乎零额外体积、零反射黑洞；</li>
- *     <li><b>零代码锁死与极易测试</b>：只需改 {@code gcp.endpoint} 即可在测试里对接模拟服务或 Pub/Sub Emulator。</li>
- *   </ul>
- * - 【依赖来源】由 {@link me.eneisyou.sp_lib_config.autoconfigure.CloudMessagingAutoConfiguration} 在 {@code provider=gcp-pubsub} 时自动创建。
- */
+/// 【文件定位】谷歌云 Pub/Sub REST 轻量事件发布适配器（sp_lib_config/.../messaging/GcpPubSubRestEventPublisher.java）
+///
+/// - 所属层级：后端基础设施公共库 -> 六边形架构「谷歌云 GCP 出站适配器（Outbound Adapter）」。
+/// - 【作用与原理】
+///   当在谷歌云 Cloud Run 部署并配置环境变量 `MESSAGING_PROVIDER=gcp-pubsub` 时，由 `CloudMessagingAutoConfiguration` 自动装配本类。
+///   它的完整发送流程只有 4 步纯标准 HTTP 操作：
+///   1. 把标准 [CloudEventEnvelope] 序列化为 UTF-8 JSON 并做 Base64 编码（符合 GCP Pub/Sub REST API 规范）；
+///   2. 在 `attributes` 里附加标准 `ce-*` 元数据头，方便 Pub/Sub 订阅端做过滤与追踪；
+///   3. 从 Cloud Run 内置的 **Metadata Server**（带请求头 `Metadata-Flavor: Google`）免静态私钥换取短期 OAuth2 Bearer Token，
+///      并在内存中缓存至过期前 60 秒自动续期（也支持配置静态 `accessToken` 方便本地调试）；
+///   4. 用 Spring 7 内置 [RestClient] 调用官方接口 `POST {endpoint}/v1/projects/{project}/topics/{topic}:publish`。
+/// - 【对比学习】为什么不用 Google 官方重量级 `google-cloud-pubsub` gRPC Java SDK，而直接用 Spring 7 `RestClient` 调官方 REST API？
+///   - **100% 友好支持 GraalVM Native Image**：gRPC + Netty + Protobuf 会引入数十 MB 依赖和大量动态反射配置，极易拖慢甚至炸掉原生镜像编译；
+///     基于 `RestClient` 的纯 JSON HTTP 调用几乎零额外体积、零反射黑洞；
+///   - **零代码锁死与极易测试**：只需改 `gcp.endpoint` 即可在测试里对接模拟服务或 Pub/Sub Emulator。
+/// - 【依赖来源】由 [me.eneisyou.sp_lib_config.autoconfigure.CloudMessagingAutoConfiguration] 在 `provider=gcp-pubsub` 时自动创建。
 // 【注解】@Slf4j（来自 Lombok）：生成日志记录器 `log`，记录 GCP Pub/Sub 投递结果与降级告警。
 @Slf4j
 public class GcpPubSubRestEventPublisher implements DomainEventPublisher {
@@ -117,10 +111,8 @@ public class GcpPubSubRestEventPublisher implements DomainEventPublisher {
         return PROVIDER;
     }
 
-    /**
-     * 【作用与原理】按事件类型解析 GCP Pub/Sub Topic 名称：
-     * 优先查显式映射表 {@code gcp.topics}；若未显式配置，则按规则 {@code <topicPrefix>-<事件类型点号转横线>} 自动生成合规名称。
-     */
+    /// 【作用与原理】按事件类型解析 GCP Pub/Sub Topic 名称：
+    /// 优先查显式映射表 `gcp.topics`；若未显式配置，则按规则 `<topicPrefix>-<事件类型点号转横线>` 自动生成合规名称。
     String resolveTopicId(String eventType) {
         String mapped = gcp.topics().get(eventType);
         if (mapped != null && !mapped.isBlank()) {
@@ -130,11 +122,9 @@ public class GcpPubSubRestEventPublisher implements DomainEventPublisher {
         return gcp.topicPrefix() + "-" + normalized;
     }
 
-    /**
-     * 【作用与原理】获取调用 GCP Pub/Sub REST API 所需的 OAuth2 Bearer Token：
-     * 1. 若配置了静态 {@code accessToken}（本地测试或自定义代理），直接使用；
-     * 2. 否则向 Cloud Run 内置 Metadata Server 发起带 {@code Metadata-Flavor: Google} 的 GET 请求并缓存到过期前 60 秒。
-     */
+    /// 【作用与原理】获取调用 GCP Pub/Sub REST API 所需的 OAuth2 Bearer Token：
+    /// 1. 若配置了静态 `accessToken`（本地测试或自定义代理），直接使用；
+    /// 2. 否则向 Cloud Run 内置 Metadata Server 发起带 `Metadata-Flavor: Google` 的 GET 请求并缓存到过期前 60 秒。
     private String resolveAccessToken() {
         if (!gcp.accessToken().isBlank()) {
             return gcp.accessToken();

@@ -4,17 +4,15 @@ import com.fasterxml.jackson.annotation.JsonAlias;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
-/**
- * 【文件定位】数字分身对话请求入参模型（sp_svc_twin_r4j/.../dto/TwinChatRequest.java）
- * <p>
- * - 所属层级：后端控制层 -> 请求入参数据传输对象（dto/）。
- * - 【作用与原理】
- *   用不可变的 Java 25 {@code record} 接收 {@code POST /api/v1/twin/chat} 请求体里的用户提问以及可选的访客身份信息，
- *   在进入业务处理前先用 Jakarta 参数校验注解挡住空白提问和超长文本，保护下游大模型预算与微服务资源。
- * - 【数据流向】
- *   前端 {@code FlspApiClient} 发送 JSON → {@link me.eneisyou.sp_svc_twin_r4j.controller.TwinController#chat} 用 Jackson 3
- *   解析并校验成当前对象 → 传入 {@code TwinChatService#chat} 执行问答与会话保存。
- */
+/// 【文件定位】数字分身对话请求入参模型（sp_svc_twin_r4j/.../dto/TwinChatRequest.java）
+///
+/// - 所属层级：后端控制层 -> 请求入参数据传输对象（dto/）。
+/// - 【作用与原理】
+///   用不可变的 Java 25 `record` 接收 `POST /api/v1/twin/chat` 请求体里的用户提问以及可选的访客身份信息，
+///   在进入业务处理前先用 Jakarta 参数校验注解挡住空白提问和超长文本，保护下游大模型预算与微服务资源。
+/// - 【数据流向】
+///   前端 `FlspApiClient` 发送 JSON → [me.eneisyou.sp_svc_twin_r4j.controller.TwinController#chat] 用 Jackson 3
+///   解析并校验成当前对象 → 传入 `TwinChatService#chat` 执行问答与会话保存。
 public record TwinChatRequest(
         // 【注解】@NotBlank（来自 Jakarta Bean Validation）：要求提问内容既不能是 `null`，也不能只填空格或换行，
         //   防止无效空问题白白消耗限流配额与大模型调用次数。
@@ -41,9 +39,7 @@ public record TwinChatRequest(
         @Size(max = 120)
         String contact
 ) {
-    /**
-     * 【作用与原理】提供单参数便捷构造器，方便匿名访客只传一个问题，或者单元测试省略后三个可选字段。
-     */
+    /// 【作用与原理】提供单参数便捷构造器，方便匿名访客只传一个问题，或者单元测试省略后三个可选字段。
     public TwinChatRequest(String question) {
         this(question, null, null, null);
     }

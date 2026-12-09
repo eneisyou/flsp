@@ -4,20 +4,18 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
-/**
- * 【文件定位】更新个人档案的请求入参对象（sp_svc_resume_mybatis/.../dto/UpsertProfileRequest.java）
- * <p>
- * - 所属层级：简历业务微服务（纯 MyBatis 实现） -> 接口请求模型（DTO）层。
- * - 【数据流向】
- *   前端或管理后台向 {@code PUT /api/v1/resume/profile} 提交 JSON 请求体 -> Jackson 反序列化为本 {@code record} ->
- *   {@code ResumeController#updateProfile} 上的 {@code @Valid} 触发 Bean Validation 校验 -> 校验通过后由
- *   {@code ResumeMybatisService#upsertProfile} 转成可变对象 {@code ProfileEntity} 交给 {@code ProfileMapper} 写入数据库。
- * - 【对比学习】
- *   在 Java 8/11 时代，要写出同样的不可变请求对象通常需要给普通类贴上 Lombok {@code @Value}；
- *   在 Java 25 中直接使用原生 {@code record}，编译器会自动生成不可变字段、全参构造器、无 {@code get} 前缀的读取方法（如 {@code fullName()}）
- *   以及 {@code equals/hashCode/toString}，无需额外编译插件，也更契合 Jackson 3 与 GraalVM 原生构建。
- * - 【规则级别】[工程规范] 请求入参长度限制应与 Liquibase 表结构列宽保持一致，尽早在控制器入口拦截超长输入。
- */
+/// 【文件定位】更新个人档案的请求入参对象（sp_svc_resume_mybatis/.../dto/UpsertProfileRequest.java）
+///
+/// - 所属层级：简历业务微服务（纯 MyBatis 实现） -> 接口请求模型（DTO）层。
+/// - 【数据流向】
+///   前端或管理后台向 `PUT /api/v1/resume/profile` 提交 JSON 请求体 -> Jackson 反序列化为本 `record` ->
+///   `ResumeController#updateProfile` 上的 `@Valid` 触发 Bean Validation 校验 -> 校验通过后由
+///   `ResumeMybatisService#upsertProfile` 转成可变对象 `ProfileEntity` 交给 `ProfileMapper` 写入数据库。
+/// - 【对比学习】
+///   在 Java 8/11 时代，要写出同样的不可变请求对象通常需要给普通类贴上 Lombok `@Value`；
+///   在 Java 25 中直接使用原生 `record`，编译器会自动生成不可变字段、全参构造器、无 `get` 前缀的读取方法（如 `fullName()`）
+///   以及 `equals/hashCode/toString`，无需额外编译插件，也更契合 Jackson 3 与 GraalVM 原生构建。
+/// - 【规则级别】`[工程规范]` 请求入参长度限制应与 Liquibase 表结构列宽保持一致，尽早在控制器入口拦截超长输入。
 public record UpsertProfileRequest(
         // 【注解】@NotBlank（Jakarta Bean Validation）：确保姓名不能为 null、空字符串或纯空格，非法输入会在进入业务方法前被拦截并返回 400。
         // 【注解】@Size(max = 64)（Jakarta Bean Validation）：限制姓名最多 64 个字符，与表 `t_profile.full_name VARCHAR(64)` 保持一致。

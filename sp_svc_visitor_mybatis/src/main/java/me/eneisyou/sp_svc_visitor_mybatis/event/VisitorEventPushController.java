@@ -15,15 +15,13 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
 
-/**
- * 【文件定位】Serverless 访客邀约事件 HTTP Push 接收端点（sp_svc_visitor_mybatis/.../event/VisitorEventPushController.java）
- * <p>
- * - 所属层级：访客互动微服务（纯 MyBatis 4.0.1 版）-> Serverless 入站事件消费层（event/）。
- * - 【作用与原理】
- *   与 {@code sp_svc_visitor_jpa} 保持完全对称的 Serverless HTTP Push 消费入口 {@code POST /internal/events/visitor-invite}，
- *   统一支持谷歌云 Pub/Sub Push、阿里云 EventBridge HTTP Target 与本地直推回调，并由公共库 {@code sp_lib_config} 提供
- *   令牌鉴权（401）、双云信封解码与 {@code eventId} 幂等去重；返回 HTTP 200 即向云端 ACK，抛出系统异常（500）即触发云端重试与死信队列。
- */
+/// 【文件定位】Serverless 访客邀约事件 HTTP Push 接收端点（sp_svc_visitor_mybatis/.../event/VisitorEventPushController.java）
+///
+/// - 所属层级：访客互动微服务（纯 MyBatis 4.0.1 版）-> Serverless 入站事件消费层（event/）。
+/// - 【作用与原理】
+///   与 `sp_svc_visitor_jpa` 保持完全对称的 Serverless HTTP Push 消费入口 `POST /internal/events/visitor-invite`，
+///   统一支持谷歌云 Pub/Sub Push、阿里云 EventBridge HTTP Target 与本地直推回调，并由公共库 `sp_lib_config` 提供
+///   令牌鉴权（401）、双云信封解码与 `eventId` 幂等去重；返回 HTTP 200 即向云端 ACK，抛出系统异常（500）即触发云端重试与死信队列。
 // 【注解】@Slf4j（来自 Lombok）：生成日志记录器 `log`，输出云端事件处理与幂等去重日志。
 @Slf4j
 // 【注解】@RestController（来自 Spring MVC）：声明内部 JSON HTTP Push 接收控制器。
@@ -41,9 +39,7 @@ public class VisitorEventPushController {
     // 【分区】访客留言与邀约 HTTP Push 回调接口
     // =========================================================================
 
-    /**
-     * 【作用与原理】接收多云 HTTP Push 推送的访客邀约事件并执行幂等消费处理。
-     */
+    /// 【作用与原理】接收多云 HTTP Push 推送的访客邀约事件并执行幂等消费处理。
     // 【注解】@PostMapping("/visitor-invite")（来自 Spring MVC）：映射云端推送回调端点。
     @PostMapping("/visitor-invite")
     public ApiResponse<Map<String, Object>> handleVisitorInvitePush(

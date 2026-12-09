@@ -28,10 +28,19 @@
 |                     | **`【成果物范本】`** | 清晰标明紧随其后的是基于 `flsp` 真实业务的**标准日系工程交付物范本**（可直接改写复用），与前后的原理大白话讲解清楚区隔。                                                                                                                                                                                                | 要件一覧、テーブル定義書、画面項目定義書、決定表、テスト仕様書、障害管理票、RTM 追踪矩阵等      |
 |                     | **`【レビュー観点】`** | 站在日本现场 PL / 上級 SE / 客户视角，列出本阶段评审会（デザインレビュー / テストレビュー）最常挑刺的检查清单与阶段完了基準（Exit Criteria）。                                                                                                                                                                             | 每篇 `doc/design/*.md` 末尾评审把关与准出章节                                                   |
 
+### 全仓统一注释语法约定（全项目彻底弃用 `/** ... */`）
+
+| 注释用途 | 统一语法 | 适用文件类型与大白话说明 |
+| :--- | :--- | :--- |
+| **文档注释** | `///`（原生 Markdown） | **Java 25（JEP 467）** 与 **Dart** 统一使用 `///` 编写类/接口/方法/字段文档注释，善用 Markdown 语法（反引号 `` `code` ``、`[Link]` 符号链接、`**加粗**`、`-` / `1.` 列表、```` ```java ```` 代码块）提升可读性；全项目不再使用老旧的 `/** ... */` 与 `<p>` / `<ul>` / `{@code}` HTML 标签。 |
+| **普通注释** | `//`（单行 / 多行） | **Java、Dart、Kotlin/Gradle（`.kts`，因 Kotlin 不支持 `///` 故统一用 `//`）、JavaScript、Terraform（`.tf` / `.tfvars.example`，HCL2 原生支持 `//`）** 的分区头、行内解释与业务说明一律使用 `//`。 |
+| **内嵌 PlantUML 图** | `/*` + `@startuml` ... `@enduml` + `*/` | Java / Dart / Kotlin / Terraform 源码里内嵌架构图或时序图时，统一使用**无行前缀的普通块注释 `/* ... */`**（既不写 `/**` 也不在图内容每行前加 `//` 或 `*`），保证 VS Code `PlantUMLServer` 模式（端口 `18080`）按 `Alt+D` / `Option+D` 直接渲染零报错。 |
+| **语法受限文件** | `#` / `/* ... */` / `<!--/* ... */-->` | **YAML**（`.yaml` / `.yml`）因语言规范仅支持 `#`（CI/CD 图表统一外链至 [doc/design/uml/flsp_cicd_pipeline.puml](./design/uml/flsp_cicd_pipeline.puml)）；**CSS** 使用标准 `/* ... */`；**Thymeleaf** 局部碎片使用服务端剥离注释 `<!--/* ... */-->`。 |
+
 ### 1.1 基于本项目的日本 IT 业界最佳实践瀑布开发实战教材（`doc/design/` 18 篇对称导航）
 
 > 本套 18 篇实战教材严格围绕本项目真实业务（个人动态 3D 简历站 + 管理后台）展开，覆盖 **Spring 后端（`sp_`）**、**Flutter Web 前台（`fl_`）**、**Thymeleaf 管理台（`th_`）** 三条技术线 × 日本瀑布 V 字模型 6 阶段，采用统一追溯编号（`BR/FR/NFR ↔ API/SCR/TBL ↔ UT/SIT/UAT`）互联，且每一阶段均包含**本项目未用到但日本 SIer 现场超高频的交付物大白话科普**（バッチ/ジョブネット、帳票、データ移行、負荷・ロングラン测试、脆弱性診断、並行稼働、瑕疵担保 SLA 等）。
-> 全仓 3 张跨文档共享全景 PlantUML 图存放在 [`doc/design/uml/`](./design/uml/)（[系统拓扑](./design/uml/flsp_system_architecture.puml) · [7 表物理 ER](./design/uml/flsp_database_er.puml) · [V 字模型闭环](./design/uml/flsp_v_model_lifecycle.puml)）；其余图表内嵌在各 `.md` 的 `plantuml` 代码块及核心源码普通注释（`// @startuml`、`# @startuml`）中，运行 `./gradlew startPlantumlServer` 即可在 VS Code（端口 `18080`）实时预览。
+> 全仓 4 张跨文档共享全景 PlantUML 图存放在 [`doc/design/uml/`](./design/uml/)（[系统拓扑](./design/uml/flsp_system_architecture.puml) · [7 表物理 ER](./design/uml/flsp_database_er.puml) · [V 字模型闭环](./design/uml/flsp_v_model_lifecycle.puml) · [CI/CD 流水线](./design/uml/flsp_cicd_pipeline.puml)）；其余图表内嵌在各 `.md` 的 `plantuml` 代码块及核心 Java/Dart 源码普通块注释（`/* @startuml ... @enduml */`，无行前缀）中，运行 `./gradlew startPlantumlServer` 即可在 VS Code（端口 `18080`）按 `Alt+D` / `Option+D` 实时预览。
 
 | 瀑布阶段（V 字模型） | Spring 后端（10 模块平等对照） | Flutter Web 前台（Riverpod ∥ Bloc ∥ Cubit） | Thymeleaf 管理台（Vendor ∥ Vanilla） |
 | :--- | :--- | :--- | :--- |

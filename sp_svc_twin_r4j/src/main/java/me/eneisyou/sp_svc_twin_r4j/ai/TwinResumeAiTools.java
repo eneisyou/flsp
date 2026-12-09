@@ -13,24 +13,20 @@ import org.springframework.stereotype.Component;
 import java.util.Locale;
 import java.util.stream.Collectors;
 
-/**
- * 【文件定位】Spring AI 2.0 大模型函数调用工具集（sp_svc_twin_r4j/.../ai/TwinResumeAiTools.java）
- * <p>
- * - 所属层级：后端服务层 -> AI 能力扩展组件。
- * - 【作用与原理】
- *   把本系统的 3 个真实业务能力（查询最新简历摘要、按关键词检索项目、向访客服务提交面试邀约）通过 {@code @Tool}
- *   暴露给大模型。当环境中配置了真实大模型并由 {@code TwinChatService} 挂载本类后，Spring AI 2.0 会结合根目录
- *   编译参数 {@code -parameters} 自动读取每个方法的说明与参数名，生成 JSON Schema 发给大模型；
- *   当大模型判断需要查实时数据时，会回调执行这里的 Java 方法并把返回文本重新送回模型组织最终回答。
- * - 【依赖来源】
- *   <ul>
- *     <li>{@code knowledgeService}：类型定义在 {@code service/TwinKnowledgeService.java}，由 Spring 扫描 {@code @Service} 创建并包裹 Resilience4j 代理后注入；</li>
- *     <li>{@code visitorHttpClient}：接口定义在 {@code client/VisitorHttpClient.java}，其网络代理实例在 {@code config/TwinHttpClientConfig#visitorHttpClient} 中通过 {@code @Bean} 创建并注入。</li>
- *   </ul>
- * - 【调用链路】
- *   {@code TwinChatService#chat} → {@code ChatClient.prompt().tools(resumeAiTools)} → 大模型按需回调本类 3 个 {@code @Tool} 方法 →
- *   调用 {@link TwinKnowledgeService#loadResumeBundle()} 或 {@link VisitorHttpClient#submitMessage}。
- */
+/// 【文件定位】Spring AI 2.0 大模型函数调用工具集（sp_svc_twin_r4j/.../ai/TwinResumeAiTools.java）
+///
+/// - 所属层级：后端服务层 -> AI 能力扩展组件。
+/// - 【作用与原理】
+///   把本系统的 3 个真实业务能力（查询最新简历摘要、按关键词检索项目、向访客服务提交面试邀约）通过 `@Tool`
+///   暴露给大模型。当环境中配置了真实大模型并由 `TwinChatService` 挂载本类后，Spring AI 2.0 会结合根目录
+///   编译参数 `-parameters` 自动读取每个方法的说明与参数名，生成 JSON Schema 发给大模型；
+///   当大模型判断需要查实时数据时，会回调执行这里的 Java 方法并把返回文本重新送回模型组织最终回答。
+/// - 【依赖来源】
+///   - `knowledgeService`：类型定义在 `service/TwinKnowledgeService.java`，由 Spring 扫描 `@Service` 创建并包裹 Resilience4j 代理后注入；
+///   - `visitorHttpClient`：接口定义在 `client/VisitorHttpClient.java`，其网络代理实例在 `config/TwinHttpClientConfig#visitorHttpClient` 中通过 `@Bean` 创建并注入。
+/// - 【调用链路】
+///   `TwinChatService#chat` → `ChatClient.prompt().tools(resumeAiTools)` → 大模型按需回调本类 3 个 `@Tool` 方法 →
+///   调用 [TwinKnowledgeService#loadResumeBundle()] 或 [VisitorHttpClient#submitMessage]。
 // 【注解】@Component（来自 Spring Framework）：把本工具集注册为 Spring 容器单例 Bean，供 `TwinChatService` 通过构造器注入。
 @Component
 // 【注解】@RequiredArgsConstructor（来自 Lombok）：编译期自动为两个 `final` 字段生成全参构造器，
@@ -47,9 +43,7 @@ public class TwinResumeAiTools {
     // 【分区】只读查询工具（查询个人摘要与按技术关键词搜索项目）
     // =========================================================================
 
-    /**
-     * 【作用与原理】向大模型提供第 1 个只读查询工具：实时获取候选人的姓名、职业定位、技能清单和代表项目列表。
-     */
+    /// 【作用与原理】向大模型提供第 1 个只读查询工具：实时获取候选人的姓名、职业定位、技能清单和代表项目列表。
     // 【注解】@Tool（来自 Spring AI 2.0）：把普通 Java 方法声明为大模型可自主调用的工具函数。
     // 【避坑提醒】`description` 必须写清楚用途和适用时机，大模型完全依靠这段自然语言描述来判断“该不该调用这个方法”。
     @Tool(description = "查询候选人 Eneisyou 的最新个人简介、求职状态、技能清单与精选项目概览")
@@ -69,9 +63,7 @@ public class TwinResumeAiTools {
         );
     }
 
-    /**
-     * 【作用与原理】向大模型提供第 2 个只读查询工具：按技术栈或架构关键词筛选代表项目并返回标题和简介。
-     */
+    /// 【作用与原理】向大模型提供第 2 个只读查询工具：按技术栈或架构关键词筛选代表项目并返回标题和简介。
     // 【注解】@Tool（来自 Spring AI 2.0）：当面试官追问某项具体技术实战经验时，由大模型主动选择调用本工具。
     @Tool(description = "按技术栈或关键词检索候选人的代表性项目与核心架构亮点")
     public String searchPortfolioProjects(
@@ -97,10 +89,8 @@ public class TwinResumeAiTools {
     // 【分区】跨服务写操作工具（向访客服务代交面试邀约）
     // =========================================================================
 
-    /**
-     * 【作用与原理】向大模型提供第 3 个跨服务写操作工具：在面试官明确提出约谈意向后，
-     * 组装 {@link TwinVisitorInviteRequest} 并调用 {@link VisitorHttpClient#submitMessage} 发给访客微服务保存。
-     */
+    /// 【作用与原理】向大模型提供第 3 个跨服务写操作工具：在面试官明确提出约谈意向后，
+    /// 组装 [TwinVisitorInviteRequest] 并调用 [VisitorHttpClient#submitMessage] 发给访客微服务保存。
     // 【注解】@Tool（来自 Spring AI 2.0）：写操作工具的描述必须明确写出触发前提，防止大模型在闲聊时误发面试邀约。
     @Tool(description = "当面试官明确提出约谈或面试意向时，向访客服务提交一条正式面试邀约记录")
     public String submitInterviewInvite(

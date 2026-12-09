@@ -23,17 +23,15 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/**
- * 【文件定位】纯 MyBatis 4.0.1 版业务层集成测试（sp_svc_resume_mybatis/.../ResumeMybatisServiceTest.java）
- * <p>
- * - 所属层级：简历业务微服务（纯 MyBatis 实现） -> Service 层集成测试。
- * - 【作用与原理】
- *   启动完整的纯 MyBatis 上下文并连接独立 H2 内存库，依次验证 4 张表示例数据加载、项目增删改查、
- *   手写 CAS 乐观锁版本号递增与 409 冲突拦截、技能动态 SQL 筛选、原生 {@code GROUP BY} 统计以及写后缓存清除一致性。
- * - 【对比学习】
- *   与 {@code sp_svc_resume_jpa} 的 {@code ResumeJpaServiceTest} 一一对应，重点验证
- *   {@link ProjectMapper#updateWithOptimisticLock} 手写 {@code WHERE id = #{id} AND version = #{version}} 的并发防覆盖行为。
- */
+/// 【文件定位】纯 MyBatis 4.0.1 版业务层集成测试（sp_svc_resume_mybatis/.../ResumeMybatisServiceTest.java）
+///
+/// - 所属层级：简历业务微服务（纯 MyBatis 实现） -> Service 层集成测试。
+/// - 【作用与原理】
+///   启动完整的纯 MyBatis 上下文并连接独立 H2 内存库，依次验证 4 张表示例数据加载、项目增删改查、
+///   手写 CAS 乐观锁版本号递增与 409 冲突拦截、技能动态 SQL 筛选、原生 `GROUP BY` 统计以及写后缓存清除一致性。
+/// - 【对比学习】
+///   与 `sp_svc_resume_jpa` 的 `ResumeJpaServiceTest` 一一对应，重点验证
+///   [ProjectMapper#updateWithOptimisticLock] 手写 `WHERE id = #{id} AND version = #{version}` 的并发防覆盖行为。
 // 【注解】@SpringBootTest（Spring Boot 测试注解）：启动完整的纯 MyBatis Spring Boot 上下文，真实加载 4 个 Mapper 动态代理、事务管理与缓存代理。
 @SpringBootTest
 // 【注解】@ActiveProfiles("test")（Spring Test 注解）：启用 `application-test.yaml`，使用独立随机 H2 内存库并执行 Liquibase 001/002/003 脚本。

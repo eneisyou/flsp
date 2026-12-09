@@ -4,20 +4,18 @@ import com.fasterxml.jackson.annotation.JsonAlias;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
-/**
- * 【文件定位】数字分身对话请求入参 DTO（sp_svc_twin_vt/.../dto/TwinChatRequest.java）
- * <p>
- * - 所属层级：后端接口数据传输层（dto/）。
- * - 【作用与原理】
- *   使用 Java 25 不可变 {@code record} 接收 {@code POST /api/v1/twin/chat} 的 JSON 请求体，
- *   并在字段上声明 Jakarta Bean Validation 规则，确保空提问或超长异常报文在进入控制器时就被直接拦截。
- * - 【对比学习】
- *   本 DTO 的字段名、JSON 别名和长度约束与传统路线姐妹模块 {@code sp_svc_twin_r4j} 100% 一致，
- *   前端调用方不需要感知后端运行的是经典平台线程还是 Java 25 虚拟线程，只需改端口即可无缝切换。
- * - 【数据流向】
- *   Flutter 前端或 Swagger UI 发送 JSON → {@link me.eneisyou.sp_svc_twin_vt.controller.TwinController#chat}
- *   反序列化并触发 {@code @Valid} 校验 → 转交 {@code TwinChatService} 生成回答和记录会话。
- */
+/// 【文件定位】数字分身对话请求入参 DTO（sp_svc_twin_vt/.../dto/TwinChatRequest.java）
+///
+/// - 所属层级：后端接口数据传输层（dto/）。
+/// - 【作用与原理】
+///   使用 Java 25 不可变 `record` 接收 `POST /api/v1/twin/chat` 的 JSON 请求体，
+///   并在字段上声明 Jakarta Bean Validation 规则，确保空提问或超长异常报文在进入控制器时就被直接拦截。
+/// - 【对比学习】
+///   本 DTO 的字段名、JSON 别名和长度约束与传统路线姐妹模块 `sp_svc_twin_r4j` 100% 一致，
+///   前端调用方不需要感知后端运行的是经典平台线程还是 Java 25 虚拟线程，只需改端口即可无缝切换。
+/// - 【数据流向】
+///   Flutter 前端或 Swagger UI 发送 JSON → [me.eneisyou.sp_svc_twin_vt.controller.TwinController#chat]
+///   反序列化并触发 `@Valid` 校验 → 转交 `TwinChatService` 生成回答和记录会话。
 public record TwinChatRequest(
         // 【注解】@NotBlank（来自 Jakarta Bean Validation）：校验提问内容不能为空或纯空白，避免无效请求触发下游调用或大模型计费。
         @NotBlank(message = "提问内容不能为空")
@@ -39,9 +37,7 @@ public record TwinChatRequest(
         @Size(max = 120)
         String contact
 ) {
-    /**
-     * 【作用与原理】提供只传提问内容的单参数便捷构造器，方便匿名访客快速提问或在单元测试中简洁构造请求对象。
-     */
+    /// 【作用与原理】提供只传提问内容的单参数便捷构造器，方便匿名访客快速提问或在单元测试中简洁构造请求对象。
     public TwinChatRequest(String question) {
         this(question, null, null, null);
     }

@@ -1,17 +1,15 @@
 package me.eneisyou.sp_svc_twin_r4j.dto;
 
-/**
- * 【文件定位】数字分身代交面试邀约的跨服务请求对象（sp_svc_twin_r4j/.../dto/TwinVisitorInviteRequest.java）
- * <p>
- * - 所属层级：后端控制/远程交互层 -> 出站请求数据传输对象（dto/）。
- * - 【作用与原理】
- *   当面试官在数字分身对话中提出约谈意向时，由 {@code TwinChatService} 或 {@code TwinResumeAiTools}
- *   组装这个不可变的 Java 25 {@code record}，交给 {@code VisitorHttpClient} 转成 JSON 发往访客微服务保存。
- * - 【数据流向】
- *   {@code TwinChatService#dispatchInterviewInvite} / {@code TwinResumeAiTools#submitInterviewInvite} 组装本对象 →
- *   {@code VisitorHttpClient#submitMessage} 序列化为 JSON → 发往 {@code sp_svc_visitor_jpa}（8082）或 {@code sp_svc_visitor_mybatis}（8182）
- *   的 {@code POST /api/v1/visitor/messages} 接口存入数据库。
- */
+/// 【文件定位】数字分身代交面试邀约的跨服务请求对象（sp_svc_twin_r4j/.../dto/TwinVisitorInviteRequest.java）
+///
+/// - 所属层级：后端控制/远程交互层 -> 出站请求数据传输对象（dto/）。
+/// - 【作用与原理】
+///   当面试官在数字分身对话中提出约谈意向时，由 `TwinChatService` 或 `TwinResumeAiTools`
+///   组装这个不可变的 Java 25 `record`，交给 `VisitorHttpClient` 转成 JSON 发往访客微服务保存。
+/// - 【数据流向】
+///   `TwinChatService#dispatchInterviewInvite` / `TwinResumeAiTools#submitInterviewInvite` 组装本对象 →
+///   `VisitorHttpClient#submitMessage` 序列化为 JSON → 发往 `sp_svc_visitor_jpa`（8082）或 `sp_svc_visitor_mybatis`（8182）
+///   的 `POST /api/v1/visitor/messages` 接口存入数据库。
 public record TwinVisitorInviteRequest(
         // 面试官或访客称呼，对应下游访客服务入参的 visitorName 字段
         String visitorName,

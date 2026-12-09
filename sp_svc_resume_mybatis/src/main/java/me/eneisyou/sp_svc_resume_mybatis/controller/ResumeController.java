@@ -26,23 +26,21 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/**
- * 【文件定位】纯 MyBatis 4.0.1 版简历微服务 REST 控制器（sp_svc_resume_mybatis/.../controller/ResumeController.java）
- * <p>
- * - 所属层级：简历业务微服务（纯 MyBatis 实现，监听 8181 端口） -> Web 接口（Controller）层。
- * - 【作用与原理】
- *   接收外部 HTTP 请求，负责路由分发、参数解析与 {@code @Valid} 校验，将实际业务委托给 {@link ResumeMybatisService}，
- *   最后用 {@link ApiResponse#ok(Object)} 包装成统一外层 JSON 返回。所有未捕获异常交由 {@code sp_lib_config} 的
- *   {@code GlobalExceptionHandler} 自动转成标准错误 JSON。
- * - 【依赖来源】
- *   通过 Lombok {@code @RequiredArgsConstructor} 构造器注入 {@link ResumeMybatisService} Bean。
- * - 【调用链路】
- *   客户端（{@code fl_app_client} / {@code sp_svc_twin} / {@code sp_svc_admin}） -> HTTP 请求到 {@code /api/v1/resume/**}
- *   -> 本控制器 -> {@link ResumeMybatisService} -> {@code ResumeCacheManager} + 4 个 MyBatis {@code @Mapper} -> PostgreSQL -> {@link ApiResponse} JSON。
- * - 【对比学习】
- *   本控制器暴露的所有路由路径、请求参数、校验规则与响应 JSON 结构，与 {@code sp_svc_resume_jpa}（8081 端口）中的
- *   {@code ResumeController} 完全一致，下游调用方切换端口即可无感知替换底层持久化实现。
- */
+/// 【文件定位】纯 MyBatis 4.0.1 版简历微服务 REST 控制器（sp_svc_resume_mybatis/.../controller/ResumeController.java）
+///
+/// - 所属层级：简历业务微服务（纯 MyBatis 实现，监听 8181 端口） -> Web 接口（Controller）层。
+/// - 【作用与原理】
+///   接收外部 HTTP 请求，负责路由分发、参数解析与 `@Valid` 校验，将实际业务委托给 [ResumeMybatisService]，
+///   最后用 [ApiResponse#ok(Object)] 包装成统一外层 JSON 返回。所有未捕获异常交由 `sp_lib_config` 的
+///   `GlobalExceptionHandler` 自动转成标准错误 JSON。
+/// - 【依赖来源】
+///   通过 Lombok `@RequiredArgsConstructor` 构造器注入 [ResumeMybatisService] Bean。
+/// - 【调用链路】
+///   客户端（`fl_app_client` / `sp_svc_twin` / `sp_svc_admin`） -> HTTP 请求到 `/api/v1/resume/**`
+///   -> 本控制器 -> [ResumeMybatisService] -> `ResumeCacheManager` + 4 个 MyBatis `@Mapper` -> PostgreSQL -> [ApiResponse] JSON。
+/// - 【对比学习】
+///   本控制器暴露的所有路由路径、请求参数、校验规则与响应 JSON 结构，与 `sp_svc_resume_jpa`（8081 端口）中的
+///   `ResumeController` 完全一致，下游调用方切换端口即可无感知替换底层持久化实现。
 // 【注解】@RestController（Spring MVC 组合注解）：等价于 `@Controller + @ResponseBody`，所有方法返回值都直接经 Jackson 转为 JSON 写回响应体。
 @RestController
 // 【注解】@RequestMapping("/api/v1/resume")（Spring MVC 路由注解）：声明本控制器所有接口的版本化根路径，与 JPA 版完全一致。

@@ -11,19 +11,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
-/**
- * 【文件定位】纯 Java 公共库单元测试（ja_lib_common/.../ApiResponseTest.java）
- * <p>
- * - 所属层级：测试金字塔最底层 —— 不启动 Spring 容器、不连数据库和网络的纯单元测试。
- * - 【作用与原理】
- *   在几十毫秒内验证 {@link ApiResponse}、{@link BusinessException}、{@link ErrorCode} 和 {@link PageQuery}
- *   的核心行为是否正确，尤其是防回归验证 Lombok 的 {@code @Builder.Default} 没有因为误删注解而退化成 0。
- * - 【对比学习】本仓库完整演示了测试金字塔的 4 个层次：
- *   1. 纯单元测试（本类以及微服务里的 Service 单元测试）—— 毫秒级执行，零框架启动；
- *   2. 自动配置测试（{@code sp_lib_config/.../AutoConfigurationTest}）—— 用轻量的 {@code ApplicationContextRunner} 测自动装配；
- *   3. 分层切片测试（如 {@code @WebMvcTest}、{@code @DataJpaTest}）—— 只加载 Web 层或数据库层；
- *   4. 全链路集成测试（{@code @SpringBootTest} + Testcontainers 真实 PostgreSQL）—— 验证完整系统行为。
- */
+/// 【文件定位】纯 Java 公共库单元测试（ja_lib_common/.../ApiResponseTest.java）
+///
+/// - 所属层级：测试金字塔最底层 —— 不启动 Spring 容器、不连数据库和网络的纯单元测试。
+/// - 【作用与原理】
+///   在几十毫秒内验证 [ApiResponse]、[BusinessException]、[ErrorCode] 和 [PageQuery]
+///   的核心行为是否正确，尤其是防回归验证 Lombok 的 `@Builder.Default` 没有因为误删注解而退化成 0。
+/// - 【对比学习】本仓库完整演示了测试金字塔的 4 个层次：
+///   1. 纯单元测试（本类以及微服务里的 Service 单元测试）—— 毫秒级执行，零框架启动；
+///   2. 自动配置测试（`sp_lib_config/.../AutoConfigurationTest`）—— 用轻量的 `ApplicationContextRunner` 测自动装配；
+///   3. 分层切片测试（如 `@WebMvcTest`、`@DataJpaTest`）—— 只加载 Web 层或数据库层；
+///   4. 全链路集成测试（`@SpringBootTest` + Testcontainers 真实 PostgreSQL）—— 验证完整系统行为。
 // 【规则级别】[工程规范] JUnit 5 不要求测试类和测试方法写成 `public`，使用默认包级可见即可，代码更简洁。
 class ApiResponseTest {
 

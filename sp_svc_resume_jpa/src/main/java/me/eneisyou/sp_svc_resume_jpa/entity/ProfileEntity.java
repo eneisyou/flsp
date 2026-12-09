@@ -13,25 +13,23 @@ import lombok.ToString;
 
 import java.time.Instant;
 
-/**
- * 【文件定位】个人档案 Spring Data JPA 实体类（sp_svc_resume_jpa/.../entity/ProfileEntity.java）
- * <p>
- * - 所属层级：持久层数据库实体（映射物理表 {@code resume.t_profile}）。
- * - 【作用与原理】
- *   保存站主个人名片、一句话职业定位、个人简介、联系方式和前端 3D 形象模型地址，
- *   由 Hibernate 在事务内追踪字段变更并在提交时自动生成 {@code INSERT}/{@code UPDATE} 语句。
- * - 【调用链路】
- *   物理表由 Liquibase {@code 001-init-resume-schema.yaml} 创建 ->
- *   {@link me.eneisyou.sp_svc_resume_jpa.repository.ProfileRepository} 负责读写本实体 ->
- *   {@code ResumeJpaService} 将本实体转换成不可变的 {@code ResumeContracts.ProfileDto} 返回给上层。
- * - 【避坑提醒】为什么 JPA {@code @Entity} 绝对不能使用 Lombok {@code @Data}？
- *   1. {@code @Data} 会把所有普通字段算进 {@code equals} 和 {@code hashCode}；实体放进 {@code Set} 或 {@code Map} 后，
- *      只要修改姓名/简介，或刚新建时主键为 {@code null}、写入数据库后拿到自增主键，哈希值就会突变，导致集合再也查不到这个对象；
- *   2. 如果实体以后增加了 {@code @OneToMany} / {@code @ManyToOne} 双向关联，{@code @Data} 生成的 {@code toString} 和
- *      {@code hashCode} 还会互相递归引发 {@code StackOverflowError}，或者在打日志时意外触发大量隐藏的懒加载查询；
- *   3. 因此 JPA 实体必须拆开写 {@code @Getter} + {@code @Setter} + {@code @ToString} +
- *      {@code @EqualsAndHashCode(onlyExplicitlyIncluded = true)}，并只把 {@code @EqualsAndHashCode.Include} 标在主键 {@code id} 上。
- */
+/// 【文件定位】个人档案 Spring Data JPA 实体类（sp_svc_resume_jpa/.../entity/ProfileEntity.java）
+///
+/// - 所属层级：持久层数据库实体（映射物理表 `resume.t_profile`）。
+/// - 【作用与原理】
+///   保存站主个人名片、一句话职业定位、个人简介、联系方式和前端 3D 形象模型地址，
+///   由 Hibernate 在事务内追踪字段变更并在提交时自动生成 `INSERT`/`UPDATE` 语句。
+/// - 【调用链路】
+///   物理表由 Liquibase `001-init-resume-schema.yaml` 创建 ->
+///   [me.eneisyou.sp_svc_resume_jpa.repository.ProfileRepository] 负责读写本实体 ->
+///   `ResumeJpaService` 将本实体转换成不可变的 `ResumeContracts.ProfileDto` 返回给上层。
+/// - 【避坑提醒】为什么 JPA `@Entity` 绝对不能使用 Lombok `@Data`？
+///   1. `@Data` 会把所有普通字段算进 `equals` 和 `hashCode`；实体放进 `Set` 或 `Map` 后，
+///      只要修改姓名/简介，或刚新建时主键为 `null`、写入数据库后拿到自增主键，哈希值就会突变，导致集合再也查不到这个对象；
+///   2. 如果实体以后增加了 `@OneToMany` / `@ManyToOne` 双向关联，`@Data` 生成的 `toString` 和
+///      `hashCode` 还会互相递归引发 `StackOverflowError`，或者在打日志时意外触发大量隐藏的懒加载查询；
+///   3. 因此 JPA 实体必须拆开写 `@Getter` + `@Setter` + `@ToString` +
+///      `@EqualsAndHashCode(onlyExplicitlyIncluded = true)`，并只把 `@EqualsAndHashCode.Include` 标在主键 `id` 上。
 // 【注解】@Getter（来自 Lombok）：编译期自动为本类全部字段生成 getter 方法（如 `getFullName()`），避免手写样板代码，也不引入 `@Data` 的判等隐患。
 @Getter
 // 【注解】@Setter（来自 Lombok）：编译期自动生成 setter 方法（如 `setHeadline(...)`），让 `ResumeJpaService` 在事务内直接修改受管实体字段，触发 Hibernate 脏检查自动发出 `UPDATE`。

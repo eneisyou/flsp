@@ -11,22 +11,20 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.ToString;
 
-/**
- * 【文件定位】履历时间线 Spring Data JPA 实体类（sp_svc_resume_jpa/.../entity/ExperienceEntity.java）
- * <p>
- * - 所属层级：持久层数据库实体（映射物理表 {@code resume.t_experience}）。
- * - 【作用与原理】
- *   存储教育背景与工作履历节点，支撑前端第二阶段滚动时间线；每条记录附带 3D 镜头预设名称（{@code cameraPreset}），
- *   用户在页面滚动经过不同履历阶段时，左侧 3D 舞台会同步平滑切换机位特写。
- * - 【调用链路】
- *   物理表由 Liquibase {@code 001-init-resume-schema.yaml} 创建 ->
- *   {@link me.eneisyou.sp_svc_resume_jpa.repository.ExperienceRepository} 按排序权重查询本实体 ->
- *   {@code ResumeJpaService#getBundle} 拆分竖线分隔的亮点文本后转换成 {@code ResumeContracts.ExperienceDto} 返回给前端。
- * - 【避坑提醒】
- *   JPA 实体严禁使用 Lombok {@code @Data}：必须拆开使用 {@code @Getter}、{@code @Setter}、{@code @ToString}
- *   和 {@code @EqualsAndHashCode(onlyExplicitlyIncluded = true)}，并只在主键 {@code id} 上标注 {@code @EqualsAndHashCode.Include}，
- *   防止修改普通字段导致集合哈希值变化，也避免以后增加关联表时触发无限递归或隐藏懒加载。
- */
+/// 【文件定位】履历时间线 Spring Data JPA 实体类（sp_svc_resume_jpa/.../entity/ExperienceEntity.java）
+///
+/// - 所属层级：持久层数据库实体（映射物理表 `resume.t_experience`）。
+/// - 【作用与原理】
+///   存储教育背景与工作履历节点，支撑前端第二阶段滚动时间线；每条记录附带 3D 镜头预设名称（`cameraPreset`），
+///   用户在页面滚动经过不同履历阶段时，左侧 3D 舞台会同步平滑切换机位特写。
+/// - 【调用链路】
+///   物理表由 Liquibase `001-init-resume-schema.yaml` 创建 ->
+///   [me.eneisyou.sp_svc_resume_jpa.repository.ExperienceRepository] 按排序权重查询本实体 ->
+///   `ResumeJpaService#getBundle` 拆分竖线分隔的亮点文本后转换成 `ResumeContracts.ExperienceDto` 返回给前端。
+/// - 【避坑提醒】
+///   JPA 实体严禁使用 Lombok `@Data`：必须拆开使用 `@Getter`、`@Setter`、`@ToString`
+///   和 `@EqualsAndHashCode(onlyExplicitlyIncluded = true)`，并只在主键 `id` 上标注 `@EqualsAndHashCode.Include`，
+///   防止修改普通字段导致集合哈希值变化，也避免以后增加关联表时触发无限递归或隐藏懒加载。
 // 【注解】@Getter（来自 Lombok）：编译期自动生成所有履历字段的 getter 方法，既省样板代码又避开 `@Data` 的陷阱。
 @Getter
 // 【注解】@Setter（来自 Lombok）：编译期自动生成所有字段的 setter 方法，供 Hibernate 反射赋值和业务层更新使用。

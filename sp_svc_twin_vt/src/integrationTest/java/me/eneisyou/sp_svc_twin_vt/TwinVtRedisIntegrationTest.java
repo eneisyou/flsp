@@ -27,15 +27,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * 【文件定位】Java 25 虚拟线程版数字分身真实 Redis 7 容器与 HTTP Push 缓存失效集成测试（sp_svc_twin_vt/src/integrationTest/java/.../TwinVtRedisIntegrationTest.java）
- * <p>
- * - 所属层级：Gradle {@code jvm-test-suite} 独立集成测试套件（{@code src/integrationTest/java}）。
- * - 【作用与原理】
- *   与 {@code sp_svc_twin_r4j} 中的 {@code TwinR4jRedisIntegrationTest} 形成 1:1 严格对照，验证开启虚拟线程后
- *   {@link TwinSessionManager} 写入真实 Redis 7 容器的明文 JSON、30 分钟 TTL 续期，以及
- *   {@code POST /internal/events/resume-updated} 的多云推送解码、令牌防伪与幂等去重能力。
- */
+/// 【文件定位】Java 25 虚拟线程版数字分身真实 Redis 7 容器与 HTTP Push 缓存失效集成测试（sp_svc_twin_vt/src/integrationTest/java/.../TwinVtRedisIntegrationTest.java）
+///
+/// - 所属层级：Gradle `jvm-test-suite` 独立集成测试套件（`src/integrationTest/java`）。
+/// - 【作用与原理】
+///   与 `sp_svc_twin_r4j` 中的 `TwinR4jRedisIntegrationTest` 形成 1:1 严格对照，验证开启虚拟线程后
+///   [TwinSessionManager] 写入真实 Redis 7 容器的明文 JSON、30 分钟 TTL 续期，以及
+///   `POST /internal/events/resume-updated` 的多云推送解码、令牌防伪与幂等去重能力。
 @SpringBootTest(properties = {
         "me.eneisyou.sp-svc-twin.redis-enabled=true",
         "me.eneisyou.sp-lib-config.messaging.push-token=twin-vt-it-secret"

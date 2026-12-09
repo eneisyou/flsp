@@ -7,22 +7,20 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-/**
- * 【文件定位】通用分页与关键词查询参数对象（ja_lib_common/.../model/PageQuery.java）
- * <p>
- * - 所属层级：后端纯 Java 公共库 -> 通用查询入参模型层。
- * - 【作用与原理】
- *   用来统一接收分页列表接口的 3 个高频查询参数（页码 {@code page}、每页条数 {@code size}、搜索词 {@code keyword}），
- *   并在接口入口处通过校验注解直接拦住非法页码或恶意超大分页请求。
- * - 【对比学习】为什么这个类用传统 {@code class} + Lombok，而不是像 {@link ApiResponse} 那样写成 Java 25 {@code record}？
- *   当 Spring MVC 把网址查询参数（如 {@code ?page=2&size=20}）或 Thymeleaf 网页表单字段填进 Java 对象时，
- *   传统做法常需要先用无参构造器建出一个带默认值的空对象，再按客户端实际传来的字段逐个调用 Setter 赋值；
- *   把本类（可变查询/表单对象）和 {@link ApiResponse}（不可变接口返回对象）放在一起对比，能直观分清什么场景用 {@code record}、什么场景仍可用 Lombok。
- * - 【数据流向】
- *   HTTP 查询参数 {@code ?page=1&size=20&keyword=java} → Spring MVC 填入 {@code PageQuery} 实例 →
- *   Controller 入口贴上 {@code @Valid} 后由 Hibernate Validator 按 {@code @Min}/{@code @Max} 检查 →
- *   校验失败则抛出 {@code MethodArgumentNotValidException}，由 {@code sp_lib_config/.../web/GlobalExceptionHandler} 统一返回 HTTP 400。
- */
+/// 【文件定位】通用分页与关键词查询参数对象（ja_lib_common/.../model/PageQuery.java）
+///
+/// - 所属层级：后端纯 Java 公共库 -> 通用查询入参模型层。
+/// - 【作用与原理】
+///   用来统一接收分页列表接口的 3 个高频查询参数（页码 `page`、每页条数 `size`、搜索词 `keyword`），
+///   并在接口入口处通过校验注解直接拦住非法页码或恶意超大分页请求。
+/// - 【对比学习】为什么这个类用传统 `class` + Lombok，而不是像 [ApiResponse] 那样写成 Java 25 `record`？
+///   当 Spring MVC 把网址查询参数（如 `?page=2&size=20`）或 Thymeleaf 网页表单字段填进 Java 对象时，
+///   传统做法常需要先用无参构造器建出一个带默认值的空对象，再按客户端实际传来的字段逐个调用 Setter 赋值；
+///   把本类（可变查询/表单对象）和 [ApiResponse]（不可变接口返回对象）放在一起对比，能直观分清什么场景用 `record`、什么场景仍可用 Lombok。
+/// - 【数据流向】
+///   HTTP 查询参数 `?page=1&size=20&keyword=java` → Spring MVC 填入 `PageQuery` 实例 →
+///   Controller 入口贴上 `@Valid` 后由 Hibernate Validator 按 `@Min`/`@Max` 检查 →
+///   校验失败则抛出 `MethodArgumentNotValidException`，由 `sp_lib_config/.../web/GlobalExceptionHandler` 统一返回 HTTP 400。
 // 【注解】@Data（来自 Lombok）：组合注解，编译期一次性生成全部字段的 getter、setter、`toString`、`equals`、`hashCode`
 //   和必需参数构造器，适合没有数据库关联关系的普通查询对象或表单对象。
 // 【避坑提醒】绝对不要把 `@Data` 贴在 JPA `@Entity` 数据库实体类上！因为 JPA 实体往往存在懒加载字段或双向关联，
@@ -66,8 +64,6 @@ public class PageQuery {
     @Max(value = 100, message = "每页条数不能超过 100")
     private int size = 20;
 
-    /**
-     * 【作用与原理】可选的模糊搜索关键词；当客户端未传该参数时为 {@code null}，表示不按关键词过滤。
-     */
+    /// 【作用与原理】可选的模糊搜索关键词；当客户端未传该参数时为 `null`，表示不按关键词过滤。
     private String keyword;
 }

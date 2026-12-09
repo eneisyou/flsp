@@ -13,25 +13,23 @@ import lombok.ToString;
 
 import java.time.Instant;
 
-/**
- * 【文件定位】访客留言与面试邀约 JPA 持久化实体类（sp_svc_visitor_jpa/.../entity/VisitorMessageEntity.java）
- * <p>
- * - 所属层级：微服务数据持久层（映射 PostgreSQL 表 {@code visitor.t_visitor_message}）。
- * - 【作用与原理】
- *   映射访客提交的公开留言与私密面试邀约记录。新创建的留言默认处于 {@code approved = false} 待审核状态，
- *   不会出现在前台公开接口中，必须由管理员调用审核接口将其改为 {@code approved = true} 后才对外展示。
- * - 【调用链路】
- *   由 {@code VisitorMessageRepository} 交由 Hibernate 执行增删改查，并由 {@code VisitorService} 转换为
- *   {@code ja_lib_common} 中定义的 {@code VisitorMessageDto} 对外输出。
- * - 【避坑提醒】为什么 JPA {@code @Entity} 严禁直接使用 Lombok {@code @Data}？
- *   1. {@code equals/hashCode} 陷阱：{@code @Data} 会把类里的全部字段拿来计算哈希值，而 JPA 实体的字段（如 {@code approved}）
- *      在业务流程中随时可能被修改；一旦实体放进 {@code HashSet} 后修改字段，哈希值改变会导致再也找不回该对象。
- *      若实体未来新增延迟加载的关联字段，调用 {@code hashCode()} 还会意外触发查库甚至抛出 {@code LazyInitializationException}。
- *      因此必须用 {@code @EqualsAndHashCode(onlyExplicitlyIncluded = true)}，只把主键 {@code id} 纳入比较；
- *   2. {@code toString} 隐私泄漏与递归风险：{@code @Data} 生成的 {@code toString()} 会输出所有字段，
- *      如果直接打印本实体，{@code contact} 字段中保存的访客邮箱或手机号就会明文泄露到服务器日志中（双向关联时还会导致栈溢出）。
- *      因此必须显式使用 {@code @ToString(exclude = "contact")}，从源头把隐私字段排除在日志输出之外。
- */
+/// 【文件定位】访客留言与面试邀约 JPA 持久化实体类（sp_svc_visitor_jpa/.../entity/VisitorMessageEntity.java）
+///
+/// - 所属层级：微服务数据持久层（映射 PostgreSQL 表 `visitor.t_visitor_message`）。
+/// - 【作用与原理】
+///   映射访客提交的公开留言与私密面试邀约记录。新创建的留言默认处于 `approved = false` 待审核状态，
+///   不会出现在前台公开接口中，必须由管理员调用审核接口将其改为 `approved = true` 后才对外展示。
+/// - 【调用链路】
+///   由 `VisitorMessageRepository` 交由 Hibernate 执行增删改查，并由 `VisitorService` 转换为
+///   `ja_lib_common` 中定义的 `VisitorMessageDto` 对外输出。
+/// - 【避坑提醒】为什么 JPA `@Entity` 严禁直接使用 Lombok `@Data`？
+///   1. `equals/hashCode` 陷阱：`@Data` 会把类里的全部字段拿来计算哈希值，而 JPA 实体的字段（如 `approved`）
+///      在业务流程中随时可能被修改；一旦实体放进 `HashSet` 后修改字段，哈希值改变会导致再也找不回该对象。
+///      若实体未来新增延迟加载的关联字段，调用 `hashCode()` 还会意外触发查库甚至抛出 `LazyInitializationException`。
+///      因此必须用 `@EqualsAndHashCode(onlyExplicitlyIncluded = true)`，只把主键 `id` 纳入比较；
+///   2. `toString` 隐私泄漏与递归风险：`@Data` 生成的 `toString()` 会输出所有字段，
+///      如果直接打印本实体，`contact` 字段中保存的访客邮箱或手机号就会明文泄露到服务器日志中（双向关联时还会导致栈溢出）。
+///      因此必须显式使用 `@ToString(exclude = "contact")`，从源头把隐私字段排除在日志输出之外。
 // 【注解】@Getter（来自 Lombok）：自动为全部属性生成标准读取方法，减少样板代码。
 @Getter
 // 【注解】@Setter（来自 Lombok）：自动为可变属性生成修改方法，供 Hibernate 反射赋值和业务层修改审核状态使用。

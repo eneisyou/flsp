@@ -107,7 +107,7 @@ dart analyze da_pkg_common fl_pkg_widget fl_app_client_bloc fl_app_client_cubit 
   ./gradlew startPlantumlServer   # 后台启动本地 PlantUML 渲染服务器（http://localhost:18080）
   ./gradlew stopPlantumlServer    # 停止并移除容器
   ```
-- **跨文档共享全景 `.puml`**：[系统架构拓扑](./doc/design/uml/flsp_system_architecture.puml) · [7 表物理 ER 与 Redis](./doc/design/uml/flsp_database_er.puml) · [6 阶段 V 字模型闭环](./doc/design/uml/flsp_v_model_lifecycle.puml)
+- **跨文档共享全景 `.puml`**：[系统架构拓扑](./doc/design/uml/flsp_system_architecture.puml) · [7 表物理 ER 与 Redis](./doc/design/uml/flsp_database_er.puml) · [6 阶段 V 字模型闭环](./doc/design/uml/flsp_v_model_lifecycle.puml) · [CI/CD 流水线](./doc/design/uml/flsp_cicd_pipeline.puml)
 
 | 阶段 | Spring 后端 (`sp_`) | Flutter Web (`fl_`) | Thymeleaf 管理台 (`th_`) |
 | :--- | :--- | :--- | :--- |

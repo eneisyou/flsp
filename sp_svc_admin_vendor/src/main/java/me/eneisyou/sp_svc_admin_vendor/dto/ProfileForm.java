@@ -7,23 +7,21 @@ import lombok.Getter;
 import lombok.Setter;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ProfileDto;
 
-/**
- * 【文件定位】个人档案编辑页面表单数据模型（sp_svc_admin_vendor/.../dto/ProfileForm.java）
- * <p>
- * - 所属层级：后端表单数据传输对象层（dto/）。
- * - 【作用与原理】
- *   专门服务于 {@code templates/dashboard/profile-form.html} 页面，在服务端渲染时回显已有个人档案，
- *   并在提交时接收表单字段、配合 Jakarta Bean Validation 完成逐项校验。
- * - 【数据流向】
- *   下游只读 {@link ProfileDto} -> {@link #from(ProfileDto)} 复制为可变表单对象回显到页面 ->
- *   管理员修改并 POST 到 {@code /admin/profile} -> 校验通过后通过 {@link #toPayload()} 转为不可变
- *   {@link ProfileUpdatePayload} 发往下游 {@code sp_svc_resume}。
- * - 【对比学习】
- *   为什么页面表单对象使用 Lombok 可变普通类，而发往下游微服务的请求数据使用 Java 25 {@code record}？
- *   因为 Spring MVC 的 {@code @ModelAttribute} 参数填充机制与 Thymeleaf 的 {@code th:field="*{...}"}
- *   需要无参构造器和可变 Setter 才能逐项赋值与回显；校验通过后再转成不可变 {@code record} 发送给远端服务，
- *   能把「页面表单状态」和「跨服务传输对象」清晰分开。
- */
+/// 【文件定位】个人档案编辑页面表单数据模型（sp_svc_admin_vendor/.../dto/ProfileForm.java）
+///
+/// - 所属层级：后端表单数据传输对象层（dto/）。
+/// - 【作用与原理】
+///   专门服务于 `templates/dashboard/profile-form.html` 页面，在服务端渲染时回显已有个人档案，
+///   并在提交时接收表单字段、配合 Jakarta Bean Validation 完成逐项校验。
+/// - 【数据流向】
+///   下游只读 [ProfileDto] -> [#from(ProfileDto)] 复制为可变表单对象回显到页面 ->
+///   管理员修改并 POST 到 `/admin/profile` -> 校验通过后通过 [#toPayload()] 转为不可变
+///   [ProfileUpdatePayload] 发往下游 `sp_svc_resume`。
+/// - 【对比学习】
+///   为什么页面表单对象使用 Lombok 可变普通类，而发往下游微服务的请求数据使用 Java 25 `record`？
+///   因为 Spring MVC 的 `@ModelAttribute` 参数填充机制与 Thymeleaf 的 `th:field="*{...}"`
+///   需要无参构造器和可变 Setter 才能逐项赋值与回显；校验通过后再转成不可变 `record` 发送给远端服务，
+///   能把「页面表单状态」和「跨服务传输对象」清晰分开。
 // 【注解】@Getter（来自 Lombok）：编译期为所有字段生成 getter 方法，供 Thymeleaf 模板在渲染表单时读取初始值或回显值。
 @Getter
 // 【注解】@Setter（来自 Lombok）：编译期为所有字段生成 setter 方法，供 Spring MVC 收到 POST 表单请求后逐项填入提交内容。
@@ -75,9 +73,7 @@ public class ProfileForm {
     // 【分区】二、与下游不可变 DTO / 请求载荷的双向转换方法
     // =========================================================================
 
-    /**
-     * 【作用与原理】把下游简历服务返回的只读 {@link ProfileDto} 复制为可变表单对象，供仪表盘个人档案卡片回显初始值。
-     */
+    /// 【作用与原理】把下游简历服务返回的只读 [ProfileDto] 复制为可变表单对象，供仪表盘个人档案卡片回显初始值。
     public static ProfileForm from(ProfileDto dto) {
         ProfileForm form = new ProfileForm();
         if (dto == null) {
@@ -94,9 +90,7 @@ public class ProfileForm {
         return form;
     }
 
-    /**
-     * 【作用与原理】在表单校验通过后，把可变表单对象转为不可变 Java 25 {@link ProfileUpdatePayload}，交由 {@code ResumeAdminClient} 发送到下游简历服务。
-     */
+    /// 【作用与原理】在表单校验通过后，把可变表单对象转为不可变 Java 25 [ProfileUpdatePayload]，交由 `ResumeAdminClient` 发送到下游简历服务。
     public ProfileUpdatePayload toPayload() {
         return new ProfileUpdatePayload(
                 fullName, headline, bio, location, email, githubUrl, avatarModelUrl, openToWork

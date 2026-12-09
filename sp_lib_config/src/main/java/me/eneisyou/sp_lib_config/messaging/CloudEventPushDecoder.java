@@ -12,25 +12,21 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * 【文件定位】多云 HTTP Push 事件信封统一解码器（sp_lib_config/.../messaging/CloudEventPushDecoder.java）
- * <p>
- * - 所属层级：后端基础设施公共库 -> 六边形架构「入站协议适配层（Inbound Adapter）」。
- * - 【作用与原理】
- *   在双云 Serverless 架构中，下游微服务的内部事件端点（例如 {@code POST /internal/events/resume-updated}）
- *   可能会收到 3 种不同外层包装的 HTTP POST 请求体；本解码器把它们全部透明地还原成统一的 {@link CloudEventEnvelope}，
- *   让下游业务控制器完全不用写 {@code if (isGcp) ... else if (isAliyun) ...}：
- *   <ol>
- *     <li><b>GCP Pub/Sub Push 格式</b>：{@code {"message":{"data":"<Base64编码的CloudEvent JSON>","messageId":"...","attributes":{...}},"subscription":"..."}} ——
- *         自动先对 {@code message.data} 做 Base64 解码，再解析内层 CloudEvent（若内层不是标准 CloudEvent 则自动结合 {@code messageId}/{@code attributes} 包装）；</li>
- *     <li><b>阿里云 EventBridge HTTP 事件源嵌套格式</b>：EventBridge 把 Webhook 原始请求体包在 {@code data.body} 中 ——
- *         自动识别并解开 {@code data.body} 里真实的业务 CloudEvent（若内层缺 {@code id} 则沿用外层 EventBridge 事件 ID）；</li>
- *     <li><b>标准 CloudEvents 1.0 JSON 格式</b>：本地直推（{@code MESSAGING_PROVIDER=local}）、EventBridge 自定义结构化总线或自动化测试直接传入。</li>
- *   </ol>
- * - 【依赖来源】由 {@link me.eneisyou.sp_lib_config.autoconfigure.CloudMessagingAutoConfiguration} 自动注册为单例 Bean，供消费端事件控制器注入。
- * - 【避坑提醒】遇到无法解析的损坏 JSON 或非法 Base64 时，抛出 {@link BusinessException}（HTTP 400）；
- *   若下游业务逻辑处理失败抛出系统异常（HTTP 500），云端 Pub/Sub 或 EventBridge 才会按重试策略重新投递并在耗尽后转入死信队列。
- */
+/// 【文件定位】多云 HTTP Push 事件信封统一解码器（sp_lib_config/.../messaging/CloudEventPushDecoder.java）
+///
+/// - 所属层级：后端基础设施公共库 -> 六边形架构「入站协议适配层（Inbound Adapter）」。
+/// - 【作用与原理】
+///   在双云 Serverless 架构中，下游微服务的内部事件端点（例如 `POST /internal/events/resume-updated`）
+///   可能会收到 3 种不同外层包装的 HTTP POST 请求体；本解码器把它们全部透明地还原成统一的 [CloudEventEnvelope]，
+///   让下游业务控制器完全不用写 `if (isGcp) ... else if (isAliyun) ...`：
+///   1. **GCP Pub/Sub Push 格式**：`{"message":{"data":"<Base64编码的CloudEvent JSON>","messageId":"...","attributes":{...}},"subscription":"..."}` ——
+///      自动先对 `message.data` 做 Base64 解码，再解析内层 CloudEvent（若内层不是标准 CloudEvent 则自动结合 `messageId`/`attributes` 包装）；
+///   2. **阿里云 EventBridge HTTP 事件源嵌套格式**：EventBridge 把 Webhook 原始请求体包在 `data.body` 中 ——
+///      自动识别并解开 `data.body` 里真实的业务 CloudEvent（若内层缺 `id` 则沿用外层 EventBridge 事件 ID）；
+///   3. **标准 CloudEvents 1.0 JSON 格式**：本地直推（`MESSAGING_PROVIDER=local`）、EventBridge 自定义结构化总线或自动化测试直接传入。
+/// - 【依赖来源】由 [me.eneisyou.sp_lib_config.autoconfigure.CloudMessagingAutoConfiguration] 自动注册为单例 Bean，供消费端事件控制器注入。
+/// - 【避坑提醒】遇到无法解析的损坏 JSON 或非法 Base64 时，抛出 [BusinessException]（HTTP 400）；
+///   若下游业务逻辑处理失败抛出系统异常（HTTP 500），云端 Pub/Sub 或 EventBridge 才会按重试策略重新投递并在耗尽后转入死信队列。
 public class CloudEventPushDecoder {
 
     private final JsonMapper jsonMapper;
@@ -39,9 +35,7 @@ public class CloudEventPushDecoder {
         this.jsonMapper = jsonMapper;
     }
 
-    /**
-     * 【作用与原理】把原始 HTTP Push 请求体 JSON 字符串自动识别并解码为标准的 {@link CloudEventEnvelope}。
-     */
+    /// 【作用与原理】把原始 HTTP Push 请求体 JSON 字符串自动识别并解码为标准的 [CloudEventEnvelope]。
     public CloudEventEnvelope decode(String rawPayload) {
         if (rawPayload == null || rawPayload.isBlank()) {
             throw new BusinessException(ErrorCode.BAD_REQUEST, "事件推送请求体不能为空");

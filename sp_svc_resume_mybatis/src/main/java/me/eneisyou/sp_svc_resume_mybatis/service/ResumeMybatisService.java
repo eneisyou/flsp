@@ -32,32 +32,28 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
-/**
- * 【文件定位】纯 MyBatis 4.0.1 版简历核心业务逻辑层（sp_svc_resume_mybatis/.../service/ResumeMybatisService.java）
- * <p>
- * - 所属层级：简历业务微服务（纯 MyBatis 实现） -> 业务逻辑（Service）层。
- * - 【作用与原理】
- *   负责完整简历聚合读取、个人档案修改、精选项目增删改查（含手写 CAS 乐观锁）、技能条件筛选与增删改查，
- *   以及基于原生 {@code GROUP BY} 的统计报表；所有写操作在数据库成功后都会清除缓存并发布 CloudEvents 变更通知。
- * - 【依赖来源】
- *   本类通过 Lombok {@code @RequiredArgsConstructor} 生成单构造器并由 Spring 自动注入 6 个依赖：
- *   <ul>
- *     <li>4 个数据访问接口（{@link ProfileMapper}、{@link ExperienceMapper}、{@link ProjectMapper}、{@link SkillMapper}）：
- *         定义在 {@code mapper/} 包下，没有手写实现类，由 {@code mybatis-spring-boot-starter} 在启动时扫描 {@code @Mapper}，
- *         借助 {@code MapperFactoryBean} 生成 JDK 动态代理 Bean 注册进容器；</li>
- *     <li>{@link ResumeCacheManager}：定义在 {@code manager/} 包下的声明式缓存代理组件；</li>
- *     <li>{@link ResumeEventPublisher}：定义在 {@code event/} 包下的云中立 CloudEvents 变更发布组件。</li>
- *   </ul>
- * - 【调用链路】
- *   HTTP 请求 -> {@link me.eneisyou.sp_svc_resume_mybatis.controller.ResumeController} -> 本类业务方法
- *   -> {@link ResumeCacheManager}（读缓存或写后删缓存） + 4 个 MyBatis {@code @Mapper}（JDBC 执行 SQL）
- *   -> {@link ResumeEventPublisher}（写后发事件） -> 返回不可变 DTO 给控制器封装为 {@code ApiResponse} JSON。
- * - 【对比学习】与 {@code sp_svc_resume_jpa} 的 {@code ResumeJpaService} 对比，重点差异有 3 处：
- *   1. 新增记录时，MyBatis 会通过 {@code useGeneratedKeys = true} 原地把自增主键写回入参对象的 {@code id}，而 JPA {@code save()} 返回受管实体；
- *   2. 更新和删除技能时，MyBatis 直接发一条 SQL 并通过受影响行数是否为 {@code 0} 判定 404，比 JPA 少一次前置查询；
- *   3. 更新项目时，MyBatis 调用 {@link ProjectMapper#updateWithOptimisticLock} 执行显式 {@code WHERE id = #{id} AND version = #{version}}，
- *      受影响行数为 {@code 0} 时手动抛出 409 冲突异常，与 JPA 的 {@code @Version} 自动检查形成直接对照。
- */
+/// 【文件定位】纯 MyBatis 4.0.1 版简历核心业务逻辑层（sp_svc_resume_mybatis/.../service/ResumeMybatisService.java）
+///
+/// - 所属层级：简历业务微服务（纯 MyBatis 实现） -> 业务逻辑（Service）层。
+/// - 【作用与原理】
+///   负责完整简历聚合读取、个人档案修改、精选项目增删改查（含手写 CAS 乐观锁）、技能条件筛选与增删改查，
+///   以及基于原生 `GROUP BY` 的统计报表；所有写操作在数据库成功后都会清除缓存并发布 CloudEvents 变更通知。
+/// - 【依赖来源】
+///   本类通过 Lombok `@RequiredArgsConstructor` 生成单构造器并由 Spring 自动注入 6 个依赖：
+///   - 4 个数据访问接口（[ProfileMapper]、[ExperienceMapper]、[ProjectMapper]、[SkillMapper]）：
+///     定义在 `mapper/` 包下，没有手写实现类，由 `mybatis-spring-boot-starter` 在启动时扫描 `@Mapper`，
+///     借助 `MapperFactoryBean` 生成 JDK 动态代理 Bean 注册进容器；
+///   - [ResumeCacheManager]：定义在 `manager/` 包下的声明式缓存代理组件；
+///   - [ResumeEventPublisher]：定义在 `event/` 包下的云中立 CloudEvents 变更发布组件。
+/// - 【调用链路】
+///   HTTP 请求 -> [me.eneisyou.sp_svc_resume_mybatis.controller.ResumeController] -> 本类业务方法
+///   -> [ResumeCacheManager]（读缓存或写后删缓存） + 4 个 MyBatis `@Mapper`（JDBC 执行 SQL）
+///   -> [ResumeEventPublisher]（写后发事件） -> 返回不可变 DTO 给控制器封装为 `ApiResponse` JSON。
+/// - 【对比学习】与 `sp_svc_resume_jpa` 的 `ResumeJpaService` 对比，重点差异有 3 处：
+///   1. 新增记录时，MyBatis 会通过 `useGeneratedKeys = true` 原地把自增主键写回入参对象的 `id`，而 JPA `save()` 返回受管实体；
+///   2. 更新和删除技能时，MyBatis 直接发一条 SQL 并通过受影响行数是否为 `0` 判定 404，比 JPA 少一次前置查询；
+///   3. 更新项目时，MyBatis 调用 [ProjectMapper#updateWithOptimisticLock] 执行显式 `WHERE id = #{id} AND version = #{version}`，
+///      受影响行数为 `0` 时手动抛出 409 冲突异常，与 JPA 的 `@Version` 自动检查形成直接对照。
 // 【注解】@Service（Spring 业务层组件注解）：把本类注册为 Spring 单例 Bean，使其支持声明式事务（`@Transactional`）与 `@AuditLog` 切面拦截。
 @Service
 // 【注解】@RequiredArgsConstructor（Lombok 构造器注解）：为下方全部 `private final` 字段自动生成全参构造器，由 Spring 自动完成构造器注入。
@@ -82,11 +78,9 @@ public class ResumeMybatisService {
     // 【分区】二、首屏完整简历聚合查询（走独立缓存管理组件，未命中时查 4 张表）
     // =========================================================================
 
-    /**
-     * 【作用与原理】优先从 {@link ResumeCacheManager} 读取缓存好的完整简历数据包；
-     * 缓存未命中时依次调用 4 个 MyBatis Mapper 查询个人档案、履历、技能和项目并组装返回，随后自动写入缓存。
-     * 【数据流向】Redis/内存缓存（未命中时查 4 张表） -> 4 个实体列表转 DTO -> {@link ResumeBundleDto}。
-     */
+    /// 【作用与原理】优先从 [ResumeCacheManager] 读取缓存好的完整简历数据包；
+    /// 缓存未命中时依次调用 4 个 MyBatis Mapper 查询个人档案、履历、技能和项目并组装返回，随后自动写入缓存。
+    /// 【数据流向】Redis/内存缓存（未命中时查 4 张表） -> 4 个实体列表转 DTO -> [ResumeBundleDto]。
     // 【注解】@AuditLog（来自 `ja_lib_common`）：由 `sp_lib_config` 自动注册的日志切面拦截，自动打印模块名、动作名、耗时和成功状态。
     @AuditLog(module = "resume-mybatis", action = "加载完整简历聚合数据")
     // 【注解】@Transactional(readOnly = true)（Spring 事务注解）：开启只读 JDBC 事务，减少写锁和脏检查开销，并保证四张表读取一致。
@@ -116,12 +110,10 @@ public class ResumeMybatisService {
         return toProfileDto(entity);
     }
 
-    /**
-     * 【作用与原理】更新站主个人档案；如果表里还没有记录则先插入并回填主键，已有记录则按主键定向更新，
-     * 写入成功后清除简历整包缓存并发送更新通知。
-     * 【避坑提醒】Spring 默认的 {@code @Transactional} 仅在遇到非受检异常（{@code RuntimeException}）时才回滚，
-     * 写明 {@code rollbackFor = Exception.class} 能保证所有受检异常也触发安全回滚。
-     */
+    /// 【作用与原理】更新站主个人档案；如果表里还没有记录则先插入并回填主键，已有记录则按主键定向更新，
+    /// 写入成功后清除简历整包缓存并发送更新通知。
+    /// 【避坑提醒】Spring 默认的 `@Transactional` 仅在遇到非受检异常（`RuntimeException`）时才回滚，
+    /// 写明 `rollbackFor = Exception.class` 能保证所有受检异常也触发安全回滚。
     // 【注解】@AuditLog：记录更新个人档案的操作审计日志与耗时。
     @AuditLog(module = "resume-mybatis", action = "更新个人档案")
     // 【注解】@Transactional(rollbackFor = Exception.class)：开启全异常回滚的读写 JDBC 事务，确保数据库写入的原子性。
@@ -174,9 +166,7 @@ public class ResumeMybatisService {
         return toProjectDto(entity);
     }
 
-    /**
-     * 【作用与原理】按主键读取项目实体（含乐观锁版本号 {@code version}），供集成测试或内部流程核对当前版本号使用。
-     */
+    /// 【作用与原理】按主键读取项目实体（含乐观锁版本号 `version`），供集成测试或内部流程核对当前版本号使用。
     // 【注解】@Transactional(readOnly = true)：开启只读 JDBC 事务读取项目实体及最新版本号。
     @Transactional(readOnly = true)
     public ProjectEntity getProjectEntityById(Long id) {
@@ -200,12 +190,10 @@ public class ResumeMybatisService {
         return toProjectDto(entity);
     }
 
-    /**
-     * 【作用与原理】执行手写 CAS SQL 乐观锁更新项目：先确认记录存在并校验修改后的 {@code slug} 是否重复，
-     * 再把期望版本号填入 {@link ProjectEntity#setVersion(Long)} 后调用 {@link ProjectMapper#updateWithOptimisticLock}；
-     * 当 SQL 返回受影响行数为 {@code 0} 时，说明版本号已被其他并发请求修改，立即抛出 409 冲突异常阻止旧数据覆盖新数据。
-     * 【对比学习】与 {@code sp_svc_resume_jpa} 中依赖 Hibernate {@code @Version} 自动拦截抛 {@code ObjectOptimisticLockingFailureException} 形成一一对照。
-     */
+    /// 【作用与原理】执行手写 CAS SQL 乐观锁更新项目：先确认记录存在并校验修改后的 `slug` 是否重复，
+    /// 再把期望版本号填入 `ProjectEntity#setVersion(Long)` 后调用 [ProjectMapper#updateWithOptimisticLock]；
+    /// 当 SQL 返回受影响行数为 `0` 时，说明版本号已被其他并发请求修改，立即抛出 409 冲突异常阻止旧数据覆盖新数据。
+    /// 【对比学习】与 `sp_svc_resume_jpa` 中依赖 Hibernate `@Version` 自动拦截抛 `ObjectOptimisticLockingFailureException` 形成一一对照。
     // 【注解】@AuditLog：记录手写 CAS 乐观锁更新项目的操作耗时和结果。
     @AuditLog(module = "resume-mybatis", action = "更新项目作品（MyBatis 手写 CAS 乐观锁）")
     // 【注解】@Transactional(rollbackFor = Exception.class)：开启全异常回滚的读写事务，保护查重和 CAS 更新。
@@ -329,10 +317,8 @@ public class ResumeMybatisService {
         eventPublisher.publishResumeUpdated("skill_deleted:" + id);
     }
 
-    /**
-     * 【作用与原理】调用 {@link SkillMapper#aggregateByCategory} 执行原生 {@code GROUP BY} 分组聚合 SQL，
-     * 再结合 {@link ProjectMapper#countAll} 与 {@link ProjectMapper#countByHighlightTrue} 汇总生成简历统计报表。
-     */
+    /// 【作用与原理】调用 [SkillMapper#aggregateByCategory] 执行原生 `GROUP BY` 分组聚合 SQL，
+    /// 再结合 [ProjectMapper#countAll] 与 [ProjectMapper#countByHighlightTrue] 汇总生成简历统计报表。
     // 【注解】@AuditLog：记录查询简历聚合统计报表的耗时，方便观察 MyBatis 原生 `GROUP BY` 查询性能。
     @AuditLog(module = "resume-mybatis", action = "查询简历聚合分析统计（MyBatis GROUP BY）")
     // 【注解】@Transactional(readOnly = true)：开启只读 JDBC 事务，使多项统计查询在同一读视图下保持口径一致。

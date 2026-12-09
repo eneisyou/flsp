@@ -21,18 +21,16 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/**
- * 【文件定位】纯 Spring Data JPA 业务层全链路集成测试（sp_svc_resume_jpa/.../ResumeJpaServiceTest.java）
- * <p>
- * - 所属层级：测试金字塔第一层 —— Service 层业务集成测试（基于独立 H2 内存库 + Liquibase 完整迁移）。
- * - 【作用与原理】
- *   通过 {@code @SpringBootTest} 与 {@code @ActiveProfiles("test")} 启动完整 Spring 容器并连接独立 H2 内存库，
- *   依次验证：四张 JPA 表的聚合读取、项目作品 CRUD 与 {@code @Version} 乐观锁防并发覆盖、
- *   技能矩阵 JPQL 动态筛选与分类统计报表，以及档案更新后驱动 {@code ResumeCacheManager} 清除旧缓存的数据一致性。
- * - 【对比学习】
- *   本测试类覆盖的每一项业务场景，在 {@code sp_svc_resume_mybatis} 的 {@code ResumeMybatisServiceTest} 中都有一一对应的等价用例，
- *   用于验证两套持久层引擎的业务行为完全一致。
- */
+/// 【文件定位】纯 Spring Data JPA 业务层全链路集成测试（sp_svc_resume_jpa/.../ResumeJpaServiceTest.java）
+///
+/// - 所属层级：测试金字塔第一层 —— Service 层业务集成测试（基于独立 H2 内存库 + Liquibase 完整迁移）。
+/// - 【作用与原理】
+///   通过 `@SpringBootTest` 与 `@ActiveProfiles("test")` 启动完整 Spring 容器并连接独立 H2 内存库，
+///   依次验证：四张 JPA 表的聚合读取、项目作品 CRUD 与 `@Version` 乐观锁防并发覆盖、
+///   技能矩阵 JPQL 动态筛选与分类统计报表，以及档案更新后驱动 `ResumeCacheManager` 清除旧缓存的数据一致性。
+/// - 【对比学习】
+///   本测试类覆盖的每一项业务场景，在 `sp_svc_resume_mybatis` 的 `ResumeMybatisServiceTest` 中都有一一对应的等价用例，
+///   用于验证两套持久层引擎的业务行为完全一致。
 // 【注解】@SpringBootTest（来自 Spring Boot Test）：加载完整应用上下文，将 4 个 JPA 仓储、`ResumeJpaService`、
 //   `ResumeCacheManager`、`ResumeEventPublisher` 以及 `sp_lib_config` 的 `AuditAspect` 全部装配就绪。
 @SpringBootTest

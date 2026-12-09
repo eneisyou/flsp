@@ -16,18 +16,16 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
 
-/**
- * 【文件定位】简历变更 Serverless HTTP Push 缓存刷新端点（sp_svc_twin_vt/.../event/TwinResumeEventController.java）
- * <p>
- * - 所属层级：AI 数字分身微服务（Java 25 虚拟线程版）-> Serverless 入站事件消费层（event/）。
- * - 【作用与原理】
- *   与 {@code sp_svc_twin_r4j} 完全对称的 Serverless HTTP Push 消费入口 {@code POST /internal/events/resume-updated}：
- *   同时兼容谷歌云 Pub/Sub Push、阿里云 EventBridge HTTP Target 与本地直推回调，在虚拟线程中完成令牌校验、
- *   双云信封解码、{@code eventId} 幂等去重并清空 {@link TwinKnowledgeService} 的本地简历快照。
- * - 【对比学习】
- *   本接口天然契合 Cloud Run 与阿里云函数计算 FC 3.0（Custom Container）的按请求缩容到 0 模式——没有变更事件时不占用任何后台连接与 CPU，
- *   有事件到达时由云端推送瞬间唤醒 GraalVM 原生容器完成刷新并返回 HTTP 200 ACK。
- */
+/// 【文件定位】简历变更 Serverless HTTP Push 缓存刷新端点（sp_svc_twin_vt/.../event/TwinResumeEventController.java）
+///
+/// - 所属层级：AI 数字分身微服务（Java 25 虚拟线程版）-> Serverless 入站事件消费层（event/）。
+/// - 【作用与原理】
+///   与 `sp_svc_twin_r4j` 完全对称的 Serverless HTTP Push 消费入口 `POST /internal/events/resume-updated`：
+///   同时兼容谷歌云 Pub/Sub Push、阿里云 EventBridge HTTP Target 与本地直推回调，在虚拟线程中完成令牌校验、
+///   双云信封解码、`eventId` 幂等去重并清空 [TwinKnowledgeService] 的本地简历快照。
+/// - 【对比学习】
+///   本接口天然契合 Cloud Run 与阿里云函数计算 FC 3.0（Custom Container）的按请求缩容到 0 模式——没有变更事件时不占用任何后台连接与 CPU，
+///   有事件到达时由云端推送瞬间唤醒 GraalVM 原生容器完成刷新并返回 HTTP 200 ACK。
 // 【注解】@Slf4j（来自 Lombok）：生成日志对象 `log`，记录简历更新事件接收与缓存清理日志。
 @Slf4j
 // 【注解】@RestController（来自 Spring MVC）：声明内部 JSON 事件接收控制器。
@@ -46,9 +44,7 @@ public class TwinResumeEventController {
     // 【分区】简历更新 HTTP Push 回调入口（触发本地简历快照失效）
     // =========================================================================
 
-    /**
-     * 【作用与原理】接收简历变更 CloudEvent，通过鉴权与幂等防重后立即失效 {@link TwinKnowledgeService} 的本地简历快照。
-     */
+    /// 【作用与原理】接收简历变更 CloudEvent，通过鉴权与幂等防重后立即失效 [TwinKnowledgeService] 的本地简历快照。
     // 【注解】@PostMapping("/resume-updated")（来自 Spring MVC）：接收云端推送回调并返回 HTTP 200 ACK。
     @PostMapping("/resume-updated")
     public ApiResponse<Map<String, Object>> onResumeUpdatedPush(

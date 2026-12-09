@@ -4,23 +4,21 @@ import com.fasterxml.jackson.annotation.JsonAlias;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
-/**
- * 【文件定位】访客提交留言或面试邀约的 HTTP 请求体 DTO（sp_svc_visitor_mybatis/.../dto/CreateVisitorMessageRequest.java）
- * <p>
- * - 所属层级：访客互动微服务（MyBatis 版）-> 接口请求数据模型层（Java 25 不可变 {@code record}）。
- * - 【作用与原理】
- *   定义 {@code POST /api/v1/visitor/messages} 的请求 JSON 结构与字段校验规则，同时兼容前端发送的蛇形字段名
- *   （如 {@code visitor_name}、{@code message_type}）以及内部微服务发送的驼峰字段名（如 {@code visitorName}、{@code messageType}）。
- * - 【调用链路】
- *   HTTP 请求 JSON -> {@code VisitorController#submitMessage} 的 {@code @Valid @RequestBody} 反序列化并校验
- *   -> 若不合法由 {@code sp_lib_config/.../web/GlobalExceptionHandler} 直接返回 400 统一错误响应
- *   -> 校验通过后传入 {@code VisitorService#submitMessage} 组装为 {@code VisitorMessageEntity} 写入数据库。
- * - 【对比学习】
- *   1. 与 {@code sp_svc_visitor_jpa} 中的同名请求类字段与校验规则完全一致，确保客户端在 8082 与 8182 端口切换时无需修改请求体；
- *   2. Java 25 原生 {@code record} 替代旧版 Lombok {@code @Value}：早期 Java 8/11 需要写 {@code @Value public class CreateVisitorMessageRequest}
- *      依靠编译期插件生成不可变字段、全参构造、getter、equals、hashCode 和 toString；
- *      现在直接使用 {@code record} 由 Java 编译器原生生成，既不依赖 Lombok 插件，也对 Jackson 3 与 GraalVM 原生编译更加友好。
- */
+/// 【文件定位】访客提交留言或面试邀约的 HTTP 请求体 DTO（sp_svc_visitor_mybatis/.../dto/CreateVisitorMessageRequest.java）
+///
+/// - 所属层级：访客互动微服务（MyBatis 版）-> 接口请求数据模型层（Java 25 不可变 `record`）。
+/// - 【作用与原理】
+///   定义 `POST /api/v1/visitor/messages` 的请求 JSON 结构与字段校验规则，同时兼容前端发送的蛇形字段名
+///   （如 `visitor_name`、`message_type`）以及内部微服务发送的驼峰字段名（如 `visitorName`、`messageType`）。
+/// - 【调用链路】
+///   HTTP 请求 JSON -> `VisitorController#submitMessage` 的 `@Valid @RequestBody` 反序列化并校验
+///   -> 若不合法由 `sp_lib_config/.../web/GlobalExceptionHandler` 直接返回 400 统一错误响应
+///   -> 校验通过后传入 `VisitorService#submitMessage` 组装为 `VisitorMessageEntity` 写入数据库。
+/// - 【对比学习】
+///   1. 与 `sp_svc_visitor_jpa` 中的同名请求类字段与校验规则完全一致，确保客户端在 8082 与 8182 端口切换时无需修改请求体；
+///   2. Java 25 原生 `record` 替代旧版 Lombok `@Value`：早期 Java 8/11 需要写 `@Value public class CreateVisitorMessageRequest`
+///      依靠编译期插件生成不可变字段、全参构造、getter、equals、hashCode 和 toString；
+///      现在直接使用 `record` 由 Java 编译器原生生成，既不依赖 Lombok 插件，也对 Jackson 3 与 GraalVM 原生编译更加友好。
 public record CreateVisitorMessageRequest(
         // 【注解】@JsonAlias("visitor_name")（Jackson 反序列化别名注解）：除默认字段名 visitorName 外，同时接受蛇形键名 visitor_name。
         // 【作用与原理】一份请求模型即可同时服务 Flutter 前端（蛇形 JSON）和内部 Spring 微服务（驼峰 JSON），无需维护两套请求类。

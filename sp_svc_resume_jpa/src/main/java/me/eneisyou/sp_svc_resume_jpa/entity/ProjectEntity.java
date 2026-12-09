@@ -14,29 +14,27 @@ import lombok.ToString;
 
 import java.time.Instant;
 
-/**
- * 【文件定位】精选项目作品 Spring Data JPA 实体类（sp_svc_resume_jpa/.../entity/ProjectEntity.java）
- * <p>
- * - 所属层级：持久层数据库实体（映射物理表 {@code resume.t_project}）。
- * - 【作用与原理】
- *   映射精选项目作品表的全部字段，并通过 {@link Version} 注解演示 JPA/Hibernate 原生自动乐观锁：
- *   每当受管实体被修改并刷盘时，Hibernate 会自动把更新语句改写成
- *   {@code UPDATE t_project SET ..., version = version + 1 WHERE id = ? AND version = ?}；
- *   如果并发期间另一笔请求已抢先改过这条记录，本次 {@code WHERE} 条件匹配行数为 0，Hibernate 会立即抛出
- *   {@code ObjectOptimisticLockingFailureException} 阻止后提交的数据静默覆盖先提交的成果。
- * - 【对比学习】JPA {@code @Version} 自动乐观锁 vs MyBatis 手写 CAS 乐观锁：
- *   * 在本 JPA 模块中，只需给 {@code version} 字段贴上 {@code @Version}，SQL 条件拼装、版本号加 1 和影响行数检查全由 Hibernate 自动接管；
- *   * 在 {@code sp_svc_resume_mybatis} 模块中，同样的防并发覆盖需要开发者在 {@code ProjectMapper#updateWithOptimisticLock}
- *     里手动编写 {@code SET version = version + 1 WHERE id = #{id} AND version = #{expectedVersion}} 并检查返回值是否为 0。
- * - 【调用链路】
- *   表结构由 Liquibase {@code 001-init-resume-schema.yaml} 创建，并由 {@code 003-add-project-version-column.yaml} 增量追加 {@code version} 列 ->
- *   {@link me.eneisyou.sp_svc_resume_jpa.repository.ProjectRepository} 负责持久化读写 ->
- *   {@code ResumeJpaService} 转换为 {@code ResumeContracts.ProjectDto} 返回给上层。
- * - 【避坑提醒】
- *   JPA 实体严禁使用 Lombok {@code @Data}！这里显式拆分 {@code @Getter}、{@code @Setter}、{@code @ToString}
- *   与 {@code @EqualsAndHashCode(onlyExplicitlyIncluded = true)}，并只在主键 {@code id} 上标记 {@code @EqualsAndHashCode.Include}，
- *   确保修改标题、摘要或乐观锁版本号递增后，对象在 {@code Set}/{@code Map} 中的哈希值依然稳定不变。
- */
+/// 【文件定位】精选项目作品 Spring Data JPA 实体类（sp_svc_resume_jpa/.../entity/ProjectEntity.java）
+///
+/// - 所属层级：持久层数据库实体（映射物理表 `resume.t_project`）。
+/// - 【作用与原理】
+///   映射精选项目作品表的全部字段，并通过 [Version] 注解演示 JPA/Hibernate 原生自动乐观锁：
+///   每当受管实体被修改并刷盘时，Hibernate 会自动把更新语句改写成
+///   `UPDATE t_project SET ..., version = version + 1 WHERE id = ? AND version = ?`；
+///   如果并发期间另一笔请求已抢先改过这条记录，本次 `WHERE` 条件匹配行数为 0，Hibernate 会立即抛出
+///   `ObjectOptimisticLockingFailureException` 阻止后提交的数据静默覆盖先提交的成果。
+/// - 【对比学习】JPA `@Version` 自动乐观锁 vs MyBatis 手写 CAS 乐观锁：
+///   * 在本 JPA 模块中，只需给 `version` 字段贴上 `@Version`，SQL 条件拼装、版本号加 1 和影响行数检查全由 Hibernate 自动接管；
+///   * 在 `sp_svc_resume_mybatis` 模块中，同样的防并发覆盖需要开发者在 `ProjectMapper#updateWithOptimisticLock`
+///     里手动编写 `SET version = version + 1 WHERE id = #{id} AND version = #{expectedVersion}` 并检查返回值是否为 0。
+/// - 【调用链路】
+///   表结构由 Liquibase `001-init-resume-schema.yaml` 创建，并由 `003-add-project-version-column.yaml` 增量追加 `version` 列 ->
+///   [me.eneisyou.sp_svc_resume_jpa.repository.ProjectRepository] 负责持久化读写 ->
+///   `ResumeJpaService` 转换为 `ResumeContracts.ProjectDto` 返回给上层。
+/// - 【避坑提醒】
+///   JPA 实体严禁使用 Lombok `@Data`！这里显式拆分 `@Getter`、`@Setter`、`@ToString`
+///   与 `@EqualsAndHashCode(onlyExplicitlyIncluded = true)`，并只在主键 `id` 上标记 `@EqualsAndHashCode.Include`，
+///   确保修改标题、摘要或乐观锁版本号递增后，对象在 `Set`/`Map` 中的哈希值依然稳定不变。
 // 【注解】@Getter（来自 Lombok）：编译期为所有字段生成 getter 方法，避开 `@Data` 的全字段判等和懒加载风险。
 @Getter
 // 【注解】@Setter（来自 Lombok）：编译期为所有字段生成 setter 方法，供 `ResumeJpaService` 写入入参并触发 Hibernate 脏检查。

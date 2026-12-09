@@ -13,21 +13,19 @@ import lombok.ToString;
 
 import java.time.Instant;
 
-/**
- * 【文件定位】访客独立子事务审计流水 JPA 实体类（sp_svc_visitor_jpa/.../entity/VisitorAuditLogEntity.java）
- * <p>
- * - 所属层级：微服务数据持久层（映射 PostgreSQL 表 {@code visitor.t_visitor_audit_log}）。
- * - 【作用与原理】
- *   专门存放由 {@code VisitorAuditManager} 在 {@code Propagation.REQUIRES_NEW} 独立子事务中写入的风控与操作审计流水。
- *   当外层主业务方法 {@code VisitorService#submitMessage} 因为触发每分钟防刷限流抛出 429 异常并回滚外层数据库事务时，
- *   写入本表的拦截审计记录运行在另一条独立数据库连接与事务上，已经提前提交保存，不会随着外层主事务一起撤销。
- * - 【调用链路】
- *   由 {@code VisitorAuditManager#recordAudit} 创建并经 {@code VisitorAuditLogRepository} 写入数据库，
- *   测试与运维排查时可通过 {@code traceId} 或 {@code clientKey} 反查完整风控留痕。
- * - 【避坑提醒】
- *   1. 遵循全项目 JPA 实体规范，严禁在实体上直接使用 Lombok {@code @Data}，应显式拆开并仅按主键 {@code id} 计算 {@code equals/hashCode}；
- *   2. 隐私保护底线：本审计表只记录动作类型、结果状态、脱敏客户端标识、追踪编号和简要说明，严禁把访客联系方式 {@code contact} 拼进 {@code detail}。
- */
+/// 【文件定位】访客独立子事务审计流水 JPA 实体类（sp_svc_visitor_jpa/.../entity/VisitorAuditLogEntity.java）
+///
+/// - 所属层级：微服务数据持久层（映射 PostgreSQL 表 `visitor.t_visitor_audit_log`）。
+/// - 【作用与原理】
+///   专门存放由 `VisitorAuditManager` 在 `Propagation.REQUIRES_NEW` 独立子事务中写入的风控与操作审计流水。
+///   当外层主业务方法 `VisitorService#submitMessage` 因为触发每分钟防刷限流抛出 429 异常并回滚外层数据库事务时，
+///   写入本表的拦截审计记录运行在另一条独立数据库连接与事务上，已经提前提交保存，不会随着外层主事务一起撤销。
+/// - 【调用链路】
+///   由 `VisitorAuditManager#recordAudit` 创建并经 `VisitorAuditLogRepository` 写入数据库，
+///   测试与运维排查时可通过 `traceId` 或 `clientKey` 反查完整风控留痕。
+/// - 【避坑提醒】
+///   1. 遵循全项目 JPA 实体规范，严禁在实体上直接使用 Lombok `@Data`，应显式拆开并仅按主键 `id` 计算 `equals/hashCode`；
+///   2. 隐私保护底线：本审计表只记录动作类型、结果状态、脱敏客户端标识、追踪编号和简要说明，严禁把访客联系方式 `contact` 拼进 `detail`。
 // 【注解】@Getter（来自 Lombok）：自动生成所有审计字段的读取方法，供业务查询与单元测试断言使用。
 @Getter
 // 【注解】@Setter（来自 Lombok）：自动生成可变字段的赋值方法，供 `VisitorAuditManager` 填充审计内容以及 Hibernate 反射还原实体。

@@ -16,21 +16,17 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
 
-/**
- * 【文件定位】简历变更 Serverless HTTP Push 缓存刷新端点（sp_svc_twin_r4j/.../event/TwinResumeEventController.java）
- * <p>
- * - 所属层级：AI 数字分身微服务（Resilience4j 平台线程版）-> Serverless 入站事件消费层（event/）。
- * - 【作用与原理】
- *   当简历微服务写库成功后通过 {@code DomainEventPublisher} 发出 {@code me.eneisyou.resume.updated} CloudEvent，
- *   谷歌云 Pub/Sub Push、阿里云 EventBridge HTTP Target 或本地直推会向本接口 {@code POST /internal/events/resume-updated}
- *   发起推送；本控制器在通过令牌鉴权、多云信封解码和 {@code eventId} 幂等检查后，立即调用 {@link TwinKnowledgeService#evictCache()}
- *   清空本地内存里的旧简历快照，保证下一次访客提问拿到最新简历数据。
- * - 【依赖来源】
- *   <ul>
- *     <li>{@code knowledgeService}：同模块 {@code service/TwinKnowledgeService.java}；</li>
- *     <li>{@code pushDecoder} / {@code pushGuard}：公共自动配置库 {@code sp_lib_config/.../CloudMessagingAutoConfiguration} 自动注册。</li>
- *   </ul>
- */
+/// 【文件定位】简历变更 Serverless HTTP Push 缓存刷新端点（sp_svc_twin_r4j/.../event/TwinResumeEventController.java）
+///
+/// - 所属层级：AI 数字分身微服务（Resilience4j 平台线程版）-> Serverless 入站事件消费层（event/）。
+/// - 【作用与原理】
+///   当简历微服务写库成功后通过 `DomainEventPublisher` 发出 `me.eneisyou.resume.updated` CloudEvent，
+///   谷歌云 Pub/Sub Push、阿里云 EventBridge HTTP Target 或本地直推会向本接口 `POST /internal/events/resume-updated`
+///   发起推送；本控制器在通过令牌鉴权、多云信封解码和 `eventId` 幂等检查后，立即调用 [TwinKnowledgeService#evictCache()]
+///   清空本地内存里的旧简历快照，保证下一次访客提问拿到最新简历数据。
+/// - 【依赖来源】
+///   - `knowledgeService`：同模块 `service/TwinKnowledgeService.java`；
+///   - `pushDecoder` / `pushGuard`：公共自动配置库 `sp_lib_config/.../CloudMessagingAutoConfiguration` 自动注册。
 // 【注解】@Slf4j（来自 Lombok）：生成日志对象 `log`，记录缓存失效时间与事件来源。
 @Slf4j
 // 【注解】@RestController（来自 Spring MVC）：声明内部 JSON 事件接收控制器。
@@ -49,9 +45,7 @@ public class TwinResumeEventController {
     // 【分区】简历更新 HTTP Push 回调入口（触发本地简历快照失效）
     // =========================================================================
 
-    /**
-     * 【作用与原理】接收简历变更 CloudEvent，通过鉴权与幂等防重后立即失效 {@link TwinKnowledgeService} 的本地简历快照。
-     */
+    /// 【作用与原理】接收简历变更 CloudEvent，通过鉴权与幂等防重后立即失效 [TwinKnowledgeService] 的本地简历快照。
     // 【注解】@PostMapping("/resume-updated")（来自 Spring MVC）：接收云端事件推送并返回 HTTP 200 确认 ACK。
     @PostMapping("/resume-updated")
     public ApiResponse<Map<String, Object>> onResumeUpdatedPush(

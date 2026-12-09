@@ -16,17 +16,15 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/**
- * 【文件定位】纯 MyBatis 4.0.1 版 MockMvc Web 接口集成测试（sp_svc_resume_mybatis/.../ResumeMybatisControllerTest.java）
- * <p>
- * - 所属层级：简历业务微服务（纯 MyBatis 实现） -> Web 接口自动化测试层。
- * - 【作用与原理】
- *   在内存中模拟真实 HTTP 请求，贯通验证路由分发、{@code @Valid} 参数校验、{@code ResumeController}、
- *   {@code ResumeMybatisService}、4 个 MyBatis {@code @Mapper}、H2 内存库以及 {@code GlobalExceptionHandler} 统一错误包装。
- * - 【对比学习】
- *   本测试使用与 {@code sp_svc_resume_jpa} 中 {@code ResumeJpaControllerTest} 完全一致的路径、请求体和蛇形 JSON 断言，
- *   以此证明纯 MyBatis 版对外接口格式与纯 JPA 版保持一致。
- */
+/// 【文件定位】纯 MyBatis 4.0.1 版 MockMvc Web 接口集成测试（sp_svc_resume_mybatis/.../ResumeMybatisControllerTest.java）
+///
+/// - 所属层级：简历业务微服务（纯 MyBatis 实现） -> Web 接口自动化测试层。
+/// - 【作用与原理】
+///   在内存中模拟真实 HTTP 请求，贯通验证路由分发、`@Valid` 参数校验、`ResumeController`、
+///   `ResumeMybatisService`、4 个 MyBatis `@Mapper`、H2 内存库以及 `GlobalExceptionHandler` 统一错误包装。
+/// - 【对比学习】
+///   本测试使用与 `sp_svc_resume_jpa` 中 `ResumeJpaControllerTest` 完全一致的路径、请求体和蛇形 JSON 断言，
+///   以此证明纯 MyBatis 版对外接口格式与纯 JPA 版保持一致。
 // 【注解】@SpringBootTest（Spring Boot 测试注解）：启动完整的纯 MyBatis 版 Spring 应用上下文，默认使用模拟 Web 环境不占用实际端口。
 @SpringBootTest
 // 【注解】@AutoConfigureMockMvc（Spring Boot 4 测试注解）：自动创建并配置 `MockMvc`，用于在内存中发起模拟 HTTP 请求并断言 JSON 响应。

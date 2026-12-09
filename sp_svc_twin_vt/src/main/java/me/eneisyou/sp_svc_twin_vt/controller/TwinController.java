@@ -18,30 +18,28 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/**
- * 【文件定位】现代虚拟线程路线数字分身对外 REST 接口控制器（sp_svc_twin_vt/.../controller/TwinController.java）
- * <p>
- * - 所属层级：后端控制层（controller/）。
- * - 【作用与原理】
- *   负责接收外部 HTTP 请求、触发入参校验、在入口处用 Java 25 {@link ScopedValue} 给当前虚拟线程作用域挂上请求追踪号 {@code traceId}，
- *   然后转交 {@link TwinChatService} 处理，最后把回答内容和同一个 {@code traceId} 一起放进公共库 {@link ApiResponse} 返回 JSON。
- * - 【依赖来源】
- *   构造器注入的 {@code twinChatService} 定义在 {@code service/TwinChatService.java}，
- *   由 Spring 扫描 {@code @Service} 创建并在外层套好 {@code @AuditLog} 与 Spring 7 {@code @ConcurrencyLimit(16)} 代理后注入进来。
- * - 【对比学习】
- *   本控制器暴露的接口路径（{@code POST /api/v1/twin/chat}、{@code GET /api/v1/twin/suggestions}）和 JSON 格式与传统路线
- *   {@code sp_svc_twin_r4j}（8083 端口）100% 一致；区别在于本模块每个请求都在独立 Java 25 虚拟线程中运行，
- *   并在 {@link #chat} 入口额外接入了 {@code ScopedValue} 全链路追踪。
- * - 【调用链路】
- *   Flutter 前端或网关请求（端口 8183，独立虚拟线程）→ {@link #chat} 挂载 {@code ScopedValue(TRACE_ID)} →
- *   {@link TwinChatService#chat}（{@code @AuditLog} → Spring 7 {@code @ConcurrencyLimit(16)}）→
- *   {@code TwinKnowledgeService}（外层 Resilience4j {@code @CircuitBreaker} → 内层 Spring 7 {@code @Retryable} → {@code @HttpExchange}）→
- *   {@code TwinSessionManager}（读取同一 {@code ScopedValue} 并写入 {@code StringRedisTemplate} + Jackson 3 JSON）→
- *   返回带 {@code trace_id} 的 {@link ApiResponse}。
- * - 【数据流向】
- *   HTTP 请求头 {@code X-Trace-Id} + 请求体 JSON → 校验为 {@link TwinChatRequest} + 解析 {@code traceId} →
- *   {@code ScopedValue.where(...).call(...)} 向下游传递上下文 → 组装 {@code ApiResponse<TwinChatResponseDto>} 序列化为 JSON 返回。
- */
+/// 【文件定位】现代虚拟线程路线数字分身对外 REST 接口控制器（sp_svc_twin_vt/.../controller/TwinController.java）
+///
+/// - 所属层级：后端控制层（controller/）。
+/// - 【作用与原理】
+///   负责接收外部 HTTP 请求、触发入参校验、在入口处用 Java 25 [ScopedValue] 给当前虚拟线程作用域挂上请求追踪号 `traceId`，
+///   然后转交 [TwinChatService] 处理，最后把回答内容和同一个 `traceId` 一起放进公共库 [ApiResponse] 返回 JSON。
+/// - 【依赖来源】
+///   构造器注入的 `twinChatService` 定义在 `service/TwinChatService.java`，
+///   由 Spring 扫描 `@Service` 创建并在外层套好 `@AuditLog` 与 Spring 7 `@ConcurrencyLimit(16)` 代理后注入进来。
+/// - 【对比学习】
+///   本控制器暴露的接口路径（`POST /api/v1/twin/chat`、`GET /api/v1/twin/suggestions`）和 JSON 格式与传统路线
+///   `sp_svc_twin_r4j`（8083 端口）100% 一致；区别在于本模块每个请求都在独立 Java 25 虚拟线程中运行，
+///   并在 [#chat] 入口额外接入了 `ScopedValue` 全链路追踪。
+/// - 【调用链路】
+///   Flutter 前端或网关请求（端口 8183，独立虚拟线程）→ [#chat] 挂载 `ScopedValue(TRACE_ID)` →
+///   [TwinChatService#chat]（`@AuditLog` → Spring 7 `@ConcurrencyLimit(16)`）→
+///   `TwinKnowledgeService`（外层 Resilience4j `@CircuitBreaker` → 内层 Spring 7 `@Retryable` → `@HttpExchange`）→
+///   `TwinSessionManager`（读取同一 `ScopedValue` 并写入 `StringRedisTemplate` + Jackson 3 JSON）→
+///   返回带 `trace_id` 的 [ApiResponse]。
+/// - 【数据流向】
+///   HTTP 请求头 `X-Trace-Id` + 请求体 JSON → 校验为 [TwinChatRequest] + 解析 `traceId` →
+///   `ScopedValue.where(...).call(...)` 向下游传递上下文 → 组装 `ApiResponse<TwinChatResponseDto>` 序列化为 JSON 返回。
 // 【注解】@RestController（来自 Spring MVC）：组合注解（`@Controller` + `@ResponseBody`），
 //   告诉 Spring MVC 本类所有方法的返回值直接由 Jackson 3 转成 JSON 写入 HTTP 响应体，而不是寻找页面模板。
 @RestController
@@ -61,10 +59,8 @@ public class TwinController {
     // 【分区】对外 REST 接口方法（ScopedValue 对话入口与推荐提问清单）
     // =========================================================================
 
-    /**
-     * 【作用与原理】接收访客提问，读取或生成本次请求的 {@code traceId}，通过 Java 25 {@link ScopedValue}
-     * 在受控作用域内执行 {@link TwinChatService#chat(TwinChatRequest)}，并将结果与 {@code traceId} 一同包装返回。
-     */
+    /// 【作用与原理】接收访客提问，读取或生成本次请求的 `traceId`，通过 Java 25 [ScopedValue]
+    /// 在受控作用域内执行 [TwinChatService#chat(TwinChatRequest)]，并将结果与 `traceId` 一同包装返回。
     // 【注解】@PostMapping("/chat")（来自 Spring MVC）：把 `POST /api/v1/twin/chat` 请求映射到当前方法，在独立虚拟线程中处理。
     @PostMapping("/chat")
     // 【注解】@Operation（来自 SpringDoc OpenAPI 3）：在 Swagger UI 中展示本接口的中文摘要与保护机制说明。
@@ -82,9 +78,7 @@ public class TwinController {
         return ApiResponse.ok(response, traceId);
     }
 
-    /**
-     * 【作用与原理】返回前端聊天输入框上方的快捷推荐问题列表，路径和返回数据结构与传统路线服务完全一致。
-     */
+    /// 【作用与原理】返回前端聊天输入框上方的快捷推荐问题列表，路径和返回数据结构与传统路线服务完全一致。
     // 【注解】@GetMapping("/suggestions")（来自 Spring MVC）：把 `GET /api/v1/twin/suggestions` 幂等只读请求映射到当前方法。
     @GetMapping("/suggestions")
     // 【注解】@Operation（来自 SpringDoc OpenAPI 3）：在 Swagger UI 中标注当前接口用于获取推荐提问引导列表。

@@ -12,24 +12,20 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * 【文件定位】事务提交后虚拟线程异步 CloudEvents 发布器（sp_svc_visitor_jpa/.../event/VisitorEventPublisher.java）
- * <p>
- * - 所属层级：访客互动微服务（纯 JPA 版）-> 事务后置异步事件发布层（event/）。
- * - 【作用与原理】
- *   监听 {@code VisitorService#submitMessage} 在主写事务里发出的 {@link VisitorMessageSubmittedEvent}，
- *   借助 {@code @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)} 强制推迟到数据库事务
- *   <b>真正提交成功之后</b>，再由 {@code @Async} 切入 Java 25 虚拟线程构造标准 CNCF CloudEvents 1.0 事件并交给
- *   {@link DomainEventPublisher} 发布（按环境变量 {@code MESSAGING_PROVIDER} 自动路由到本地、谷歌云 Pub/Sub 或阿里云 EventBridge）。
- * - 【依赖来源】
- *   <ul>
- *     <li>{@code domainEventPublisher}：由 {@code sp_lib_config/.../CloudMessagingAutoConfiguration} 按配置自动装配；</li>
- *     <li>{@code @Async} 虚拟线程调度：由 {@code VisitorResilienceConfig} 的 {@code @EnableAsync} 与 {@code spring.threads.virtual.enabled=true} 共同激活。</li>
- *   </ul>
- * - 【避坑提醒】为什么严禁在 {@code VisitorService#submitMessage} 事务尚未提交时直接向外发送云端事件？
- *   1. <b>防止幽灵消息</b>：若事务未提交就发出外部事件，随后数据库回滚（例如限流 429 或异常回滚），下游却收到了数据库里根本不存在的“假留言”；
- *   2. <b>防止慢网络占死数据库连接池</b>：把外部 HTTP 事件推送移到事务提交后的虚拟线程里异步执行，数据库连接提交后即可立刻归还连接池。
- */
+/// 【文件定位】事务提交后虚拟线程异步 CloudEvents 发布器（sp_svc_visitor_jpa/.../event/VisitorEventPublisher.java）
+///
+/// - 所属层级：访客互动微服务（纯 JPA 版）-> 事务后置异步事件发布层（event/）。
+/// - 【作用与原理】
+///   监听 `VisitorService#submitMessage` 在主写事务里发出的 [VisitorMessageSubmittedEvent]，
+///   借助 `@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)` 强制推迟到数据库事务
+///   **真正提交成功之后**，再由 `@Async` 切入 Java 25 虚拟线程构造标准 CNCF CloudEvents 1.0 事件并交给
+///   [DomainEventPublisher] 发布（按环境变量 `MESSAGING_PROVIDER` 自动路由到本地、谷歌云 Pub/Sub 或阿里云 EventBridge）。
+/// - 【依赖来源】
+///   - `domainEventPublisher`：由 `sp_lib_config/.../CloudMessagingAutoConfiguration` 按配置自动装配；
+///   - `@Async` 虚拟线程调度：由 `VisitorResilienceConfig` 的 `@EnableAsync` 与 `spring.threads.virtual.enabled=true` 共同激活。
+/// - 【避坑提醒】为什么严禁在 `VisitorService#submitMessage` 事务尚未提交时直接向外发送云端事件？
+///   1. **防止幽灵消息**：若事务未提交就发出外部事件，随后数据库回滚（例如限流 429 或异常回滚），下游却收到了数据库里根本不存在的“假留言”；
+///   2. **防止慢网络占死数据库连接池**：把外部 HTTP 事件推送移到事务提交后的虚拟线程里异步执行，数据库连接提交后即可立刻归还连接池。
 // 【注解】@Slf4j（来自 Lombok）：生成日志记录器 `log`，输出异步虚拟线程名称、事件 ID 与追踪编号。
 @Slf4j
 // 【注解】@Component（来自 Spring Framework）：注册为 Spring 单例 Bean，使 Spring 事件总线自动登记下方的事务监听方法。
@@ -47,10 +43,8 @@ public class VisitorEventPublisher {
     // 【分区】事务提交后异步 CloudEvents 发布回调（防幽灵消息）
     // =========================================================================
 
-    /**
-     * 【作用与原理】仅在外层数据库主事务确认提交成功后，在 Java 25 虚拟线程中向云端事件总线或本地日志发布标准 CloudEvent；
-     * 若外层主事务因 429 限流或异常回滚，Spring 不会回调本方法，从根源杜绝幽灵事件。
-     */
+    /// 【作用与原理】仅在外层数据库主事务确认提交成功后，在 Java 25 虚拟线程中向云端事件总线或本地日志发布标准 CloudEvent；
+    /// 若外层主事务因 429 限流或异常回滚，Spring 不会回调本方法，从根源杜绝幽灵事件。
     // 【注解】@Async（来自 Spring Framework）：在后台 Java 25 虚拟线程中异步执行外部事件发送，不阻塞主 HTTP 接口响应。
     @Async
     // 【注解】@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)（来自 Spring Framework）：

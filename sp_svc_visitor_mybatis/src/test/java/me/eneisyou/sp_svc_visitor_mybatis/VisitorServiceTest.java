@@ -23,29 +23,25 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/**
- * 【文件定位】访客互动微服务核心业务、纯 JDBC 事务与 {@code ScopedValue} 集成测试（sp_svc_visitor_mybatis/.../VisitorServiceTest.java）
- * <p>
- * - 所属层级：访客互动微服务（纯 MyBatis 版）-> 业务与事务集成测试层。
- * - 【作用与原理】
- *   在完全不含 JPA/Hibernate 的测试容器中，逐项验证以下 5 大核心能力：
- *   <ol>
- *     <li>Liquibase 001/002/003 迁移脚本建表、演示数据写入及 MyBatis 蛇形转驼峰基础查询；</li>
- *     <li>Java 25 {@code ScopedValue} 作用域内传递追踪编号、退出作用域自动释放不泄漏，以及隐私字段脱敏、留言审核与删除流程；</li>
- *     <li>MyBatis 数据库原子 {@code @Update} 点赞与浏览递增（同时覆盖已有演示作品与首次建行的新作品）；</li>
- *     <li>滑动窗口第 4 次提交精准抛出 429 业务异常回滚外层事务，同时证实 {@code VisitorAuditManager} 通过 {@code REQUIRES_NEW}
- *         独立子事务写入的 {@code REJECTED_RATE_LIMIT} 审计记录依然完好保存在数据库中；</li>
- *     <li>通过 {@link TransactionTemplate} 显式构造“外层 JDBC 事务插库后抛异常回滚 + 内层 {@code REQUIRES_NEW} 写审计”对照实验，
- *         验证纯 MyBatis 下的独立子事务隔离效果。</li>
- *   </ol>
- * - 【依赖来源】
- *   测试类通过 {@code @SpringBootTest} 与 {@code @ActiveProfiles("test")} 启动完整 Spring 容器，直接注入经代理增强的
- *   {@link VisitorService}、{@link VisitorAuditManager}、MyBatis 代理 {@link VisitorMessageMapper}
- *   以及 Spring Boot 自动基于 {@code DataSourceTransactionManager} 注册的 {@link TransactionTemplate}。
- * - 【对比学习】
- *   与 {@code sp_svc_visitor_jpa} 中的同名测试套件测试用例一一对称，用来证实纯 MyBatis + Spring JDBC 事务管理器
- *   能够提供与 JPA 版本完全等价的业务行为与事务传播保证。
- */
+/// 【文件定位】访客互动微服务核心业务、纯 JDBC 事务与 `ScopedValue` 集成测试（sp_svc_visitor_mybatis/.../VisitorServiceTest.java）
+///
+/// - 所属层级：访客互动微服务（纯 MyBatis 版）-> 业务与事务集成测试层。
+/// - 【作用与原理】
+///   在完全不含 JPA/Hibernate 的测试容器中，逐项验证以下 5 大核心能力：
+///   1. Liquibase 001/002/003 迁移脚本建表、演示数据写入及 MyBatis 蛇形转驼峰基础查询；
+///   2. Java 25 `ScopedValue` 作用域内传递追踪编号、退出作用域自动释放不泄漏，以及隐私字段脱敏、留言审核与删除流程；
+///   3. MyBatis 数据库原子 `@Update` 点赞与浏览递增（同时覆盖已有演示作品与首次建行的新作品）；
+///   4. 滑动窗口第 4 次提交精准抛出 429 业务异常回滚外层事务，同时证实 `VisitorAuditManager` 通过 `REQUIRES_NEW`
+///      独立子事务写入的 `REJECTED_RATE_LIMIT` 审计记录依然完好保存在数据库中；
+///   5. 通过 [TransactionTemplate] 显式构造“外层 JDBC 事务插库后抛异常回滚 + 内层 `REQUIRES_NEW` 写审计”对照实验，
+///      验证纯 MyBatis 下的独立子事务隔离效果。
+/// - 【依赖来源】
+///   测试类通过 `@SpringBootTest` 与 `@ActiveProfiles("test")` 启动完整 Spring 容器，直接注入经代理增强的
+///   [VisitorService]、[VisitorAuditManager]、MyBatis 代理 [VisitorMessageMapper]
+///   以及 Spring Boot 自动基于 `DataSourceTransactionManager` 注册的 [TransactionTemplate]。
+/// - 【对比学习】
+///   与 `sp_svc_visitor_jpa` 中的同名测试套件测试用例一一对称，用来证实纯 MyBatis + Spring JDBC 事务管理器
+///   能够提供与 JPA 版本完全等价的业务行为与事务传播保证。
 // 【注解】@SpringBootTest（Spring Boot Test）：启动完整的纯 MyBatis 应用上下文，验证映射器、JDBC 事务管理器、Liquibase 与切面协同工作。
 @SpringBootTest
 // 【注解】@ActiveProfiles("test")（Spring Test）：加载 src/test/resources/application-test.yaml，切换至随机 H2 内存库并将限流上限设为 3 次/分钟。
