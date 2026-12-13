@@ -1,0 +1,147 @@
+# ==============================================================================
+# 【文件定位】uv Python 多包工作区根目录总配置（pyproject.toml）
+# ------------------------------------------------------------------------------
+# - 所属层级：仓库根目录 -> Python 3.13 多包工作区总配置（不放任何 Python 业务源码）。
+# - 【作用与原理】
+#   与后端的 `settings.gradle.kts`（Gradle 多模块）、前端的 `pubspec.yaml`（Dart Pub Workspaces）
+#   构成三栈完全对称的 Monorepo 根配置：
+#   1. 把平铺在根目录的 3 个 Python 子项目纳入同一个 `uv` Workspace，共享同一份 `uv.lock`
+#      与根目录 `.venv` 虚拟环境；
+#   2. 集中管控 Ruff 代码格式化/静态检查规则与 Pytest 测试发现规则；
+#   3. 配合各子项目的可选依赖分组（`[blender]`、`[train]`、`[colab]`），实现
+#      「本机 macOS 开发 ∥ Google Colab Linux GPU 训练 ∥ GitHub Actions 轻量 CI」三环境无冲突分层。
+# - 【调用链路】
+#   * 向下关联：3 个子项目各自目录下的 `pyproject.toml`；
+#   * 包内子包划分：
+#     - `py_lib_common`  ：共享底座（15-DoF 契约、3D 数学、路径与 SHA-256 清单）；
+#     - `py_model_blend` ：`core/`（Metal Cycles 底座）+ `avatar/`（个人 3D 肖像）+ `microduck/`（鸭子 MJCF）；
+#     - `py_algo_duckrl` ：`sim/`（MuJoCo 体检/VecEnv/回放）+ `training/`（PPO/三端导出/Colab CLI 调度）。
+# - 【高频命令速查（在仓库根目录执行）】
+#   # 1. 三环境依赖同步
+#   uv sync --all-packages --extra blender --extra train               # 本机 macOS 全量开发
+#   uv sync --package py-algo-duckrl --extra train --extra colab       # Google Colab GPU（自动跳过 bpy）
+#   uv sync --all-packages --no-dev --group ci --frozen                # GitHub Actions 轻量 CI
+#
+#   # 2. 代码规范、格式化与分级测试
+#   uv run ruff format --check py_lib_common py_model_blend py_algo_duckrl
+#   uv run ruff check py_lib_common py_model_blend py_algo_duckrl
+#   uv run pytest -m "not bpy and not train and not gpu"               # CI 同款极速单测（含真实 CPU MuJoCo）
+#   uv run pytest                                                      # 本机全量测试（含 bpy 渲染 + PPO 冒烟）
+#
+#   # 3. 个人 3D 肖像精修与 Flutter WebP 序列帧渲染（真实模型就绪后传入 --input-glb）
+#   uv run py-model-blend avatar --input-glb py_model_blend/assets/raw/avatar/self.glb --frames 96
+#
+#   # 4. MicroDuck 15-DoF 加工导出 + MuJoCo 物理体检（毫米 CAD 转米传 --unit-scale 0.001）
+#   uv run py-model-blend microduck --unit-scale 0.001 --save-blend
+#   uv run py-algo-duckrl check-model
+#
+#   # 5. Google Colab GPU 远端并行训练（先 --dry-run 瘦身打包预览，确认后再 --execute 计费启动）
+#   uv run py-algo-duckrl colab-launch --gpu L4 --preset l4 --dry-run
+#   uv run py-algo-duckrl colab-launch --gpu L4 --preset l4 --execute
+# - 【规则级别】《架构取舍》
+#   本文件采用 uv 的「虚拟根工作区（Virtual Workspace Root）」写法——不声明 `[project]` 表，
+#   确保根目录本身不会被打包成可安装的 Python 包，严格遵守全仓「根目录不放业务代码」规范。
+# - 【避坑提醒】
+#   1. 全仓 Python 版本由根目录 `.python-version` 锁定为 `3.13`，这是 `bpy` 5.x（强制 ==3.13.*）、
+#      `mjlab`（>=3.10,<3.14）与 `torch`/`mujoco`/`rsl-rl-lib` 的唯一共同版本交集；
+#   2. 全仓源码采用「代码即教材」中文注释，Ruff 必须忽略 `RUF001`/`RUF002`/`RUF003`，
+#      否则会把中文全角括号、逗号与冒号误报为“疑似混淆的 Unicode 符号”。
+# ==============================================================================
+
+[tool.uv]
+# 【作用与原理】限定锁文件解析的目标运行平台为「Apple Silicon macOS（本地开发）」与
+#   「Linux x86_64（Google Colab GPU 与 GitHub Actions CI）」，避免为不使用的平台解析重型二进制 wheel。
+environments = [
+    "sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+]
+# 【作用与原理】默认安装 dev 分组（pytest + ruff），确保本机 `uv sync` 后测试与检查工具开箱即用。
+default-groups = ["dev"]
+
+# 【分区】注册平铺在根目录的 3 个 Python 子项目（命名规范：py_<职责>_<领域>，同级无多余下划线）
+[tool.uv.workspace]
+members = [
+    "py_lib_common",   # 纯 Python 共享底座（15-DoF 机器人单一事实来源、3D 数学、资产路径与清单）
+    "py_model_blend",  # Blender bpy 3D 资产工厂（个人 3D 肖像精修渲染 + MicroDuck 15-DoF 加工与 MJCF 导出）
+    "py_algo_duckrl",  # MuJoCo + rsl_rl 强化学习工坊（环境封装、Colab GPU 并行训练、ONNX/weights.bin 导出）
+]
+
+# 【分区】工作区内部包源码直连声明（修改 py_lib_common 立刻对下游两个子项目生效，无需发版）
+[tool.uv.sources]
+py_lib_common = { workspace = true }
+py_model_blend = { workspace = true }
+py_algo_duckrl = { workspace = true }
+
+# 【分区】根工作区开发与 CI 公共工具依赖组（PEP 735 Dependency Groups）
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+    "ruff>=0.17.0",
+]
+ci = [
+    "pytest>=8.3.0",
+    "ruff>=0.17.0",
+]
+
+# ==============================================================================
+# 【分区】Ruff 统一静态检查与代码格式化规范（对标后端 Spotless/SpotBugs 与前端 dart format/analyze）
+# ==============================================================================
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+src = [
+    "py_lib_common/src",
+    "py_model_blend/src",
+    "py_algo_duckrl/src",
+]
+extend-exclude = [
+    ".venv",
+    ".gradle",
+    ".dart_tool",
+    "build",
+    "py_model_blend/assets",
+    "py_algo_duckrl/runs",
+    "py_algo_duckrl/logs",
+]
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle 错误
+    "F",    # Pyflakes 未使用导入/未定义变量
+    "I",    # isort 导入顺序规范
+    "UP",   # pyupgrade 现代 Python 3.13 语法
+    "B",    # flake8-bugbear 常见隐蔽缺陷
+    "SIM",  # flake8-simplify 逻辑简化建议
+    "RUF",  # Ruff 自带现代规则
+]
+ignore = [
+    "RUF001", # 允许字符串中使用中文全角标点（如“，”“：”“（）”）
+    "RUF002", # 允许 docstring 中使用中文全角标点
+    "RUF003", # 允许普通注释中使用中文全角标点
+    "E501",   # 超长教学注释行不做硬截断，代码行仍由 ruff format 保持 <=100 字符
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["py_lib_common", "py_model_blend", "py_algo_duckrl"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+docstring-code-format = true
+
+# ==============================================================================
+# 【分区】Pytest 全仓测试发现与环境分级标记
+# ==============================================================================
+[tool.pytest.ini_options]
+testpaths = [
+    "py_lib_common/tests",
+    "py_model_blend/tests",
+    "py_algo_duckrl/tests",
+]
+addopts = "-ra -q"
+markers = [
+    "bpy: 需要安装 py_model_blend[blender]（PyPI bpy）才能执行的真实 Blender 测试",
+    "train: 需要安装 py_algo_duckrl[train]（torch + rsl-rl-lib + onnx）才能执行的 PPO 训练与导出测试",
+    "gpu: 需要 NVIDIA CUDA GPU（如 Google Colab T4/L4/A100）才能执行的大规模并行仿真测试",
+    "slow: 耗时较长的端到端渲染或训练测试",
+]

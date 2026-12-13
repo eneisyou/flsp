@@ -1,6 +1,6 @@
-# `flsp` — Java 25 + Spring Boot 4.2 + Flutter 3D 叙事全栈「代码即教材」Monorepo
+# `flsp` — Java 25 + Spring Boot 4.2 + Flutter 3D + Python uv 全栈「代码即教材」Monorepo
 
-`flsp` 根目录不放具体业务代码，而是统一管理全部 **15 个平铺模块（10 个后端模块 + 5 个前端包）**，同时满足两个核心目标：
+`flsp` 根目录不放具体业务代码，而是统一管理全部 **18 个平铺模块（10 个后端模块 + 5 个前端包 + 3 个 Python Workspace 子项目）**，同时满足两个核心目标：
 
 1. **「代码即教材（Code-as-Textbook）」全栈对照学习工程**：全仓源码与配置文件统一使用 **14 个标准中文/日企标签（11 源码通用 + 3 工程文档专用）** 与通俗完整的大白话注释，把前后端标准分层、依赖注入的对象来源、跨文件调用顺序、数据一步步如何流转、每个 Java/Dart 注解以及 Flutter Widget 的底层原理全部讲透；同类主流技术按**相同业务功能拆成平级对照模块**，方便左右分屏学习（完整导览、标签说明表、分层箭头流程图与全量注解/Widget 索引见 [doc/instruct.md](./doc/instruct.md)）。
 2. **个人 3D 滚轮叙事简历展示站与管理后台**：黑·青·橙电影渐变 + 顶部悬浮胶囊导航栏 + 四阶段 3D 滚轮正倒放 + AI 数字分身问答 + 双路线 Thymeleaf 服务端渲染管理后台（视觉规范、组件对应表与 3D 资产替换指南见 [doc/vision.md](./doc/vision.md)）。
@@ -8,7 +8,7 @@
 
 ---
 
-## 平铺 15 模块总览
+## 平铺 18 模块总览
 
 ### 后端 10 个模块（Java 25 + Spring Boot 4.2 + Gradle 9.9）
 
@@ -34,6 +34,14 @@
 | `fl_app_client_bloc` | 控制变量前端 1：**`lib/domain/usecases/` 5 个业务用例 + 纯 `Bloc` 事件驱动状态层** + `get_it`/`injectable` 依赖注入 + `go_router` `ShellRoute` + `bloc_test` | `web/` |
 | `fl_app_client_cubit` | 控制变量前端 2：**`lib/domain/usecases/` 5 个相同业务用例 + 纯 `Cubit` 方法驱动状态层** + `get_it`/`injectable` 依赖注入 + `go_router` `ShellRoute` + `bloc_test` | `web/` |
 | `fl_app_client_riverpod` | 控制变量前端 3：**`lib/domain/usecases/` 5 个相同业务用例 + 纯 `Riverpod`（`@riverpod` 代码生成与原生依赖注入）** + `AsyncNotifier`/`family` + `ProviderContainer` 测试（默认发布主线） | `web/` |
+
+### Python 3 个子项目（Python 3.13 + `uv` Workspace + `ruff`）
+
+| 子项目目录 | 职责定位与核心技术路线 | 运行环境 / 算力分工 |
+| :--- | :--- | :---: |
+| `py_lib_common` | **纯 Python 公共底座**（零重型框架依赖：`MicroDuckSpec` 15-DoF 单一事实来源、`math3d` `(w,x,y,z)` 四元数与重力投影、`contextvars` 链路追踪、`AssetArtifact` SHA-256 清单与跨环境路径解析） | 全环境共享 |
+| `py_model_blend` | **Blender `bpy` 3D 资产工厂**（个人 3D 肖像自动精修 + 黑·青·橙 Cycles Metal GPU 光棚 + 96 帧 `.webp`/`.glb` 导出；MicroDuck 15-DoF 外部网格二次加工 + 凸包碰撞体 + 原生 MuJoCo MJCF `duck.xml`/`scene.xml` 自动生成） | 本机 macOS（Metal GPU） |
+| `py_algo_duckrl` | **MuJoCo + `rsl_rl` 双足强化学习工坊**（非对称 Actor-Critic 61/64 维 `VecEnv`、50Hz 步态与头嘴表情奖励、ONNX / 脱敏假模型 `dummy_policy.onnx` / ESP32 `weights.bin` 三合一导出、以及 `google-colab-cli` 一键瘦身打包上云 GPU 训练） | 本机验证 + Google Colab GPU |
 
 ---
 
@@ -87,6 +95,29 @@ dart analyze da_pkg_common fl_pkg_widget fl_app_client_bloc fl_app_client_cubit 
 (cd fl_app_client_riverpod && flutter run -d chrome)
 (cd fl_app_client_bloc && flutter run -d chrome)
 (cd fl_app_client_cubit && flutter run -d chrome)
+```
+
+### 4. 运行 Python `uv` Workspace（Blender 3D 资产工厂 + MuJoCo / `rsl_rl` + Google Colab CLI）
+```bash
+# 本机全量安装（Python 3.13 + bpy 5.x + MuJoCo + PyTorch + rsl-rl-lib + ONNX + Ruff）
+uv sync --all-packages --extra blender --extra train
+uv tool install google-colab-cli
+
+# 代码格式、静态检查与测试（CI 同款轻量测试 vs 本机全量含 bpy & PPO 冒烟）
+uv run ruff format --check py_lib_common py_model_blend py_algo_duckrl
+uv run ruff check py_lib_common py_model_blend py_algo_duckrl
+uv run pytest -m "not bpy and not train and not gpu"
+uv run pytest
+
+# 生成 15-DoF MicroDuck MuJoCo MJCF（duck.xml + scene.xml）并做物理稳定性体检
+uv run py-model-blend microduck
+uv run py-algo-duckrl check-model
+
+# 个人 3D 肖像精修与黑青橙电影光棚渲染（未放真实模型时自动用占位胸像演示；就绪后传 --input-glb）
+uv run py-model-blend avatar --frames 96 --samples 32
+
+# Google Colab GPU 远端并行训练（默认 --dry-run 仅瘦身打包并预览命令；加 --execute 正式启动 Colab GPU）
+uv run py-algo-duckrl colab-launch --gpu L4 --preset l4 --dry-run
 ```
 
 ---

@@ -1,0 +1,37 @@
+{
+  "robot_name": "microduck_15dof",
+  "source_mode": "procedural_placeholder",
+  "dof_count": 15,
+  "joint_names": [
+    "left_hip_yaw",
+    "left_hip_roll",
+    "left_hip_pitch",
+    "left_knee",
+    "left_ankle",
+    "neck_pitch",
+    "head_pitch",
+    "head_yaw",
+    "head_roll",
+    "jaw",
+    "right_hip_yaw",
+    "right_hip_roll",
+    "right_hip_pitch",
+    "right_knee",
+    "right_ankle"
+  ],
+  "robot_xml": "duck.xml",
+  "scene_xml": "scene.xml",
+  "generated_at": "2026-12-13T03:53:57.690785Z",
+  "artifacts": [
+    {
+      "relative_path": "duck.xml",
+      "size_bytes": 10708,
+      "sha256": "8aa13e04b110ac098042443f2a2748d5605547d69c6d5295bb7fcd5ad5f70452"
+    },
+    {
+      "relative_path": "scene.xml",
+      "size_bytes": 987,
+      "sha256": "7419300a82de3f9420eb9c10eff2e0c114cb0761326cab3b77498b3225e22e64"
+    }
+  ]
+}

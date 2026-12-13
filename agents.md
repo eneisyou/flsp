@@ -1,0 +1,6 @@
+现在这个项目是基于monorepo的微服务架构, 即项目中每个svc模块都会创建一个独立的容器, 然后部署到FC3和CloudRun, 因为该项目是面向日本SIer的教学项目, 我的想法是采用SIer中目前更流行的模块化单体架构, 也就是说保留monorepo中的多模块, 但是Spring后端构建时最终只输出一个docker镜像(当然是在CICD的过程中而不是在本地)。SQL和Redis依旧使用阿里云和谷歌云的托管服务, 因为FC3和CloudRun都是无状态的, 不适合部署SQL容器和Redis容器, serverless即不适合长链接, SQL和Redis也不适合扩缩出多个实例, 另外使用过托管服务可以降低运维人员负担已经数据丢失风险.
+
+---
+考虑一下应该怎么在保持monorepo多模块结构的同时，将Spring后端构建成单个docker镜像，并在CICD过程中完成这一过程。CICD测试阶段和本地验证时(docker-compose.yaml的作用?)可以启动临时的SQL和Redis容器，但生产环境依旧使用托管服务。
+
+还有不明白的或者疏忽的地方先和我确认, 生成执行计划

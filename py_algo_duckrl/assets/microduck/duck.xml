@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
+<mujoco model="microduck_15dof">
+  <compiler angle="radian" autolimits="true" meshdir="meshes"/>
+  <option timestep="0.002" iterations="50" integrator="implicitfast"/>
+  <default>
+    <joint type="hinge" limited="true" damping="0.02" armature="0.001"/>
+    <default class="visual">
+      <geom contype="0" conaffinity="0" group="2" mass="0"/>
+    </default>
+    <default class="collision">
+      <geom contype="1" conaffinity="1" group="3" friction="1.0 0.005 0.0001" condim="3"/>
+    </default>
+  </default>
+  <worldbody>
+    <body name="trunk" pos="0 0 0.215">
+      <freejoint name="root_freejoint"/>
+      <site name="imu" pos="0 0 0" size="0.006"/>
+      <geom name="trunk_visual" class="visual" type="box" size="0.055 0.052 0.042" pos="0 0 0" rgba="0.96 0.74 0.16 1"/>
+      <geom name="trunk_collision" class="collision" type="box" size="0.055 0.052 0.042" pos="0 0 0" mass="0.34" rgba="0.96 0.74 0.16 1"/>
+      <body name="left_hip_yaw_link" pos="0 0.045 -0.04">
+        <joint name="left_hip_yaw" type="hinge" axis="0 0 1" range="-0.45 0.45" damping="0.02" armature="0.001"/>
+        <geom name="left_hip_yaw_link_visual" class="visual" type="sphere" size="0.014" pos="0 0 0" rgba="0.16 0.2 0.24 1"/>
+        <geom name="left_hip_yaw_link_collision" class="collision" type="sphere" size="0.014" pos="0 0 0" mass="0.025" rgba="0.16 0.2 0.24 1"/>
+        <body name="left_hip_roll_link" pos="0 0 -0.015">
+          <joint name="left_hip_roll" type="hinge" axis="1 0 0" range="-0.45 0.45" damping="0.02" armature="0.001"/>
+          <geom name="left_hip_roll_link_visual" class="visual" type="sphere" size="0.014" pos="0 0 0" rgba="0.14 0.56 0.6 1"/>
+          <geom name="left_hip_roll_link_collision" class="collision" type="sphere" size="0.014" pos="0 0 0" mass="0.025" rgba="0.14 0.56 0.6 1"/>
+          <body name="left_thigh" pos="0 0 0">
+            <joint name="left_hip_pitch" type="hinge" axis="0 1 0" range="-1.1 1.2" damping="0.02" armature="0.001"/>
+            <geom name="left_thigh_visual" class="visual" type="box" size="0.016 0.016 0.036" pos="0 0 -0.036" rgba="0.96 0.74 0.16 1"/>
+            <geom name="left_thigh_collision" class="collision" type="box" size="0.016 0.016 0.036" pos="0 0 -0.036" mass="0.055" rgba="0.96 0.74 0.16 1"/>
+            <body name="left_shin" pos="0 0 -0.072">
+              <joint name="left_knee" type="hinge" axis="0 1 0" range="-1.55 0.1" damping="0.02" armature="0.001"/>
+              <geom name="left_shin_visual" class="visual" type="box" size="0.014 0.014 0.036" pos="0 0 -0.036" rgba="0.14 0.56 0.6 1"/>
+              <geom name="left_shin_collision" class="collision" type="box" size="0.014 0.014 0.036" pos="0 0 -0.036" mass="0.045" rgba="0.14 0.56 0.6 1"/>
+              <body name="left_foot" pos="0 0 -0.072">
+                <joint name="left_ankle" type="hinge" axis="0 1 0" range="-0.85 0.85" damping="0.02" armature="0.001"/>
+                <geom name="left_foot_visual" class="visual" type="box" size="0.042 0.026 0.008" pos="0.012 0 -0.008" rgba="0.92 0.42 0.14 1"/>
+                <geom name="left_foot_collision" class="collision" type="box" size="0.042 0.026 0.008" pos="0.012 0 -0.008" mass="0.035" rgba="0.92 0.42 0.14 1"/>
+                <site name="left_foot_site" pos="0.012 0 -0.014" size="0.036 0.022 0.004" type="box" rgba="0.1 0.8 0.9 0.25"/>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+      <body name="neck_link" pos="0.025 0 0.045">
+        <joint name="neck_pitch" type="hinge" axis="0 1 0" range="-0.6 0.6" damping="0.02" armature="0.001"/>
+        <geom name="neck_link_visual" class="visual" type="box" size="0.014 0.014 0.02" pos="0 0 0.02" rgba="0.16 0.2 0.24 1"/>
+        <geom name="neck_link_collision" class="collision" type="box" size="0.014 0.014 0.02" pos="0 0 0.02" mass="0.025" rgba="0.16 0.2 0.24 1"/>
+        <body name="head_pitch_link" pos="0 0 0.04">
+          <joint name="head_pitch" type="hinge" axis="0 1 0" range="-0.6 0.6" damping="0.02" armature="0.001"/>
+          <geom name="head_pitch_link_visual" class="visual" type="sphere" size="0.012" pos="0 0 0" rgba="0.14 0.56 0.6 1"/>
+          <geom name="head_pitch_link_collision" class="collision" type="sphere" size="0.012" pos="0 0 0" mass="0.015" rgba="0.14 0.56 0.6 1"/>
+          <body name="head_yaw_link" pos="0 0 0.01">
+            <joint name="head_yaw" type="hinge" axis="0 0 1" range="-0.85 0.85" damping="0.02" armature="0.001"/>
+            <geom name="head_yaw_link_visual" class="visual" type="sphere" size="0.012" pos="0 0 0" rgba="0.14 0.56 0.6 1"/>
+            <geom name="head_yaw_link_collision" class="collision" type="sphere" size="0.012" pos="0 0 0" mass="0.015" rgba="0.14 0.56 0.6 1"/>
+            <body name="head" pos="0 0 0.01">
+              <joint name="head_roll" type="hinge" axis="1 0 0" range="-0.5 0.5" damping="0.02" armature="0.001"/>
+              <geom name="head_visual" class="visual" type="box" size="0.04 0.036 0.028" pos="0.008 0 0.022" rgba="0.96 0.74 0.16 1"/>
+              <geom name="head_collision" class="collision" type="box" size="0.04 0.036 0.028" pos="0.008 0 0.022" mass="0.07" rgba="0.96 0.74 0.16 1"/>
+              <body name="jaw_beak" pos="0.045 0 0.01">
+                <joint name="jaw" type="hinge" axis="0 1 0" range="-0.1 0.55" damping="0.02" armature="0.001"/>
+                <geom name="jaw_beak_visual" class="visual" type="box" size="0.022 0.024 0.006" pos="0.018 0 0" rgba="0.92 0.42 0.14 1"/>
+                <geom name="jaw_beak_collision" class="collision" type="box" size="0.022 0.024 0.006" pos="0.018 0 0" mass="0.015" rgba="0.92 0.42 0.14 1"/>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+      <body name="right_hip_yaw_link" pos="0 -0.045 -0.04">
+        <joint name="right_hip_yaw" type="hinge" axis="0 0 1" range="-0.45 0.45" damping="0.02" armature="0.001"/>
+        <geom name="right_hip_yaw_link_visual" class="visual" type="sphere" size="0.014" pos="0 0 0" rgba="0.16 0.2 0.24 1"/>
+        <geom name="right_hip_yaw_link_collision" class="collision" type="sphere" size="0.014" pos="0 0 0" mass="0.025" rgba="0.16 0.2 0.24 1"/>
+        <body name="right_hip_roll_link" pos="0 0 -0.015">
+          <joint name="right_hip_roll" type="hinge" axis="1 0 0" range="-0.45 0.45" damping="0.02" armature="0.001"/>
+          <geom name="right_hip_roll_link_visual" class="visual" type="sphere" size="0.014" pos="0 0 0" rgba="0.14 0.56 0.6 1"/>
+          <geom name="right_hip_roll_link_collision" class="collision" type="sphere" size="0.014" pos="0 0 0" mass="0.025" rgba="0.14 0.56 0.6 1"/>
+          <body name="right_thigh" pos="0 0 0">
+            <joint name="right_hip_pitch" type="hinge" axis="0 1 0" range="-1.1 1.2" damping="0.02" armature="0.001"/>
+            <geom name="right_thigh_visual" class="visual" type="box" size="0.016 0.016 0.036" pos="0 0 -0.036" rgba="0.96 0.74 0.16 1"/>
+            <geom name="right_thigh_collision" class="collision" type="box" size="0.016 0.016 0.036" pos="0 0 -0.036" mass="0.055" rgba="0.96 0.74 0.16 1"/>
+            <body name="right_shin" pos="0 0 -0.072">
+              <joint name="right_knee" type="hinge" axis="0 1 0" range="-1.55 0.1" damping="0.02" armature="0.001"/>
+              <geom name="right_shin_visual" class="visual" type="box" size="0.014 0.014 0.036" pos="0 0 -0.036" rgba="0.14 0.56 0.6 1"/>
+              <geom name="right_shin_collision" class="collision" type="box" size="0.014 0.014 0.036" pos="0 0 -0.036" mass="0.045" rgba="0.14 0.56 0.6 1"/>
+              <body name="right_foot" pos="0 0 -0.072">
+                <joint name="right_ankle" type="hinge" axis="0 1 0" range="-0.85 0.85" damping="0.02" armature="0.001"/>
+                <geom name="right_foot_visual" class="visual" type="box" size="0.042 0.026 0.008" pos="0.012 0 -0.008" rgba="0.92 0.42 0.14 1"/>
+                <geom name="right_foot_collision" class="collision" type="box" size="0.042 0.026 0.008" pos="0.012 0 -0.008" mass="0.035" rgba="0.92 0.42 0.14 1"/>
+                <site name="right_foot_site" pos="0.012 0 -0.014" size="0.036 0.022 0.004" type="box" rgba="0.1 0.8 0.9 0.25"/>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+  <actuator>
+    <position name="act_left_hip_yaw" joint="left_hip_yaw" kp="6" kv="0.25" ctrlrange="-0.45 0.45" forcerange="-0.55 0.55"/>
+    <position name="act_left_hip_roll" joint="left_hip_roll" kp="7" kv="0.28" ctrlrange="-0.45 0.45" forcerange="-0.55 0.55"/>
+    <position name="act_left_hip_pitch" joint="left_hip_pitch" kp="8" kv="0.3" ctrlrange="-1.1 1.2" forcerange="-0.55 0.55"/>
+    <position name="act_left_knee" joint="left_knee" kp="8" kv="0.3" ctrlrange="-1.55 0.1" forcerange="-0.55 0.55"/>
+    <position name="act_left_ankle" joint="left_ankle" kp="6" kv="0.25" ctrlrange="-0.85 0.85" forcerange="-0.55 0.55"/>
+    <position name="act_neck_pitch" joint="neck_pitch" kp="3.5" kv="0.15" ctrlrange="-0.6 0.6" forcerange="-0.35 0.35"/>
+    <position name="act_head_pitch" joint="head_pitch" kp="3.5" kv="0.15" ctrlrange="-0.6 0.6" forcerange="-0.35 0.35"/>
+    <position name="act_head_yaw" joint="head_yaw" kp="3.5" kv="0.15" ctrlrange="-0.85 0.85" forcerange="-0.35 0.35"/>
+    <position name="act_head_roll" joint="head_roll" kp="3.5" kv="0.15" ctrlrange="-0.5 0.5" forcerange="-0.35 0.35"/>
+    <position name="act_jaw" joint="jaw" kp="2.5" kv="0.1" ctrlrange="-0.1 0.55" forcerange="-0.25 0.25"/>
+    <position name="act_right_hip_yaw" joint="right_hip_yaw" kp="6" kv="0.25" ctrlrange="-0.45 0.45" forcerange="-0.55 0.55"/>
+    <position name="act_right_hip_roll" joint="right_hip_roll" kp="7" kv="0.28" ctrlrange="-0.45 0.45" forcerange="-0.55 0.55"/>
+    <position name="act_right_hip_pitch" joint="right_hip_pitch" kp="8" kv="0.3" ctrlrange="-1.1 1.2" forcerange="-0.55 0.55"/>
+    <position name="act_right_knee" joint="right_knee" kp="8" kv="0.3" ctrlrange="-1.55 0.1" forcerange="-0.55 0.55"/>
+    <position name="act_right_ankle" joint="right_ankle" kp="6" kv="0.25" ctrlrange="-0.85 0.85" forcerange="-0.55 0.55"/>
+  </actuator>
+  <sensor>
+    <gyro name="imu_gyro" site="imu"/>
+    <accelerometer name="imu_acc" site="imu"/>
+    <framequat name="imu_quat" objtype="site" objname="imu"/>
+    <velocimeter name="imu_linvel" site="imu"/>
+    <touch name="left_foot_touch" site="left_foot_site"/>
+    <touch name="right_foot_touch" site="right_foot_site"/>
+  </sensor>
+  <keyframe>
+    <key name="home" qpos="0 0 0.215 1 0 0 0 0 0 0.3 -0.6 0.3 0 0 0 0 0.05 0 0 0.3 -0.6 0.3" ctrl="0 0 0.3 -0.6 0.3 0 0 0 0 0.05 0 0 0.3 -0.6 0.3"/>
+  </keyframe>
+</mujoco>

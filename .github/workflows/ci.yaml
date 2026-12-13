@@ -3,18 +3,19 @@
 # ------------------------------------------------------------------------------
 # - 所属层级：仓库根目录 -> GitHub Actions 持续集成（CI）唯一入口（与 cd.yaml 严格职责分离）。
 # - 【作用与原理】
-#   配合轻量双主干分支模型（`feat/* → dev → main`），以最低成本守住全仓 15 个模块的代码质量红线：
+#   配合轻量双主干分支模型（`feat/* → dev → main`），以最低成本守住全仓 18 个模块的代码质量红线：
 #   1. 平时在 `feat/<功能或Bug>` 特性分支上 `git push`：**完全不触发任何 GitHub Actions**，零费用快速迭代；
-#   2. 合并或推送到 `dev` 分支（`push: [dev]`）：先由 `detect-changes` 按 15 模块依赖图计算受影响范围，
+#   2. 合并或推送到 `dev` 分支（`push: [dev]`）：先由 `detect-changes` 按 18 模块依赖图计算受影响范围，
 #      仅对变动模块及其下游受影响模块增量执行静态检查、单测（UT）、真容器/浏览器集成测试（IT）与覆盖率门禁；
 #   3. 向 `main` 发起 Pull Request（`pull_request: [main]`）或手动触发（`workflow_dispatch`）：
-#      自动切为 **全仓 15 模块 + 双云 Terraform IaC 全量回归模式**，全面执行 Spotless、SpotBugs、UT、Docker Testcontainers、
+#      自动切为 **全仓 18 模块 + 双云 Terraform IaC 全量回归模式**，全面执行 Spotless、SpotBugs、UT、Docker Testcontainers、
 #      Playwright for Java、JaCoCo 覆盖率聚合校验、`processAot`、Dart Format、`build_runner` 一致性、
-#      `dart analyze`、Flutter Widget 测试覆盖率、3 套 Web 发行预编译以及双云 Terraform 离线格式与语法体检。
+#      `dart analyze`、Flutter Widget 测试覆盖率、3 套 Web 发行预编译、Python Ruff + Pytest（含真实 MuJoCo MJCF 体检）以及双云 Terraform 离线格式与语法体检。
 # - 【调用链路】
 #   * 上游触发：`push: [dev]`、`pull_request: [main]`、`workflow_dispatch`；
 #   * 后端引擎：调用根目录 `build.gradle.kts` 统一收口的 Spotless / SpotBugs / `test` / `integrationTest` / JaCoCo / `processAot`；
 #   * 前端引擎：调用根目录 `pubspec.yaml` Dart Pub Workspaces 的格式化、代码生成、静态分析、覆盖率测试与 Web 构建；
+#   * Python 引擎：调用根目录 `pyproject.toml`（uv Workspace）的 Ruff 格式化/静态检查与轻量组（`--group ci`）Pytest；
 #   * IaC 引擎：调用 `infra/gcp` 与 `infra/aliyun` 的零凭据 `terraform fmt -check` + `terraform validate`；
 #   * 下游衔接：PR 绿灯合并进 `main` 后，由同目录的 `.github/workflows/cd.yaml` 自动接棒执行镜像构建、全栈 E2E 与双云发布。
 # - 【规则级别】《工程规范》 本流水线仅申请 `contents: read` 最小只读权限，绝不接触任何容器推送令牌或云厂商密钥。
@@ -65,9 +66,11 @@ jobs:
       full_regression: ${{ steps.plan.outputs.full_regression }}
       run_backend: ${{ steps.plan.outputs.run_backend }}
       run_frontend: ${{ steps.plan.outputs.run_frontend }}
+      run_python: ${{ steps.plan.outputs.run_python }}
       run_terraform: ${{ steps.plan.outputs.run_terraform }}
       backend_modules: ${{ steps.plan.outputs.backend_modules }}
       frontend_packages: ${{ steps.plan.outputs.frontend_packages }}
+      python_packages: ${{ steps.plan.outputs.python_packages }}
       need_playwright: ${{ steps.plan.outputs.need_playwright }}
     steps:
       - name: Checkout Repository (with History for Diff)
@@ -82,15 +85,18 @@ jobs:
           set -euo pipefail
           ALL_BACKEND="ja_lib_common sp_lib_config sp_svc_resume_jpa sp_svc_resume_mybatis sp_svc_visitor_jpa sp_svc_visitor_mybatis sp_svc_twin_r4j sp_svc_twin_vt sp_svc_admin_vendor sp_svc_admin_vanilla"
           ALL_FRONTEND="da_pkg_common fl_pkg_widget fl_app_client_riverpod fl_app_client_bloc fl_app_client_cubit"
+          ALL_PYTHON="py_lib_common py_model_blend py_algo_duckrl"
 
           if [ "${GITHUB_EVENT_NAME}" != "push" ]; then
-            echo "事件为 ${GITHUB_EVENT_NAME}，启用全仓 15 模块 + Terraform IaC 全量回归门禁。"
+            echo "事件为 ${GITHUB_EVENT_NAME}，启用全仓 18 模块 + Terraform IaC 全量回归门禁。"
             echo "full_regression=true" >> "$GITHUB_OUTPUT"
             echo "run_backend=true" >> "$GITHUB_OUTPUT"
             echo "run_frontend=true" >> "$GITHUB_OUTPUT"
+            echo "run_python=true" >> "$GITHUB_OUTPUT"
             echo "run_terraform=true" >> "$GITHUB_OUTPUT"
             echo "backend_modules=${ALL_BACKEND}" >> "$GITHUB_OUTPUT"
             echo "frontend_packages=${ALL_FRONTEND}" >> "$GITHUB_OUTPUT"
+            echo "python_packages=${ALL_PYTHON}" >> "$GITHUB_OUTPUT"
             echo "need_playwright=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -101,9 +107,11 @@ jobs:
             echo "full_regression=true" >> "$GITHUB_OUTPUT"
             echo "run_backend=true" >> "$GITHUB_OUTPUT"
             echo "run_frontend=true" >> "$GITHUB_OUTPUT"
+            echo "run_python=true" >> "$GITHUB_OUTPUT"
             echo "run_terraform=true" >> "$GITHUB_OUTPUT"
             echo "backend_modules=${ALL_BACKEND}" >> "$GITHUB_OUTPUT"
             echo "frontend_packages=${ALL_FRONTEND}" >> "$GITHUB_OUTPUT"
+            echo "python_packages=${ALL_PYTHON}" >> "$GITHUB_OUTPUT"
             echo "need_playwright=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -114,9 +122,11 @@ jobs:
 
           BACKEND_ALL=false
           FRONTEND_ALL=false
+          PYTHON_ALL=false
           RUN_TERRAFORM=false
           declare -A B_SET=()
           declare -A F_SET=()
+          declare -A P_SET=()
 
           while IFS= read -r file; do
             [ -z "$file" ] && continue
@@ -126,6 +136,7 @@ jobs:
                 ;;
               .github/workflows/ci.yaml)
                 BACKEND_ALL=true
+                PYTHON_ALL=true
                 RUN_TERRAFORM=true
                 ;;
               sp_svc_*/*)
@@ -138,6 +149,13 @@ jobs:
               fl_app_client_*/*)
                 pkg="${file%%/*}"
                 F_SET["$pkg"]=1
+                ;;
+              pyproject.toml|uv.lock|.python-version|py_lib_common/*)
+                PYTHON_ALL=true
+                ;;
+              py_model_blend/*|py_algo_duckrl/*)
+                pkg="${file%%/*}"
+                P_SET["$pkg"]=1
                 ;;
               infra/*)
                 RUN_TERRAFORM=true
@@ -157,6 +175,12 @@ jobs:
             F_LIST="${!F_SET[*]:-}"
           fi
 
+          if [ "$PYTHON_ALL" = "true" ]; then
+            P_LIST="$ALL_PYTHON"
+          else
+            P_LIST="${!P_SET[*]:-}"
+          fi
+
           NEED_PW=false
           if echo " $B_LIST " | grep -qE " sp_svc_admin_(vendor|vanilla) "; then
             NEED_PW=true
@@ -165,11 +189,13 @@ jobs:
           echo "full_regression=false" >> "$GITHUB_OUTPUT"
           echo "run_backend=$([ -n "$B_LIST" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "run_frontend=$([ -n "$F_LIST" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "run_python=$([ -n "$P_LIST" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "run_terraform=${RUN_TERRAFORM}" >> "$GITHUB_OUTPUT"
           echo "backend_modules=${B_LIST}" >> "$GITHUB_OUTPUT"
           echo "frontend_packages=${F_LIST}" >> "$GITHUB_OUTPUT"
+          echo "python_packages=${P_LIST}" >> "$GITHUB_OUTPUT"
           echo "need_playwright=${NEED_PW}" >> "$GITHUB_OUTPUT"
-          echo "增量判定结果 -> backend=[${B_LIST:-无}] | frontend=[${F_LIST:-无}] | terraform=${RUN_TERRAFORM} | playwright=${NEED_PW}"
+          echo "增量判定结果 -> backend=[${B_LIST:-无}] | frontend=[${F_LIST:-无}] | python=[${P_LIST:-无}] | terraform=${RUN_TERRAFORM} | playwright=${NEED_PW}"
 
   # ----------------------------------------------------------------------------
   # 【分区】Job 2：后端静态门禁（Spotless + SpotBugs）、UT、真容器/Playwright IT、JaCoCo 与 AOT 校验
@@ -385,3 +411,49 @@ jobs:
               terraform validate
             )
           done
+
+  # ----------------------------------------------------------------------------
+  # 【分区】Job 5：Python uv Workspace 静态检查（Ruff）与轻量物理/契约单测（Pytest）
+  # 【作用与原理】
+  #   采用 `--group ci`（不安装 400MB bpy 与 2GB PyTorch/CUDA）实现 30 秒级极速 CI 门禁，
+  #   依然完整覆盖：Ruff 格式化与代码规范、15-DoF 契约校验、MJCF XML 自动生成、
+  #   真实 CPU MuJoCo 站立物理稳定性测试，以及 Google Colab 瘦身打包隔离校验。
+  # ----------------------------------------------------------------------------
+  python-quality-and-tests:
+    name: Python Ruff & Pytest (uv Workspace)
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.run_python == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup uv & Python 3.13
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.13"
+
+      - name: Sync Lightweight CI Dependencies (Zero bpy / Zero CUDA)
+        run: uv sync --all-packages --no-dev --group ci --frozen
+
+      - name: Verify Python Formatting & Lint (Ruff)
+        shell: bash
+        run: |
+          set -euo pipefail
+          PKGS=(${{ needs.detect-changes.outputs.python_packages }})
+          echo ">>> 检查 Python 代码格式与静态规范：${PKGS[*]}"
+          uv run --no-sync ruff format --check "${PKGS[@]}"
+          uv run --no-sync ruff check "${PKGS[@]}"
+
+      - name: Run Python Unit & MuJoCo Physics Tests (Pytest)
+        shell: bash
+        run: |
+          set -euo pipefail
+          TEST_DIRS=()
+          for pkg in ${{ needs.detect-changes.outputs.python_packages }}; do
+            TEST_DIRS+=("${pkg}/tests")
+          done
+          echo ">>> 运行 Python 自动化测试（含真实 CPU MuJoCo MJCF 校验）：${TEST_DIRS[*]}"
+          uv run --no-sync pytest -m "not bpy and not train and not gpu" "${TEST_DIRS[@]}"

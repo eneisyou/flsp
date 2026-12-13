@@ -1,0 +1,30 @@
+# ==============================================================================
+# 【文件定位】纯 Python 公共底座子项目配置（py_lib_common/pyproject.toml）
+# ------------------------------------------------------------------------------
+# - 所属层级：Python Workspace 底层共享库（对标后端 `ja_lib_common` 与前端 `da_pkg_common`）。
+# - 【作用与原理】
+#   声明 `py_lib_common` 的包元数据、Python 版本约束与极简核心依赖（仅 Pydantic + NumPy），
+#   刻意不引入 Blender（bpy）、PyTorch 或 MuJoCo 等重型框架，确保本包在任意环境（Mac / Colab / CI）
+#   都能秒级安装与测试。
+# - 【调用链路】
+#   * 被根 `pyproject.toml` 的 `[tool.uv.workspace]` 纳入管理；
+#   * 被 `py_model_blend` 与 `py_algo_duckrl` 通过 `workspace = true` 源码直连依赖。
+# ==============================================================================
+
+[build-system]
+requires = ["hatchling>=1.26.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "py-lib-common"
+version = "0.1.0"
+description = "flsp 纯 Python 公共底座：MicroDuck 15-DoF 机器人单一事实来源、3D 数学与资产契约"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "numpy>=1.26.0",
+    "pydantic>=2.10.0",
+    "pydantic-settings>=2.7.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/py_lib_common"]

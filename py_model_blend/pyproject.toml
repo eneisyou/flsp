@@ -1,0 +1,55 @@
+# ==============================================================================
+# 【文件定位】Blender 3D 资产工厂子项目配置（py_model_blend/pyproject.toml）
+# ------------------------------------------------------------------------------
+# - 所属层级：Python Workspace 3D 建模与资产处理应用（依赖 `py_lib_common`）。
+# - 【包内二级子包划分（彻底解耦两条 3D 业务闭环）】
+#   * `py_model_blend.core`      ：公共 Blender 运行时底座（bpy 延迟导入、Cycles Metal GPU 初始化、通用相机/清场工具）；
+#   * `py_model_blend.avatar`    ：闭环 1 —— 个人 3D 肖像精修、黑·青·橙电影光棚与 Flutter `.webp` 序列帧渲染；
+#   * `py_model_blend.microduck` ：闭环 2 —— MicroDuck 15-DoF 外部网格二次加工、凸包碰撞体与原生 MuJoCo MJCF 生成。
+# - 【作用与原理】
+#   将依赖拆成两档，兼顾本机渲染与轻量 CI：
+#   1. 默认核心依赖：纯 Python MJCF 生成器、Pillow WebP 压缩与 Typer CLI（体积小，CI 秒装）；
+#   2. 可选依赖 `[blender]`：PyPI 官方 `bpy>=5.0`（强制 Python 3.13，本机直接 `import bpy` 驱动 Metal GPU Cycles）。
+# - 【高频命令速查（在仓库根目录执行）】
+#   # 1. 检查本机 bpy 与版本号是否就绪
+#   uv run py-model-blend check-env
+#
+#   # 2. 个人 3D 肖像：当前占位胸像快速预览渲染（低采样验证链路）
+#   uv run py-model-blend avatar --frames 8 --size 360 --samples 8
+#
+#   # 3. 个人 3D 肖像：放入图生 3D 网站导出的真实 .glb 后一键精修并渲染 96 张 Flutter WebP 序列帧
+#   uv run py-model-blend avatar --input-glb py_model_blend/assets/raw/avatar/self.glb --frames 96 --samples 32
+#
+#   # 4. MicroDuck 15-DoF：占位模式生成标准 MuJoCo duck.xml + scene.xml（直写 py_algo_duckrl/assets/microduck）
+#   uv run py-model-blend microduck
+#
+#   # 5. MicroDuck 15-DoF：放入开源部件 STL 后二次加工（毫米转米传 0.001）并保存可视化 .blend 快照
+#   uv run py-model-blend microduck --unit-scale 0.001 --save-blend
+# ==============================================================================
+
+[build-system]
+requires = ["hatchling>=1.26.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "py-model-blend"
+version = "0.1.0"
+description = "Blender bpy 自动化 3D 资产工厂：个人 3D 肖像精修渲染 + MicroDuck 15-DoF 加工与 MuJoCo MJCF 导出"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "py-lib-common",
+    "pillow>=11.0.0",
+    "typer>=0.15.0",
+]
+
+[project.optional-dependencies]
+# 【规则级别】《框架强制》 PyPI bpy 5.x 强绑定 Python 3.13；Google Colab 与 CI 无需安装此分组。
+blender = [
+    "bpy>=5.0.0",
+]
+
+[project.scripts]
+py-model-blend = "py_model_blend.cli:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/py_model_blend"]

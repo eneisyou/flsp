@@ -1,0 +1,64 @@
+# ==============================================================================
+# 【文件定位】MicroDuck 强化学习与仿真工坊配置（py_algo_duckrl/pyproject.toml）
+# ------------------------------------------------------------------------------
+# - 所属层级：Python Workspace 强化学习与 MuJoCo 仿真应用（依赖 `py_lib_common`）。
+# - 【包内二级子包划分（单向依赖：training → sim，零循环引用）】
+#   * `py_algo_duckrl.sim`      ：MuJoCo 物理仿真核心（MJCF 体检、环境/奖励配置、纯 NumPy 奖励塑形、
+#                                 `rsl_rl` 6.x `VecEnv` 与本机 ONNX 50Hz 回放/数据采集）；
+#   * `py_algo_duckrl.training` ：策略训练与交付闭环（`rsl_rl` PPO 训练编排、`policy.onnx` / 假模型 /
+#                                 ESP32 `weights.bin` 三合一导出、以及 `google-colab-cli` 远端 GPU 调度）。
+# - 【作用与原理】
+#   延续三环境依赖分层：
+#   1. 默认核心依赖：`py-lib-common` + `mujoco`（CI 直接跑真实物理加载与步进单测，无需 PyTorch）；
+#   2. 可选依赖 `[train]`：`torch` + `rsl-rl-lib` + `onnx` + `onnxruntime`（本机验证/回放/导出 & Colab 训练）；
+#   3. 可选依赖 `[colab]`：Google Colab Linux GPU 环境专用依赖（配合 `training/colab_runner.py` 启用 CUDA）。
+# - 【高频命令速查（在仓库根目录执行）】
+#   # 1. 对 py_model_blend 产出的 15-DoF duck.xml / scene.xml 做物理与站立稳定性体检
+#   uv run py-algo-duckrl check-model
+#
+#   # 2. 本机极速 PPO 冒烟（2 轮迭代，同时验证 policy.onnx / dummy_policy.onnx / weights.bin 导出）
+#   uv run py-algo-duckrl train --preset local_smoke
+#
+#   # 3. 预览通过 Google Colab GPU 远端训练的打包与命令清单（默认 --dry-run 不计费）
+#   uv run py-algo-duckrl colab-launch --gpu L4 --preset l4 --dry-run
+#
+#   # 4. 核对 Colab CLI 登录态后，正式申请云端 GPU 训练并自动拉回产物与释放会话
+#   colab sessions
+#   uv run py-algo-duckrl colab-launch --gpu L4 --preset l4 --execute
+#
+#   # 5. 将训练回传的 policy.onnx 放在本机 MuJoCo 中回放预览并采集轨迹数据集（.npz）
+#   uv run py-algo-duckrl play --policy py_algo_duckrl/runs/ppo_local_smoke/exported/policy.onnx --viewer
+# ==============================================================================
+
+[build-system]
+requires = ["hatchling>=1.26.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "py-algo-duckrl"
+version = "0.1.0"
+description = "MicroDuck 15-DoF MuJoCo 仿真、rsl_rl PPO 强化学习、Google Colab GPU 训练与 ONNX/weights.bin 导出"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "py-lib-common",
+    "mujoco>=3.2.0",
+    "typer>=0.15.0",
+]
+
+[project.optional-dependencies]
+train = [
+    "torch>=2.6.0",
+    "rsl-rl-lib>=2.3.0",
+    "onnx>=1.17.0",
+    "onnxruntime>=1.20.0",
+    "onnxscript>=0.2.0",
+]
+colab = [
+    "tensorboard>=2.18.0",
+]
+
+[project.scripts]
+py-algo-duckrl = "py_algo_duckrl.cli:app"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/py_algo_duckrl"]

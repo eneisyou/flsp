@@ -55,3 +55,33 @@ crash.log
 crash.*.log
 override.tf
 override.tf.json
+
+### Python, uv, Ruff & Pytest ###
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+dist/
+.ruff_cache/
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+### 3D Assets (Blender) & RL Training Artifacts (MuJoCo / rsl_rl) ###
+*.blend1
+*.blend2
+py_model_blend/assets/raw/*
+!py_model_blend/assets/raw/.gitkeep
+!py_model_blend/assets/raw/README.md
+py_model_blend/assets/exported/*
+!py_model_blend/assets/exported/.gitkeep
+py_algo_duckrl/runs/
+py_algo_duckrl/logs/
+py_algo_duckrl/wandb/
+*.pt
+*.ckpt
+*.mp4
+
