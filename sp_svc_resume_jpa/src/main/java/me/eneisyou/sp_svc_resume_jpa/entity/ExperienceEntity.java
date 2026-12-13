@@ -36,8 +36,8 @@ import lombok.ToString;
 @ToString
 // 【注解】@Entity（来自 Jakarta Persistence）：声明本类受 JPA / Hibernate 托管，启动时自动核对字段与表结构是否一致。
 @Entity
-// 【注解】@Table(name = "t_experience")（来自 Jakarta Persistence）：明确对应到物理表 `t_experience`，避免默认按类名推导表名出错。
-@Table(name = "t_experience")
+// 【注解】@Table(name = "t_experience", schema = "resume")（来自 Jakarta Persistence）：显式指定物理表名与所属 Schema，支撑模块化单体单连接池下的多 Schema 隔离。
+@Table(name = "t_experience", schema = "resume")
 public class ExperienceEntity {
 
     // =========================================================================

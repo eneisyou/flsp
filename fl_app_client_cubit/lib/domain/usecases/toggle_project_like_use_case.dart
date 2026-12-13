@@ -5,7 +5,7 @@
 // - 【作用与原理】
 //   为了消除用户点击项目爱心后的网络等待卡顿感，本用例把一次点赞拆成两个配合使用的方法：
 //   1. `buildOptimisticStats(...)`：根据当前内存中的统计表立刻算出一份点赞数加一的新快照，让界面马上亮起；
-//   2. `syncWithServer(...)`：异步把点赞请求发往后端访客微服务；如果后端在线就返回后端的最新真实数字，
+//   2. `syncWithServer(...)`：异步把点赞请求发往后端访客模块（`/api/v1/visitor/**`）；如果后端在线就返回后端的最新真实数字，
 //      如果后端离线则由仓储原样返回刚才算出的本地快照，避免数字先涨一又突然跌回去。
 // - 【依赖来源】
 //   * 构造器参数 `_visitorRepository`（类型 `VisitorRepository` 定义于 `da_pkg_common/lib/src/repository/visitor_repository.dart`）：

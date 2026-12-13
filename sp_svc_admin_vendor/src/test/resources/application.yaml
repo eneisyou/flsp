@@ -1,0 +1,14 @@
+# ==============================================================================
+# 【文件定位】sp_svc_admin_vendor 模块独立测试配置（仅用于 src/test 与 src/integrationTest）
+# ==============================================================================
+spring:
+  application:
+    name: sp-svc-admin-vendor-test
+  thymeleaf:
+    cache: false
+
+me:
+  eneisyou:
+    admin:
+      username: ${ADMIN_USERNAME:admin}
+      password: ${ADMIN_PASSWORD:admin2026}

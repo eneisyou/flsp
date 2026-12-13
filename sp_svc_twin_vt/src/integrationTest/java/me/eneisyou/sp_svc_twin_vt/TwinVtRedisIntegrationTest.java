@@ -1,44 +1,38 @@
 package me.eneisyou.sp_svc_twin_vt;
 
+import me.eneisyou.ja_lib_common.api.ResumeModuleApi;
+import me.eneisyou.ja_lib_common.api.VisitorModuleApi;
+import me.eneisyou.ja_lib_common.dto.ResumeContracts.ProfileDto;
+import me.eneisyou.ja_lib_common.dto.ResumeContracts.ResumeBundleDto;
+import me.eneisyou.ja_lib_common.event.ResumeUpdatedLocalEvent;
 import me.eneisyou.sp_svc_twin_vt.manager.TwinSessionManager;
 import me.eneisyou.sp_svc_twin_vt.manager.TwinSessionSnapshot;
+import me.eneisyou.sp_svc_twin_vt.service.TwinKnowledgeService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
-import java.nio.charset.StandardCharsets;
-import java.util.Base64;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.mockito.Mockito.when;
 
-/// 【文件定位】Java 25 虚拟线程版数字分身真实 Redis 7 容器与 HTTP Push 缓存失效集成测试（sp_svc_twin_vt/src/integrationTest/java/.../TwinVtRedisIntegrationTest.java）
-///
-/// - 所属层级：Gradle `jvm-test-suite` 独立集成测试套件（`src/integrationTest/java`）。
-/// - 【作用与原理】
-///   与 `sp_svc_twin_r4j` 中的 `TwinR4jRedisIntegrationTest` 形成 1:1 严格对照，验证开启虚拟线程后
-///   [TwinSessionManager] 写入真实 Redis 7 容器的明文 JSON、30 分钟 TTL 续期，以及
-///   `POST /internal/events/resume-updated` 的多云推送解码、令牌防伪与幂等去重能力。
+/// 【文件定位】Java 25 虚拟线程版数字分身真实 Redis 7 容器与进程内缓存刷新集成测试（sp_svc_twin_vt/src/integrationTest/java/.../TwinVtRedisIntegrationTest.java）
 @SpringBootTest(properties = {
-        "me.eneisyou.sp-svc-twin.redis-enabled=true",
-        "me.eneisyou.sp-lib-config.messaging.push-token=twin-vt-it-secret"
+        "me.eneisyou.sp-svc-twin.redis-enabled=true"
 })
-@AutoConfigureMockMvc
 @Testcontainers
 class TwinVtRedisIntegrationTest {
 
@@ -53,14 +47,23 @@ class TwinVtRedisIntegrationTest {
         registry.add("spring.data.redis.port", () -> redis.getFirstMappedPort());
     }
 
+    @MockitoBean
+    private ResumeModuleApi resumeModuleApi;
+
+    @MockitoBean
+    private VisitorModuleApi visitorModuleApi;
+
     @Autowired
     private TwinSessionManager sessionManager;
 
     @Autowired
-    private StringRedisTemplate redisTemplate;
+    private TwinKnowledgeService knowledgeService;
 
     @Autowired
-    private MockMvc mockMvc;
+    private ApplicationEventPublisher eventPublisher;
+
+    @Autowired
+    private StringRedisTemplate redisTemplate;
 
     @Test
     @DisplayName("在真实 Redis 7 容器中虚拟线程版应写入 twin:session:<id> 明文 JSON 并附带有效 TTL")
@@ -85,45 +88,20 @@ class TwinVtRedisIntegrationTest {
     }
 
     @Test
-    @DisplayName("虚拟线程版简历更新 HTTP Push 端点应校验令牌、驱逐缓存并幂等去重")
-    void shouldEvictCacheViaMultiCloudHttpPushWithIdempotency() throws Exception {
-        String eventId = "evt-resume-vt-" + UUID.randomUUID();
-        String cloudEventJson = """
-                {
-                  "specversion": "1.0",
-                  "id": "%s",
-                  "source": "/sp_svc_resume_mybatis",
-                  "type": "me.eneisyou.resume.updated",
-                  "subject": "project/1",
-                  "time": "2026-12-09T00:00:00Z",
-                  "traceid": "trace-twin-vt-1",
-                  "data": { "target": "project", "action": "deleted" }
-                }
-                """.formatted(eventId);
-        String gcpBase64 = Base64.getEncoder().encodeToString(cloudEventJson.getBytes(StandardCharsets.UTF_8));
-        String gcpEnvelope = """
-                { "message": { "data": "%s", "messageId": "pubsub-twin-vt-1" } }
-                """.formatted(gcpBase64);
+    @DisplayName("虚拟线程版收到同进程 ResumeUpdatedLocalEvent 时应自动清空内存降级快照")
+    void shouldEvictFallbackCacheOnLocalResumeUpdatedEvent() {
+        ResumeBundleDto liveBundle = new ResumeBundleDto(
+                new ProfileDto(1L, "Live VT User", "Engineer", "Bio", "Tokyo", "a@b.com", null, null, true),
+                List.of(), List.of(), List.of()
+        );
+        when(resumeModuleApi.getBundle()).thenReturn(liveBundle);
+        assertThat(knowledgeService.loadResumeBundle().bundle().profile().fullName()).isEqualTo("Live VT User");
 
-        mockMvc.perform(post("/internal/events/resume-updated")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(gcpEnvelope))
-                .andExpect(status().isUnauthorized());
+        eventPublisher.publishEvent(ResumeUpdatedLocalEvent.of("sp_svc_resume_mybatis", "project_updated:1"));
 
-        mockMvc.perform(post("/internal/events/resume-updated")
-                        .queryParam("token", "twin-vt-it-secret")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(gcpEnvelope))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.status").value("PROCESSED"))
-                .andExpect(jsonPath("$.data.cache_evicted").value(true));
-
-        mockMvc.perform(post("/internal/events/resume-updated")
-                        .header("X-Event-Token", "twin-vt-it-secret")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(cloudEventJson))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.status").value("DUPLICATE_IGNORED"))
-                .andExpect(jsonPath("$.data.cache_evicted").value(false));
+        when(resumeModuleApi.getBundle()).thenThrow(new RuntimeException("Temporary fault"));
+        TwinKnowledgeService.KnowledgeSnapshot fallback = knowledgeService.loadResumeBundle();
+        assertThat(fallback.degraded()).isTrue();
+        assertThat(fallback.toolUsed()).isEqualTo(TwinKnowledgeService.TOOL_FALLBACK_STATIC);
     }
 }

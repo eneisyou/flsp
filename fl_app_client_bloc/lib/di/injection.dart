@@ -33,22 +33,33 @@ import 'injection.config.dart';
 
 // 【分区】一、编译期地址覆盖常量、全局服务定位器与容器初始化入口
 
-/// 编译期显式覆盖简历微服务地址（`--dart-define=RESUME_API_BASE_URL=...`），未传时默认为空并回退到下方 `@dev` / `@prod` 地址。
-/// 【避坑提醒】此前旧版本只读取了 `FLSP_ENV` 而忽略了三个 `*_API_BASE_URL` 覆盖参数，导致双云分别构建或连接 8181 对照栈时无法注入独立域名；
-/// 现在无论处于 `dev` 还是 `prod` 环境，只要显式传入对应 `--dart-define` 就会优先生效。
+/// 编译期模块化单体统一后端地址（`--dart-define=API_BASE_URL=...`），本地默认 `http://localhost:8080`，线上默认 `https://api.eneisyou.me`。
+const String _apiBaseUrlOverride = String.fromEnvironment('API_BASE_URL');
+
+/// 可选分域覆写（向下兼容独立调试）：未传时自动回退至 `_apiBaseUrlOverride` 或对应环境默认地址。
 const String _resumeApiBaseUrlOverride = String.fromEnvironment(
   'RESUME_API_BASE_URL',
 );
 
-/// 编译期显式覆盖访客互动微服务地址（`--dart-define=VISITOR_API_BASE_URL=...`）。
+/// 可选分域覆写访客接口地址（`--dart-define=VISITOR_API_BASE_URL=...`）。
 const String _visitorApiBaseUrlOverride = String.fromEnvironment(
   'VISITOR_API_BASE_URL',
 );
 
-/// 编译期显式覆盖 AI 数字分身微服务地址（`--dart-define=TWIN_API_BASE_URL=...`）。
+/// 可选分域覆写 AI 数字分身接口地址（`--dart-define=TWIN_API_BASE_URL=...`）。
 const String _twinApiBaseUrlOverride = String.fromEnvironment(
   'TWIN_API_BASE_URL',
 );
+
+String _resolveEndpoint(String specific, String fallback) {
+  if (specific.isNotEmpty) {
+    return specific;
+  }
+  if (_apiBaseUrlOverride.isNotEmpty) {
+    return _apiBaseUrlOverride;
+  }
+  return fallback;
+}
 
 /// 全局唯一的 `GetIt` 依赖容器实例，整个应用都通过它按类型取出已经装配好的客户端、仓储、用例和状态机。
 final GetIt getIt = GetIt.instance;
@@ -75,19 +86,19 @@ void configureDependencies({String env = Environment.dev}) =>
 //   代码生成器会自动生成一个子类来调用这里的工厂方法和属性，把返回值注册到 `get_it` 容器中。
 @module
 abstract class DataDependencyModule {
-  /// 创建全局共用的网络请求客户端，统一配置三个后端微服务的根地址、连接超时和响应解析。
+  /// 创建全局共用的网络请求客户端，默认指向模块化单体（`sp_app_flsp_mybatis` / `sp_app_flsp_jpa`）统一根地址，并支持按业务域独立覆写。
   // 【注解】@lazySingleton（来自 `package:injectable`）：注册为懒加载全局单例，直到业务代码第一次
   //   真正取用它时才创建实例，之后整个应用运行期间始终共用同一个 HTTP 连接池。
   @lazySingleton
   FlspApiClient apiClient(
-    // 【注解】@Named('resumeBaseUrl')（来自 `package:injectable`）：因为三个服务地址都是 `String` 类型，
-    //   用名称标签明确指定此处取出简历服务的地址字符串，避免和另外两个地址搞混。
+    // 【注解】@Named('resumeBaseUrl')（来自 `package:injectable`）：用名称标签明确指定此处取出简历接口根地址，
+    //   默认与 `API_BASE_URL` 相同（本地 `http://localhost:8080`，线上 `https://api.eneisyou.me`）。
     @Named('resumeBaseUrl') String resumeBaseUrl,
-    // 【注解】@Named('visitorBaseUrl')（来自 `package:injectable`）：按名称取出访客留言与点赞服务的地址字符串，
-    //   用于连接本机 8082 端口或线上网关。
+    // 【注解】@Named('visitorBaseUrl')（来自 `package:injectable`）：按名称取出访客留言与点赞接口根地址，
+    //   默认复用单体统一入口 `API_BASE_URL`。
     @Named('visitorBaseUrl') String visitorBaseUrl,
-    // 【注解】@Named('twinBaseUrl')（来自 `package:injectable`）：按名称取出 AI 数字分身服务的地址字符串，
-    //   用于连接本机 8083 端口或线上网关。
+    // 【注解】@Named('twinBaseUrl')（来自 `package:injectable`）：按名称取出 AI 数字分身接口根地址，
+    //   默认复用单体统一入口 `API_BASE_URL`。
     @Named('twinBaseUrl') String twinBaseUrl,
   ) => FlspApiClient(
     resumeBaseUrl: resumeBaseUrl,
@@ -117,62 +128,43 @@ abstract class DataDependencyModule {
   TwinRepository twinRepository(FlspApiClient apiClient) =>
       TwinRepository(apiClient);
 
-  // 【分区】开发环境后端地址（本地联调时直连本机 8081 / 8082 / 8083 三个 Spring Boot 4 微服务）
+  // 【分区】开发环境后端地址（本地联调时直连模块化单体默认端口 8080）
 
-  /// 提供本地开发环境下的简历微服务地址：优先取 `--dart-define=RESUME_API_BASE_URL`，未传时指向本机 8081 端口。
-  // 【注解】@dev（来自 `package:injectable`）：只在传入 `Environment.dev` 初始化容器时生效。
-  // 【注解】@Named('resumeBaseUrl')（来自 `package:injectable`）：把本地址标记为简历服务根地址。
+  /// 提供本地开发环境下的简历接口根地址：优先取独立覆写或 `API_BASE_URL`，未传时指向本机 `8080` 端口。
   @dev
   @Named('resumeBaseUrl')
-  String get devResumeBaseUrl => _resumeApiBaseUrlOverride.isNotEmpty
-      ? _resumeApiBaseUrlOverride
-      : 'http://localhost:8081';
+  String get devResumeBaseUrl =>
+      _resolveEndpoint(_resumeApiBaseUrlOverride, 'http://localhost:8080');
 
-  /// 提供本地开发环境下的访客互动微服务地址：优先取 `--dart-define=VISITOR_API_BASE_URL`，未传时指向本机 8082 端口。
-  // 【注解】@dev（来自 `package:injectable`）：仅在本地开发模式下注册此地址。
-  // 【注解】@Named('visitorBaseUrl')（来自 `package:injectable`）：把本地址标记为访客服务根地址。
+  /// 提供本地开发环境下的访客互动接口根地址：优先取独立覆写或 `API_BASE_URL`，未传时指向本机 `8080` 端口。
   @dev
   @Named('visitorBaseUrl')
-  String get devVisitorBaseUrl => _visitorApiBaseUrlOverride.isNotEmpty
-      ? _visitorApiBaseUrlOverride
-      : 'http://localhost:8082';
+  String get devVisitorBaseUrl =>
+      _resolveEndpoint(_visitorApiBaseUrlOverride, 'http://localhost:8080');
 
-  /// 提供本地开发环境下的 AI 数字分身微服务地址：优先取 `--dart-define=TWIN_API_BASE_URL`，未传时指向本机 8083 端口。
-  // 【注解】@dev（来自 `package:injectable`）：仅在本地开发模式下注册此地址。
-  // 【注解】@Named('twinBaseUrl')（来自 `package:injectable`）：把本地址标记为数字分身服务根地址。
+  /// 提供本地开发环境下的 AI 数字分身接口根地址：优先取独立覆写或 `API_BASE_URL`，未传时指向本机 `8080` 端口。
   @dev
   @Named('twinBaseUrl')
-  String get devTwinBaseUrl => _twinApiBaseUrlOverride.isNotEmpty
-      ? _twinApiBaseUrlOverride
-      : 'http://localhost:8083';
+  String get devTwinBaseUrl =>
+      _resolveEndpoint(_twinApiBaseUrlOverride, 'http://localhost:8080');
 
-  // 【分区】生产环境后端地址（构建时传入 `--dart-define=FLSP_ENV=prod` 与云端域名参数）
+  // 【分区】生产环境后端地址（构建时传入 `--dart-define=FLSP_ENV=prod --dart-define=API_BASE_URL=...`）
 
-  /// 提供线上生产环境的简历服务网关地址：优先取 `--dart-define=RESUME_API_BASE_URL`（方便双云分别指向各自网关），未传时回退至默认域名。
-  // 【注解】@prod（来自 `package:injectable`）：只在传入 `Environment.prod` 初始化容器时生效，
-  //   防止本地 `localhost` 地址被误打包到线上版本。
-  // 【注解】@Named('resumeBaseUrl')（来自 `package:injectable`）：把生产网关域名标记为简历服务根地址。
+  /// 提供线上生产环境的简历接口根地址：优先取独立覆写或 `API_BASE_URL`，未传时回退至默认域名。
   @prod
   @Named('resumeBaseUrl')
-  String get prodResumeBaseUrl => _resumeApiBaseUrlOverride.isNotEmpty
-      ? _resumeApiBaseUrlOverride
-      : 'https://api.eneisyou.me';
+  String get prodResumeBaseUrl =>
+      _resolveEndpoint(_resumeApiBaseUrlOverride, 'https://api.eneisyou.me');
 
-  /// 提供线上生产环境的访客服务网关地址：优先取 `--dart-define=VISITOR_API_BASE_URL`，未传时回退至默认域名。
-  // 【注解】@prod（来自 `package:injectable`）：仅在生产环境激活时注册此生产域名。
-  // 【注解】@Named('visitorBaseUrl')（来自 `package:injectable`）：把生产网关域名标记为访客服务根地址。
+  /// 提供线上生产环境的访客接口根地址：优先取独立覆写或 `API_BASE_URL`，未传时回退至默认域名。
   @prod
   @Named('visitorBaseUrl')
-  String get prodVisitorBaseUrl => _visitorApiBaseUrlOverride.isNotEmpty
-      ? _visitorApiBaseUrlOverride
-      : 'https://api.eneisyou.me';
+  String get prodVisitorBaseUrl =>
+      _resolveEndpoint(_visitorApiBaseUrlOverride, 'https://api.eneisyou.me');
 
-  /// 提供线上生产环境的数字分身服务网关地址：优先取 `--dart-define=TWIN_API_BASE_URL`，未传时回退至默认域名。
-  // 【注解】@prod（来自 `package:injectable`）：仅在生产环境激活时注册此生产域名。
-  // 【注解】@Named('twinBaseUrl')（来自 `package:injectable`）：把生产网关域名标记为数字分身服务根地址。
+  /// 提供线上生产环境的数字分身接口根地址：优先取独立覆写或 `API_BASE_URL`，未传时回退至默认域名。
   @prod
   @Named('twinBaseUrl')
-  String get prodTwinBaseUrl => _twinApiBaseUrlOverride.isNotEmpty
-      ? _twinApiBaseUrlOverride
-      : 'https://api.eneisyou.me';
+  String get prodTwinBaseUrl =>
+      _resolveEndpoint(_twinApiBaseUrlOverride, 'https://api.eneisyou.me');
 }

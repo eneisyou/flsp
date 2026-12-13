@@ -2,13 +2,13 @@ package me.eneisyou.sp_svc_twin_vt;
 
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
+import me.eneisyou.ja_lib_common.api.ResumeModuleApi;
+import me.eneisyou.ja_lib_common.api.VisitorModuleApi;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ExperienceDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ProfileDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ProjectDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ResumeBundleDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.SkillDto;
-import me.eneisyou.ja_lib_common.model.ApiResponse;
-import me.eneisyou.sp_svc_twin_vt.client.ResumeHttpClient;
 import me.eneisyou.sp_svc_twin_vt.manager.TwinSessionManager;
 import me.eneisyou.sp_svc_twin_vt.manager.TwinSessionSnapshot;
 import me.eneisyou.sp_svc_twin_vt.service.TwinKnowledgeService;
@@ -47,7 +47,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 ///   3. **Java 25 `ScopedValue` 端到端链路验证**：通过 MockMvc 携带 `X-Trace-Id` 请求 `POST /api/v1/twin/chat`，
 ///      确认该追踪号同时出现在返回 JSON 的 `trace_id` 字段与 [TwinSessionManager] 保存的会话快照中。
 /// - 【依赖来源】
-///   - `resumeHttpClient`：通过 `@MockitoBean` 替换容器里由 `config/TwinHttpClientConfig#resumeHttpClient` 注册的声明式 HTTP 代理；
+///   - `resumeModuleApi`：通过 `@MockitoBean` 注册跨模块契约替身 Bean，隔离持久层并精确模拟抖动故障；
 ///   - `knowledgeService`：注入套有外层 Resilience4j 断路器与内层 Spring 7 重试代理的 `service/TwinKnowledgeService` Bean；
 ///   - `circuitBreakerRegistry`：由 `resilience4j-spring-boot4` 自动配置注册，用于重置和核查断路器状态；
 ///   - `sessionManager`：注入 `manager/TwinSessionManager` 单例 Bean，验证 `lastTraceId` 写入结果；
@@ -61,10 +61,13 @@ class TwinVtResilienceIntegrationTest {
     // 【分区】测试替身、容器注入 Bean 与用例前置重置
     // =========================================================================
 
-    // 【注解】@MockitoBean（来自 Spring Framework 6.2+ / Boot 4）：用 Mockito 替身替换容器中的 `ResumeHttpClient` 代理，
-    //   方便精准模拟下游瞬时抖动和持续宕机。
+    // 【注解】@MockitoBean（来自 Spring Framework 6.2+ / Boot 4）：提供跨模块简历契约替身 Bean，精准模拟瞬时抖动与宕机。
     @MockitoBean
-    private ResumeHttpClient resumeHttpClient;
+    private ResumeModuleApi resumeModuleApi;
+
+    // 【注解】@MockitoBean：提供跨模块访客契约替身 Bean，满足独立模块容器装配需要。
+    @MockitoBean
+    private VisitorModuleApi visitorModuleApi;
 
     // 【注解】@Autowired（来自 Spring Framework）：注入外层套有 Resilience4j `@CircuitBreaker`、内层套有 Spring 7 `@Retryable` 的真实代理 Bean。
     @Autowired
@@ -101,9 +104,9 @@ class TwinVtResilienceIntegrationTest {
     // 【注解】@DisplayName（来自 JUnit 5）：在测试报告中说明本用例验收内层 Spring 7 重试自愈能力。
     @DisplayName("下游首次瞬时抖动时，Spring 7 原生 @Retryable 应自动重试恢复实时数据且断路器保持 CLOSED")
     void shouldRetryTransientFailureViaSpring7RetryableWithoutFallback() {
-        when(resumeHttpClient.getBundle())
+        when(resumeModuleApi.getBundle())
                 .thenThrow(new RuntimeException("Transient network glitch"))
-                .thenReturn(ApiResponse.ok(sampleBundle()));
+                .thenReturn(sampleBundle());
 
         KnowledgeSnapshot snapshot = knowledgeService.loadResumeBundle();
 
@@ -111,7 +114,7 @@ class TwinVtResilienceIntegrationTest {
         assertThat(snapshot.toolUsed()).isEqualTo(TwinKnowledgeService.TOOL_LIVE_RESUME);
         assertThat(snapshot.bundle().profile().fullName()).isEqualTo("Eneisyou");
         // 首次调用失败 + 第 1 次重试成功 = 恰好 2 次底层调用
-        verify(resumeHttpClient, times(2)).getBundle();
+        verify(resumeModuleApi, times(2)).getBundle();
         assertThat(circuitBreakerRegistry.circuitBreaker("resumeService").getState())
                 .isEqualTo(CircuitBreaker.State.CLOSED);
     }
@@ -121,7 +124,7 @@ class TwinVtResilienceIntegrationTest {
     // 【注解】@DisplayName（来自 JUnit 5）：说明本用例验收 Spring 7 重试与 Resilience4j 断路器的外内层联动熔断。
     @DisplayName("下游持续宕机时，Spring 7 @Retryable 耗尽重试后应由 Resilience4j @CircuitBreaker 降级并跳闸为 OPEN")
     void shouldTripCircuitBreakerAfterSpring7RetryableExhausted() {
-        when(resumeHttpClient.getBundle()).thenThrow(new RuntimeException("Connection refused: 8081"));
+        when(resumeModuleApi.getBundle()).thenThrow(new RuntimeException("Database unavailable"));
 
         // 连续调用 3 次：每次调用经由 Spring 7 @Retryable(maxRetries=2) 尝试 3 次（1+2），共 9 次底层调用，随后满足失败率阈值跳闸为 OPEN
         for (int i = 0; i < 3; i++) {
@@ -132,13 +135,13 @@ class TwinVtResilienceIntegrationTest {
 
         CircuitBreaker cb = circuitBreakerRegistry.circuitBreaker("resumeService");
         assertThat(cb.getState()).isEqualTo(CircuitBreaker.State.OPEN);
-        verify(resumeHttpClient, times(9)).getBundle();
+        verify(resumeModuleApi, times(9)).getBundle();
 
         // 第 4 次调用发生在断路器 OPEN 期间：外层断路器直接快速失败走 fallbackResumeBundle，绝不再进入内层 @Retryable，下游调用数保持为 9
         KnowledgeSnapshot fastFailed = knowledgeService.loadResumeBundle();
         assertThat(fastFailed.degraded()).isTrue();
         assertThat(fastFailed.toolUsed()).isEqualTo(TwinKnowledgeService.TOOL_FALLBACK_STATIC);
-        verify(resumeHttpClient, times(9)).getBundle();
+        verify(resumeModuleApi, times(9)).getBundle();
     }
 
     // 【注解】@Test（来自 JUnit 5）：验证从 `TwinController` 挂载 JDK 25 `ScopedValue` 到响应返回及 `TwinSessionManager` 落盘的端到端链路。
@@ -146,7 +149,7 @@ class TwinVtResilienceIntegrationTest {
     // 【注解】@DisplayName（来自 JUnit 5）：说明本用例验收 `Controller -> Service -> Manager` 全链路 `ScopedValue` 追踪号传递。
     @DisplayName("POST /api/v1/twin/chat 应挂载 JDK 25 ScopedValue，并在响应结果与会话管理器中完整保留 traceId")
     void shouldPropagateScopedValueTraceIdAcrossControllerServiceAndManager() throws Exception {
-        when(resumeHttpClient.getBundle()).thenReturn(ApiResponse.ok(sampleBundle()));
+        when(resumeModuleApi.getBundle()).thenReturn(sampleBundle());
 
         String requestBody = """
                 {

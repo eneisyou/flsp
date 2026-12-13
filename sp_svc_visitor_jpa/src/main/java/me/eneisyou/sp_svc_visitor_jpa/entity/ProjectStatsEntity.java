@@ -15,7 +15,7 @@ import java.time.Instant;
 
 /// 【文件定位】项目作品点赞与浏览计数 JPA 实体类（sp_svc_visitor_jpa/.../entity/ProjectStatsEntity.java）
 ///
-/// - 所属层级：微服务数据持久层（映射 PostgreSQL 表 `visitor.t_project_stats`）。
+/// - 所属层级：访客互动域模块（纯 JPA 对照组） -> 数据持久层（映射 PostgreSQL 表 `visitor.t_project_stats`）。
 /// - 【作用与原理】
 ///   负责记录每个作品的累计点赞数和浏览数，并与简历服务中的项目文本内容拆开存放：
 ///   简历项目正文属于极少修改、适合长久缓存的读多写少数据，而点赞和浏览计数随时都在高频写入。
@@ -42,9 +42,8 @@ import java.time.Instant;
 // 【注解】@Entity（来自 Jakarta Persistence）：声明本类是由 Hibernate 托管的 JPA 持久化实体。
 // 【作用与原理】配合生产环境 `application.yaml` 的 `ddl-auto: validate`，应用启动时会核对本类字段映射与 Liquibase 所建物理表是否一致。
 @Entity
-// 【注解】@Table(name = "t_project_stats")（来自 Jakarta Persistence）：显式指定映射的物理表名为 `visitor` 模式下的 `t_project_stats`，
-//   与 Liquibase 变更集 `001-init-visitor-schema.yaml` 保持一致。
-@Table(name = "t_project_stats")
+// 【注解】@Table(name = "t_project_stats", schema = "visitor")（来自 Jakarta Persistence）：显式指定表名与所属 Schema，支持单体单数据源下的多 Schema 隔离。
+@Table(name = "t_project_stats", schema = "visitor")
 public class ProjectStatsEntity {
 
     // 【注解】@Id（来自 Jakarta Persistence）：声明 `id` 为 `t_project_stats` 表的主键列。

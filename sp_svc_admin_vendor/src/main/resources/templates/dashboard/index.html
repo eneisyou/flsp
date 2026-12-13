@@ -4,10 +4,10 @@
   ------------------------------------------------------------------------------
   - 所属层级：前端 Thymeleaf 业务页面模板层（dashboard/）。
   - 【作用与原理】
-    继承全站母版 common/layout.html，顶部展示下游 sp_svc_resume 与 sp_svc_visitor 的实时在线状态徽章，
+    继承全站母版 common/layout.html，顶部展示同进程简历模块（ResumeModuleApi）与访客模块（VisitorModuleApi）的实时健康状态徽章，
     中部复用 4 次 dashboard/stat-card.html 展示核心统计数字，底部嵌入 dashboard/profile-form.html 个人档案编辑表单。
   - 【调用链路】
-    浏览器请求 GET /admin -> AdminDashboardController#dashboard 聚合下游数据放入 Model 并返回 "dashboard/index" ->
+    浏览器请求 GET /admin -> AdminDashboardController#dashboard 通过 AdminGatewayService 进程内聚合数据放入 Model 并返回 "dashboard/index" ->
     Thymeleaf 组合 common/layout、stat-card 与 profile-form 碎片生成完整 HTML 页面。
   ==============================================================================
 */-->
@@ -23,20 +23,20 @@
 <div layout:fragment="content">
     <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
-            <h1 class="text-2xl font-bold text-ink">微服务控制台总览</h1>
-            <p class="mt-1 text-sm text-muted">实时聚合 sp_svc_resume (8081) 与 sp_svc_visitor (8082) 运行状态</p>
+            <h1 class="text-2xl font-bold text-ink">模块化单体控制台总览</h1>
+            <p class="mt-1 text-sm text-muted">同进程聚合简历模块（ResumeModuleApi）与访客模块（VisitorModuleApi）运行状态</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
             <span class="inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold"
                   th:classappend="${resumeOnline}
                       ? ' border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
                       : ' border-orange-brand/40 bg-orange-brand/15 text-orange-brand'"
-                  th:text="${resumeOnline} ? 'Resume 服务在线' : 'Resume 服务离线'">Resume</span>
+                  th:text="${resumeOnline} ? '简历模块就绪' : '简历模块降级'">Resume</span>
             <span class="inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold"
                   th:classappend="${visitorOnline}
                       ? ' border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
                       : ' border-orange-brand/40 bg-orange-brand/15 text-orange-brand'"
-                  th:text="${visitorOnline} ? 'Visitor 服务在线' : 'Visitor 服务离线'">Visitor</span>
+                  th:text="${visitorOnline} ? '访客模块就绪' : '访客模块降级'">Visitor</span>
         </div>
     </div>
 

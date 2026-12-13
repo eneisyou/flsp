@@ -13,7 +13,7 @@ import java.util.List;
 
 /// 【文件定位】访客独立子事务审计管理器（sp_svc_visitor_jpa/.../manager/VisitorAuditManager.java）
 ///
-/// - 所属层级：微服务独立事务管理层（`Propagation.REQUIRES_NEW` 核心组件）。
+/// - 所属层级：访客互动域模块（纯 JPA 对照组） -> 独立事务管理层（`Propagation.REQUIRES_NEW` 核心组件）。
 /// - 【作用与原理】
 ///   将写入审计表 `t_visitor_audit_log` 的数据库操作抽离到一个独立的 Spring Bean 中，
 ///   并在 [#recordAudit] 上声明 `@Transactional(propagation = Propagation.REQUIRES_NEW)`。

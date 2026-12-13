@@ -15,7 +15,7 @@ import java.time.Instant;
 
 /// 【文件定位】访客留言与面试邀约 JPA 持久化实体类（sp_svc_visitor_jpa/.../entity/VisitorMessageEntity.java）
 ///
-/// - 所属层级：微服务数据持久层（映射 PostgreSQL 表 `visitor.t_visitor_message`）。
+/// - 所属层级：访客互动域模块（纯 JPA 对照组） -> 数据持久层（映射 PostgreSQL 表 `visitor.t_visitor_message`）。
 /// - 【作用与原理】
 ///   映射访客提交的公开留言与私密面试邀约记录。新创建的留言默认处于 `approved = false` 待审核状态，
 ///   不会出现在前台公开接口中，必须由管理员调用审核接口将其改为 `approved = true` 后才对外展示。
@@ -45,9 +45,8 @@ import java.time.Instant;
 // 【注解】@Entity（来自 Jakarta Persistence）：标记本类为受 Hibernate 托管的 JPA 持久化实体，
 //   启动时会在生产环境配合 `ddl-auto: validate` 逐列核对实体与 Liquibase 建好的物理表是否一致。
 @Entity
-// 【注解】@Table(name = "t_visitor_message")（来自 Jakarta Persistence）：显式指定对应的物理表名为 `t_visitor_message`，
-//   与 Liquibase 变更集 `001-init-visitor-schema.yaml` 保持一致。
-@Table(name = "t_visitor_message")
+// 【注解】@Table(name = "t_visitor_message", schema = "visitor")（来自 Jakarta Persistence）：显式指定表名与所属 Schema，支持单体单数据源下的多 Schema 隔离。
+@Table(name = "t_visitor_message", schema = "visitor")
 public class VisitorMessageEntity {
 
     // 【注解】@Id（来自 Jakarta Persistence）：声明 `id` 为 `t_visitor_message` 表的主键列，Hibernate 靠它在一级缓存中唯一识别每条记录。

@@ -7,7 +7,7 @@ import java.util.List;
 
 /// 【文件定位】访客独立子事务审计流水 JPA 仓储接口（sp_svc_visitor_jpa/.../repository/VisitorAuditLogRepository.java）
 ///
-/// - 所属层级：微服务数据访问层（映射表 `visitor.t_visitor_audit_log`）。
+/// - 所属层级：访客互动域模块（纯 JPA 对照组） -> 数据访问层（映射表 `visitor.t_visitor_audit_log`）。
 /// - 【作用与原理】
 ///   继承 [JpaRepository]，由 Spring Data JPA 在应用启动时自动生成动态代理实现并注册为 Spring Bean，
 ///   为独立子事务管理器 `VisitorAuditManager` 提供审计记录写入以及按追踪编号、客户端来源和结果状态的检索能力。

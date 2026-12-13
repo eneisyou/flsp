@@ -109,7 +109,7 @@ class _VisitorSectionViewState extends State<VisitorSectionView> {
     return EditorialColumn(
       indexLabel: '03',
       title: '访客留言与邀约',
-      subtitle: '发送面试邀约或技术交流留言（直连 sp_svc_visitor 微服务 · 离线自动演示收录）',
+      subtitle: '发送面试邀约或技术交流留言（直连后端访客模块 · 离线自动演示收录）',
       showRightDivider: widget.showRightDivider,
       // 【Widget】Column（Flutter 官方垂直线性布局）：设为交叉轴拉伸，让上方表单卡、中间眉标与下方留言墙水平对齐。
       child: Column(

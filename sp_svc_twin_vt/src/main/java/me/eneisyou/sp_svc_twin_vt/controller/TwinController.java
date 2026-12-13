@@ -28,13 +28,13 @@ import java.util.List;
 ///   构造器注入的 `twinChatService` 定义在 `service/TwinChatService.java`，
 ///   由 Spring 扫描 `@Service` 创建并在外层套好 `@AuditLog` 与 Spring 7 `@ConcurrencyLimit(16)` 代理后注入进来。
 /// - 【对比学习】
-///   本控制器暴露的接口路径（`POST /api/v1/twin/chat`、`GET /api/v1/twin/suggestions`）和 JSON 格式与传统路线
-///   `sp_svc_twin_r4j`（8083 端口）100% 一致；区别在于本模块每个请求都在独立 Java 25 虚拟线程中运行，
-///   并在 [#chat] 入口额外接入了 `ScopedValue` 全链路追踪。
+///   本控制器暴露的接口路径（`POST /api/v1/twin/chat`、`GET /api/v1/twin/suggestions`）和 JSON 格式与对照组
+///   `sp_svc_twin_r4j`（静态装入 `sp_app_flsp_jpa`）100% 一致；
+///   区别在于本模块（静态装入 `sp_app_flsp_mybatis`）结合 Java 25 虚拟线程，在 [#chat] 入口额外接入了 `ScopedValue` 全链路追踪。
 /// - 【调用链路】
-///   Flutter 前端或网关请求（端口 8183，独立虚拟线程）→ [#chat] 挂载 `ScopedValue(TRACE_ID)` →
+///   Flutter 前端请求单体 `sp_app_flsp_mybatis`（默认 8080 端口，独立虚拟线程）→ [#chat] 挂载 `ScopedValue(TRACE_ID)` →
 ///   [TwinChatService#chat]（`@AuditLog` → Spring 7 `@ConcurrencyLimit(16)`）→
-///   `TwinKnowledgeService`（外层 Resilience4j `@CircuitBreaker` → 内层 Spring 7 `@Retryable` → `@HttpExchange`）→
+///   `TwinKnowledgeService`（外层 Resilience4j `@CircuitBreaker` → 内层 Spring 7 `@Retryable` → 同进程 `ResumeModuleApi`）→
 ///   `TwinSessionManager`（读取同一 `ScopedValue` 并写入 `StringRedisTemplate` + Jackson 3 JSON）→
 ///   返回带 `trace_id` 的 [ApiResponse]。
 /// - 【数据流向】

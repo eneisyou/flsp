@@ -1,0 +1,26 @@
+# ==============================================================================
+# 【文件定位】简历业务域 Liquibase 迁移清单（db/changelog/resume/db.changelog-resume.yaml）
+# ------------------------------------------------------------------------------
+# - 所属层级：简历业务模块（JPA / MyBatis 对照共用）-> 模块独立数据库迁移入口。
+# - 【作用与原理】
+#   1. 首先幂等执行 `CREATE SCHEMA IF NOT EXISTS resume`，无论在独立模块测试、Testcontainers
+#      还是全新云托管 PostgreSQL 上都能自动初始化 `resume` 命名空间，免去手工连库建 Schema；
+#   2. 随后按固定顺序加载 001 建表、002 dev 种子数据与 003 乐观锁加列脚本；
+#   3. 在单体总装模块 `sp_app_flsp` 中由总入口 `db/changelog/db.changelog-master.yaml` 引入本清单。
+# ==============================================================================
+databaseChangeLog:
+  - logicalFilePath: db/changelog/resume/db.changelog-resume.yaml
+  - changeSet:
+      id: 000-ensure-resume-schema
+      author: eneisyou
+      logicalFilePath: db/changelog/resume/db.changelog-resume.yaml
+      comment: 幂等确保 resume 命名空间（Schema）存在，兼容 H2、Testcontainers 与全新云托管 PostgreSQL
+      changes:
+        - sql:
+            sql: CREATE SCHEMA IF NOT EXISTS resume;
+  - include:
+      file: db/changelog/resume/001-init-resume-schema.yaml
+  - include:
+      file: db/changelog/resume/002-seed-dev-resume-data.yaml
+  - include:
+      file: db/changelog/resume/003-add-project-version-column.yaml

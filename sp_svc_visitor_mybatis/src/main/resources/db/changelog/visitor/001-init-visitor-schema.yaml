@@ -1,0 +1,49 @@
+# ==============================================================================
+# 【文件定位】Liquibase 变更集 001：初始化 visitor Schema 核心业务表与联合索引
+# ==============================================================================
+databaseChangeLog:
+  - logicalFilePath: db/changelog/visitor/001-init-visitor-schema.yaml
+  - changeSet:
+      id: 001-create-visitor-tables
+      author: eneisyou
+      logicalFilePath: db/changelog/visitor/001-init-visitor-schema.yaml
+      comment: 初始化 visitor Schema 下的访客留言面试邀约表与项目互动统计表
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            tableExists:
+              schemaName: visitor
+              tableName: t_visitor_message
+      changes:
+        - createTable:
+            schemaName: visitor
+            tableName: t_visitor_message
+            columns:
+              - column: { name: id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: visitor_name, type: VARCHAR(64), constraints: { nullable: false } }
+              - column: { name: company, type: VARCHAR(120) }
+              - column: { name: role, type: VARCHAR(80) }
+              - column: { name: contact, type: VARCHAR(120) }
+              - column: { name: message_type, type: VARCHAR(32), defaultValue: "GUESTBOOK", constraints: { nullable: false } }
+              - column: { name: content, type: TEXT, constraints: { nullable: false } }
+              - column: { name: approved, type: BOOLEAN, defaultValueBoolean: false, constraints: { nullable: false } }
+              - column: { name: created_at, type: TIMESTAMP, defaultValueComputed: CURRENT_TIMESTAMP }
+        - createTable:
+            schemaName: visitor
+            tableName: t_project_stats
+            columns:
+              - column: { name: id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: project_slug, type: VARCHAR(80), constraints: { nullable: false, unique: true } }
+              - column: { name: like_count, type: BIGINT, defaultValueNumeric: 0, constraints: { nullable: false } }
+              - column: { name: view_count, type: BIGINT, defaultValueNumeric: 0, constraints: { nullable: false } }
+              - column: { name: updated_at, type: TIMESTAMP, defaultValueComputed: CURRENT_TIMESTAMP }
+        - createIndex:
+            schemaName: visitor
+            indexName: idx_visitor_message_approved_created
+            tableName: t_visitor_message
+            columns:
+              - column: { name: approved }
+              - column: { name: created_at }
+      rollback:
+        - dropTable: { schemaName: visitor, tableName: t_project_stats }
+        - dropTable: { schemaName: visitor, tableName: t_visitor_message }

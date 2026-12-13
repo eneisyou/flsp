@@ -13,22 +13,22 @@ import java.util.UUID;
 
 /// 【文件定位】CNCF CloudEvents 1.0 标准领域事件信封（ja_lib_common/.../event/CloudEventEnvelope.java）
 ///
-/// - 所属层级：后端纯 Java 公共库 -> 跨微服务异步事件标准数据契约层（不依赖 Spring 或任何云厂商 SDK）。
+/// - 所属层级：后端纯 Java 公共库 -> 双云 Serverless 异步事件标准数据契约层（不依赖 Spring 或任何云厂商 SDK）。
 /// - 【作用与原理】
 ///   在双云 Serverless 架构（谷歌云 Cloud Run + Pub/Sub Push、阿里云函数计算 FC 3.0 + EventBridge）中，
-///   不同云平台自带的事件外层格式并不完全一致；为了让全部微服务在本地、谷歌云和阿里云之间保持完全统一的事件数据结构，
+///   不同云平台自带的事件外层格式并不完全一致；为了让双模块化单体在本地、谷歌云和阿里云之间保持完全统一的异步事件数据结构，
 ///   本类严格遵循 CNCF 开放标准 **CloudEvents 1.0** 定义不可变事件信封：
 ///   - `specversion`：固定为 `"1.0"`，声明遵循 CloudEvents 1.0 规范；
-///   - `id`：全局唯一事件编号（默认 UUID），供下游 HTTP Push 消费端做**幂等去重**，防止云端“至少一次投递（At-Least-Once）”引发重复处理；
-///   - `source`：标识发出该事件的微服务来源（例如 `"/sp-svc-resume-jpa"`）；
-///   - `type`：标识业务事件类型（例如 `"me.eneisyou.resume.updated"`），供云端事件总线按规则路由；
-///   - `subject`：可选业务主题键（例如具体项目 slug 或留言 ID）；
-///   - `traceid`：CloudEvents 扩展属性，用来串联上游请求线程与异步下游服务的全链路追踪编号；
+///   - `id`：全局唯一事件编号（默认 UUID），供入站 HTTP Push 回调端点做**幂等去重**，防止云端“至少一次投递（At-Least-Once）”引发重复处理；
+///   - `source`：标识发出该事件的业务模块来源（例如 `"/sp-app-flsp/visitor"` 或 `"/sp-svc-visitor-mybatis"`）；
+///   - `type`：标识业务事件类型（当前生产主链路为 `"me.eneisyou.visitor.invite.created"`），供云端事件总线按规则路由；
+///   - `subject`：可选业务主题键（例如留言 ID）；
+///   - `traceid`：CloudEvents 扩展属性，用来串联上游请求线程与异步回调处理的全链路追踪编号；
 ///   - `data`：实际业务负载字段映射（刻意不夹带访客隐私联系方式）。
 /// - 【调用链路】
-///   - 事件构造方：简历双服务（`ResumeEventPublisher`）与访客双服务（`VisitorEventPublisher`）调用静态工厂 [#of] 创建信封；
-///   - 事件发送端口：交给同包 [DomainEventPublisher#publish(CloudEventEnvelope)]；具体走本地日志/直推、谷歌云 Pub/Sub 还是阿里云 EventBridge，由 `sp_lib_config` 按配置自动装配决定；
-///   - 事件接收解码方：`sp_lib_config/.../messaging/CloudEventPushDecoder` 将云端 HTTP Push 回调统一还原回本 `record`，交给下游控制器处理。
+///   - 事件构造方：访客业务模块（`VisitorEventPublisher`）在事务提交成功后（`AFTER_COMMIT`）调用静态工厂 [#of] 创建信封；
+///   - 事件发送端口：交给同包 [DomainEventPublisher#publish(CloudEventEnvelope)]；具体走本地日志/直推、谷歌云 Pub/Sub 还是阿里云 EventBridge，由 `sp_lib_config` 按 `MESSAGING_PROVIDER` 自动装配决定；
+///   - 事件接收解码方：`sp_lib_config/.../messaging/CloudEventPushDecoder` 将云端回调 `/internal/events/visitor-invite` 的请求体统一还原回本 `record`，交给 `VisitorInviteEventController` 处理。
 /// - 【规则级别】《工程规范》 在多云或云原生事件驱动架构中，使用厂商中立的 CNCF CloudEvents 1.0 标准作为统一事件信封，可彻底避免业务模型被单一云厂商锁死。
 // 【注解】@JsonInclude(JsonInclude.Include.NON_NULL)（Jackson 序列化注解）：序列化为 JSON 时自动省略值为 null 的可选字段（如 subject、traceid），让发往云端总线的消息体更紧凑。
 @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -54,7 +54,7 @@ public record CloudEventEnvelope(
 ) {
 
     // =========================================================================
-    // 【分区】一、全仓统一标准常量（避免各微服务手写字符串拼错）
+    // 【分区】一、全仓统一标准常量（避免各业务模块手写字符串拼错）
     // =========================================================================
 
     /// 【作用与原理】CNCF CloudEvents 1.0 规范固定版本号常量。
@@ -63,12 +63,13 @@ public record CloudEventEnvelope(
     /// 【作用与原理】标准 JSON 负载媒体类型常量。
     public static final String JSON_CONTENT_TYPE = "application/json";
 
-    /// 【作用与原理】简历数据发生写操作（更新个人档案、增删改项目或技能）后发出的标准事件类型；
-    /// 下游 AI 数字分身服务（`sp_svc_twin_*`）收到该事件后立即清空内存简历缓存。
+    /// 【作用与原理】简历变更标准事件类型常量（历史微服务跨容器教学常量保留；在模块化单体进程中，
+    /// 简历缓存已统一收口到托管 Redis 并由进程内 [ResumeUpdatedLocalEvent] 瞬时清理本地降级快照，不再占用云消息总线）。
     public static final String TYPE_RESUME_UPDATED = "me.eneisyou.resume.updated";
 
     /// 【作用与原理】访客提交新留言或面试邀约且数据库主事务提交成功（`AFTER_COMMIT`）后发出的标准事件类型；
-    /// 由云端事件平台通过 HTTP Push 异步回调访客服务内部端点完成后续通知处理。
+    /// 作为模块化单体在 Serverless（Cloud Run / FC 3.0）下保留的耗时异步通知闭环：
+    /// 由云端事件总线（GCP Pub/Sub / 阿里云 EventBridge）以独立 HTTP Push 回调 `/internal/events/visitor-invite` 执行后续外部通知与失败重试。
     public static final String TYPE_VISITOR_INVITE_CREATED = "me.eneisyou.visitor.invite.created";
 
     // =========================================================================

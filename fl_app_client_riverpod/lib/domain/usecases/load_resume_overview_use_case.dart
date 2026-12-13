@@ -57,7 +57,7 @@ final class ResumeOverviewResult {
   /// 去重后的技能分类名称列表，首项固定为 `'全部'`，其余分类按排好序的技能首次出现顺序排列。
   final List<String> skillCategories;
 
-  /// 为 `true` 表示当前展示的是本地离线演示数据；为 `false` 表示来自真实后端微服务。
+  /// 为 `true` 表示当前展示的是本地离线演示数据；为 `false` 表示来自真实后端模块化单体。
   final bool isDemoMode;
 
   /// 切入离线演示模式时附带的一次性提示文案，连上真实后端时为 `null`。

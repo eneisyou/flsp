@@ -14,7 +14,7 @@ import java.util.Optional;
 
 /// 【文件定位】访客留言与面试邀约纯 MyBatis 4.0.1 数据访问映射器（sp_svc_visitor_mybatis/.../mapper/VisitorMessageMapper.java）
 ///
-/// - 所属层级：访客互动微服务（MyBatis 版）-> 持久层 SQL 映射接口（对应物理表 `visitor.t_visitor_message`）。
+/// - 所属层级：访客互动域模块（纯 MyBatis 默认主线） -> 持久层 SQL 映射接口（对应物理表 `visitor.t_visitor_message`）。
 /// - 【作用与原理】
 ///   以纯注解方式直接定义 `t_visitor_message` 表的公开已审核列表查询、后台全量列表查询、按主键单条查询、
 ///   新增留言（自动回填数据库自增主键）、单条 SQL 定向审核通过、按主键删除以及总条数统计。
@@ -43,7 +43,7 @@ public interface VisitorMessageMapper {
     // 【注解】@Select（MyBatis）：声明静态查询 SQL，显式列出全部字段而不是写 SELECT *，避免表结构变更时误拉取无关大列。
     @Select("""
             SELECT id, visitor_name, company, role, contact, message_type, content, approved, created_at
-            FROM t_visitor_message
+            FROM visitor.t_visitor_message
             WHERE approved = TRUE
             ORDER BY created_at DESC, id DESC
             """)
@@ -54,7 +54,7 @@ public interface VisitorMessageMapper {
     // 【注解】@Select（MyBatis）：声明后台全量留言查询 SQL，不加 approved 过滤条件，按最新提交时间倒序输出。
     @Select("""
             SELECT id, visitor_name, company, role, contact, message_type, content, approved, created_at
-            FROM t_visitor_message
+            FROM visitor.t_visitor_message
             ORDER BY created_at DESC, id DESC
             """)
     List<VisitorMessageEntity> findAllOrdered();
@@ -63,7 +63,7 @@ public interface VisitorMessageMapper {
     // 【注解】@Select（MyBatis）：按主键查询单条记录，使用预编译占位符 #{id} 防止注入；常用于审核通过后回查最新记录转成 DTO。
     @Select("""
             SELECT id, visitor_name, company, role, contact, message_type, content, approved, created_at
-            FROM t_visitor_message
+            FROM visitor.t_visitor_message
             WHERE id = #{id}
             """)
     Optional<VisitorMessageEntity> findById(
@@ -79,7 +79,7 @@ public interface VisitorMessageMapper {
     /// 【作用与原理】向 `t_visitor_message` 插入一条新留言，并在插入完成后立刻把数据库生成的自增主键写回 `entity.id`。
     // 【注解】@Insert（MyBatis）：声明标准插入 SQL，所有列值均通过 #{...} 预编译占位符从实体属性安全读取；返回受影响行数（正常为 1）。
     @Insert("""
-            INSERT INTO t_visitor_message (visitor_name, company, role, contact, message_type, content, approved, created_at)
+            INSERT INTO visitor.t_visitor_message (visitor_name, company, role, contact, message_type, content, approved, created_at)
             VALUES (#{visitorName}, #{company}, #{role}, #{contact}, #{messageType}, #{content}, #{approved}, #{createdAt})
             """)
     // 【注解】@Options（MyBatis）：开启 JDBC 自动生成主键回填（useGeneratedKeys = true），把数据库返回的 id 列值通过 setId 写回入参实体。
@@ -89,7 +89,7 @@ public interface VisitorMessageMapper {
 
     /// 【作用与原理】定向将指定主键的留言审核状态更新为 `TRUE`，返回受影响行数（0 表示该主键不存在，由业务层抛 404）。
     // 【注解】@Update（MyBatis）：执行单条定向更新 SQL，只改 approved 列，不触碰其他字段；执行后 MyBatis 会自动清空当前会话一级缓存。
-    @Update("UPDATE t_visitor_message SET approved = TRUE WHERE id = #{id}")
+    @Update("UPDATE visitor.t_visitor_message SET approved = TRUE WHERE id = #{id}")
     int approveById(
             // 【注解】@Param("id")（MyBatis）：将待审核留言的主键形参命名为 id，供 WHERE id = #{id} 引用。
             @Param("id") Long id
@@ -97,7 +97,7 @@ public interface VisitorMessageMapper {
 
     /// 【作用与原理】按主键直接删除指定留言，返回受影响行数（0 表示记录不存在，由业务层直接抛 404，省去先查再删的一次数据库往返）。
     // 【注解】@Delete（MyBatis）：声明按主键删除 SQL，通过受影响行数原子判断目标是否存在。
-    @Delete("DELETE FROM t_visitor_message WHERE id = #{id}")
+    @Delete("DELETE FROM visitor.t_visitor_message WHERE id = #{id}")
     int deleteById(
             // 【注解】@Param("id")（MyBatis）：将待删除留言的主键形参命名为 id，与 DELETE 语句中的 #{id} 一一对应。
             @Param("id") Long id
@@ -105,6 +105,6 @@ public interface VisitorMessageMapper {
 
     /// 【作用与原理】统计 `t_visitor_message` 表的总行数，供运维检查以及单元测试核验外层事务回滚后行数是否保持不变。
     // 【注解】@Select（MyBatis）：执行轻量 COUNT(*) 聚合查询，直接将单行单列结果转为基本类型 long 返回。
-    @Select("SELECT COUNT(*) FROM t_visitor_message")
+    @Select("SELECT COUNT(*) FROM visitor.t_visitor_message")
     long countAll();
 }

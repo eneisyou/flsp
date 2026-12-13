@@ -9,7 +9,7 @@ import java.time.Instant;
 
 /// 【文件定位】精选项目作品 MyBatis 实体类（sp_svc_resume_mybatis/.../entity/ProjectEntity.java）
 ///
-/// - 所属层级：简历业务微服务（纯 MyBatis 实现） -> 数据库持久化实体层（对应表 `resume.t_project`）。
+/// - 所属层级：简历业务域模块（纯 MyBatis 默认主线） -> 数据库持久化实体层（对应表 `resume.t_project`）。
 /// - 【作用与原理】
 ///   映射 `t_project` 表的全部字段，包括用于并发防覆盖的乐观锁版本号 `version`。
 ///   执行 `ProjectMapper#insert` 时需要通过 `setId(Long)` 原地回填自增主键，因此必须是可变类而不是 `record`。

@@ -11,7 +11,7 @@ import java.util.List;
 
 /// 【文件定位】访客独立事务审计流水纯 MyBatis 4.0.1 数据访问映射器（sp_svc_visitor_mybatis/.../mapper/VisitorAuditLogMapper.java）
 ///
-/// - 所属层级：访客互动微服务（MyBatis 版）-> 持久层 SQL 映射接口（对应物理表 `visitor.t_visitor_audit_log`）。
+/// - 所属层级：访客互动域模块（纯 MyBatis 默认主线） -> 持久层 SQL 映射接口（对应物理表 `visitor.t_visitor_audit_log`）。
 /// - 【作用与原理】
 ///   专门服务于独立组件 `VisitorAuditManager` 的 `Propagation.REQUIRES_NEW` 子事务，
 ///   将访客提交受理（`ACCEPTED`）与 429 限流拦截（`REJECTED_RATE_LIMIT`）记录直接写入审计表，
@@ -36,7 +36,7 @@ public interface VisitorAuditLogMapper {
     /// 【作用与原理】向 `t_visitor_audit_log` 插入一条脱敏审计流水，并将数据库生成的自增主键回填到 `entity.id`。
     // 【注解】@Insert（MyBatis）：插入审计表各字段，严禁写入访客联系方式等敏感信息。
     @Insert("""
-            INSERT INTO t_visitor_audit_log (action, outcome, client_key, trace_id, detail, created_at)
+            INSERT INTO visitor.t_visitor_audit_log (action, outcome, client_key, trace_id, detail, created_at)
             VALUES (#{action}, #{outcome}, #{clientKey}, #{traceId}, #{detail}, #{createdAt})
             """)
     // 【注解】@Options（MyBatis）：开启数据库自增主键回填（useGeneratedKeys = true），让返回的实体立刻携带真实数据库主键 id。
@@ -51,7 +51,7 @@ public interface VisitorAuditLogMapper {
     // 【注解】@Select（MyBatis）：按 trace_id 检索某次请求留下的全部独立审计记录，测试中用于核验 429 回滚后记录仍真实存在。
     @Select("""
             SELECT id, action, outcome, client_key, trace_id, detail, created_at
-            FROM t_visitor_audit_log
+            FROM visitor.t_visitor_audit_log
             WHERE trace_id = #{traceId}
             ORDER BY created_at DESC, id DESC
             """)
@@ -64,7 +64,7 @@ public interface VisitorAuditLogMapper {
     // 【注解】@Select（MyBatis）：按 client_key 过滤并按创建时间与主键倒序返回审计轨迹。
     @Select("""
             SELECT id, action, outcome, client_key, trace_id, detail, created_at
-            FROM t_visitor_audit_log
+            FROM visitor.t_visitor_audit_log
             WHERE client_key = #{clientKey}
             ORDER BY created_at DESC, id DESC
             """)
@@ -75,7 +75,7 @@ public interface VisitorAuditLogMapper {
 
     /// 【作用与原理】按结果状态统计审计流水总数（例如统计全表有多少次 `REJECTED_RATE_LIMIT` 限流拦截）。
     // 【注解】@Select（MyBatis）：执行按 outcome 条件过滤的 COUNT(*) 聚合查询，直接返回长整型 long。
-    @Select("SELECT COUNT(*) FROM t_visitor_audit_log WHERE outcome = #{outcome}")
+    @Select("SELECT COUNT(*) FROM visitor.t_visitor_audit_log WHERE outcome = #{outcome}")
     long countByOutcome(
             // 【注解】@Param("outcome")（MyBatis）：将结果状态参数命名为 outcome，对应 WHERE outcome = #{outcome}。
             @Param("outcome") String outcome

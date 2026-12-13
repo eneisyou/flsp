@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
+import me.eneisyou.ja_lib_common.api.ResumeModuleApi.UpdateProfileCommand;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ProfileDto;
 
 /// 【文件定位】个人档案编辑页面表单数据模型（sp_svc_admin_vendor/.../dto/ProfileForm.java）
@@ -15,13 +16,13 @@ import me.eneisyou.ja_lib_common.dto.ResumeContracts.ProfileDto;
 ///   并在提交时接收表单字段、配合 Jakarta Bean Validation 完成逐项校验。
 /// - 【数据流向】
 ///   下游只读 [ProfileDto] -> [#from(ProfileDto)] 复制为可变表单对象回显到页面 ->
-///   管理员修改并 POST 到 `/admin/profile` -> 校验通过后通过 [#toPayload()] 转为不可变
-///   [ProfileUpdatePayload] 发往下游 `sp_svc_resume`。
+///   管理员修改并 POST 到 `/admin/profile` -> 校验通过后通过 [#toCommand()] 转为不可变
+///   [UpdateProfileCommand] 进程内交给 `ResumeModuleApi`。
 /// - 【对比学习】
-///   为什么页面表单对象使用 Lombok 可变普通类，而发往下游微服务的请求数据使用 Java 25 `record`？
+///   为什么页面表单对象使用 Lombok 可变普通类，而传给同进程 `ResumeModuleApi` 的命令对象使用 Java 25 `record`？
 ///   因为 Spring MVC 的 `@ModelAttribute` 参数填充机制与 Thymeleaf 的 `th:field="*{...}"`
-///   需要无参构造器和可变 Setter 才能逐项赋值与回显；校验通过后再转成不可变 `record` 发送给远端服务，
-///   能把「页面表单状态」和「跨服务传输对象」清晰分开。
+///   需要无参构造器和可变 Setter 才能逐项赋值与回显；校验通过后再转成不可变 `record`（`UpdateProfileCommand`）交给简历模块，
+///   能把「页面表单状态」和「跨模块契约命令」清晰分开。
 // 【注解】@Getter（来自 Lombok）：编译期为所有字段生成 getter 方法，供 Thymeleaf 模板在渲染表单时读取初始值或回显值。
 @Getter
 // 【注解】@Setter（来自 Lombok）：编译期为所有字段生成 setter 方法，供 Spring MVC 收到 POST 表单请求后逐项填入提交内容。
@@ -90,9 +91,9 @@ public class ProfileForm {
         return form;
     }
 
-    /// 【作用与原理】在表单校验通过后，把可变表单对象转为不可变 Java 25 [ProfileUpdatePayload]，交由 `ResumeAdminClient` 发送到下游简历服务。
-    public ProfileUpdatePayload toPayload() {
-        return new ProfileUpdatePayload(
+    /// 【作用与原理】在表单校验通过后，把可变表单对象转为不可变 Java 25 [UpdateProfileCommand]，直接交由 `ResumeModuleApi` 进程内执行。
+    public UpdateProfileCommand toCommand() {
+        return new UpdateProfileCommand(
                 fullName, headline, bio, location, email, githubUrl, avatarModelUrl, openToWork
         );
     }

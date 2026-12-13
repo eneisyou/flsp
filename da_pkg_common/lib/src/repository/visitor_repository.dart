@@ -3,7 +3,7 @@
 // -----------------------------------------------------------------------------
 // - 所属层级：前端 Data 层 -> 仓储层（repository/），统筹远程请求 `client/` 与本地数据源 `local/`。
 // - 【作用与原理】
-//   统一管理与访客互动微服务相关的全部数据读写：
+//   统一管理与访客互动域（`/api/v1/visitor/**`）相关的全部数据读写：
 //   1. `loadInitialData()`：同时拉取公开留言墙和项目点赞统计，并把远程统计合并到本地初始数据上，
 //      这样即便远程库里只记录了部分项目，页面上展示的每一个项目依然都有完整的默认数字；
 //   2. `likeProject(...)`：把项目点赞请求发给后端，成功时返回后端的真实点赞数，断网时原样返回上层算好的本地乐观计数，
@@ -17,7 +17,7 @@
 //       由 `visitorRepositoryProvider` 通过 `ref.watch(flspApiClientProvider)` 创建并常驻缓存。
 // - 【调用链路】
 //   * 上游调用方：三个前端应用中的 `SubmitVisitorInquiryUseCase`、`ToggleProjectLikeUseCase` 及各自访客状态管理器；
-//   * 下游依赖方：`FlspApiClient`（调用 `8082`/`8182` 访客服务）与本地静态数据 `DemoResumeData`。
+//   * 下游依赖方：`FlspApiClient`（调用后端单体 `sp_app_flsp_{mybatis,jpa}` 的 `/api/v1/visitor/**`）与本地静态数据 `DemoResumeData`。
 // =============================================================================
 
 import 'package:meta/meta.dart';
@@ -45,7 +45,7 @@ final class VisitorInitialResult {
   /// 以项目路由标识 `slug` 为键的点赞与浏览量查询表，让作品列表和详情页可以按 `slug` 直接取出对应统计。
   final Map<String, ProjectLikeStatsDto> projectStats;
 
-  /// 为 `true` 表示当前连不上访客微服务，这份快照来自本地演示数据 `local/demo_resume_data.dart`。
+  /// 为 `true` 表示当前连不上后端访客接口，这份快照来自本地演示数据 `local/demo_resume_data.dart`。
   final bool isDemoMode;
 
   // 【注解】@override（Dart 内置注解）：覆写基类 `Object.==`，逐项比对列表、Map 内容和布尔标志，支持单元测试直接断言相等。
@@ -136,7 +136,7 @@ class VisitorRepository {
   /// 通过构造器接收 `FlspApiClient` 实例，便于全局共享同一份网络连接池并在单元测试里替换为模拟客户端。
   const VisitorRepository(this._apiClient);
 
-  /// 远程 HTTP 请求客户端，负责真正调用后端 `sp_svc_visitor_jpa`（8082）或 `sp_svc_visitor_mybatis`（8182）。
+  /// 远程 HTTP 请求客户端，统一访问模块化单体（`sp_app_flsp_mybatis` / `sp_app_flsp_jpa`）暴露的 `/api/v1/visitor/**` 接口（底层由 `sp_svc_visitor_mybatis` 或 `sp_svc_visitor_jpa` 实现）。
   final FlspApiClient _apiClient;
 
   /// 提交到真实后端成功后的统一中文提示语。

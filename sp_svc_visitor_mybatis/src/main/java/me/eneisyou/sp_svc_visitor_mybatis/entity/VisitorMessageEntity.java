@@ -10,7 +10,7 @@ import java.time.Instant;
 
 /// 【文件定位】访客留言与面试邀约纯 MyBatis 数据实体（sp_svc_visitor_mybatis/.../entity/VisitorMessageEntity.java）
 ///
-/// - 所属层级：访客互动微服务（MyBatis 版）-> 持久层数据对象（对应物理表 `visitor.t_visitor_message`，不含任何 JPA 注解）。
+/// - 所属层级：访客互动域模块（纯 MyBatis 默认主线） -> 持久层数据对象（对应物理表 `visitor.t_visitor_message`，不含任何 JPA 注解）。
 /// - 【作用与原理】
 ///   作为普通 Java POJO 承载 `t_visitor_message` 表的读写字段；依靠 `application.yaml` 中的
 ///   `mybatis.configuration.map-underscore-to-camel-case=true`，数据库蛇形列名（如 `visitor_name`、`message_type`）

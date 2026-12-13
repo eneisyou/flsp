@@ -1,6 +1,7 @@
 package me.eneisyou.sp_svc_visitor_jpa.service;
 
 import me.eneisyou.ja_lib_common.annotation.AuditLog;
+import me.eneisyou.ja_lib_common.api.VisitorModuleApi;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ProjectLikeStatsDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.VisitorMessageDto;
 import me.eneisyou.ja_lib_common.exception.BusinessException;
@@ -29,7 +30,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /// 【文件定位】访客留言、面试邀约与作品互动统计核心业务服务类（sp_svc_visitor_jpa/.../service/VisitorService.java）
 ///
-/// - 所属层级：微服务业务逻辑与事务边界层（纯 JPA 版）。
+/// - 所属层级：访客互动域模块（纯 JPA 对照组） -> 业务逻辑与事务边界层。
 /// - 【作用与原理】
 ///   负责实现公开留言查询、管理后台审核与删除、防刷滑动窗口限流、Spring Framework 7 原生并发保护
 ///   （[ConcurrencyLimit]）、高并发数据库原子点赞与浏览累加，并完整演示四层 Spring 事务机制：
@@ -52,7 +53,7 @@ import java.util.concurrent.ConcurrentHashMap;
 ///   -> 跨 Bean 调用 [VisitorAuditManager#recordAudit]（开启 `REQUIRES_NEW` 独立子事务 B 并立即提交）
 ///   -> 发布 [VisitorMessageSubmittedEvent] -> 外层事务 A 提交成功后，由 `VisitorEventPublisher` 在虚拟线程中发布标准 CloudEvent。
 /// - 【对比学习】
-///   本类与 `sp_svc_visitor_mybatis/.../VisitorService.java`（端口 8182）实现完全一致的业务规则、限流策略和事务语义，
+///   本类与默认主线 `sp_svc_visitor_mybatis/.../VisitorService.java` 实现完全一致的业务规则、限流策略和事务语义，
 ///   差异仅在于底层调用：这里使用 Spring Data JPA 的 `JpaRepository` 与 `@Modifying` JPQL 原子更新，
 ///   而 MyBatis 版本调用 `Mapper` 接口中手写的原生 SQL 语句。
 /*
@@ -87,7 +88,7 @@ deactivate Svc
 // 【避坑提醒】由于本类方法上贴有 `@Transactional`、`@ConcurrencyLimit` 和 `@AuditLog`，Spring 启动时会为本类创建动态代理对象。
 //   凡是需要独立事务传播（如 `REQUIRES_NEW`）的子方法，必须拆到外部独立 Bean（`VisitorAuditManager`），绝不能写在本类里通过 `this.` 自调用，否则代理会被绕过导致事务注解失效。
 @Service
-public class VisitorService {
+public class VisitorService implements VisitorModuleApi {
 
     private static final Duration RATE_WINDOW = Duration.ofMinutes(1);
 
@@ -138,6 +139,7 @@ public class VisitorService {
 
     /// 【作用与原理】查询全部访客留言与面试邀约（包含未审核项），按最新提交时间倒序返回给管理后台审核使用。
     // 【注解】@Transactional(readOnly = true)（来自 Spring Framework）：开启只读事务，降低大列表查询时的 Hibernate 快照内存消耗。
+    @Override
     @Transactional(readOnly = true)
     public List<VisitorMessageDto> listAllMessages() {
         return messageRepository.findAllByOrderByCreatedAtDescIdDesc()
@@ -211,8 +213,26 @@ public class VisitorService {
         return toMessageDto(saved);
     }
 
+    /// 【作用与原理】模块化单体进程内契约实现：供 AI 数字分身通过 [VisitorModuleApi] 直接登记面试邀约，
+    /// 依然完整走过限流、独立审计子事务与 `AFTER_COMMIT` 双云 Pub/Sub & EventBridge 异步通知闭环。
+    @Override
+    @AuditLog(module = "visitor", action = "提交访客留言或面试邀约（进程内模块契约）")
+    @ConcurrencyLimit(20)
+    @Transactional(rollbackFor = Exception.class)
+    public VisitorMessageDto submitMessage(SubmitVisitorMessageCommand command, String clientKey) {
+        return submitMessage(new CreateVisitorMessageRequest(
+                command.visitorName(),
+                command.company(),
+                command.role(),
+                command.contact(),
+                command.messageType(),
+                command.content()
+        ), clientKey);
+    }
+
     /// 【作用与原理】管理员审核通过指定留言，将其 `approved` 置为 `true` 使其在前台公开展示；若主键不存在则抛出 404 业务异常。
     // 【注解】@AuditLog（来自 `ja_lib_common`）：由 `sp_lib_config` 的切面自动记录管理员审核操作日志与耗时。
+    @Override
     @AuditLog(module = "visitor", action = "审核通过访客留言")
     // 【注解】@Transactional(rollbackFor = Exception.class)（来自 Spring Framework）：将查询、状态修改与保存包裹在同一读写事务中，遇任何异常统一回滚。
     @Transactional(rollbackFor = Exception.class)
@@ -225,6 +245,7 @@ public class VisitorService {
 
     /// 【作用与原理】管理员按主键删除指定留言；若记录不存在则先抛出标准 404 业务异常，由全局异常处理器转为 404 JSON。
     // 【注解】@AuditLog（来自 `ja_lib_common`）：记录高危删除操作的审计日志，方便事后追溯。
+    @Override
     @AuditLog(module = "visitor", action = "删除访客留言")
     // 【注解】@Transactional(rollbackFor = Exception.class)（来自 Spring Framework）：保证存在性校验与删除在同一事务边界内完成。
     @Transactional(rollbackFor = Exception.class)
@@ -241,6 +262,7 @@ public class VisitorService {
 
     /// 【作用与原理】按点赞数降序查询所有作品的互动统计榜单，并转换为 [ProjectLikeStatsDto] 列表返回。
     // 【注解】@Transactional(readOnly = true)（来自 Spring Framework）：只读事务查询统计榜单，减少 Hibernate 快照开销。
+    @Override
     @Transactional(readOnly = true)
     public List<ProjectLikeStatsDto> listProjectStats() {
         return statsRepository.findAllByOrderByLikeCountDescProjectSlugAsc()

@@ -3,8 +3,8 @@
 // -----------------------------------------------------------------------------
 // - 所属层级：前端 Data 层 -> 本地数据源（local/），与访问云端/本机后端的远程请求目录 `client/` 形成对照。
 // - 【作用与原理】
-//   为了让个人简历展示站在「纯静态托管到 CDN，后端微服务还没启动或网络断开」的情况下依然能完整演示，
-//   这里提前准备了一套内容完整、与后端开发环境初始化数据一致的本地静态常量。
+//   为了让个人简历展示站在「纯静态托管到 CDN，后端模块化单体还没启动或网络断开」的情况下依然能完整演示，
+//   这里提前准备了一套内容完整、与后端开发环境初始化数据（`002-seed-dev-resume-data.yaml`）完全一致的本地静态常量。
 //   当访客打开网页但连不上后端时，4 阶段 3D 滚轮动画、履历时间线、技能图表、项目详情、访客留言墙和点赞功能全部可以正常体验。
 // - 【对比学习】
 //   在普通商业 Flutter App 里，`local/` 目录里通常放的是读写本地 SQLite、SharedPreferences 或 Hive 缓存的类；
@@ -33,7 +33,7 @@ abstract final class DemoResumeData {
     id: 1,
     fullName: 'Eneisyou',
     headline: 'Full-Stack Engineer · Java 25 / Spring Boot 4 / Flutter',
-    bio: '专注云原生微服务架构、跨端 Flutter 3D 交互体验与 Spring AI 工程落地的全栈开发者。',
+    bio: '专注日本 SIer 模块化单体与云原生架构、跨端 Flutter 3D 交互体验与 Spring AI 工程落地的全栈开发者。',
     location: 'Tokyo / Remote',
     email: 'hello@eneisyou.me',
     githubUrl: 'https://github.com/eneisyou/flsp',
@@ -58,10 +58,10 @@ abstract final class DemoResumeData {
       id: 2,
       period: '2022 - 2024',
       organization: '云原生后端研发团队',
-      role: 'Java 微服务工程师',
+      role: 'Java 后端与架构工程师',
       icon: 'cloud',
       highlights: <String>[
-        '负责高并发订单与内容服务演进，引入 Redis 多级缓存与 RabbitMQ 异步解耦',
+        '负责高并发订单与内容平台演进，引入 Redis 缓存与 Serverless 异步事件解耦',
         '推动 Liquibase 版本化迁移与 Testcontainers 自动化集成测试落地',
       ],
       cameraPreset: 'closeup_right',
@@ -74,7 +74,7 @@ abstract final class DemoResumeData {
       role: 'Java 25 + Flutter 架构与产品研发',
       icon: 'auto_awesome',
       highlights: <String>[
-        '构建 flsp 平铺式 15 模块双栈 Monorepo，打通 GraalVM Native Serverless 与 Flutter Web 3D 叙事交互',
+        '构建 flsp 双栈 Monorepo 模块化单体与单容器 Serverless 交付流水线',
         '探索 Spring AI 2.0 Tool Calling 与个人数字分身工程实践',
       ],
       cameraPreset: 'closeup_upward',
@@ -90,15 +90,15 @@ abstract final class DemoResumeData {
       category: 'Java / Spring',
       name: 'Java 25 & Spring Boot 4',
       proficiency: 92,
-      summary: '虚拟线程、ScopedValue、自定义 @AutoConfiguration Starter、Spring Security 7、@HttpExchange',
+      summary: '模块化单体、虚拟线程、自定义 @AutoConfiguration Starter、Spring Security 7',
       displayOrder: 1,
     ),
     SkillDto(
       id: 2,
       category: 'Java / Spring',
-      name: 'JPA & MyBatis / Liquibase / Redis / RabbitMQ',
+      name: 'MyBatis & JPA / Liquibase / Redis',
       proficiency: 88,
-      summary: '纯 JPA 与纯 MyBatis 双路线对照、Liquibase 迁移与回滚、Spring Cache 与 StringRedisTemplate、死信队列',
+      summary: '双持久层选型、多 Schema 版本化迁移、Redis 缓存与分布式 Session 托管',
       displayOrder: 2,
     ),
     SkillDto(
@@ -106,15 +106,15 @@ abstract final class DemoResumeData {
       category: 'Flutter / Dart',
       name: 'Flutter Web & 3D 交互动效',
       proficiency: 90,
-      summary: 'Pub Workspaces、Bloc / Cubit / Riverpod 三方对照、Freezed 3、go_router 局域路由、3D 滚轮舞台',
+      summary: 'Pub Workspaces、Riverpod / Bloc / Cubit、Freezed、go_router 局域路由',
       displayOrder: 3,
     ),
     SkillDto(
       id: 4,
       category: 'Cloud & AI',
-      name: 'GraalVM Native & Serverless / Spring AI',
+      name: 'Serverless 单容器交付 & Spring AI',
       proficiency: 85,
-      summary: 'Buildpacks 原生容器镜像、GitHub Actions CI/CD、Cloud Run/FC 无状态架构与 Spring AI 2.0 Tool Calling',
+      summary: 'Cloud Run / FC 3.0、托管 PostgreSQL / Redis、Pub/Sub & EventBridge、Tool Calling',
       displayOrder: 4,
     ),
   ];
@@ -126,22 +126,21 @@ abstract final class DemoResumeData {
       id: 1,
       slug: 'flsp-monorepo',
       title: 'flsp 全栈 3D 叙事作品集平台',
-      subtitle: 'Java 25 微服务 + Flutter Web 3D 滚轮交互',
+      subtitle: 'Java 25 模块化单体 + Flutter Web 3D 滚轮交互',
       category: '全栈架构',
-      summary: '15 模块平铺双栈 Monorepo，涵盖 8 个控制变量对照 Spring Boot 4 微服务与 Bloc / Cubit / Riverpod 三套 Flutter 前端应用。',
+      summary: '平铺式双栈 Monorepo，集成可切换装配的 Spring Boot 4 模块化单体、Thymeleaf SSR 后台、AI 数字分身与 3D 叙事前端。',
       content:
-          '本项目采用清晰对称的公共共享包（ja_lib_common / sp_lib_config 与 da_pkg_common / fl_pkg_widget），'
-          '后端按控制变量拆分了纯 JPA 与纯 MyBatis 简历/访客服务、Resilience4j 与虚拟线程 AI 分身服务、以及 Tailwind/HTMX 与纯原生 CSS/JS 管理后台；'
-          '前端共享同一套 3D 滚轮舞台界面，并分别用 Bloc、Cubit、Riverpod（@riverpod 代码生成）三套状态管理实现完整交互。',
+          '本项目采用完全对称的公共基座（ja_lib_common / sp_lib_config ↔ da_pkg_common / fl_pkg_widget），'
+          '后端通过双静态入口 sp_app_flsp_mybatis（MyBatis+VT+Vendor）与 sp_app_flsp_jpa（JPA+R4J+Vanilla）产出无状态容器镜像；'
+          '前端基于 Riverpod / Bloc / Cubit 实现四阶段 3D 滚轮正倒放与局域路由。',
       techStack: <String>[
         'Java 25',
         'Spring Boot 4',
+        'Modular Monolith',
         'Flutter Web',
-        'Bloc / Cubit / Riverpod',
-        'JPA & MyBatis',
         'Liquibase',
-        'RabbitMQ',
-        'GraalVM Native',
+        'Redis',
+        'Cloud Run',
       ],
       repoUrl: 'https://github.com/eneisyou/flsp',
       demoUrl: 'https://eneisyou.me',
@@ -152,17 +151,16 @@ abstract final class DemoResumeData {
       id: 2,
       slug: 'digital-twin-engine',
       title: 'AI 面试数字分身引擎',
-      subtitle: 'Spring AI 2.0 Tool Calling + Resilience4j / 虚拟线程双路线',
+      subtitle: 'Spring AI Tool Calling + 模块契约直调编排',
       category: 'AI 工程',
-      summary: '面向面试官的智能数字分身，支持实时查询数据库最新简历、技术对比分析以及一键代发面试邀约。',
+      summary: '面向面试官的智能数字分身，支持进程内直调实时简历与访客契约、技术对比分析以及一键代发面试邀约。',
       content:
-          '拆分为 sp_svc_twin_r4j（平台线程 + Resilience4j 四件套）与 sp_svc_twin_vt（Java 25 虚拟线程 + ScopedValue + Spring 7 原生韧性 + Resilience4j 断路器）两套生产级对照服务，'
-          '统一使用 StringRedisTemplate + Jackson 3 存取多轮会话并自动续期过期时间，确保外部大模型或下游服务不可用时依然稳定回复。',
+          '通过 ja_lib_common 公开模块契约接口在同进程内聚合简历与访客能力，拆分为 sp_svc_twin_vt（Java 25 虚拟线程 + ScopedValue + Spring 7 原生韧性）'
+          '与 sp_svc_twin_r4j（Resilience4j 容错四件套）两套对照实现，统一经托管 Redis 持久化多轮会话。',
       techStack: <String>[
         'Spring AI 2.0',
-        '@HttpExchange',
+        'ResumeModuleApi',
         'Resilience4j',
-        'StringRedisTemplate',
         'Virtual Threads',
       ],
       repoUrl: 'https://github.com/eneisyou/flsp',
@@ -172,18 +170,19 @@ abstract final class DemoResumeData {
     ProjectDto(
       id: 3,
       slug: 'serverless-native-pipeline',
-      title: 'GraalVM Native Serverless 交付流水线',
-      subtitle: '毫秒冷启动容器镜像 + 跨架构 CI/CD',
+      title: 'Serverless 单容器双云交付流水线',
+      subtitle: 'sp-app-flsp-mybatis (Cloud Run) & sp-app-flsp-jpa (FC 3.0)',
       category: '云原生',
-      summary: '基于 Gradle bootBuildImage 与 GitHub Actions 自动构建 linux/amd64 原生容器镜像并双推 GHCR 与云端镜像仓，适配 GCP Cloud Run 与阿里云 FC。',
+      summary: '基于 Gradle bootBuildImage 与 GitHub Actions 自动构建唯一 linux/amd64 容器镜像并同步部署至双云 Serverless 与托管数据底座。',
       content:
-          '针对 Serverless 缩容至 0 的特点设计了动态 PORT 监听、无状态会话托管以及通过 @ConditionalOnProperty 一键关闭常驻 MQ 消费者的工程规范，'
-          '同时提供自定义多阶段 native.Dockerfile 对照方案，实现毫秒级冷启动与极低内存占用。',
+          '针对 Serverless 无状态与缩容至 0 特性设计了单连接池多 Schema 托管数据库、Redis Session 外置托管以及通过双云事件总线完成访客邀约可靠异步回调的完整工程方案，'
+          '同时提供 docker/Dockerfile.jvm 与 docker/Dockerfile.native 对照脚本。',
       techStack: <String>[
-        'GraalVM Native',
+        'Buildpacks',
         'Gradle 9',
         'GitHub Actions',
-        'Colima',
+        'Cloud Run',
+        'FC 3.0',
         'PostgreSQL',
       ],
       repoUrl: 'https://github.com/eneisyou/flsp',
@@ -270,8 +269,7 @@ abstract final class DemoResumeData {
       company: 'Nebula AI Lab',
       role: 'Engineering Manager',
       messageType: 'GUESTBOOK',
-      content:
-          '15 模块控制变量双栈 Monorepo 和 Spring AI 数字分身的工程化完成度很高，项目详情页的局域路由丝滑不闪屏。',
+      content: '双栈 Monorepo 模块化单体架构和 Spring AI 数字分身的工程化完成度很高，项目详情页的局域路由丝滑不闪屏。',
       approved: true,
       createdAt: DateTime.utc(2026, 3, 4, 14, 15),
     ),

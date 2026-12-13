@@ -1,10 +1,10 @@
 package me.eneisyou.sp_svc_twin_vt.ai;
 
 import lombok.RequiredArgsConstructor;
+import me.eneisyou.ja_lib_common.api.VisitorModuleApi;
+import me.eneisyou.ja_lib_common.api.VisitorModuleApi.SubmitVisitorMessageCommand;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ProjectDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ResumeBundleDto;
-import me.eneisyou.sp_svc_twin_vt.client.VisitorHttpClient;
-import me.eneisyou.sp_svc_twin_vt.dto.TwinVisitorInviteRequest;
 import me.eneisyou.sp_svc_twin_vt.service.TwinKnowledgeService;
 import org.springframework.ai.tool.annotation.Tool;
 import org.springframework.ai.tool.annotation.ToolParam;
@@ -26,10 +26,10 @@ import java.util.stream.Collectors;
 ///   每次网络等待期间虚拟线程都会自动让出底层操作系统线程，既保持同步代码的简洁易读，又不会像传统平台线程那样白白占用珍贵线程资源。
 /// - 【依赖来源】
 ///   - `knowledgeService`：定义在 `service/TwinKnowledgeService.java`，由 Spring 扫描 `@Service` 并外包 Resilience4j 断路器与 Spring 7 重试代理后注入；
-///   - `visitorHttpClient`：接口定义在 `client/VisitorHttpClient.java`，动态代理实例由 `config/TwinHttpClientConfig#visitorHttpClient` 注册。
+///   - `visitorModuleApi`：接口定义在 `ja_lib_common/.../api/VisitorModuleApi.java`，在模块化单体中直接注入同进程访客业务实现。
 /// - 【调用链路】
 ///   `TwinChatService#chat`（有真实大模型时通过 `.tools(resumeAiTools)` 注册）→ 大模型回调本类 `@Tool` 方法 →
-///   [TwinKnowledgeService#loadResumeBundle()] 或 [VisitorHttpClient#submitMessage] → 返回纯文本供大模型组织回复。
+///   [TwinKnowledgeService#loadResumeBundle()] 或 [VisitorModuleApi#submitMessage] → 返回纯文本供大模型组织回复。
 // 【注解】@Component（来自 Spring Framework）：将本工具集注册为 Spring 容器单例 Bean，供 `TwinChatService` 构造器注入后交给 `ChatClient`。
 @Component
 // 【注解】@RequiredArgsConstructor（来自 Lombok）：自动生成包含所有 `final` 字段的构造器，既满足 Spring 构造器注入，也方便单元测试直接 `new`。
@@ -37,20 +37,20 @@ import java.util.stream.Collectors;
 public class TwinResumeAiTools {
 
     // =========================================================================
-    // 【分区】注入的下游知识源服务与访客 HTTP 客户端
+    // 【分区】注入的知识源服务与同进程访客契约接口
     // =========================================================================
 
     // 【依赖来源】受外层断路器与内层重试保护的简历知识源服务 Bean（定义在 `service/TwinKnowledgeService.java`）
     private final TwinKnowledgeService knowledgeService;
-    // 【依赖来源】访客微服务声明式 HTTP 代理 Bean（由 `config/TwinHttpClientConfig#visitorHttpClient` 注册）
-    private final VisitorHttpClient visitorHttpClient;
+    // 【依赖来源】同进程访客业务模块公开契约 Bean（定义在 `ja_lib_common/.../api/VisitorModuleApi.java`）
+    private final VisitorModuleApi visitorModuleApi;
 
     // =========================================================================
     // 【分区】暴露给大模型的三个 Spring AI 2.0 工具方法
     // =========================================================================
 
     /// 【作用与原理】只读工具 #1：向大模型提供候选人最新的个人简介、技能熟练度列表和精选项目概览。
-    /// 底层走 [TwinKnowledgeService#loadResumeBundle()]，即使简历微服务离线也能自动命中缓存或静态兜底数据。
+    /// 底层走 [TwinKnowledgeService#loadResumeBundle()]，即使简历模块暂时异常也能自动命中内存快照或静态兜底数据。
     // 【注解】@Tool（来自 Spring AI 2.0）：把当前 Java 方法声明为大模型可调用的工具，框架会把 `description` 生成工具说明书发给大模型。
     @Tool(description = "查询候选人 Eneisyou 的最新个人简介、求职状态、技能清单与精选项目概览")
     public String queryResumeProfileSummary() {
@@ -92,7 +92,7 @@ public class TwinResumeAiTools {
     }
 
     /// 【作用与原理】写操作工具 #3：仅在面试官明确表达约谈或面试意向时，由大模型提取姓名、公司、联系方式和说明，
-    /// 通过 [VisitorHttpClient] 向访客微服务登记一条正式的面试邀约记录。
+    /// 通过 [VisitorModuleApi] 在同进程内向访客模块登记一条正式的面试邀约记录。
     // 【注解】@Tool（来自 Spring AI 2.0）：暴露跨服务提交面试邀约的写操作工具，并在描述中限制触发条件防止误调用。
     @Tool(description = "当面试官明确提出约谈或面试意向时，向访客服务提交一条正式面试邀约记录")
     public String submitInterviewInvite(
@@ -105,9 +105,9 @@ public class TwinResumeAiTools {
             // 【注解】@ToolParam（来自 Spring AI 2.0）：说明 `message` 参数含义，指导大模型整理清晰的邀约正文与期望沟通时间。
             @ToolParam(description = "邀约说明或期望沟通时间") String message
     ) {
-        visitorHttpClient.submitMessage(new TwinVisitorInviteRequest(
+        visitorModuleApi.submitMessage(new SubmitVisitorMessageCommand(
                 visitorName, company, "Interviewer", contact, "INTERVIEW_INVITE", message
-        ));
+        ), "twin-ai-tool");
         return "已成功为 %s（%s）登记面试邀约，联系方式：%s。".formatted(visitorName, company, contact);
     }
 }

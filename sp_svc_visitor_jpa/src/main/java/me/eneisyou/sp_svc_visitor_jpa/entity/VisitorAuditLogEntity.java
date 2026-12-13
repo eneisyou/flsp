@@ -15,7 +15,7 @@ import java.time.Instant;
 
 /// 【文件定位】访客独立子事务审计流水 JPA 实体类（sp_svc_visitor_jpa/.../entity/VisitorAuditLogEntity.java）
 ///
-/// - 所属层级：微服务数据持久层（映射 PostgreSQL 表 `visitor.t_visitor_audit_log`）。
+/// - 所属层级：访客互动域模块（纯 JPA 对照组） -> 数据持久层（映射 PostgreSQL 表 `visitor.t_visitor_audit_log`）。
 /// - 【作用与原理】
 ///   专门存放由 `VisitorAuditManager` 在 `Propagation.REQUIRES_NEW` 独立子事务中写入的风控与操作审计流水。
 ///   当外层主业务方法 `VisitorService#submitMessage` 因为触发每分钟防刷限流抛出 429 异常并回滚外层数据库事务时，
@@ -39,9 +39,8 @@ import java.time.Instant;
 // 【注解】@Entity（来自 Jakarta Persistence）：声明本类为 Hibernate 管理的 JPA 持久化实体。
 // 【作用与原理】由于本表与留言主表 `t_visitor_message` 物理分离，外层主事务与内层 `REQUIRES_NEW` 审计子事务同时写入各自的表时不会互相争夺行锁。
 @Entity
-// 【注解】@Table(name = "t_visitor_audit_log")（来自 Jakarta Persistence）：显式映射到由 Liquibase 变更集 003 创建的审计流水表，
-//   JPA 版与 MyBatis 版共同使用这张相同结构的表。
-@Table(name = "t_visitor_audit_log")
+// 【注解】@Table(name = "t_visitor_audit_log", schema = "visitor")（来自 Jakarta Persistence）：显式指定表名与所属 Schema，支持单体单数据源下的多 Schema 隔离。
+@Table(name = "t_visitor_audit_log", schema = "visitor")
 public class VisitorAuditLogEntity {
 
     // 【注解】@Id（来自 Jakarta Persistence）：声明 `id` 为审计流水表的主键列。

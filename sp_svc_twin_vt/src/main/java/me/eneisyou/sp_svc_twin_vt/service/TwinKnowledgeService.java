@@ -3,14 +3,15 @@ package me.eneisyou.sp_svc_twin_vt.service;
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import me.eneisyou.ja_lib_common.api.ResumeModuleApi;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ExperienceDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ProfileDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ProjectDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ResumeBundleDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.SkillDto;
-import me.eneisyou.ja_lib_common.model.ApiResponse;
-import me.eneisyou.sp_svc_twin_vt.client.ResumeHttpClient;
+import me.eneisyou.ja_lib_common.event.ResumeUpdatedLocalEvent;
 import me.eneisyou.sp_svc_twin_vt.context.TwinTraceContext;
+import org.springframework.context.event.EventListener;
 import org.springframework.resilience.annotation.Retryable;
 import org.springframework.stereotype.Service;
 
@@ -21,14 +22,14 @@ import java.util.concurrent.atomic.AtomicReference;
 ///
 /// - 所属层级：后端业务服务层（service/）。
 /// - 【作用与原理】
-///   专门负责在 Java 25 虚拟线程中向下游简历微服务拉取实时数据，并采用 Spring Boot 4 官方推荐的混合容错方案：
-///   1. 内层用 Spring Framework 7 零额外依赖的 `@Retryable` 应对短暂网络闪断或下游容器冷启动抖动
+///   专门负责在 Java 25 虚拟线程中经同进程契约 [ResumeModuleApi] 向简历模块拉取实时数据，并采用 Spring Boot 4 官方推荐的混合容错方案：
+///   1. 内层用 Spring Framework 7 零额外依赖的 `@Retryable` 应对瞬时数据库/Redis 抖动
 ///      （首次失败后最多再重试 2 次、150ms 起步、2.0 倍指数退避加 30ms 随机抖动）；
 ///   2. 外层用 Resilience4j 2.4.0 的 `@CircuitBreaker` 统计失败率并在达标后跳闸为 `OPEN`（后续请求直接快速失败），
 ///      然后转去执行 [#fallbackResumeBundle(Throwable)] 按“最近一次成功的内存缓存 → 内置静态默认简历”两级兜底，确保数字分身永不报错白屏。
 /// - 【依赖来源】
-///   构造器注入的 `resumeHttpClient` 接口定义在 `client/ResumeHttpClient.java`，
-///   它的动态代理实例在 `config/TwinHttpClientConfig#resumeHttpClient` 中由 `@Bean` 创建并注入进来。
+///   构造器注入的 `resumeModuleApi` 接口定义在 `ja_lib_common/.../api/ResumeModuleApi.java`，
+///   在模块化单体 `sp_app_flsp_mybatis` 中直接调用同进程 `sp_svc_resume_mybatis` 实现。
 /// - 【对比学习】
 ///   相比传统路线 `sp_svc_twin_r4j`（用 Resilience4j `@Retry` 配置 `max-attempts: 3`），
 ///   本模块使用 Spring 7 原生 `@Retryable(maxRetries = 2)`：
@@ -46,13 +47,13 @@ import java.util.concurrent.atomic.AtomicReference;
 ///   3. [#loadResumeBundle()] 内部绝对不要自己用 `try-catch` 把异常吃掉，必须把异常原样抛给内层重试和外层断路器代理。
 /// - 【调用链路】
 ///   `TwinChatService` / `TwinResumeAiTools` → 本服务代理（外层 `@CircuitBreaker` → 内层 `@Retryable`）→
-///   [ResumeHttpClient#getBundle()] → 失败时转交 [#fallbackResumeBundle(Throwable)]；
-///   当简历微服务通过 CloudEvents 广播变更并经云端事件总线 HTTP Push 回调时，`TwinResumeEventController` 会调用 [#evictCache()] 清空内存快照。
+///   [ResumeModuleApi#getBundle()] → 失败时转交 [#fallbackResumeBundle(Throwable)]；
+///   当简历模块写库并清理 Redis 缓存后，会发布进程内 [ResumeUpdatedLocalEvent]，由本类 [#onResumeUpdated(ResumeUpdatedLocalEvent)] 瞬时清理本地降级快照。
 // 【注解】@Slf4j（来自 Lombok）：生成日志对象 `log`，配合 `TwinTraceContext.currentTraceId()` 记录降级原因和缓存清理日志。
 @Slf4j
 // 【注解】@Service（来自 Spring Framework）：注册为业务层单例 Bean，由 Spring 容器生成外层断路器 + 内层重试双重动态代理。
 @Service
-// 【注解】@RequiredArgsConstructor（来自 Lombok）：生成包含 `final` 字段的构造器，由 Spring 自动注入 `ResumeHttpClient` 代理。
+// 【注解】@RequiredArgsConstructor（来自 Lombok）：生成包含 `final` 字段的构造器，由 Spring 自动注入 `ResumeModuleApi` 契约实现。
 @RequiredArgsConstructor
 public class TwinKnowledgeService {
 
@@ -60,12 +61,12 @@ public class TwinKnowledgeService {
     // 【分区】工具标识常量、注入客户端与内存缓存引用
     // =========================================================================
 
-    public static final String TOOL_LIVE_RESUME = "resume_http_client.get_bundle";
+    public static final String TOOL_LIVE_RESUME = "resume_module_api.get_bundle";
     public static final String TOOL_FALLBACK_CACHE = "fallback_cached_resume";
     public static final String TOOL_FALLBACK_STATIC = "fallback_static_knowledge";
 
-    // 【依赖来源】简历微服务声明式 HTTP 代理 Bean（由 `config/TwinHttpClientConfig#resumeHttpClient` 注册）
-    private final ResumeHttpClient resumeHttpClient;
+    // 【依赖来源】同进程简历业务模块契约接口 Bean（定义于 `ja_lib_common/.../api/ResumeModuleApi.java`）
+    private final ResumeModuleApi resumeModuleApi;
     // 【作用与原理】使用无锁线程安全的 AtomicReference 保留最近一次成功拉回的简历快照，作为下游断连时的第一级高保真兜底数据
     private final AtomicReference<ResumeBundleDto> lastKnownBundle = new AtomicReference<>();
 
@@ -73,7 +74,7 @@ public class TwinKnowledgeService {
     // 【分区】受混合容错保护的简历拉取方法、降级兜底与缓存清理
     // =========================================================================
 
-    /// 【作用与原理】请求下游简历微服务拉取全量简历包；成功后刷新本地缓存快照，失败或返回空数据时抛出异常交给内层重试与外层断路器接管。
+    /// 【作用与原理】经同进程 [ResumeModuleApi] 向简历模块拉取全量简历包；成功后刷新本地缓存快照，失败或返回空数据时抛出异常交给内层重试与外层断路器接管。
     // 【注解】@CircuitBreaker（来自 Resilience4j 2.4.0）：读取 `application.yaml` 中 `"resumeService"` 熔断规则（经 `TwinResilienceConfig` 确保处于外层）；
     //   当断路器已跳闸为 OPEN 或内层 Spring 7 重试全部耗尽后，自动调用同类的 `fallbackResumeBundle` 返回两级兜底数据。
     @CircuitBreaker(name = "resumeService", fallbackMethod = "fallbackResumeBundle")
@@ -81,13 +82,13 @@ public class TwinKnowledgeService {
     //   首次失败后最多再重试 2 次（共 3 次尝试），从 150ms 起步、按 2.0 倍指数退避并叠加 30ms 随机抖动防止重试雪崩。
     @Retryable(maxRetries = 2, delay = 150, multiplier = 2.0, jitter = 30)
     public KnowledgeSnapshot loadResumeBundle() {
-        ApiResponse<ResumeBundleDto> response = resumeHttpClient.getBundle();
-        if (response == null || response.data() == null) {
+        ResumeBundleDto bundle = resumeModuleApi.getBundle();
+        if (bundle == null) {
             // 下游返回空对象同样算调用失败，必须主动抛异常才能触发内层重试和外层断路器统计
-            throw new IllegalStateException("下游简历服务返回空响应体");
+            throw new IllegalStateException("简历模块返回空数据");
         }
-        lastKnownBundle.set(response.data());
-        return new KnowledgeSnapshot(response.data(), false, TOOL_LIVE_RESUME);
+        lastKnownBundle.set(bundle);
+        return new KnowledgeSnapshot(bundle, false, TOOL_LIVE_RESUME);
     }
 
     /// 【作用与原理】断路器触发降级时的兜底方法：附带当前 `ScopedValue` 的 `traceId` 打印告警日志，
@@ -95,7 +96,7 @@ public class TwinKnowledgeService {
     /// 【规则级别】《框架强制》 降级方法必须与原方法位于同一个类、返回值类型相同，并在末尾多加一个 [Throwable] 参数，
     /// 这样才能同时接住远程网络异常和断路器跳闸后抛出的 `CallNotPermittedException`。
     public KnowledgeSnapshot fallbackResumeBundle(Throwable cause) {
-        log.warn("[TwinKnowledge][VT][traceId={}] 下游简历服务不可用或已熔断，触发两级优雅降级 cause={}",
+        log.warn("[TwinKnowledge][VT][traceId={}] 简历模块不可用或断路器已熔断，触发两级优雅降级 cause={}",
                 TwinTraceContext.currentTraceId(),
                 cause == null ? "unknown" : cause.getMessage());
 
@@ -106,8 +107,16 @@ public class TwinKnowledgeService {
         return new KnowledgeSnapshot(defaultFallbackBundle(), true, TOOL_FALLBACK_STATIC);
     }
 
+    /// 【作用与原理】监听同进程简历模块发布的 [ResumeUpdatedLocalEvent]，零网络开销瞬时清空本地降级快照。
+    // 【注解】@EventListener（来自 Spring Framework）：订阅同进程内简历写库后发布的轻量事件。
+    @EventListener
+    public void onResumeUpdated(ResumeUpdatedLocalEvent event) {
+        evictCache();
+        log.info("[TwinKnowledge][VT][traceId={}] 收到进程内简历变更事件 source={} reason={}，已清空降级快照",
+                TwinTraceContext.currentTraceId(), event.sourceModule(), event.reason());
+    }
+
     /// 【作用与原理】清空内存中缓存的最近一次简历快照。
-    /// 【调用链路】由 `TwinResumeEventController#onResumeUpdated` 在收到 CloudEvents HTTP Push 简历变更通知时调用，确保下一次问答拉取新数据。
     public void evictCache() {
         lastKnownBundle.set(null);
         log.info("[TwinKnowledge][VT][traceId={}] 已清除数字分身内存中的最近简历缓存快照",
@@ -119,7 +128,7 @@ public class TwinKnowledgeService {
                 0L,
                 "Eneisyou",
                 "Full-Stack Engineer · Java 25 / Spring Boot 4 / Flutter",
-                "专注云原生微服务架构、跨端 Flutter 3D 交互体验与 Spring AI 工程落地的全栈开发者。",
+                "专注日本 SIer 模块化单体与云原生架构、跨端 Flutter 3D 交互体验与 Spring AI 工程落地的全栈开发者。",
                 "Tokyo / Remote",
                 "hello@eneisyou.me",
                 "https://github.com/eneisyou/flsp",
@@ -128,20 +137,20 @@ public class TwinKnowledgeService {
         );
         List<ExperienceDto> experiences = List.of(
                 new ExperienceDto(1L, "2024 - 至今", "全栈与 AI 工程实践", "Java 25 + Flutter 架构研发",
-                        "auto_awesome", List.of("构建 flsp 平铺式双栈 Monorepo", "落地 Java 25 虚拟线程、ScopedValue 与 Spring 7 原生韧性"),
+                        "auto_awesome", List.of("构建 flsp 平铺式双栈 Monorepo 模块化单体", "落地 Java 25 虚拟线程、ScopedValue 与 Spring 7 原生韧性"),
                         "closeup_upward", 1)
         );
         List<SkillDto> skills = List.of(
                 new SkillDto(1L, "Java / Spring", "Java 25 & Spring Boot 4", 92,
-                        "虚拟线程、ScopedValue、Spring 7 原生韧性、StringRedisTemplate、@HttpExchange", 1),
+                        "模块化单体、虚拟线程、ScopedValue、Spring 7 原生韧性、StringRedisTemplate、进程内模块契约", 1),
                 new SkillDto(2L, "Flutter / Dart", "Flutter Web & 3D 交互", 90,
-                        "Pub Workspaces、Bloc & Cubit、Freezed、go_router", 2)
+                        "Pub Workspaces、Riverpod / Bloc / Cubit、Freezed、go_router", 2)
         );
         List<ProjectDto> projects = List.of(
                 new ProjectDto(1L, "flsp-monorepo", "flsp 全栈 3D 叙事作品集平台",
-                        "Java 25 微服务 + Flutter Web 3D 滚轮交互", "全栈架构",
-                        "平铺式双栈 Monorepo，集成多路线 Spring Boot 4 微服务对照实现与 Flutter Web 3D 叙事前端。",
-                        null, null, List.of("Java 25", "Spring Boot 4", "Flutter Web", "GraalVM Native"),
+                        "Java 25 模块化单体 + Flutter Web 3D 滚轮交互", "全栈架构",
+                        "平铺式双栈 Monorepo，集成可切换装配的 Spring Boot 4 模块化单体对照实现与 Flutter Web 3D 叙事前端。",
+                        null, null, List.of("Java 25", "Spring Boot 4", "Modular Monolith", "Flutter Web"),
                         "https://github.com/eneisyou/flsp", "https://eneisyou.me", true, 1)
         );
         return new ResumeBundleDto(profile, experiences, skills, projects);

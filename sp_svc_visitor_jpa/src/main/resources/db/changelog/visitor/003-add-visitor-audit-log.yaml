@@ -1,0 +1,37 @@
+# ==============================================================================
+# 【文件定位】Liquibase 变更集 003：新增独立子事务审计表 visitor.t_visitor_audit_log
+# ==============================================================================
+databaseChangeLog:
+  - logicalFilePath: db/changelog/visitor/003-add-visitor-audit-log.yaml
+  - changeSet:
+      id: 003-add-visitor-audit-log
+      author: eneisyou
+      logicalFilePath: db/changelog/visitor/003-add-visitor-audit-log.yaml
+      comment: 创建 visitor Schema 下的独立子事务审计流水表 t_visitor_audit_log 及追踪索引
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            tableExists:
+              schemaName: visitor
+              tableName: t_visitor_audit_log
+      changes:
+        - createTable:
+            schemaName: visitor
+            tableName: t_visitor_audit_log
+            columns:
+              - column: { name: id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              - column: { name: action, type: VARCHAR(64), constraints: { nullable: false } }
+              - column: { name: outcome, type: VARCHAR(32), constraints: { nullable: false } }
+              - column: { name: client_key, type: VARCHAR(120) }
+              - column: { name: trace_id, type: VARCHAR(64) }
+              - column: { name: detail, type: VARCHAR(500) }
+              - column: { name: created_at, type: TIMESTAMP, defaultValueComputed: CURRENT_TIMESTAMP, constraints: { nullable: false } }
+        - createIndex:
+            schemaName: visitor
+            indexName: idx_visitor_audit_log_trace_created
+            tableName: t_visitor_audit_log
+            columns:
+              - column: { name: trace_id }
+              - column: { name: created_at }
+      rollback:
+        - dropTable: { schemaName: visitor, tableName: t_visitor_audit_log }

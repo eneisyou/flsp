@@ -1,46 +1,45 @@
 package me.eneisyou.sp_svc_twin_r4j;
 
+import me.eneisyou.ja_lib_common.api.ResumeModuleApi;
+import me.eneisyou.ja_lib_common.api.VisitorModuleApi;
+import me.eneisyou.ja_lib_common.dto.ResumeContracts.ProfileDto;
+import me.eneisyou.ja_lib_common.dto.ResumeContracts.ResumeBundleDto;
+import me.eneisyou.ja_lib_common.event.ResumeUpdatedLocalEvent;
 import me.eneisyou.sp_svc_twin_r4j.manager.TwinSessionManager;
 import me.eneisyou.sp_svc_twin_r4j.manager.TwinSessionSnapshot;
+import me.eneisyou.sp_svc_twin_r4j.service.TwinKnowledgeService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.utility.DockerImageName;
 
-import java.nio.charset.StandardCharsets;
-import java.util.Base64;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.mockito.Mockito.when;
 
-/// 【文件定位】Resilience4j 版数字分身真实 Redis 7 容器与 HTTP Push 缓存失效集成测试（sp_svc_twin_r4j/src/integrationTest/java/.../TwinR4jRedisIntegrationTest.java）
+/// 【文件定位】Resilience4j 版数字分身真实 Redis 7 容器与进程内缓存刷新集成测试（sp_svc_twin_r4j/src/integrationTest/java/.../TwinR4jRedisIntegrationTest.java）
 ///
 /// - 所属层级：Gradle `jvm-test-suite` 独立集成测试套件（`src/integrationTest/java`）。
 /// - 【作用与原理】
-///   拉起真实 `redis:7-alpine` Docker 容器，端到端验证两项核心云原生能力：
+///   拉起真实 `redis:7-alpine` Docker 容器，验证两项核心能力：
 ///   1. [TwinSessionManager] 使用 [StringRedisTemplate] + Jackson 3 把会话 JSON 写入真实 Redis 键
-///      `twin:session:<id>`，并正确设置 30 分钟（> 0 秒）滑动过期 TTL；
-///   2. `POST /internal/events/resume-updated` 校验令牌、解码 GCP Pub/Sub Push 与阿里云 EventBridge 信封，
-///      触发内存简历缓存失效并对重复 `eventId` 幂等忽略。
+///      `twin:session:<id>` 并附带 30 分钟滑动过期 TTL；
+///   2. 同进程发布 [ResumeUpdatedLocalEvent] 时，[TwinKnowledgeService] 自动清空本地降级快照。
 @SpringBootTest(properties = {
-        "me.eneisyou.sp-svc-twin.redis-enabled=true",
-        "me.eneisyou.sp-lib-config.messaging.push-token=twin-r4j-it-secret"
+        "me.eneisyou.sp-svc-twin.redis-enabled=true"
 })
-@AutoConfigureMockMvc
 @Testcontainers
 class TwinR4jRedisIntegrationTest {
 
@@ -55,21 +54,30 @@ class TwinR4jRedisIntegrationTest {
         registry.add("spring.data.redis.port", () -> redis.getFirstMappedPort());
     }
 
+    @MockitoBean
+    private ResumeModuleApi resumeModuleApi;
+
+    @MockitoBean
+    private VisitorModuleApi visitorModuleApi;
+
     @Autowired
     private TwinSessionManager sessionManager;
 
     @Autowired
-    private StringRedisTemplate redisTemplate;
+    private TwinKnowledgeService knowledgeService;
 
     @Autowired
-    private MockMvc mockMvc;
+    private ApplicationEventPublisher eventPublisher;
+
+    @Autowired
+    private StringRedisTemplate redisTemplate;
 
     @Test
     @DisplayName("在真实 Redis 7 容器中应写入 twin:session:<id> 明文 JSON 并附带有效 TTL")
     void shouldPersistSessionJsonWithTtlInRealRedis() {
         String sessionId = "r4j-it-" + UUID.randomUUID().toString().substring(0, 8);
-        TwinSessionSnapshot turn1 = sessionManager.recordTurn(sessionId, "介绍下微服务架构", "flsp 采用 15 模块平铺式双栈 Monorepo");
-        TwinSessionSnapshot turn2 = sessionManager.recordTurn(sessionId, "双云消息如何切换", "基于 CloudEvents + MESSAGING_PROVIDER");
+        TwinSessionSnapshot turn1 = sessionManager.recordTurn(sessionId, "介绍下模块化单体架构", "flsp 采用 sp-app-flsp-jpa 模块化单体架构");
+        TwinSessionSnapshot turn2 = sessionManager.recordTurn(sessionId, "托管 Redis 作用", "统一承接缓存、AI 会话与后台 Session");
 
         assertThat(turn1.turnCount()).isEqualTo(1);
         assertThat(turn2.turnCount()).isEqualTo(2);
@@ -78,7 +86,7 @@ class TwinR4jRedisIntegrationTest {
         String rawJson = redisTemplate.opsForValue().get(redisKey);
         Long ttlSeconds = redisTemplate.getExpire(redisKey);
 
-        assertThat(rawJson).isNotBlank().contains("双云消息如何切换").contains("\"turnCount\":2");
+        assertThat(rawJson).isNotBlank().contains("托管 Redis 作用").contains("\"turnCount\":2");
         assertThat(ttlSeconds).isNotNull().isGreaterThan(0L).isLessThanOrEqualTo(1800L);
 
         Optional<TwinSessionSnapshot> loaded = sessionManager.findById(sessionId);
@@ -87,45 +95,20 @@ class TwinR4jRedisIntegrationTest {
     }
 
     @Test
-    @DisplayName("简历更新 HTTP Push 端点应拦截无令牌请求、正确驱逐缓存并按 eventId 幂等去重")
-    void shouldEvictCacheViaMultiCloudHttpPushWithIdempotency() throws Exception {
-        String eventId = "evt-resume-r4j-" + UUID.randomUUID();
-        String cloudEventJson = """
-                {
-                  "specversion": "1.0",
-                  "id": "%s",
-                  "source": "/sp_svc_resume_jpa",
-                  "type": "me.eneisyou.resume.updated",
-                  "subject": "profile",
-                  "time": "2026-12-09T00:00:00Z",
-                  "traceid": "trace-twin-r4j-1",
-                  "data": { "target": "profile", "action": "updated" }
-                }
-                """.formatted(eventId);
-        String gcpBase64 = Base64.getEncoder().encodeToString(cloudEventJson.getBytes(StandardCharsets.UTF_8));
-        String gcpEnvelope = """
-                { "message": { "data": "%s", "messageId": "pubsub-twin-1" } }
-                """.formatted(gcpBase64);
+    @DisplayName("收到同进程 ResumeUpdatedLocalEvent 时应自动清空内存降级快照")
+    void shouldEvictFallbackCacheOnLocalResumeUpdatedEvent() {
+        ResumeBundleDto liveBundle = new ResumeBundleDto(
+                new ProfileDto(1L, "Live User", "Engineer", "Bio", "Tokyo", "a@b.com", null, null, true),
+                List.of(), List.of(), List.of()
+        );
+        when(resumeModuleApi.getBundle()).thenReturn(liveBundle);
+        assertThat(knowledgeService.loadResumeBundle().bundle().profile().fullName()).isEqualTo("Live User");
 
-        mockMvc.perform(post("/internal/events/resume-updated")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(gcpEnvelope))
-                .andExpect(status().isUnauthorized());
+        eventPublisher.publishEvent(ResumeUpdatedLocalEvent.of("sp_svc_resume_jpa", "profile_updated:1"));
 
-        mockMvc.perform(post("/internal/events/resume-updated")
-                        .queryParam("token", "twin-r4j-it-secret")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(gcpEnvelope))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.status").value("PROCESSED"))
-                .andExpect(jsonPath("$.data.cache_evicted").value(true));
-
-        mockMvc.perform(post("/internal/events/resume-updated")
-                        .header("X-Event-Token", "twin-r4j-it-secret")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(cloudEventJson))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.status").value("DUPLICATE_IGNORED"))
-                .andExpect(jsonPath("$.data.cache_evicted").value(false));
+        when(resumeModuleApi.getBundle()).thenThrow(new RuntimeException("Temporary fault"));
+        TwinKnowledgeService.KnowledgeSnapshot fallback = knowledgeService.loadResumeBundle();
+        assertThat(fallback.degraded()).isTrue();
+        assertThat(fallback.toolUsed()).isEqualTo(TwinKnowledgeService.TOOL_FALLBACK_STATIC);
     }
 }

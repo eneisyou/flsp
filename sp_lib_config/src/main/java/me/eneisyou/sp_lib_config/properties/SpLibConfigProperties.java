@@ -11,13 +11,14 @@ import java.util.Map;
 ///
 /// - 所属层级：后端基础设施公共库 -> 外部化配置读取层。
 /// - 【作用与原理】
-///   把各个微服务 `application.yaml` 或云端环境变量中以 `me.eneisyou.sp-lib-config` 开头的配置项，
+///   把 `sp_app_flsp_{mybatis,jpa}/src/main/resources/application.yaml` 或云端环境变量中以 `me.eneisyou.sp-lib-config` 开头的配置项，
 ///   统一读进这个不可变的 Java 25 `record` 对象中，替代零散且容易拼错字符串键名的 `@Value("${...}")`。
-///   当前集中管理 3 大公共基础设施配置分组：
+///   当前集中管理 4 大公共基础设施配置分组：
 ///   1. `cors`：Flutter Web 跨域白名单；
 ///   2. `audit`：`@AuditLog` 切面总开关；
 ///   3. `messaging`：双云 Serverless 事件总线的核心切换开关（`local` / `gcp-pubsub` / `aliyun-eventbridge`）
-///      与目标地址、鉴权令牌配置。
+///      与目标地址、鉴权令牌配置；
+///   4. `monolithSecurity`：双模块化单体共享的 `@Order(1)` REST API 安全过滤链按需开关（默认 `false`）。
 /// - 【依赖来源】
 ///   本类上面没有贴 `@Component`，而是由 `WebCommonAutoConfiguration` 与 `CloudMessagingAutoConfiguration`
 ///   上的 `@EnableConfigurationProperties(SpLibConfigProperties.class)` 激活后，由 Spring Boot 自动实例化并注册进容器。
@@ -34,7 +35,8 @@ import java.util.Map;
 public record SpLibConfigProperties(
         Cors cors,
         Audit audit,
-        Messaging messaging
+        Messaging messaging,
+        MonolithSecurity monolithSecurity
 ) {
 
     // =========================================================================
@@ -42,12 +44,13 @@ public record SpLibConfigProperties(
     // =========================================================================
 
     /// 【作用与原理】Java 25 `record` 的紧凑构造器会在实例化时自动执行。
-    /// 哪怕某个微服务在 `application.yaml` 里完全没有写 `me.eneisyou.sp-lib-config` 节点，
-    /// 这里也会自动补齐安全的默认值（CORS 放行本机任意端口、审计开启、消息模式默认 `local`），杜绝空指针异常。
+    /// 哪怕某个运行环境在 `application.yaml` 里完全没有写 `me.eneisyou.sp-lib-config` 节点，
+    /// 这里也会自动补齐安全的默认值（CORS 放行本机任意端口、审计开启、消息模式默认 `local`、单体 API 安全链默认关闭），杜绝空指针异常。
     public SpLibConfigProperties {
         cors = (cors == null) ? new Cors(List.of("http://localhost:*", "http://127.0.0.1:*")) : cors;
         audit = (audit == null) ? new Audit(true) : audit;
         messaging = (messaging == null) ? Messaging.defaults() : messaging;
+        monolithSecurity = (monolithSecurity == null) ? new MonolithSecurity(false) : monolithSecurity;
     }
 
     // =========================================================================
@@ -68,14 +71,19 @@ public record SpLibConfigProperties(
     public record Audit(boolean enabled) {
     }
 
+    /// 【作用与原理】对应 YAML 中的 `me.eneisyou.sp-lib-config.monolith-security.enabled` 布尔开关。
+    /// 默认关闭（`false`），避免干扰独立运行的 `sp_svc_*` 模块测试；双总装入口（`sp_app_flsp_mybatis` / `sp_app_flsp_jpa`）显式设为 `true` 激活。
+    public record MonolithSecurity(boolean enabled) {
+    }
+
     // =========================================================================
     // 【分区】三、双云 Serverless 异步事件总控配置（local / gcp-pubsub / aliyun-eventbridge）
     // =========================================================================
 
-    /// 【作用与原理】集中管理跨微服务 CloudEvents 异步事件的传输通道与入站鉴权配置：
+    /// 【作用与原理】集中管理双云 Serverless CloudEvents 异步事件的传输通道与入站鉴权配置：
     /// - `provider = "local"`（默认）：专供本地开发、单元测试与 CI 离线全栈联调。
-    ///   未配置 `localTargets` 时只输出结构化日志（零外部依赖）；配置了 `localTargets` 时直接向本机其他微服务的
-    ///   `/internal/events/**` 发起 HTTP POST 闭环直推；
+    ///   未配置 `localTargets` 时只输出结构化日志（零外部依赖）；配置了 `localTargets` 时直接向目标
+    ///   `/internal/events/**` 端点发起 HTTP POST 闭环直推；
     /// - `provider = "gcp-pubsub"`：谷歌云 Cloud Run 生产模式，通过 Metadata Server 免密钥令牌调用 GCP Pub/Sub REST API；
     /// - `provider = "aliyun-eventbridge"`：阿里云函数计算 FC 3.0（Custom Container）生产模式，调用阿里云 EventBridge 自定义 HTTP 事件源 Webhook；
     /// - `pushToken`：入站 HTTP Push 端点（`/internal/events/**`）共享校验口令，防止公网伪造云端推送请求。

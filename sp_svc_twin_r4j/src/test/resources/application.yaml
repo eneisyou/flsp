@@ -1,0 +1,52 @@
+# ==============================================================================
+# 【文件定位】sp_svc_twin_r4j 独立测试基础配置（sp_svc_twin_r4j/src/test/resources/application.yaml）
+# ==============================================================================
+spring:
+  application:
+    name: sp-svc-twin-r4j-test
+  threads:
+    virtual:
+      enabled: false
+
+resilience4j:
+  circuitbreaker:
+    circuit-breaker-aspect-order: 1
+    instances:
+      resumeService:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 6
+        minimum-number-of-calls: 3
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 15s
+        permitted-number-of-calls-in-half-open-state: 2
+  retry:
+    retry-aspect-order: 2
+    instances:
+      resumeService:
+        max-attempts: 3
+        wait-duration: 150ms
+        enable-exponential-backoff: true
+        exponential-backoff-multiplier: 2.0
+  ratelimiter:
+    rate-limiter-aspect-order: 3
+    instances:
+      twinChat:
+        limit-for-period: 20
+        limit-refresh-period: 10s
+        timeout-duration: 200ms
+  bulkhead:
+    bulkhead-aspect-order: 4
+    instances:
+      twinChat:
+        max-concurrent-calls: 16
+        max-wait-duration: 100ms
+
+me:
+  eneisyou:
+    sp-svc-twin:
+      redis-enabled: false
+
+management:
+  health:
+    redis:
+      enabled: false

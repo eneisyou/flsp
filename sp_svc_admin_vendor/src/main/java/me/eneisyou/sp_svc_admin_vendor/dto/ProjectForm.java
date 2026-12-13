@@ -5,6 +5,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
+import me.eneisyou.ja_lib_common.api.ResumeModuleApi.CreateProjectCommand;
 
 import java.util.Arrays;
 import java.util.List;
@@ -17,8 +18,8 @@ import java.util.List;
 ///   并在校验不通过时原样保留已填内容便于页面原地回显红字提示。
 /// - 【数据流向】
 ///   页面输入框接收逗号分隔的 `techStackText`（例如 `"Java 25, Spring Boot 4, HTMX"`）->
-///   校验通过后由 [#toPayload()] 去空格过滤空项并拆分为 `List<String>` ->
-///   封装成不可变 [ProjectCreatePayload] 发往下游 `sp_svc_resume`。
+///   校验通过后由 [#toCommand()] 去空格过滤空项并拆分为 `List<String>` ->
+///   封装成不可变 [CreateProjectCommand] 进程内交给 `ResumeModuleApi`。
 /// - 【对比学习】
 ///   表单对象故意让管理员直接填写一行逗号分隔文本，而不是在前端编写复杂的多标签动态增删控件，
 ///   既保持纯服务端表单轻量化，又在转换到下游对象时保证接口数据格式规范统一。
@@ -91,15 +92,15 @@ public class ProjectForm {
     // =========================================================================
 
     /// 【作用与原理】把逗号分隔的 `techStackText` 去空格并过滤空字符串后拆成 `List<String>`，
-    /// 再组装为发往 `sp_svc_resume` 的不可变 [ProjectCreatePayload]。
-    public ProjectCreatePayload toPayload() {
+    /// 再组装为不可变 [CreateProjectCommand] 交由 `ResumeModuleApi` 进程内执行。
+    public CreateProjectCommand toCommand() {
         List<String> techStack = (techStackText == null || techStackText.isBlank())
                 ? List.of()
                 : Arrays.stream(techStackText.split(","))
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
                 .toList();
-        return new ProjectCreatePayload(
+        return new CreateProjectCommand(
                 slug, title, subtitle, category, summary, content,
                 coverUrl, techStack, repoUrl, demoUrl, highlight, displayOrder
         );

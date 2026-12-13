@@ -10,6 +10,7 @@ import me.eneisyou.sp_lib_config.aot.SpLibConfigRuntimeHints;
 import me.eneisyou.sp_lib_config.aspect.AuditAspect;
 import me.eneisyou.sp_lib_config.autoconfigure.AuditAopAutoConfiguration;
 import me.eneisyou.sp_lib_config.autoconfigure.CloudMessagingAutoConfiguration;
+import me.eneisyou.sp_lib_config.autoconfigure.MonolithApiSecurityAutoConfiguration;
 import me.eneisyou.sp_lib_config.autoconfigure.WebCommonAutoConfiguration;
 import me.eneisyou.sp_lib_config.messaging.AliyunEventBridgeHttpEventPublisher;
 import me.eneisyou.sp_lib_config.messaging.CloudEventPushDecoder;
@@ -28,12 +29,16 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.mock.http.MockHttpInputMessage;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.servlet.config.annotation.EnableWebMvc;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -69,8 +74,21 @@ class AutoConfigurationTest {
     private final WebApplicationContextRunner webContextRunner = new WebApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(WebCommonAutoConfiguration.class));
 
+    private final WebApplicationContextRunner monolithSecurityContextRunner = new WebApplicationContextRunner()
+            .withUserConfiguration(TestWebSecurityConfig.class)
+            .withConfiguration(AutoConfigurations.of(
+                    WebCommonAutoConfiguration.class,
+                    MonolithApiSecurityAutoConfiguration.class
+            ));
+
     private final ApplicationContextRunner messagingContextRunner = new ApplicationContextRunner()
             .withConfiguration(AutoConfigurations.of(CloudMessagingAutoConfiguration.class));
+
+    @Configuration
+    @EnableWebMvc
+    @EnableWebSecurity
+    static class TestWebSecurityConfig {
+    }
 
     // =========================================================================
     // 【分区】二、审计切面与 Web 全局异常条件装配测试
@@ -94,6 +112,25 @@ class AutoConfigurationTest {
     @DisplayName("Servlet Web 环境应自动装配 GlobalExceptionHandler")
     void shouldRegisterGlobalExceptionHandlerInWebApp() {
         webContextRunner.run(ctx -> assertThat(ctx).hasSingleBean(GlobalExceptionHandler.class));
+    }
+
+    // 【注解】@Test（来自 JUnit 5）：验证模块化单体共享安全过滤链默认关闭，仅在显式开启配置属性后才装配。
+    @Test
+    // 【注解】@DisplayName（来自 JUnit 5）：说明本用例验证 `MonolithApiSecurityAutoConfiguration` 按需生效，不干扰独立业务库测试。
+    @DisplayName("MonolithApiSecurityAutoConfiguration 应默认关闭，仅在 enabled=true 时注册 monolithApiSecurityFilterChain")
+    void shouldConditionallyRegisterMonolithApiSecurityFilterChain() {
+        monolithSecurityContextRunner.run(ctx -> {
+            assertThat(ctx).doesNotHaveBean("monolithApiSecurityFilterChain");
+            assertThat(ctx).doesNotHaveBean(SecurityFilterChain.class);
+        });
+
+        monolithSecurityContextRunner
+                .withPropertyValues("me.eneisyou.sp-lib-config.monolith-security.enabled=true")
+                .run(ctx -> {
+                    assertThat(ctx).hasBean("monolithApiSecurityFilterChain");
+                    assertThat(ctx).hasSingleBean(SecurityFilterChain.class);
+                    assertThat(ctx.getBean(SpLibConfigProperties.class).monolithSecurity().enabled()).isTrue();
+                });
     }
 
     // =========================================================================
@@ -139,7 +176,7 @@ class AutoConfigurationTest {
                 });
     }
 
-    // 【注解】@Test（来自 JUnit 5）：验证 CD Stage 3 通过 `SPRING_APPLICATION_JSON` 注入带点号的事件类型键时，
+    // 【注解】@Test（来自 JUnit 5）：验证通过 `SPRING_APPLICATION_JSON` 注入带点号的事件类型键时，
     //   Spring Boot 4 能够把完整键名 `me.eneisyou.resume.updated` / `me.eneisyou.visitor.invite.created` 无损绑定到 `localTargets`。
     @Test
     // 【注解】@DisplayName（来自 JUnit 5）：说明本用例验证 `SPRING_APPLICATION_JSON` 注入带点号事件键的离线直推绑定。
@@ -152,8 +189,8 @@ class AutoConfigurationTest {
                       "sp-lib-config": {
                         "messaging": {
                           "local-targets": {
-                            "me.eneisyou.resume.updated": "http://host.docker.internal:8083/internal/events/resume-updated",
-                            "me.eneisyou.visitor.invite.created": "http://host.docker.internal:8082/internal/events/visitor-invite"
+                            "me.eneisyou.resume.updated": "http://localhost:8080/internal/events/resume-updated",
+                            "me.eneisyou.visitor.invite.created": "http://localhost:8080/internal/events/visitor-invite"
                           }
                         }
                       }
@@ -171,11 +208,11 @@ class AutoConfigurationTest {
             assertThat(props.messaging().localTargets())
                     .containsEntry(
                             CloudEventEnvelope.TYPE_RESUME_UPDATED,
-                            "http://host.docker.internal:8083/internal/events/resume-updated"
+                            "http://localhost:8080/internal/events/resume-updated"
                     )
                     .containsEntry(
                             CloudEventEnvelope.TYPE_VISITOR_INVITE_CREATED,
-                            "http://host.docker.internal:8082/internal/events/visitor-invite"
+                            "http://localhost:8080/internal/events/visitor-invite"
                     );
         }
     }

@@ -1,0 +1,59 @@
+# ==============================================================================
+# 【文件定位】双模块化单体可选 GraalVM 原生容器镜像构建脚本（docker/Dockerfile.native）
+# ------------------------------------------------------------------------------
+# - 所属层级：仓库根目录 -> 可选高级容器构建方案（GraalVM Native Image + Distroless）。
+# - 【作用与原理】
+#   针对指定的静态总装模块（`sp_app_flsp_mybatis` 或 `sp_app_flsp_jpa`）执行 Spring AOT + GraalVM
+#   `nativeCompile`，再将原生机器码可执行文件拷贝进 Google Distroless 极简非 root 容器。
+# - 【调用链路】手动按需构建示例：
+#   docker build -f docker/Dockerfile.native --build-arg APP_MODULE=sp_app_flsp_mybatis \
+#     -t ghcr.io/eneisyou/sp-app-flsp-mybatis:native .
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# 【分区】阶段 1（builder）：GraalVM JDK 25 原生编译阶段
+# ------------------------------------------------------------------------------
+FROM ghcr.io/graalvm/native-image-community:25 AS builder
+
+# 【作用与原理】指定要原生编译的静态总装模块：`sp_app_flsp_mybatis` 或 `sp_app_flsp_jpa`
+ARG APP_MODULE=sp_app_flsp_mybatis
+
+WORKDIR /workspace
+
+# `COPY gradle ./gradle` 同时包含 `gradle/libs.versions.toml` 与 `gradle/build-logic/`
+COPY gradlew settings.gradle.kts build.gradle.kts gradle.properties lombok.config ./
+COPY gradle ./gradle
+COPY config ./config
+
+COPY ja_lib_common ./ja_lib_common
+COPY sp_lib_config ./sp_lib_config
+COPY sp_svc_resume_jpa ./sp_svc_resume_jpa
+COPY sp_svc_resume_mybatis ./sp_svc_resume_mybatis
+COPY sp_svc_visitor_jpa ./sp_svc_visitor_jpa
+COPY sp_svc_visitor_mybatis ./sp_svc_visitor_mybatis
+COPY sp_svc_twin_r4j ./sp_svc_twin_r4j
+COPY sp_svc_twin_vt ./sp_svc_twin_vt
+COPY sp_svc_admin_vendor ./sp_svc_admin_vendor
+COPY sp_svc_admin_vanilla ./sp_svc_admin_vanilla
+COPY sp_app_flsp_mybatis ./sp_app_flsp_mybatis
+COPY sp_app_flsp_jpa ./sp_app_flsp_jpa
+
+RUN chmod +x ./gradlew \
+    && ./gradlew :${APP_MODULE}:nativeCompile -x test --no-daemon \
+    && cp ${APP_MODULE}/build/native/nativeCompile/${APP_MODULE} /workspace/app-native
+
+# ------------------------------------------------------------------------------
+# 【分区】阶段 2（runtime）：Google Distroless 极简非 root 运行时
+# ------------------------------------------------------------------------------
+FROM gcr.io/distroless/base-debian12:nonroot
+
+WORKDIR /app
+
+COPY --from=builder /workspace/app-native /app/app-native
+
+USER nonroot:nonroot
+
+ENV PORT=8080
+EXPOSE 8080
+
+ENTRYPOINT ["/app/app-native"]

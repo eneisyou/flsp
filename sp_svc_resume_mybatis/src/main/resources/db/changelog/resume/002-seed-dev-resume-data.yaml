@@ -1,0 +1,141 @@
+# ==============================================================================
+# 【文件定位】Liquibase 变更集 002：简历域开发环境示例数据（仅 context=dev 生效）
+# ==============================================================================
+databaseChangeLog:
+  - logicalFilePath: db/changelog/resume/002-seed-dev-resume-data.yaml
+  - changeSet:
+      id: 002-seed-dev-resume-data
+      author: eneisyou
+      logicalFilePath: db/changelog/resume/002-seed-dev-resume-data.yaml
+      context: dev
+      comment: 仅在 dev 环境写入 resume Schema 示例数据（生产传 LIQUIBASE_CONTEXTS=prod 自动跳过）
+      changes:
+        - insert:
+            schemaName: resume
+            tableName: t_profile
+            columns:
+              - column: { name: full_name, value: "Eneisyou" }
+              - column: { name: headline, value: "Full-Stack Engineer · Java 25 / Spring Boot 4 / Flutter" }
+              - column: { name: bio, value: "专注日本 SIer 模块化单体与云原生架构、跨端 Flutter 3D 交互体验与 Spring AI 工程落地的全栈开发者。" }
+              - column: { name: location, value: "Tokyo / Remote" }
+              - column: { name: email, value: "hello@eneisyou.me" }
+              - column: { name: github_url, value: "https://github.com/eneisyou/flsp" }
+              - column: { name: avatar_model_url, value: "assets/models/avatar.glb" }
+              - column: { name: open_to_work, valueBoolean: true }
+        - insert:
+            schemaName: resume
+            tableName: t_experience
+            columns:
+              - column: { name: period, value: "2018 - 2022" }
+              - column: { name: organization, value: "计算机科学与技术 · 本科" }
+              - column: { name: role, value: "软件工程与分布式系统方向" }
+              - column: { name: icon, value: "school" }
+              - column: { name: highlights_csv, value: "系统学习数据结构、操作系统与计算机网络|主导校园开源社区与跨端工具开发" }
+              - column: { name: camera_preset, value: "closeup_left" }
+              - column: { name: display_order, valueNumeric: 1 }
+        - insert:
+            schemaName: resume
+            tableName: t_experience
+            columns:
+              - column: { name: period, value: "2022 - 2024" }
+              - column: { name: organization, value: "云原生后端研发团队" }
+              - column: { name: role, value: "Java 后端与架构工程师" }
+              - column: { name: icon, value: "cloud" }
+              - column: { name: highlights_csv, value: "负责高并发订单与内容平台演进，引入 Redis 缓存与 Serverless 异步事件解耦|推动 Liquibase 版本化迁移与 Testcontainers 自动化集成测试落地" }
+              - column: { name: camera_preset, value: "closeup_right" }
+              - column: { name: display_order, valueNumeric: 2 }
+        - insert:
+            schemaName: resume
+            tableName: t_experience
+            columns:
+              - column: { name: period, value: "2024 - 至今" }
+              - column: { name: organization, value: "全栈与 AI 工程实践" }
+              - column: { name: role, value: "Java 25 + Flutter 架构与产品研发" }
+              - column: { name: icon, value: "auto_awesome" }
+              - column: { name: highlights_csv, value: "构建 flsp 双栈 Monorepo 模块化单体与单容器 Serverless 交付流水线|探索 Spring AI 2.0 Tool Calling 与个人数字分身工程实践" }
+              - column: { name: camera_preset, value: "closeup_upward" }
+              - column: { name: display_order, valueNumeric: 3 }
+        - insert:
+            schemaName: resume
+            tableName: t_skill
+            columns:
+              - column: { name: category, value: "Java / Spring" }
+              - column: { name: name, value: "Java 25 & Spring Boot 4" }
+              - column: { name: proficiency, valueNumeric: 92 }
+              - column: { name: summary, value: "模块化单体、虚拟线程、自定义 @AutoConfiguration Starter、Spring Security 7" }
+              - column: { name: display_order, valueNumeric: 1 }
+        - insert:
+            schemaName: resume
+            tableName: t_skill
+            columns:
+              - column: { name: category, value: "Java / Spring" }
+              - column: { name: name, value: "MyBatis & JPA / Liquibase / Redis" }
+              - column: { name: proficiency, valueNumeric: 88 }
+              - column: { name: summary, value: "双持久层选型、多 Schema 版本化迁移、Redis 缓存与分布式 Session 托管" }
+              - column: { name: display_order, valueNumeric: 2 }
+        - insert:
+            schemaName: resume
+            tableName: t_skill
+            columns:
+              - column: { name: category, value: "Flutter / Dart" }
+              - column: { name: name, value: "Flutter Web & 3D 交互动效" }
+              - column: { name: proficiency, valueNumeric: 90 }
+              - column: { name: summary, value: "Pub Workspaces、Riverpod / Bloc / Cubit、Freezed、go_router 局域路由" }
+              - column: { name: display_order, valueNumeric: 3 }
+        - insert:
+            schemaName: resume
+            tableName: t_skill
+            columns:
+              - column: { name: category, value: "Cloud & AI" }
+              - column: { name: name, value: "Serverless 单容器交付 & Spring AI" }
+              - column: { name: proficiency, valueNumeric: 85 }
+              - column: { name: summary, value: "Cloud Run / FC 3.0、托管 PostgreSQL / Redis、Pub/Sub & EventBridge、Tool Calling" }
+              - column: { name: display_order, valueNumeric: 4 }
+        - insert:
+            schemaName: resume
+            tableName: t_project
+            columns:
+              - column: { name: slug, value: "flsp-monorepo" }
+              - column: { name: title, value: "flsp 全栈 3D 叙事作品集平台" }
+              - column: { name: subtitle, value: "Java 25 模块化单体 + Flutter Web 3D 滚轮交互" }
+              - column: { name: category, value: "全栈架构" }
+              - column: { name: summary, value: "平铺式双栈 Monorepo，集成可切换装配的 Spring Boot 4 模块化单体、Thymeleaf SSR 后台、AI 数字分身与 3D 叙事前端。" }
+              - column: { name: content, value: "本项目采用完全对称的公共基座（ja_lib_common / sp_lib_config ↔ da_pkg_common / fl_pkg_widget），后端支持 Gradle 按需装配 MyBatis/JPA、VT/R4J、Vendor/Vanilla 并统一打包为单一 sp-app-flsp 容器镜像；前端基于 Riverpod/Bloc/Cubit 实现四阶段 3D 滚轮正倒放与局域路由。" }
+              - column: { name: tech_stack_csv, value: "Java 25,Spring Boot 4,Modular Monolith,Flutter Web,Liquibase,Redis,Cloud Run" }
+              - column: { name: repo_url, value: "https://github.com/eneisyou/flsp" }
+              - column: { name: demo_url, value: "https://eneisyou.me" }
+              - column: { name: highlight, valueBoolean: true }
+              - column: { name: display_order, valueNumeric: 1 }
+        - insert:
+            schemaName: resume
+            tableName: t_project
+            columns:
+              - column: { name: slug, value: "digital-twin-engine" }
+              - column: { name: title, value: "AI 面试数字分身引擎" }
+              - column: { name: subtitle, value: "Spring AI Tool Calling + 模块契约直调编排" }
+              - column: { name: category, value: "AI 工程" }
+              - column: { name: summary, value: "面向面试官的智能数字分身，支持进程内直调实时简历与访客契约、技术对比分析以及一键代发面试邀约。" }
+              - column: { name: content, value: "通过 ja_lib_common 公开模块契约接口在同进程内聚合简历与访客能力，并配备 Resilience4j 断路器与 Spring 7 原生重试/并发限流确保外部大模型或下游异常时仍能优雅响应。" }
+              - column: { name: tech_stack_csv, value: "Spring AI 2.0,ResumeModuleApi,Resilience4j,Virtual Threads" }
+              - column: { name: repo_url, value: "https://github.com/eneisyou/flsp" }
+              - column: { name: highlight, valueBoolean: true }
+              - column: { name: display_order, valueNumeric: 2 }
+        - insert:
+            schemaName: resume
+            tableName: t_project
+            columns:
+              - column: { name: slug, value: "serverless-native-pipeline" }
+              - column: { name: title, value: "Serverless 单容器双云交付流水线" }
+              - column: { name: subtitle, value: "sp-app-flsp 单镜像 + GCP Cloud Run & 阿里云 FC 3.0" }
+              - column: { name: category, value: "云原生" }
+              - column: { name: summary, value: "基于 Gradle bootBuildImage 与 GitHub Actions 自动构建唯一 linux/amd64 容器镜像并同步部署至双云 Serverless 与托管数据底座。" }
+              - column: { name: content, value: "针对 Serverless 无状态与缩容至 0 特性设计了单连接池多 Schema 托管数据库、Redis Session 外置托管以及通过双云事件总线完成访客邀约可靠异步回调的完整工程方案。" }
+              - column: { name: tech_stack_csv, value: "Buildpacks,Gradle 9,GitHub Actions,Cloud Run,FC 3.0,PostgreSQL" }
+              - column: { name: repo_url, value: "https://github.com/eneisyou/flsp" }
+              - column: { name: highlight, valueBoolean: false }
+              - column: { name: display_order, valueNumeric: 3 }
+      rollback:
+        - delete: { schemaName: resume, tableName: t_project }
+        - delete: { schemaName: resume, tableName: t_skill }
+        - delete: { schemaName: resume, tableName: t_experience }
+        - delete: { schemaName: resume, tableName: t_profile }

@@ -13,7 +13,7 @@ import java.util.Optional;
 
 /// 【文件定位】履历时间线 MyBatis 4.0.1 数据访问接口（sp_svc_resume_mybatis/.../mapper/ExperienceMapper.java）
 ///
-/// - 所属层级：简历业务微服务（纯 MyBatis 实现） -> 数据访问（Mapper）层（操作表 `t_experience`）。
+/// - 所属层级：简历业务域模块（纯 MyBatis 默认主线） -> 数据访问（Mapper）层（操作表 `resume.t_experience`）。
 /// - 【作用与原理】
 ///   通过显式标准 SQL 按排序权重和主键升序查询履历节点，并提供按主键查询、新增和删除功能。
 /// - 【依赖来源】
@@ -40,7 +40,7 @@ public interface ExperienceMapper {
     @Select("""
             SELECT id, period, organization, role, icon,
                    highlights_csv, camera_preset, display_order
-            FROM t_experience
+            FROM resume.t_experience
             ORDER BY display_order ASC, id ASC
             """)
     List<ExperienceEntity> findAllOrdered();
@@ -52,7 +52,7 @@ public interface ExperienceMapper {
     @Select("""
             SELECT id, period, organization, role, icon,
                    highlights_csv, camera_preset, display_order
-            FROM t_experience
+            FROM resume.t_experience
             WHERE id = #{id}
             """)
     // 【注解】@Param("id")（MyBatis 参数命名注解）：明确指定参数名称为 `"id"`，供 SQL 中的 `#{id}` 准确匹配；
@@ -64,7 +64,7 @@ public interface ExperienceMapper {
     /// 因此入参必须是普通可变实体类，不能是不可变的 Java `record`。
     // 【注解】@Insert（MyBatis 插入注解）：声明插入语句，全部字段使用 `#{属性名}` 预编译传参，返回数据库受影响的行数。
     @Insert("""
-            INSERT INTO t_experience (
+            INSERT INTO resume.t_experience (
                 period, organization, role, icon, highlights_csv, camera_preset, display_order
             ) VALUES (
                 #{period}, #{organization}, #{role}, #{icon}, #{highlightsCsv}, #{cameraPreset}, #{displayOrder}
@@ -77,7 +77,7 @@ public interface ExperienceMapper {
 
     /// 【作用与原理】按主键删除单条履历记录，返回实际删除的行数，方便调用方判断目标是否存在。
     // 【注解】@Delete（MyBatis 删除注解）：声明按主键删除单条记录的预编译 SQL 语句。
-    @Delete("DELETE FROM t_experience WHERE id = #{id}")
+    @Delete("DELETE FROM resume.t_experience WHERE id = #{id}")
     // 【注解】@Param("id")（MyBatis 参数命名注解）：将待删除的主键命名为 `"id"`，对应 SQL 中的 `#{id}`。
     int deleteById(@Param("id") Long id);
 }

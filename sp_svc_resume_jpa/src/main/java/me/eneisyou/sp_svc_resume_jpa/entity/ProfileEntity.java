@@ -41,8 +41,8 @@ import java.time.Instant;
 @ToString
 // 【注解】@Entity（来自 Jakarta Persistence）：声明本类是受 JPA / Hibernate 管理的数据库实体，启动时会接受 `spring.jpa.hibernate.ddl-auto=validate` 的表结构一致性校验。
 @Entity
-// 【注解】@Table(name = "t_profile")（来自 Jakarta Persistence）：显式指定对应的物理表名为 `t_profile`，避免 Hibernate 默认按类名推导出 `profile_entity` 而与 Liquibase 建表脚本对不上。
-@Table(name = "t_profile")
+// 【注解】@Table(name = "t_profile", schema = "resume")（来自 Jakarta Persistence）：显式指定物理表名与所属 Schema，支撑模块化单体单连接池下的多 Schema 隔离。
+@Table(name = "t_profile", schema = "resume")
 public class ProfileEntity {
 
     // =========================================================================

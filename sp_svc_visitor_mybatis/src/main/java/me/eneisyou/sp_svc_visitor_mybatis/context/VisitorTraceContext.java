@@ -4,7 +4,7 @@ import java.util.UUID;
 
 /// 【文件定位】Java 25 [ScopedValue] 全链路追踪上下文工具类（sp_svc_visitor_mybatis/.../context/VisitorTraceContext.java）
 ///
-/// - 所属层级：访客互动微服务（MyBatis 版）-> 请求上下文工具层。
+/// - 所属层级：访客互动域模块（纯 MyBatis 默认主线） -> 请求上下文工具层。
 /// - 【作用与原理】
 ///   在 HTTP 请求进入 `VisitorController#submitMessage` 时，将本次请求的只读追踪编号 `traceId` 存入 [#TRACE_ID] 作用域中；
 ///   作用域内的下游方法（`VisitorService`、独立审计子事务 `VisitorAuditManager` 以及事件对象构造）都可以随时调用

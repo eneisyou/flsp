@@ -7,7 +7,7 @@ import lombok.NoArgsConstructor;
 
 /// 【文件定位】技能条目 MyBatis 实体类（sp_svc_resume_mybatis/.../entity/SkillEntity.java）
 ///
-/// - 所属层级：简历业务微服务（纯 MyBatis 实现） -> 数据库持久化实体层（对应表 `resume.t_skill`）。
+/// - 所属层级：简历业务域模块（纯 MyBatis 默认主线） -> 数据库持久化实体层（对应表 `resume.t_skill`）。
 /// - 【作用与原理】
 ///   映射 `t_skill` 表的每一行记录，供 `SkillMapper` 执行查询、插入、动态更新以及 `GROUP BY` 分类统计。
 /// - 【调用链路】

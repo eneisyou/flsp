@@ -1,0 +1,34 @@
+# ==============================================================================
+# 【文件定位】MyBatis 路线模块化单体零容器单测配置（sp_app_flsp_mybatis/src/test/resources/application-test.yaml）
+# ------------------------------------------------------------------------------
+# - 【作用与原理】供 `MybatisMonolithWiringTest` 在零 Docker 环境下秒级运行：
+#   使用 H2 PostgreSQL 兼容模式执行双 Schema Liquibase 迁移，并切回内存缓存、禁用外部 Redis 依赖。
+# ==============================================================================
+spring:
+  datasource:
+    url: jdbc:h2:mem:flsp_mybatis_test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+  liquibase:
+    contexts: dev
+  cache:
+    type: simple
+  autoconfigure:
+    exclude:
+      - org.springframework.boot.session.data.redis.autoconfigure.RedisSessionAutoConfiguration
+      - org.springframework.boot.session.autoconfigure.SessionAutoConfiguration
+
+me:
+  eneisyou:
+    sp-svc-twin:
+      redis-enabled: false
+    sp-lib-config:
+      messaging:
+        provider: local
+        push-token: test-mybatis-push-token
+
+management:
+  health:
+    redis:
+      enabled: false

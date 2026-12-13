@@ -1,10 +1,11 @@
 # ==============================================================================
 # 【文件定位】Gradle 9 全后端统一版本目录（gradle/libs.versions.toml）
 # ------------------------------------------------------------------------------
-# - 所属层级：仓库根目录 -> 后端 10 个模块的唯一依赖版本清单。
+# - 所属层级：仓库根目录 -> 后端全部 12 个 Gradle 模块与 `gradle/build-logic` 的唯一依赖版本清单。
 # - 【作用与原理】
-#   集中记录全部 10 个后端模块（2 个公共库 + 8 个微服务）用到的所有第三方库坐标、版本号和 Gradle 插件版本，
-#   防止不同微服务各自写版本号导致依赖冲突。
+#   集中记录全部 12 个后端模块（2 个公共库 + 8 个 `sp_svc_*` 业务域实现库 + 2 个静态单体总装入口
+#   `sp_app_flsp_mybatis` & `sp_app_flsp_jpa`）以及 `gradle/build-logic` 5 张功能卡用到的全部版本号，
+#   防止不同模块各自写版本号导致依赖冲突。
 # - 【调用链路】
 #   * Gradle 会自动识别固定路径 `gradle/libs.versions.toml`，无需在 `settings.gradle.kts` 手动登记；
 #   * 根目录与各个子模块的 `build.gradle.kts` 都通过类型安全的 `libs.xxx` 访问器引用这里定义的条目，
@@ -23,7 +24,8 @@ graalvmNative = "0.11.1"     # GraalVM Native Build Tools 插件（驱动 Spring
 lombok = "1.18.40"           # 编译期代码生成器（已完整支持 JDK 25 字节码）
 jacksonAnnotations = "2.20"  # 纯注解定义包，专供 ja_lib_common 贴 @JsonProperty / @JsonInclude（不带 Spring 依赖）
 jakartaValidation = "3.1.1"  # Jakarta 参数校验规范 API（只含 @Min/@Max/@NotBlank 等注解，不含具体校验实现）
-springdoc = "3.0.0"          # OpenAPI 3 / Swagger UI（3.x 起原生适配 Spring Boot 4 与 Spring Framework 7）
+springdoc = "3.0.0"          # OpenAPI 3 / Swagger UI（3.x 起原生适配 Spring Boot 4 与 Spring Framework 7，仅由双单体入口引入）
+swaggerAnnotations = "2.2.38" # OpenAPI 3 轻量纯注解包（与 springdoc 3.0.0 传递版本严格对齐，专供 6 个 REST 业务库贴 @Tag/@Operation）
 thymeleafLayout = "3.4.0"    # Thymeleaf 页面布局继承方言（供 sp_svc_admin_vendor / sp_svc_admin_vanilla 使用）
 mybatisSpringBoot = "4.0.1"  # MyBatis Spring Boot 4 官方适配版（供 sp_svc_resume_mybatis 与 sp_svc_visitor_mybatis 使用）
 resilience4j = "2.4.0"       # Resilience4j Spring Boot 4 原生 Starter（供 sp_svc_twin_r4j 四件套与 sp_svc_twin_vt 熔断使用）
@@ -53,8 +55,8 @@ jakarta-validation-api = { module = "jakarta.validation:jakarta.validation-api",
 #   - 旧 `spring-boot-starter-web`  → 新 `spring-boot-starter-webmvc`
 #   - 旧 `spring-boot-starter-aop`  → 新 `spring-boot-starter-aspectj`
 #   - Liquibase 独立成 `spring-boot-starter-liquibase`
-#   - 跨云异步事件通信已迁移为六边形端口 + CloudEvents 1.0 + Spring 7 `RestClient`（GCP Pub/Sub ↔ 阿里云 EventBridge），
-#     不再引入重型长连接消息代理客户端，确保与 Cloud Run / SAE 2.0 Web 缩零 Serverless 模型完全契合。
+#   - 跨云异步事件通信采用六边形端口 + CloudEvents 1.0 + Spring 7 `RestClient`（GCP Pub/Sub ↔ 阿里云 EventBridge），
+#     仅用于访客邀约慢外部 I/O 异步回调，不引入重型长连接消息代理客户端，确保与 Cloud Run / 阿里云 FC 3.0 缩零 Serverless 模型完全契合。
 spring-boot-starter-webmvc = { module = "org.springframework.boot:spring-boot-starter-webmvc" }
 spring-boot-starter-validation = { module = "org.springframework.boot:spring-boot-starter-validation" }
 spring-boot-starter-aspectj = { module = "org.springframework.boot:spring-boot-starter-aspectj" }
@@ -73,6 +75,7 @@ postgresql = { module = "org.postgresql:postgresql" }                         # 
 h2 = { module = "com.h2database:h2" }                                         # 单元测试与切片测试用内存数据库（开启 PostgreSQL 兼容模式）
 lombok = { module = "org.projectlombok:lombok", version.ref = "lombok" }      # 编译期样板代码生成器（运行期零开销）
 springdoc-openapi-webmvc = { module = "org.springdoc:springdoc-openapi-starter-webmvc-ui", version.ref = "springdoc" }
+swagger-annotations-jakarta = { module = "io.swagger.core.v3:swagger-annotations-jakarta", version.ref = "swaggerAnnotations" }
 thymeleaf-layout-dialect = { module = "nz.net.ultraq.thymeleaf:thymeleaf-layout-dialect", version.ref = "thymeleafLayout" }
 thymeleaf-extras-springsecurity = { module = "org.thymeleaf.extras:thymeleaf-extras-springsecurity6" }
 # 【对比学习】MyBatis 4.0.1：专供 `sp_svc_resume_mybatis` 与 `sp_svc_visitor_mybatis`，与对应 JPA 版模块 1:1 对照
@@ -99,7 +102,7 @@ junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher
 
 # ==============================================================================
 # 【分区】三、Gradle 外部插件版本清单（[plugins]）
-# 【作用与原理】供根目录 `build.gradle.kts` 中的 `plugins { alias(libs.plugins.xxx) apply false }` 引用。
+# 【作用与原理】供 `gradle/build-logic/build.gradle.kts` 通过 `pluginDep(libs.plugins.xxx)` 统一转换加载，实现唯一版本源。
 # ==============================================================================
 [plugins]
 spring-boot = { id = "org.springframework.boot", version.ref = "springBoot" }

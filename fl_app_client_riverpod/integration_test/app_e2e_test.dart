@@ -3,16 +3,16 @@
 // -----------------------------------------------------------------------------
 // - 所属层级：前端系统测试层（ST / E2E），基于 Flutter 官方 `integration_test` 包（兼容 Web、iOS、Android）。
 // - 【作用与原理】
-//   针对真实运行的后端容器栈（`sp_svc_resume`、`sp_svc_visitor`、`sp_svc_twin`）执行核心全栈用户主链路验收：
+//   针对真实运行的模块化单体容器（`sp-app-flsp-mybatis` 或 `sp-app-flsp-jpa`，统一监听 `http://localhost:8080`）执行核心全栈用户主链路验收：
 //   1. 通过顶栏跨端 `FlspTestKeys` 导航到「01 精选项目」，打开 `flsp-monorepo` 局域详情页、点击点赞并返回；
 //   2. 导航到「03 访客留言与邀约」，填写并提交留言，严格断言底部出现真实后端确认语
 //      `VisitorRepository.remoteSubmitFeedback`，同时禁止出现离线演示降级文案，杜绝“后端没连上却假绿通过”；
-//   3. 点击顶栏「AI 分身」按钮，输入架构问题并发送，严格断言回复气泡包含真实远端工具标识
-//      `@Tool resume_http_client.get_bundle`。
+//   3. 点击顶栏「AI 分身」按钮，输入架构问题并发送，严格断言回复气泡包含真实远端进程内工具标识
+//      `@Tool resume_module_api.get_bundle`。
 // - 【调用链路】
-//   * CD Stage 3 与本地 Web Chrome 验收：
+//   * `sit.yaml` Stage 3 与本地 Web Chrome 验收：
 //     `chromedriver --port=4444 &`
-//     `flutter drive --driver=test_driver/integration_test.dart --target=integration_test/app_e2e_test.dart -d web-server --browser-name=chrome --headless --dart-define=RESUME_API_BASE_URL=http://localhost:8081 --dart-define=VISITOR_API_BASE_URL=http://localhost:8082 --dart-define=TWIN_API_BASE_URL=http://localhost:8083`
+//     `flutter drive --driver=test_driver/integration_test.dart --target=integration_test/app_e2e_test.dart -d web-server --browser-name=chrome --headless --dart-define=API_BASE_URL=http://localhost:8080`
 //   * 未来移动端真机/模拟器验收：
 //     `flutter test integration_test/app_e2e_test.dart -d <ios_or_android_device_id>`
 // =============================================================================
@@ -98,12 +98,12 @@ void main() {
       await _pumpUntilFound(tester, find.byKey(FlspTestKeys.twinInputField));
       await tester.enterText(
         find.byKey(FlspTestKeys.twinInputField),
-        '请介绍一下 flsp 的双云微服务架构',
+        '请介绍一下 flsp 的双云模块化单体架构',
       );
       await tester.tap(find.byKey(FlspTestKeys.twinSendButton));
       await _pumpUntilFound(
         tester,
-        find.text('@Tool resume_http_client.get_bundle'),
+        find.text('@Tool resume_module_api.get_bundle'),
       );
     },
   );

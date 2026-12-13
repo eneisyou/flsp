@@ -1,5 +1,7 @@
 package me.eneisyou.sp_svc_twin_vt;
 
+import me.eneisyou.ja_lib_common.api.ResumeModuleApi;
+import me.eneisyou.ja_lib_common.api.VisitorModuleApi;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ExperienceDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ProfileDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ProjectDto;
@@ -7,10 +9,7 @@ import me.eneisyou.ja_lib_common.dto.ResumeContracts.ResumeBundleDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.SkillDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.TwinChatResponseDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.VisitorMessageDto;
-import me.eneisyou.ja_lib_common.model.ApiResponse;
 import me.eneisyou.sp_svc_twin_vt.ai.TwinResumeAiTools;
-import me.eneisyou.sp_svc_twin_vt.client.ResumeHttpClient;
-import me.eneisyou.sp_svc_twin_vt.client.VisitorHttpClient;
 import me.eneisyou.sp_svc_twin_vt.context.TwinTraceContext;
 import me.eneisyou.sp_svc_twin_vt.dto.TwinChatRequest;
 import me.eneisyou.sp_svc_twin_vt.manager.TwinSessionManager;
@@ -46,9 +45,9 @@ import static org.mockito.Mockito.when;
 ///   直接通过构造器手工组装被测服务与替身对象，快速验证 5 条核心业务路径：
 ///   1. 在线问答并在 Java 25 [ScopedValue] 作用域中将 `traceId` 无参数写入 [TwinSessionManager] 快照；
 ///   2. 开启 Redis 时通过 [StringRedisTemplate] + Jackson 3 [JsonMapper] 写入规范键 `twin:session:<id>`、JSON（含 `lastTraceId`）及 30 分钟过期时间；
-///   3. 识别面试邀约意图时调用 [VisitorHttpClient] 提交记录；
+///   3. 识别面试邀约意图时调用 [VisitorModuleApi] 提交记录；
 ///   4. Spring AI 2.0 [TwinResumeAiTools] 工具方法输出正确的简历摘要与关键词项目检索结果；
-///   5. 访客微服务不可达时面试邀约平滑降级为候选人邮箱指引。
+///   5. 访客模块不可达或抛异常时面试邀约平滑降级为候选人邮箱指引。
 /// - 【对比学习】
 ///   本类专注纯业务规则、`ScopedValue` 读写与 JSON 序列化正确性；
 ///   同目录下的 [TwinVtResilienceIntegrationTest] 则负责启动完整 Spring Boot 4 容器，
@@ -62,13 +61,13 @@ class TwinVtChatServiceTest {
     // 【分区】Mockito 替身对象与被测服务实例初始化
     // =========================================================================
 
-    // 【注解】@Mock（来自 Mockito）：为简历微服务 HTTP 客户端生成替身对象，使单元测试完全不依赖外部 8081 端口。
+    // 【注解】@Mock（来自 Mockito）：为简历模块公开契约生成替身对象。
     @Mock
-    private ResumeHttpClient resumeHttpClient;
+    private ResumeModuleApi resumeModuleApi;
 
-    // 【注解】@Mock（来自 Mockito）：为访客微服务 HTTP 客户端生成替身对象，方便精准模拟邀约成功和离线异常。
+    // 【注解】@Mock（来自 Mockito）：为访客模块公开契约生成替身对象，方便模拟邀约成功和异常降级。
     @Mock
-    private VisitorHttpClient visitorHttpClient;
+    private VisitorModuleApi visitorModuleApi;
 
     private TwinKnowledgeService knowledgeService;
     private TwinSessionManager sessionManager;
@@ -78,10 +77,10 @@ class TwinVtChatServiceTest {
     // 【注解】@BeforeEach（来自 JUnit 5）：在每个 `@Test` 方法执行前重新构造干净的被测对象图，保证用例之间彻底隔离。
     @BeforeEach
     void setUp() {
-        knowledgeService = new TwinKnowledgeService(resumeHttpClient);
+        knowledgeService = new TwinKnowledgeService(resumeModuleApi);
         sessionManager = new TwinSessionManager(null, false);
-        resumeAiTools = new TwinResumeAiTools(knowledgeService, visitorHttpClient);
-        twinChatService = new TwinChatService(knowledgeService, visitorHttpClient, sessionManager, resumeAiTools, null);
+        resumeAiTools = new TwinResumeAiTools(knowledgeService, visitorModuleApi);
+        twinChatService = new TwinChatService(knowledgeService, visitorModuleApi, sessionManager, resumeAiTools, null);
     }
 
     // =========================================================================
@@ -93,7 +92,7 @@ class TwinVtChatServiceTest {
     // 【注解】@DisplayName（来自 JUnit 5）：在测试报告中展示清晰的中文标题，说明本用例验证在线问答与 ScopedValue 链路记录。
     @DisplayName("在线模式应拉取实时简历作答，并通过 JDK 25 ScopedValue 将 traceId 写入会话快照")
     void shouldAnswerInLiveModeAndCaptureScopedValueTraceId() throws Exception {
-        when(resumeHttpClient.getBundle()).thenReturn(ApiResponse.ok(sampleBundle()));
+        when(resumeModuleApi.getBundle()).thenReturn(sampleBundle());
 
         TwinChatResponseDto response = ScopedValue.where(TwinTraceContext.TRACE_ID, "vt-unit-001")
                 .call(() -> twinChatService.chat(
@@ -143,16 +142,16 @@ class TwinVtChatServiceTest {
         assertThat(restored.updatedAt()).isNotNull();
     }
 
-    // 【注解】@Test（来自 JUnit 5）：验证识别面试邀约意图后会调用 `VisitorHttpClient` 并记录对应工具标识。
+    // 【注解】@Test（来自 JUnit 5）：验证识别面试邀约意图后会经 `VisitorModuleApi` 提交邀约并记录对应工具标识。
     @Test
-    // 【注解】@DisplayName（来自 JUnit 5）：说明本用例验收在线模式下跨服务派发面试邀约的正常路径。
-    @DisplayName("在线模式提交面试邀约应调用 VisitorHttpClient 并记录工具链")
+    // 【注解】@DisplayName（来自 JUnit 5）：说明本用例验收在线模式下跨模块进程内派发面试邀约的正常路径。
+    @DisplayName("在线模式提交面试邀约应调用 VisitorModuleApi 并记录工具链")
     void shouldDispatchInterviewInviteInLiveMode() {
-        when(resumeHttpClient.getBundle()).thenReturn(ApiResponse.ok(sampleBundle()));
-        when(visitorHttpClient.submitMessage(any())).thenReturn(ApiResponse.ok(
+        when(resumeModuleApi.getBundle()).thenReturn(sampleBundle());
+        when(visitorModuleApi.submitMessage(any(), any())).thenReturn(
                 new VisitorMessageDto(10L, "HR Alice", "Acme", "Interviewer", "alice@acme.dev",
                         "INTERVIEW_INVITE", "约个面试", false, Instant.now())
-        ));
+        );
 
         TwinChatResponseDto response = twinChatService.chat(
                 new TwinChatRequest("想邀请你参加技术面试", "HR Alice", "Acme", "alice@acme.dev")
@@ -164,7 +163,7 @@ class TwinVtChatServiceTest {
                 TwinChatService.TOOL_SUBMIT_INVITE
         );
         assertThat(response.answer()).contains("HR Alice");
-        verify(visitorHttpClient).submitMessage(any());
+        verify(visitorModuleApi).submitMessage(any(), any());
     }
 
     // 【注解】@Test（来自 JUnit 5）：验证 Spring AI 2.0 `@Tool` 工具集能返回正确的候选人摘要与关键词匹配项目。
@@ -172,7 +171,7 @@ class TwinVtChatServiceTest {
     // 【注解】@DisplayName（来自 JUnit 5）：说明本用例验收 Spring AI 2.0 工具集的摘要查询与关键词检索能力。
     @DisplayName("Spring AI 2.0 @Tool 工具集应正确返回结构化简历摘要与关键词项目检索结果")
     void shouldExecuteSpringAiToolsCorrectly() {
-        when(resumeHttpClient.getBundle()).thenReturn(ApiResponse.ok(sampleBundle()));
+        when(resumeModuleApi.getBundle()).thenReturn(sampleBundle());
 
         String summary = resumeAiTools.queryResumeProfileSummary();
         String projects = resumeAiTools.searchPortfolioProjects("Flutter");
@@ -181,13 +180,13 @@ class TwinVtChatServiceTest {
         assertThat(projects).contains("flsp 实时测试项目");
     }
 
-    // 【注解】@Test（来自 JUnit 5）：验证下游访客微服务不可达时，面试邀约自动降级为候选人邮箱联系指引。
+    // 【注解】@Test（来自 JUnit 5）：验证下游访客模块异常时，面试邀约自动降级为候选人邮箱联系指引。
     @Test
-    // 【注解】@DisplayName（来自 JUnit 5）：说明本用例验收访客服务离线时的优雅邮箱指引降级分支。
-    @DisplayName("访客服务离线时提交面试邀约应优雅降级为邮箱指引")
+    // 【注解】@DisplayName（来自 JUnit 5）：说明本用例验收访客模块异常时的优雅邮箱指引降级分支。
+    @DisplayName("访客模块异常时提交面试邀约应优雅降级为邮箱指引")
     void shouldFallbackWhenVisitorServiceOffline() {
-        when(resumeHttpClient.getBundle()).thenReturn(ApiResponse.ok(sampleBundle()));
-        when(visitorHttpClient.submitMessage(any())).thenThrow(new RuntimeException("Service unavailable"));
+        when(resumeModuleApi.getBundle()).thenReturn(sampleBundle());
+        when(visitorModuleApi.submitMessage(any(), any())).thenThrow(new RuntimeException("Service unavailable"));
 
         TwinChatResponseDto response = twinChatService.chat(new TwinChatRequest("我想发送面试邀约"));
 

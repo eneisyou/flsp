@@ -18,7 +18,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /// 【文件定位】纯 MyBatis 4.0.1 版 MockMvc Web 接口集成测试（sp_svc_resume_mybatis/.../ResumeMybatisControllerTest.java）
 ///
-/// - 所属层级：简历业务微服务（纯 MyBatis 实现） -> Web 接口自动化测试层。
+/// - 所属层级：简历业务域模块（纯 MyBatis 默认主线） -> Web 接口自动化测试层。
 /// - 【作用与原理】
 ///   在内存中模拟真实 HTTP 请求，贯通验证路由分发、`@Valid` 参数校验、`ResumeController`、
 ///   `ResumeMybatisService`、4 个 MyBatis `@Mapper`、H2 内存库以及 `GlobalExceptionHandler` 统一错误包装。

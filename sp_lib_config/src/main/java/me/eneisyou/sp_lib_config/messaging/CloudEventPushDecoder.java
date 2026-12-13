@@ -16,7 +16,7 @@ import java.util.Map;
 ///
 /// - 所属层级：后端基础设施公共库 -> 六边形架构「入站协议适配层（Inbound Adapter）」。
 /// - 【作用与原理】
-///   在双云 Serverless 架构中，下游微服务的内部事件端点（例如 `POST /internal/events/resume-updated`）
+///   在双云 Serverless 架构中，双模块化单体暴露的内部云事件回调端点（如 `POST /internal/events/visitor-invite`）
 ///   可能会收到 3 种不同外层包装的 HTTP POST 请求体；本解码器把它们全部透明地还原成统一的 [CloudEventEnvelope]，
 ///   让下游业务控制器完全不用写 `if (isGcp) ... else if (isAliyun) ...`：
 ///   1. **GCP Pub/Sub Push 格式**：`{"message":{"data":"<Base64编码的CloudEvent JSON>","messageId":"...","attributes":{...}},"subscription":"..."}` ——

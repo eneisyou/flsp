@@ -120,7 +120,7 @@ resource "google_iam_workload_identity_pool_provider" "github" {
 resource "google_service_account" "github_deploy" {
   account_id   = "${var.resource_prefix}-${var.env}-deployer"
   display_name = "GitHub CD Deployer (${var.env})"
-  description  = "仅供 .github/workflows/cd.yaml 推送 GAR 镜像、滚动更新 Cloud Run、同步 GCS 源站并刷新 Cloud CDN。"
+  description  = "仅供 .github/workflows/uat.yaml 推送/清理 GAR 镜像、滚动更新 Cloud Run、同步 GCS 源站并刷新 Cloud CDN。"
 
   depends_on = [google_project_service.enabled_apis]
 }
@@ -154,7 +154,7 @@ resource "google_project_iam_member" "deployer_permissions" {
 resource "google_service_account" "cloud_run_runtime" {
   account_id   = "${var.resource_prefix}-${var.env}-runtime"
   display_name = "Cloud Run Services Runtime (${var.env})"
-  description  = "全部微服务在 Cloud Run 运行时使用的最小权限身份，仅授予 Pub/Sub 发布与 Secret 读取权限。"
+  description  = "MyBatis 路线模块化单体 sp-app-flsp-mybatis 在 Cloud Run 运行时使用的最小权限身份，仅授予 Pub/Sub 发布与 Secret 读取权限。"
 
   depends_on = [google_project_service.enabled_apis]
 }

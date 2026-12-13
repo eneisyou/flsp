@@ -3,23 +3,21 @@
 // -----------------------------------------------------------------------------
 // - 所属层级：前端 Data 层 -> 远程请求层（client/），与本地离线数据源 `local/` 相对。
 // - 【作用与原理】
-//   本类基于纯 Dart 的 Dio 5 封装了前端对全部 3 组后端微服务的 HTTP 请求，同时集中完成：
-//   1. 拼接正确的服务地址与接口路径；
+//   本类基于纯 Dart 的 Dio 5 封装了前端对模块化单体后端（`sp_app_flsp_mybatis` / `sp_app_flsp_jpa`，本地默认监听 `http://localhost:8080`）
+//   三大业务接口域（简历、访客、AI 数字分身）的 HTTP 请求，同时集中完成：
+//   1. 拼接统一服务地址（`apiBaseUrl`，仍向下兼容单独覆盖某模块地址）与接口路径；
 //   2. 统一解包后端最外层的 `ApiResponse<T>` 返回格式并核对 `code == 200`；
 //   3. 把所有网络超时、断网、HTTP 4xx/5xx 统一翻译成强类型的 `ApiException` 抛给上层仓储。
 //   注意：本类只管“老老实实发请求和报错误”，绝不在里面掺杂断网假数据逻辑（那属于 `repository/` 的职责）。
 // - 【依赖来源】
 //   本类自身定义在纯 Dart 包 `da_pkg_common` 里，它的全局唯一实例分别由 3 个前端应用创建并注入给三大仓储：
-//   * 在 `fl_app_client_bloc/lib/di/injection.dart` 中由 `NetworkModule.apiClient(...)` 创建并注册为 `@lazySingleton`；
-//   * 在 `fl_app_client_cubit/lib/di/injection.dart` 中由 `NetworkModule.apiClient(...)` 创建并注册为 `@lazySingleton`；
+//   * 在 `fl_app_client_bloc/lib/di/injection.dart` 中由 `DataDependencyModule.apiClient(...)` 创建并注册为 `@lazySingleton`；
+//   * 在 `fl_app_client_cubit/lib/di/injection.dart` 中由 `DataDependencyModule.apiClient(...)` 创建并注册为 `@lazySingleton`；
 //   * 在 `fl_app_client_riverpod/lib/providers/data_providers.dart` 中由 `flspApiClientProvider` 创建并常驻缓存。
 // - 【调用链路】
 //   * 上游调用方：`ResumeRepository`、`VisitorRepository`、`TwinRepository`；
-//   * 下游目标后端：
-//     - 简历服务：`sp_svc_resume_jpa`（8081）或 `sp_svc_resume_mybatis`（8181）；
-//     - 访客服务：`sp_svc_visitor_jpa`（8082）或 `sp_svc_visitor_mybatis`（8182）；
-//     - 数字分身：`sp_svc_twin_r4j`（8083）或 `sp_svc_twin_vt`（8183）。
-//   * 浏览器跨域放行由后端公共库 `sp_lib_config/.../WebCommonAutoConfiguration.java` 统一配置。
+//   * 下游目标后端：统一对接双模块化单体（`sp_app_flsp_mybatis` 或 `sp_app_flsp_jpa`，默认端口 `8080`，聚合 `/api/v1/resume/**`、`/api/v1/visitor/**`、`/api/v1/twin/**`）；
+//   * 浏览器跨域放行由后端公共库 `sp_lib_config/.../WebCommonAutoConfiguration.java` 与 `MonolithApiSecurityAutoConfiguration.java` 统一配置。
 // =============================================================================
 
 import 'package:dio/dio.dart';
@@ -35,15 +33,20 @@ import '../model/resume_models.dart';
 /// 上层 `Repository` 只需要面对强类型的 `Future<ProjectDto>` 编程；同时在单元测试里，
 /// 只要通过构造器参数传入一个带自定义拦截器的 `Dio`，就能不连真实网络毫秒级测完所有接口解析逻辑。
 class FlspApiClient {
-  /// 创建远程 HTTP 客户端；本地开发默认连接 8081 / 8082 / 8083，上线时由各前端应用的依赖注入配置替换为云端 HTTPS 域名。
+  /// 创建远程 HTTP 客户端；模块化单体本地默认统一连接 `http://localhost:8080`，上线时由各前端应用的依赖注入配置替换为云端单一 HTTPS 域名。
+  /// 若未来需要局部拆分或单测精准打桩，仍可通过可选参数单独覆写某业务域地址。
   FlspApiClient({
-    this.resumeBaseUrl = 'http://localhost:8081',
-    this.visitorBaseUrl = 'http://localhost:8082',
-    this.twinBaseUrl = 'http://localhost:8083',
+    String apiBaseUrl = 'http://localhost:8080',
+    String? resumeBaseUrl,
+    String? visitorBaseUrl,
+    String? twinBaseUrl,
     // 【依赖来源】可选传入自定义 `Dio` 实例：生产代码不传，使用下面默认配置的新 `Dio`；
     // 单元测试（`da_pkg_common_test.dart`）会传入挂了 `_StubHttpClientAdapter` 的 `Dio` 来模拟各种返回和断网。
     Dio? dio,
-  }) : _dio =
+  }) : resumeBaseUrl = resumeBaseUrl ?? apiBaseUrl,
+       visitorBaseUrl = visitorBaseUrl ?? apiBaseUrl,
+       twinBaseUrl = twinBaseUrl ?? apiBaseUrl,
+       _dio =
            dio ??
            Dio(
              BaseOptions(
@@ -60,19 +63,19 @@ class FlspApiClient {
              ),
            );
 
-  /// 简历微服务的基础地址（本地默认 `http://localhost:8081`，可按需改为 `8181` 连接 MyBatis 版本）。
+  /// 简历业务域接口根地址（默认复用统一单体 `apiBaseUrl`，本地默认 `http://localhost:8080`）。
   final String resumeBaseUrl;
 
-  /// 访客互动微服务的基础地址（本地默认 `http://localhost:8082`，可按需改为 `8182` 连接 MyBatis 版本）。
+  /// 访客互动业务域接口根地址（默认复用统一单体 `apiBaseUrl`，本地默认 `http://localhost:8080`）。
   final String visitorBaseUrl;
 
-  /// AI 数字分身微服务的基础地址（本地默认 `http://localhost:8083`，可按需改为 `8183` 连接虚拟线程版本）。
+  /// AI 数字分身业务域接口根地址（默认复用统一单体 `apiBaseUrl`，本地默认 `http://localhost:8080`）。
   final String twinBaseUrl;
 
   /// 内部复用的 Dio 实例，负责维护底层网络连接池与默认超时配置。
   final Dio _dio;
 
-  // 【分区】一、简历与作品集服务接口（对接 `sp_svc_resume_jpa` 8081 / `sp_svc_resume_mybatis` 8181）
+  // 【分区】一、简历与作品集领域接口（`/api/v1/resume/**`，后端由 `sp_svc_resume_mybatis` 或 `sp_svc_resume_jpa` 承载）
 
   /// 一次性拉取首屏完整简历数据（名片 + 履历 + 技能 + 项目），由 `ResumeRepository.loadResumeSnapshot` 调用。
   Future<ResumeBundleDto> fetchResumeBundle() async {
@@ -149,7 +152,7 @@ class FlspApiClient {
     );
   }
 
-  // 【分区】二、访客留言与项目互动统计接口（对接 `sp_svc_visitor_jpa` 8082 / `sp_svc_visitor_mybatis` 8182）
+  // 【分区】二、访客留言与项目互动统计接口（`/api/v1/visitor/**`，后端由 `sp_svc_visitor_mybatis` 或 `sp_svc_visitor_jpa` 承载）
 
   /// 拉取所有已审核通过的公开访客留言（对应后端 `GET /api/v1/visitor/messages`），由 `VisitorRepository.loadInitialData` 调用。
   Future<List<VisitorMessageDto>> fetchVisitorMessages() async {
@@ -208,7 +211,7 @@ class FlspApiClient {
     );
   }
 
-  // 【分区】三、AI 数字分身接口（对接 `sp_svc_twin_r4j` 8083 / `sp_svc_twin_vt` 8183）
+  // 【分区】三、AI 数字分身领域接口（`/api/v1/twin/**`，后端由 `sp_svc_twin_vt` 或 `sp_svc_twin_r4j` 承载）
 
   /// 向后端 AI 数字分身发送一条问题并等待回复（对应后端 `POST /api/v1/twin/chat`），由 `TwinRepository.ask` 调用。
   Future<TwinChatResponseDto> askDigitalTwin({
@@ -320,7 +323,7 @@ class FlspApiClient {
     final friendlyMessage = switch (e.type) {
       DioExceptionType.connectionTimeout ||
       DioExceptionType.sendTimeout ||
-      DioExceptionType.receiveTimeout => '请求超时，请检查后端微服务是否已启动',
+      DioExceptionType.receiveTimeout => '请求超时，请检查后端单体服务是否已启动',
       DioExceptionType.connectionError => '无法连接后端服务，已自动回退至本地演示模式',
       DioExceptionType.cancel => '请求已取消',
       _ => e.message ?? '网络通信异常',

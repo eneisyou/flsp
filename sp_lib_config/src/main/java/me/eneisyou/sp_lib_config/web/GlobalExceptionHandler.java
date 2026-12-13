@@ -20,12 +20,12 @@ import java.util.stream.Collectors;
 ///
 /// - 所属层级：后端基础设施公共库 -> Web 控制层全局异常处理组件。
 /// - 【作用与原理】
-///   当任意微服务的 `@RestController` 链路中抛出业务异常、参数校验异常、JSON 格式解析异常或未预料的系统异常时，
+///   当模块化单体中任意业务模块的 `@RestController` 链路抛出业务异常、参数校验异常、JSON 格式解析异常或未预料的系统异常时，
 ///   Spring MVC 会自动把异常交给本类对应的 `@ExceptionHandler` 方法处理，统一包装成带有准确 HTTP 状态码和
 ///   [ApiResponse] 结构的 JSON 返回给调用方，避免直接把难看的默认报错页面或敏感服务器堆栈暴露出去。
 /// - 【依赖来源】
 ///   本类没有贴 `@Component`，而是由 [me.eneisyou.sp_lib_config.autoconfigure.WebCommonAutoConfiguration#globalExceptionHandler()]
-///   通过 `@Bean` 条件装配进全部 8 个微服务的 Spring 容器。
+///   通过 `@Bean` 条件装配进双单体总装应用（`sp_app_flsp_mybatis` / `sp_app_flsp_jpa`）及各业务模块测试的 Spring 容器。
 /// - 【数据流向】
 ///   Controller / Service 抛出异常 → Spring MVC `DispatcherServlet` 捕获并转交本类 →
 ///   按异常类型匹配最具体的 `@ExceptionHandler` 方法 → 读出请求头 `X-Trace-Id` 并包装成 `ResponseEntity<ApiResponse<Void>>` →
@@ -35,7 +35,7 @@ import java.util.stream.Collectors;
 // 【注解】@RestControllerAdvice(annotations = RestController.class)（来自 Spring MVC）：
 //   全局 REST 异常增强器（等价于 `@ControllerAdvice` + `@ResponseBody`），返回值会自动转为 JSON。
 // 【避坑提醒】这里必须显式写上 `annotations = RestController.class` 限定拦截范围！
-//   因为本仓库里既有返回 JSON 的 REST 微服务（简历、访客、AI 分身），也有返回 Thymeleaf HTML 网页的管理后台
+//   因为同一个单体进程里既有返回 JSON 的 REST 控制器（简历、访客、AI 分身），也有返回 Thymeleaf HTML 网页的管理后台
 //   （`sp_svc_admin_vendor` 和 `sp_svc_admin_vanilla` 用的是普通 `@Controller`）。
 //   如果不做这个限定，管理后台渲染 HTML 页面时一旦出错，也会被本类强行改成返回一串 JSON 文本，破坏后台网页错误提示体验！
 // 【规则级别】《框架强制》 在同一套公共库同时服务 REST 接口和 SSR 网页后台的架构中，必须按控制器注解做作用域隔离。

@@ -351,7 +351,7 @@ void main() {
         () => twinRepository.ask(message: 'Java 25 实践？', sessionId: 'sess-1'),
       ).thenAnswer(
         (_) async => const TwinReplyResult(
-          reply: '已在微服务中落地虚拟线程与 ScopedValue。',
+          reply: '已在模块化单体中落地虚拟线程与 ScopedValue。',
           sessionId: 'sess-1',
           provider: 'spring-ai-2.0',
           suggestedQuestions: TwinRepository.defaultSuggestedQuestions,
@@ -366,7 +366,7 @@ void main() {
       );
 
       expect(turn.assistantEntry.isUser, isFalse);
-      expect(turn.assistantEntry.content, '已在微服务中落地虚拟线程与 ScopedValue。');
+      expect(turn.assistantEntry.content, '已在模块化单体中落地虚拟线程与 ScopedValue。');
       expect(
         turn.assistantEntry.toolsUsed,
         equals(<String>['querySkillsMatrix']),

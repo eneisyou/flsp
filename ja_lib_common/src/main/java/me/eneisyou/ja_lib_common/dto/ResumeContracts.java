@@ -5,22 +5,23 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import java.time.Instant;
 import java.util.List;
 
-/// 【文件定位】全后端跨微服务共享的数据传输对象集合（ja_lib_common/.../dto/ResumeContracts.java）
+/// 【文件定位】全后端跨业务模块与前后端共享的数据传输对象集合（ja_lib_common/.../dto/ResumeContracts.java）
 ///
 /// - 所属层级：后端纯 Java 公共库 -> 数据传输对象层（DTO）。
 /// - 【作用与原理】
-///   本文件用 Java 25 的 `record` 集中定义了整套系统里跨服务、跨前后端传输的全部 10 种业务数据结构
+///   本文件用 Java 25 的 `record` 集中定义了整套系统里跨模块直调与跨前后端传输的全部 10 种业务数据结构
 ///   （个人名片、成长履历、单项技能、技能分类统计、简历全局报表、项目作品、首屏简历汇总包、访客留言、项目点赞统计、AI 数字分身回复）。
-///   因为这些类型全部放在公共库里，无论后端服务之间通过 Spring 7 `@HttpExchange` 互相调用，
-///   还是 Flutter 前端通过 Dio 请求后端 REST 接口，大家使用的 JSON 字段名和数据类型都能始终保持完全一致。
+///   因为这些类型全部沉淀在最底层纯 Java 公共库 `ja_lib_common` 里，无论后端在双模块化单体内部通过
+///   `ResumeModuleApi` / `VisitorModuleApi` 进程内互调，还是 Flutter Web 通过 Dio 请求后端 REST 接口，
+///   所有模块的字段名和数据类型都能始终保持 100% 一致。
 /// - 【规则级别】《架构取舍》 把同属一套业务域的 10 个轻量 `record` 集中放在一个不可实例化的外层工具类中，
 ///   可以避免项目里多出 10 个只有十几行的零碎小文件，前后端联调时打开这一个文件就能核对全部字段名。
 /// - 【调用链路】
-///   - 后端数据提供方：`sp_svc_resume_jpa`（8081）、`sp_svc_resume_mybatis`（8181）、
-///     `sp_svc_visitor_jpa`（8082）、`sp_svc_visitor_mybatis`（8182）、
-///     `sp_svc_twin_r4j`（8083）、`sp_svc_twin_vt`（8183）；
-///   - 后端数据消费方：`sp_svc_twin_r4j` / `sp_svc_twin_vt`（通过 `ResumeHttpClient` 拉取简历上下文）、
-///     `sp_svc_admin_vendor` / `sp_svc_admin_vanilla`（通过 `ResumeAdminClient` 与 `VisitorAdminClient` 管理数据）；
+///   - 后端数据提供方：`sp_svc_resume_mybatis` / `sp_svc_resume_jpa`（简历域）、
+///     `sp_svc_visitor_mybatis` / `sp_svc_visitor_jpa`（访客域）、
+///     `sp_svc_twin_vt` / `sp_svc_twin_r4j`（AI 数字分身域）；
+///   - 后端跨模块消费方：`sp_svc_twin_{vt|r4j}` 与 `sp_svc_admin_{vendor|vanilla}` 通过同进程接口
+///     [me.eneisyou.ja_lib_common.api.ResumeModuleApi] 与 [me.eneisyou.ja_lib_common.api.VisitorModuleApi] 直接调用获取上述 DTO；
 ///   - 前端对应模型：`da_pkg_common/lib/src/model/resume_models.dart` 中的 Freezed 3 数据类，JSON 字段结构与本文件一一对应。
 /// - 【对比学习】Java 25 原生语法已经直接替代了以下 3 个旧版 Lombok 常用注解（本文件全部采用 Java 25 写法）：
 ///   - **Java 25 `record` 替代旧版 Lombok `@Value`**：
@@ -101,8 +102,8 @@ public final class ResumeContracts {
     // =========================================================================
 
     /// 【作用与原理】单项技术技能模型（对应表 `t_skill` 及前端 Stage 4「02 技术栈与架构」专栏）。
-    /// 【对比学习】这组数据在 `sp_svc_resume_jpa`（8081）里由 Spring Data JPA 读写，
-    /// 在 `sp_svc_resume_mybatis`（8181）里由 MyBatis 4 手写 SQL 读写，两者对外返回的 `SkillDto` JSON 完全一致。
+    /// 【对比学习】这组数据在默认主线 `sp_svc_resume_mybatis` 里由 MyBatis 4 手写 SQL 读写，
+    /// 在对照组 `sp_svc_resume_jpa` 里由 Spring Data JPA 读写，两者对外返回的 `SkillDto` JSON 完全一致。
     public record SkillDto(
             Long id,
             // 技能所属领域分组（例如 "Java / Spring"、"Flutter / Dart"）
@@ -200,9 +201,9 @@ public final class ResumeContracts {
     // 【分区】四、访客互动与 AI 数字分身跨服务数据模型
     // =========================================================================
 
-    /// 【作用与原理】访客公开留言或面试邀约记录（对应表 `t_visitor_message` 及前端 Stage 4「03 访客互动」专栏）。
-    /// 【调用链路】由 `sp_svc_visitor_jpa`（8082）/ `sp_svc_visitor_mybatis`（8182）保存并对外提供查询，
-    /// 管理员可在 `sp_svc_admin_vendor`（8084）/ `sp_svc_admin_vanilla`（8184）中审核并切换 `approved` 状态。
+    /// 【作用与原理】访客公开留言或面试邀约记录（对应表 `visitor.t_visitor_message` 及前端 Stage 4「03 访客互动」专栏）。
+    /// 【调用链路】由 `sp_svc_visitor_mybatis` / `sp_svc_visitor_jpa` 保存并对外提供查询，
+    /// 管理员可在同进程管理台 `sp_svc_admin_vendor` / `sp_svc_admin_vanilla` 中通过 `VisitorModuleApi` 审核并切换 `approved` 状态。
     public record VisitorMessageDto(
             Long id,
             // 【注解】@JsonProperty("visitor_name")（Jackson 序列化注解）：把访客称呼 `visitorName` 对应为 JSON 键 `"visitor_name"`。
@@ -233,9 +234,9 @@ public final class ResumeContracts {
     }
 
     /// 【作用与原理】AI 数字分身单轮问答回复结果（对应接口 `POST /api/v1/twin/chat` 与前端 Stage 4「04 AI 数字分身」）。
-    /// 【数据流向】由 `sp_svc_twin_r4j`（8083）或 `sp_svc_twin_vt`（8183）生成返回：
-    /// `tools_used` 记录本次问答调用了哪些 Spring AI `@Tool` 工具函数；
-    /// `degraded` 为 `true` 时表示下游简历服务不可用，当前回答来自熔断降级兜底逻辑。
+    /// 【数据流向】由单体当前装配的 `sp_svc_twin_vt`（默认）或 `sp_svc_twin_r4j`（对照组）生成返回：
+    /// `tools_used` 记录本次问答调用了哪些 Spring AI `@Tool` 工具函数或进程内契约方法；
+    /// `degraded` 为 `true` 时表示简历模块或外部大模型临时异常，当前回答来自熔断降级兜底逻辑。
     public record TwinChatResponseDto(
             // AI 数字分身生成的中文回复正文
             String answer,

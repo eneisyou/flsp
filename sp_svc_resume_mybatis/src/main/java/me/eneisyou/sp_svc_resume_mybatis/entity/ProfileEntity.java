@@ -9,7 +9,7 @@ import java.time.Instant;
 
 /// 【文件定位】个人档案 MyBatis 实体类（sp_svc_resume_mybatis/.../entity/ProfileEntity.java）
 ///
-/// - 所属层级：简历业务微服务（纯 MyBatis 实现） -> 数据库持久化实体层（对应表 `resume.t_profile`）。
+/// - 所属层级：简历业务域模块（纯 MyBatis 默认主线） -> 数据库持久化实体层（对应表 `resume.t_profile`）。
 /// - 【作用与原理】
 ///   承载个人档案表的查询结果与写入参数，不依赖任何 JPA 注解；依托 `mybatis.configuration.map-underscore-to-camel-case: true`
 ///   自动把数据库蛇形列名填入对应驼峰字段。

@@ -11,7 +11,7 @@ import java.util.Optional;
 
 /// 【文件定位】个人档案 MyBatis 4.0.1 数据访问接口（sp_svc_resume_mybatis/.../mapper/ProfileMapper.java）
 ///
-/// - 所属层级：简历业务微服务（纯 MyBatis 实现） -> 数据访问（Mapper）层（操作表 `t_profile`）。
+/// - 所属层级：简历业务域模块（纯 MyBatis 默认主线） -> 数据访问（Mapper）层（操作表 `resume.t_profile`）。
 /// - 【作用与原理】
 ///   通过显式 SQL 完成个人档案的首条读取、首次插入（自动回填自增主键）以及按主键定向更新。
 /// - 【依赖来源】
@@ -36,7 +36,7 @@ public interface ProfileMapper {
     @Select("""
             SELECT id, full_name, headline, bio, location, email,
                    github_url, avatar_model_url, open_to_work, updated_at
-            FROM t_profile
+            FROM resume.t_profile
             ORDER BY id ASC
             LIMIT 1
             """)
@@ -46,7 +46,7 @@ public interface ProfileMapper {
     /// 【避坑提醒】所有参数必须写成 `#{属性名}` 走 JDBC `PreparedStatement` 预编译传参，严禁使用字符串直接拼接的 `${属性名}`。
     // 【注解】@Insert（MyBatis 插入注解）：声明向 `t_profile` 插入新记录的预编译 SQL，返回受影响行数。
     @Insert("""
-            INSERT INTO t_profile (
+            INSERT INTO resume.t_profile (
                 full_name, headline, bio, location, email,
                 github_url, avatar_model_url, open_to_work, updated_at
             ) VALUES (
@@ -61,7 +61,7 @@ public interface ProfileMapper {
     /// 【作用与原理】按主键直接更新已有的个人档案字段，并返回数据库受影响的行数（正常更新成功返回 1）。
     // 【注解】@Update（MyBatis 更新注解）：声明按主键更新 `t_profile` 全部可编辑列的定向 SQL 语句。
     @Update("""
-            UPDATE t_profile
+            UPDATE resume.t_profile
             SET full_name = #{fullName},
                 headline = #{headline},
                 bio = #{bio},

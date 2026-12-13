@@ -3,8 +3,8 @@
 // -----------------------------------------------------------------------------
 // - 所属层级：前端系统测试层（ST / E2E），与 `fl_app_client_riverpod`、`fl_app_client_bloc` 共享同一套跨端验收断言。
 // - 【作用与原理】
-//   通过 `configureDependencies` 读取 `--dart-define=*_API_BASE_URL` 装配真实 `get_it` 容器，
-//   验证纯 Cubit 方法驱动路线在真实后端服务下的项目详情点赞、远端访客留言持久化（拒绝离线假绿）与在线 AI 分身问答。
+//   通过 `configureDependencies` 读取 `--dart-define=API_BASE_URL` 装配真实 `get_it` 容器，
+//   验证纯 Cubit 方法驱动路线在真实模块化单体后端下的项目详情点赞、远端访客留言持久化（拒绝离线假绿）与在线 AI 分身问答。
 // =============================================================================
 
 import 'package:da_pkg_common/da_pkg_common.dart';
@@ -90,12 +90,12 @@ void main() {
       await _pumpUntilFound(tester, find.byKey(FlspTestKeys.twinInputField));
       await tester.enterText(
         find.byKey(FlspTestKeys.twinInputField),
-        '请介绍一下 flsp 的双云微服务架构',
+        '请介绍一下 flsp 的双云模块化单体架构',
       );
       await tester.tap(find.byKey(FlspTestKeys.twinSendButton));
       await _pumpUntilFound(
         tester,
-        find.text('@Tool resume_http_client.get_bundle'),
+        find.text('@Tool resume_module_api.get_bundle'),
       );
     },
   );

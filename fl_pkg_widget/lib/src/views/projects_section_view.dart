@@ -42,7 +42,7 @@ class ProjectsSectionView extends StatefulWidget {
     this.showRightDivider = true,
   });
 
-  /// 需要展示的精选项目列表，来自后端简历微服务或本地演示数据。
+  /// 需要展示的精选项目列表，来自后端单体简历模块或本地演示数据。
   final List<ProjectDto> projects;
 
   /// 按项目 `slug` 索引的点赞数与浏览量映射表，用来显示封面浏览数和行尾点赞数。

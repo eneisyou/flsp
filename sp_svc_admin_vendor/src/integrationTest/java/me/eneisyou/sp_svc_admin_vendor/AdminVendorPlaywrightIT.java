@@ -7,14 +7,13 @@ import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Playwright;
 import com.microsoft.playwright.assertions.PlaywrightAssertions;
+import me.eneisyou.ja_lib_common.api.ResumeModuleApi;
+import me.eneisyou.ja_lib_common.api.ResumeModuleApi.CreateProjectCommand;
+import me.eneisyou.ja_lib_common.api.VisitorModuleApi;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ProfileDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ProjectDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ResumeBundleDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.VisitorMessageDto;
-import me.eneisyou.ja_lib_common.model.ApiResponse;
-import me.eneisyou.sp_svc_admin_vendor.client.ResumeAdminClient;
-import me.eneisyou.sp_svc_admin_vendor.client.VisitorAdminClient;
-import me.eneisyou.sp_svc_admin_vendor.dto.ProjectCreatePayload;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -38,21 +37,22 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
 /// 【文件定位】现代 SSR 管理后台 Playwright for Java 真实浏览器端到端集成测试（sp_svc_admin_vendor/src/integrationTest/java/.../AdminVendorPlaywrightIT.java）
 ///
 /// - 所属层级：Gradle `jvm-test-suite` 独立集成测试套件（`src/integrationTest/java`），零 Node.js、纯 Java 25 + JUnit 5 驱动真实 Chromium。
 /// - 【作用与原理】
-///   本测试同时支持两种运行模式，一份代码复用在 CI 与 CD 两个阶段：
-///   1. **独立集成模式（默认，未设置 `ADMIN_URL` 环境变量）**：
+///   本测试同时支持两种运行模式，一份代码复用在 SIT ITa 与 SIT E2E 两个阶段：
+///   1. **独立集成模式（ITa，默认未设置 `APP_URL` 环境变量）**：
 ///      由 `@SpringBootTest(RANDOM_PORT)` 在随机端口拉起真实 Tomcat + Spring Security 7 + Thymeleaf +
-///      Tailwind/HTMX/Alpine 静态资产，并用有状态内存列表支撑 `@MockitoBean` 下游客户端，在 CI 阶段秒级验证整条浏览器交互；
-///   2. **全栈容器联调模式（CD 流水线设置 `ADMIN_URL`、`VISITOR_API_URL`、`RESUME_API_URL`）**：
-///      直接访问已构建启动的真实 Docker / GraalVM Native 容器，通过 JDK [HttpClient] 向真实 `sp_svc_visitor`
-///      提交留言并核验审核公开、删除落库以及跨服务数据一致性。
+///      Tailwind/HTMX/Alpine 静态资产，并用有状态内存列表支撑 `@MockitoBean` 契约接口替身，秒级验证整条浏览器交互；
+///   2. **全栈容器联调模式（E2E，设置 `APP_URL=http://127.0.0.1:8080`）**：
+///      直接访问 `sit.yaml` 中启动的真实 `sp-app-flsp-mybatis` 模块化单体 Docker 容器，通过 JDK [HttpClient] 向同一容器的
+///      `/api/v1/visitor/messages` 提交留言并核验审核公开、删除落库以及端到端数据一致性。
 /// - 【调用链路】
-///   先执行 `./gradlew :sp_svc_admin_vendor:installPlaywrightChromium` 下载 Chromium（仅首次需要），
+///   首次在干净机器上执行 `./gradlew installPlaywrightChromium` 下载 Chromium，
 ///   再执行 `./gradlew :sp_svc_admin_vendor:integrationTest --no-daemon` 即可运行。
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class AdminVendorPlaywrightIT {
@@ -64,10 +64,10 @@ class AdminVendorPlaywrightIT {
     private int localPort;
 
     @MockitoBean
-    private ResumeAdminClient resumeAdminClient;
+    private ResumeModuleApi resumeModuleApi;
 
     @MockitoBean
-    private VisitorAdminClient visitorAdminClient;
+    private VisitorModuleApi visitorModuleApi;
 
     // 独立集成模式下使用的线程安全内存存储，确保新建、审核、删除在页面刷新后仍能看到状态变化
     private final CopyOnWriteArrayList<ProjectDto> stubProjects = new CopyOnWriteArrayList<>();
@@ -109,39 +109,39 @@ class AdminVendorPlaywrightIT {
                 "https://github.com/eneisyou/flsp", "https://eneisyou.me", true, 1
         ));
 
-        when(resumeAdminClient.getBundle()).thenAnswer(inv -> ApiResponse.ok(
+        when(resumeModuleApi.getBundle()).thenAnswer(inv ->
                 new ResumeBundleDto(profile, List.of(), List.of(), List.copyOf(stubProjects))
-        ));
-        when(resumeAdminClient.listProjects()).thenAnswer(inv -> ApiResponse.ok(List.copyOf(stubProjects)));
-        when(resumeAdminClient.createProject(any(ProjectCreatePayload.class))).thenAnswer(inv -> {
-            ProjectCreatePayload payload = inv.getArgument(0);
+        );
+        when(resumeModuleApi.listProjects()).thenAnswer(inv -> List.copyOf(stubProjects));
+        when(resumeModuleApi.createProject(any(CreateProjectCommand.class))).thenAnswer(inv -> {
+            CreateProjectCommand command = inv.getArgument(0);
             ProjectDto created = new ProjectDto(
                     idGenerator.incrementAndGet(),
-                    payload.slug(),
-                    payload.title(),
-                    payload.subtitle(),
-                    payload.category(),
-                    payload.summary(),
-                    payload.content(),
+                    command.slug(),
+                    command.title(),
+                    command.subtitle(),
+                    command.category(),
+                    command.summary(),
+                    command.content(),
                     null,
-                    payload.techStack() == null ? List.of() : payload.techStack(),
-                    payload.repoUrl(),
-                    payload.demoUrl(),
-                    payload.highlight(),
-                    payload.displayOrder()
+                    command.techStack() == null ? List.of() : command.techStack(),
+                    command.repoUrl(),
+                    command.demoUrl(),
+                    command.highlight(),
+                    command.displayOrder()
             );
             stubProjects.add(created);
-            return ApiResponse.ok(created);
+            return created;
         });
-        when(resumeAdminClient.deleteProject(anyLong())).thenAnswer(inv -> {
+        doAnswer(inv -> {
             Long id = inv.getArgument(0);
             stubProjects.removeIf(p -> p.id().equals(id));
-            return ApiResponse.ok(null);
-        });
+            return null;
+        }).when(resumeModuleApi).deleteProject(anyLong());
 
-        when(visitorAdminClient.listAllMessages()).thenAnswer(inv -> ApiResponse.ok(List.copyOf(stubMessages)));
-        when(visitorAdminClient.listStats()).thenReturn(ApiResponse.ok(List.of()));
-        when(visitorAdminClient.approveMessage(anyLong())).thenAnswer(inv -> {
+        when(visitorModuleApi.listAllMessages()).thenAnswer(inv -> List.copyOf(stubMessages));
+        when(visitorModuleApi.listProjectStats()).thenReturn(List.of());
+        when(visitorModuleApi.approveMessage(anyLong())).thenAnswer(inv -> {
             Long id = inv.getArgument(0);
             for (int i = 0; i < stubMessages.size(); i++) {
                 VisitorMessageDto existing = stubMessages.get(i);
@@ -151,16 +151,16 @@ class AdminVendorPlaywrightIT {
                             existing.contact(), existing.messageType(), existing.content(), true, existing.createdAt()
                     );
                     stubMessages.set(i, approved);
-                    return ApiResponse.ok(approved);
+                    return approved;
                 }
             }
-            return ApiResponse.ok(null);
+            return null;
         });
-        when(visitorAdminClient.deleteMessage(anyLong())).thenAnswer(inv -> {
+        doAnswer(inv -> {
             Long id = inv.getArgument(0);
             stubMessages.removeIf(m -> m.id().equals(id));
-            return ApiResponse.ok(null);
-        });
+            return null;
+        }).when(visitorModuleApi).deleteMessage(anyLong());
     }
 
     @Test
@@ -248,15 +248,24 @@ class AdminVendorPlaywrightIT {
     }
 
     private boolean isExternalStackMode() {
-        String adminUrl = System.getenv("ADMIN_URL");
-        return adminUrl != null && !adminUrl.isBlank();
+        String appUrl = System.getenv("APP_URL");
+        return appUrl != null && !appUrl.isBlank();
     }
 
     private String resolveAdminBaseUrl() {
-        if (isExternalStackMode()) {
-            return System.getenv("ADMIN_URL").replaceAll("/+$", "");
+        String appUrl = System.getenv("APP_URL");
+        if (appUrl != null && !appUrl.isBlank()) {
+            return appUrl.replaceAll("/+$", "");
         }
         return "http://localhost:" + localPort;
+    }
+
+    private String resolveVisitorApiBaseUrl() {
+        String appUrl = System.getenv("APP_URL");
+        if (appUrl != null && !appUrl.isBlank()) {
+            return appUrl.replaceAll("/+$", "");
+        }
+        return "http://localhost:8080";
     }
 
     private void seedPendingVisitorMessage(String visitorMarker) throws Exception {
@@ -275,7 +284,7 @@ class AdminVendorPlaywrightIT {
             return;
         }
 
-        String visitorApiUrl = envOrDefault("VISITOR_API_URL", "http://localhost:8082").replaceAll("/+$", "");
+        String visitorApiUrl = resolveVisitorApiBaseUrl();
         String body = """
                 {
                   "visitor_name": "%s",
@@ -300,7 +309,7 @@ class AdminVendorPlaywrightIT {
     }
 
     private void assertPublicVisitorApiContains(String visitorMarker, boolean expectedPresent) throws Exception {
-        String visitorApiUrl = envOrDefault("VISITOR_API_URL", "http://localhost:8082").replaceAll("/+$", "");
+        String visitorApiUrl = resolveVisitorApiBaseUrl();
         HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
         HttpRequest request = HttpRequest.newBuilder()
                 .uri(URI.create(visitorApiUrl + "/api/v1/visitor/messages"))

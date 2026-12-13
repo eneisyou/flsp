@@ -2,9 +2,9 @@ package me.eneisyou.sp_svc_admin_vanilla.controller;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import me.eneisyou.ja_lib_common.api.VisitorModuleApi;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.VisitorMessageDto;
 import me.eneisyou.ja_lib_common.model.ApiResponse;
-import me.eneisyou.sp_svc_admin_vanilla.client.VisitorAdminClient;
 import me.eneisyou.sp_svc_admin_vanilla.service.AdminGatewayService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -23,17 +23,17 @@ import java.util.List;
 ///
 /// - 所属层级：后端 Web 控制层（controller/） -> 访客审核业务域。
 /// - 【作用与原理】
-///   展示来自 `sp_svc_visitor`（8082）的全量访客留言与面试邀约记录，并为“审核通过”和“删除留言”两项操作
+///   通过进程内契约接口 [VisitorModuleApi] 展示访客模块的全量访客留言与面试邀约记录，并为“审核通过”和“删除留言”两项操作
 ///   同时提供原生 `fetch()` JSON 渐进增强分支与无 JS 传统表单 PRG 重定向分支。
 /// - 【依赖来源】
 ///   - [AdminGatewayService]：由 `@Service` 注册并叠加 Spring 7 `@Retryable` 重试代理，用于查询全量留言；
-///   - [VisitorAdminClient]：由 [me.eneisyou.sp_svc_admin_vanilla.config.AdminHttpClientConfig#visitorAdminClient(String)] 创建并配备 `JdkClientHttpRequestFactory` 的声明式 HTTP 代理，用于发送 `PATCH` 审核与 `DELETE` 删除请求。
+///   - [VisitorModuleApi]：来自 `ja_lib_common` 的进程内契约接口，直接执行审核与删除业务方法。
 /// - 【调用链路】
 ///   - 列表页：`GET /admin/visitors` → `AdminGatewayService#fetchAllMessages` → Thymeleaf 渲染 `visitors/list.html` 与 `visitors/visitor-row.html`；
 ///   - 原生 `fetch()` 审核/删除：`static/js/visitor-actions.js` 拦截带 `data-async-action` 的表单提交 → 删除操作先经 `confirm-dialog.js` 唤起原生 `<dialog>` 确认 → 通过 `admin-csrf.js` 附上 CSRF 请求头和 `X-Requested-With: fetch` → 命中下方带 `@ResponseBody` 的方法返回 200 JSON → 前端原生 DOM API 原地切换徽章为「已公开」或淡出移除整行；
 ///   - 无 JS 回退路径：浏览器禁用脚本时，同一份标准 HTML `<form method="post">` 自动提交隐藏域 `_csrf` → 命中下方无请求头条件的普通方法 → PRG 302 跳转回列表页。
 /// - 【对比学习】
-///   对比 `sp_svc_admin_vendor`（端口 8084）：
+///   对比 `sp_svc_admin_vendor`：
 ///   Vendor 版采用 HTMX，点击审核后服务端重新渲染一段 `visitors/visitor-row :: row` HTML 碎片直接覆盖整行，前端几乎不写 DOM 代码；
 ///   Vanilla 版（本模块）零第三方框架，控制器返回轻量级 JSON（`ApiResponse<VisitorMessageDto>`），由 `static/js/visitor-actions.js` 使用浏览器原生 DOM API 精确修改状态单元格和按钮，网络传输更小、运行过程完全透明。
 /// - 【避坑提醒】
@@ -48,33 +48,33 @@ actor Admin
 participant "Browser\n(visitor-actions.js + <dialog>)" as Browser
 participant "Spring Security 7\n(Session + ROLE_ADMIN + CSRF)" as Sec
 participant "VisitorAdminController\n(@Controller)" as Ctrl
-participant "sp_svc_visitor\n(PATCH / DELETE)" as Down
+participant "VisitorModuleApi\n(进程内契约接口)" as Down
 Admin -> Browser : 点击「审核通过」或经 <dialog> 确认删除
 Browser -> Sec : POST /admin/visitors/{id}/approve
 Sec -> Ctrl : 校验 Session 与 CSRF 通过
 alt 请求头含 X-Requested-With: fetch（JS 启用 · 零依赖异步）
-  Ctrl -> Down : PATCH /api/v1/visitor/messages/{id}/approve
+  Ctrl -> Down : visitorModuleApi.approveMessage(id)
   Down --> Ctrl : 最新 VisitorMessageDto
   Ctrl --> Browser : 200 OK ApiResponse JSON (@ResponseBody)
   Browser -> Browser : 原生 DOM textContent 更新状态徽章（防 XSS）
 else 普通表单提交（禁 JS · 渐进增强 PRG 回退）
-  Ctrl -> Down : PATCH /api/v1/visitor/messages/{id}/approve
+  Ctrl -> Down : visitorModuleApi.approveMessage(id)
   Ctrl --> Browser : 302 Redirect /admin/visitors (Flash 提示)
 end
 @enduml
 */
-// 【注解】@Slf4j（来自 Lombok）：编译期自动生成日志对象 log，用于在访客服务不可达或审核删除报错时打印告警日志。
+// 【注解】@Slf4j（来自 Lombok）：编译期自动生成日志对象 log，用于在访客模块查询或审核删除报错时打印告警日志。
 @Slf4j
 // 【注解】@Controller（来自 Spring MVC）：声明本类为服务端渲染页面控制器，支持返回 Thymeleaf 视图并在指定方法上返回 JSON。
 @Controller
 // 【注解】@RequestMapping("/admin/visitors")（来自 Spring MVC）：把访客审核相关接口统一挂载到 "/admin/visitors" 根路径下。
 @RequestMapping("/admin/visitors")
-// 【注解】@RequiredArgsConstructor（来自 Lombok）：编译期生成全参构造器，由 Spring 自动注入 AdminGatewayService 与 VisitorAdminClient。
+// 【注解】@RequiredArgsConstructor（来自 Lombok）：编译期生成全参构造器，由 Spring 自动注入 AdminGatewayService 与 VisitorModuleApi。
 @RequiredArgsConstructor
 public class VisitorAdminController {
 
     private final AdminGatewayService gatewayService;
-    private final VisitorAdminClient visitorAdminClient;
+    private final VisitorModuleApi visitorModuleApi;
 
     // =========================================================================
     // 【分区】一、访客留言全量列表渲染
@@ -87,17 +87,15 @@ public class VisitorAdminController {
     public String listVisitors(Model model) {
         model.addAttribute("activeNav", "visitors");
         try {
-            ApiResponse<List<VisitorMessageDto>> response = gatewayService.fetchAllMessages();
-            List<VisitorMessageDto> messages = (response != null && response.data() != null)
-                    ? response.data()
-                    : List.of();
+            List<VisitorMessageDto> fetched = gatewayService.fetchAllMessages();
+            List<VisitorMessageDto> messages = fetched != null ? fetched : List.of();
             model.addAttribute("messages", messages);
             model.addAttribute("serviceOnline", true);
         } catch (Exception ex) {
             log.warn("[VisitorAdminVanilla] 加载访客留言失败: {}", ex.getMessage());
             model.addAttribute("messages", List.of());
             model.addAttribute("serviceOnline", false);
-            model.addAttribute("errorMessage", "sp_svc_visitor 服务暂不可达，无法加载访客留言。");
+            model.addAttribute("errorMessage", "访客模块暂不可用，无法加载访客留言。");
         }
         return "visitors/list";
     }
@@ -118,9 +116,9 @@ public class VisitorAdminController {
             @PathVariable Long id
     ) {
         try {
-            ApiResponse<VisitorMessageDto> response = visitorAdminClient.approveMessage(id);
-            VisitorMessageDto updated = (response != null && response.data() != null)
-                    ? response.data()
+            VisitorMessageDto approved = visitorModuleApi.approveMessage(id);
+            VisitorMessageDto updated = approved != null
+                    ? approved
                     : new VisitorMessageDto(id, "访客 #" + id, null, null, null, "GUESTBOOK", "", true, null);
             return ResponseEntity.ok(ApiResponse.ok(updated));
         } catch (Exception ex) {
@@ -139,7 +137,7 @@ public class VisitorAdminController {
             RedirectAttributes redirectAttributes
     ) {
         try {
-            visitorAdminClient.approveMessage(id);
+            visitorModuleApi.approveMessage(id);
             redirectAttributes.addFlashAttribute("successMessage", "留言 #" + id + " 已审核通过并公开展示。");
         } catch (Exception ex) {
             log.warn("[VisitorAdminVanilla] 审核留言失败 id={}: {}", id, ex.getMessage());
@@ -163,7 +161,7 @@ public class VisitorAdminController {
             @PathVariable Long id
     ) {
         try {
-            visitorAdminClient.deleteMessage(id);
+            visitorModuleApi.deleteMessage(id);
             return ResponseEntity.ok(ApiResponse.ok(null));
         } catch (Exception ex) {
             log.warn("[VisitorAdminVanilla] fetch 删除留言失败 id={}: {}", id, ex.getMessage());
@@ -181,7 +179,7 @@ public class VisitorAdminController {
             RedirectAttributes redirectAttributes
     ) {
         try {
-            visitorAdminClient.deleteMessage(id);
+            visitorModuleApi.deleteMessage(id);
             redirectAttributes.addFlashAttribute("successMessage", "留言 #" + id + " 已删除。");
         } catch (Exception ex) {
             log.warn("[VisitorAdminVanilla] 删除留言失败 id={}: {}", id, ex.getMessage());

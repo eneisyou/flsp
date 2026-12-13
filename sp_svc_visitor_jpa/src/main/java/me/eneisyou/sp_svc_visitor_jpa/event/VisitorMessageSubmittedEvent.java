@@ -2,7 +2,7 @@ package me.eneisyou.sp_svc_visitor_jpa.event;
 
 /// 【文件定位】访客留言提交成功应用内领域事件对象（sp_svc_visitor_jpa/.../event/VisitorMessageSubmittedEvent.java）
 ///
-/// - 所属层级：微服务进程内事务事件模型层（Java 25 不可变 `record`）。
+/// - 所属层级：访客互动域模块（纯 JPA 对照组） -> 进程内事务事件模型层（Java 25 不可变 `record`）。
 /// - 【作用与原理】
 ///   用来在「数据库主写事务」与「事务提交后的虚拟线程异步 CloudEvents 发布」之间传递已保存留言的关键摘要字段。
 ///   因为监听方法 [VisitorEventPublisher#onVisitorMessageSubmitted] 运行在独立的异步虚拟线程中，

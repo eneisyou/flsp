@@ -8,7 +8,7 @@
     校验不通过时留在当前页原样回显输入内容并在字段下方显示红字错误，校验通过后执行 PRG 重定向防止刷新重复提交。
   - 【调用链路】
     1. GET /admin/projects/new -> ResumeAdminController#newProjectForm 准备空 ProjectForm 并渲染本页；
-    2. POST /admin/projects -> ResumeAdminController#createProject 校验、转为 ProjectCreatePayload 调下游服务并 302 跳回 /admin/projects。
+    2. POST /admin/projects -> ResumeAdminController#createProject 校验、转为 CreateProjectCommand 经同进程 ResumeModuleApi 落库并 302 跳回 /admin/projects。
   ==============================================================================
 */-->
 <!DOCTYPE html>

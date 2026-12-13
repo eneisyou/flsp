@@ -2,6 +2,7 @@ package me.eneisyou.sp_svc_resume_mybatis.service;
 
 import lombok.RequiredArgsConstructor;
 import me.eneisyou.ja_lib_common.annotation.AuditLog;
+import me.eneisyou.ja_lib_common.api.ResumeModuleApi;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ExperienceDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ProfileDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ProjectDto;
@@ -9,6 +10,7 @@ import me.eneisyou.ja_lib_common.dto.ResumeContracts.ResumeAnalyticsDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ResumeBundleDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.SkillCategoryStatDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.SkillDto;
+import me.eneisyou.ja_lib_common.event.ResumeUpdatedLocalEvent;
 import me.eneisyou.ja_lib_common.exception.BusinessException;
 import me.eneisyou.ja_lib_common.exception.ErrorCode;
 import me.eneisyou.sp_svc_resume_mybatis.dto.UpsertProfileRequest;
@@ -23,7 +25,7 @@ import me.eneisyou.sp_svc_resume_mybatis.mapper.ExperienceMapper;
 import me.eneisyou.sp_svc_resume_mybatis.mapper.ProfileMapper;
 import me.eneisyou.sp_svc_resume_mybatis.mapper.ProjectMapper;
 import me.eneisyou.sp_svc_resume_mybatis.mapper.SkillMapper;
-import me.eneisyou.sp_svc_resume_mybatis.event.ResumeEventPublisher;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,21 +36,21 @@ import java.util.Optional;
 
 /// 【文件定位】纯 MyBatis 4.0.1 版简历核心业务逻辑层（sp_svc_resume_mybatis/.../service/ResumeMybatisService.java）
 ///
-/// - 所属层级：简历业务微服务（纯 MyBatis 实现） -> 业务逻辑（Service）层。
+/// - 所属层级：简历业务域模块（纯 MyBatis 默认主线） -> 业务逻辑（Service）层。
 /// - 【作用与原理】
 ///   负责完整简历聚合读取、个人档案修改、精选项目增删改查（含手写 CAS 乐观锁）、技能条件筛选与增删改查，
-///   以及基于原生 `GROUP BY` 的统计报表；所有写操作在数据库成功后都会清除缓存并发布 CloudEvents 变更通知。
+///   以及基于原生 `GROUP BY` 的统计报表；所有写操作在数据库成功后都会清除托管 Redis 缓存并发布进程内 [ResumeUpdatedLocalEvent] 刷新同进程降级快照。
 /// - 【依赖来源】
 ///   本类通过 Lombok `@RequiredArgsConstructor` 生成单构造器并由 Spring 自动注入 6 个依赖：
 ///   - 4 个数据访问接口（[ProfileMapper]、[ExperienceMapper]、[ProjectMapper]、[SkillMapper]）：
 ///     定义在 `mapper/` 包下，没有手写实现类，由 `mybatis-spring-boot-starter` 在启动时扫描 `@Mapper`，
 ///     借助 `MapperFactoryBean` 生成 JDK 动态代理 Bean 注册进容器；
 ///   - [ResumeCacheManager]：定义在 `manager/` 包下的声明式缓存代理组件；
-///   - [ResumeEventPublisher]：定义在 `event/` 包下的云中立 CloudEvents 变更发布组件。
+///   - [ApplicationEventPublisher]：Spring 容器内置事件发布器，用于写后发布进程内 [ResumeUpdatedLocalEvent] 清理同进程降级快照。
 /// - 【调用链路】
-///   HTTP 请求 -> [me.eneisyou.sp_svc_resume_mybatis.controller.ResumeController] -> 本类业务方法
-///   -> [ResumeCacheManager]（读缓存或写后删缓存） + 4 个 MyBatis `@Mapper`（JDBC 执行 SQL）
-///   -> [ResumeEventPublisher]（写后发事件） -> 返回不可变 DTO 给控制器封装为 `ApiResponse` JSON。
+///   HTTP 请求或跨模块契约 [ResumeModuleApi] -> 本类业务方法
+///   -> [ResumeCacheManager]（读缓存或写后删缓存） + 4 个 MyBatis `@Mapper`（JDBC 访问 `resume` Schema）
+///   -> [ApplicationEventPublisher]（写后发进程内事件） -> 返回不可变 DTO。
 /// - 【对比学习】与 `sp_svc_resume_jpa` 的 `ResumeJpaService` 对比，重点差异有 3 处：
 ///   1. 新增记录时，MyBatis 会通过 `useGeneratedKeys = true` 原地把自增主键写回入参对象的 `id`，而 JPA `save()` 返回受管实体；
 ///   2. 更新和删除技能时，MyBatis 直接发一条 SQL 并通过受影响行数是否为 `0` 判定 404，比 JPA 少一次前置查询；
@@ -58,7 +60,9 @@ import java.util.Optional;
 @Service
 // 【注解】@RequiredArgsConstructor（Lombok 构造器注解）：为下方全部 `private final` 字段自动生成全参构造器，由 Spring 自动完成构造器注入。
 @RequiredArgsConstructor
-public class ResumeMybatisService {
+public class ResumeMybatisService implements ResumeModuleApi {
+
+    private static final String MODULE_NAME = "sp_svc_resume_mybatis";
 
     // 乐观锁版本冲突对应的标准 HTTP 409 状态码（当手写 CAS SQL 受影响行数为 0 时抛出，提示调用方刷新最新版本后重试）
     private static final int HTTP_CONFLICT_CODE = 409;
@@ -72,7 +76,7 @@ public class ResumeMybatisService {
     private final ProjectMapper projectMapper;
     private final SkillMapper skillMapper;
     private final ResumeCacheManager cacheManager;
-    private final ResumeEventPublisher eventPublisher;
+    private final ApplicationEventPublisher applicationEventPublisher;
 
     // =========================================================================
     // 【分区】二、首屏完整简历聚合查询（走独立缓存管理组件，未命中时查 4 张表）
@@ -82,6 +86,7 @@ public class ResumeMybatisService {
     /// 缓存未命中时依次调用 4 个 MyBatis Mapper 查询个人档案、履历、技能和项目并组装返回，随后自动写入缓存。
     /// 【数据流向】Redis/内存缓存（未命中时查 4 张表） -> 4 个实体列表转 DTO -> [ResumeBundleDto]。
     // 【注解】@AuditLog（来自 `ja_lib_common`）：由 `sp_lib_config` 自动注册的日志切面拦截，自动打印模块名、动作名、耗时和成功状态。
+    @Override
     @AuditLog(module = "resume-mybatis", action = "加载完整简历聚合数据")
     // 【注解】@Transactional(readOnly = true)（Spring 事务注解）：开启只读 JDBC 事务，减少写锁和脏检查开销，并保证四张表读取一致。
     @Transactional(readOnly = true)
@@ -103,6 +108,7 @@ public class ResumeMybatisService {
     // =========================================================================
 
     // 【注解】@Transactional(readOnly = true)：开启只读 JDBC 事务读取第一条个人档案记录。
+    @Override
     @Transactional(readOnly = true)
     public ProfileDto getProfile() {
         ProfileEntity entity = profileMapper.findFirstOrdered()
@@ -141,8 +147,25 @@ public class ResumeMybatisService {
         }
 
         cacheManager.evictResumeBundle();
-        eventPublisher.publishResumeUpdated("profile_updated:" + entity.getId());
+        publishLocalResumeUpdated("profile_updated:" + entity.getId());
         return toProfileDto(entity);
+    }
+
+    /// 【作用与原理】模块化单体进程内契约实现：供管理后台通过 [ResumeModuleApi] 直接更新个人档案，免去跨网 HTTP 调用。
+    @Override
+    @AuditLog(module = "resume-mybatis", action = "更新个人档案（进程内模块契约）")
+    @Transactional(rollbackFor = Exception.class)
+    public ProfileDto updateProfile(UpdateProfileCommand command) {
+        return updateProfile(new UpsertProfileRequest(
+                command.fullName(),
+                command.headline(),
+                command.bio(),
+                command.location(),
+                command.email(),
+                command.githubUrl(),
+                command.avatarModelUrl(),
+                command.openToWork()
+        ));
     }
 
     // =========================================================================
@@ -150,6 +173,7 @@ public class ResumeMybatisService {
     // =========================================================================
 
     // 【注解】@Transactional(readOnly = true)：开启只读 JDBC 事务按排序权重查询全部项目列表。
+    @Override
     @Transactional(readOnly = true)
     public List<ProjectDto> listProjects() {
         return projectMapper.findAllOrdered()
@@ -186,8 +210,29 @@ public class ResumeMybatisService {
         // 执行插入后，MyBatis 通过 `@Options(useGeneratedKeys = true)` 原地把自增主键写回 `entity.id`
         projectMapper.insert(entity);
         cacheManager.evictResumeBundle();
-        eventPublisher.publishResumeUpdated("project_created:" + entity.getSlug());
+        publishLocalResumeUpdated("project_created:" + entity.getSlug());
         return toProjectDto(entity);
+    }
+
+    /// 【作用与原理】模块化单体进程内契约实现：供管理后台通过 [ResumeModuleApi] 直接创建项目，避免同进程 HTTP 自调用。
+    @Override
+    @AuditLog(module = "resume-mybatis", action = "新增项目作品（MyBatis 进程内模块契约）")
+    @Transactional(rollbackFor = Exception.class)
+    public ProjectDto createProject(CreateProjectCommand command) {
+        return createProject(new UpsertProjectRequest(
+                command.slug(),
+                command.title(),
+                command.subtitle(),
+                command.category(),
+                command.summary(),
+                command.content(),
+                command.coverUrl(),
+                command.techStack(),
+                command.repoUrl(),
+                command.demoUrl(),
+                command.highlight(),
+                command.displayOrder()
+        ));
     }
 
     /// 【作用与原理】执行手写 CAS SQL 乐观锁更新项目：先确认记录存在并校验修改后的 `slug` 是否重复，
@@ -224,11 +269,12 @@ public class ResumeMybatisService {
 
         toUpdate.setVersion(versionToMatch + 1);
         cacheManager.evictResumeBundle();
-        eventPublisher.publishResumeUpdated("project_updated:" + toUpdate.getSlug());
+        publishLocalResumeUpdated("project_updated:" + toUpdate.getSlug());
         return toProjectDto(toUpdate);
     }
 
     // 【注解】@AuditLog：记录按主键删除项目作品的操作日志。
+    @Override
     @AuditLog(module = "resume-mybatis", action = "删除项目作品（MyBatis）")
     // 【注解】@Transactional(rollbackFor = Exception.class)：开启全异常回滚读写事务保护删除操作。
     @Transactional(rollbackFor = Exception.class)
@@ -239,7 +285,7 @@ public class ResumeMybatisService {
             throw new BusinessException(ErrorCode.NOT_FOUND, "项目不存在 id=" + id);
         }
         cacheManager.evictResumeBundle();
-        eventPublisher.publishResumeUpdated("project_deleted:" + id);
+        publishLocalResumeUpdated("project_deleted:" + id);
     }
 
     // =========================================================================
@@ -277,7 +323,7 @@ public class ResumeMybatisService {
         // 插入完成后，`entity.getId()` 已被 MyBatis 自动填入数据库生成的自增主键
         skillMapper.insert(entity);
         cacheManager.evictResumeBundle();
-        eventPublisher.publishResumeUpdated("skill_created:" + entity.getId());
+        publishLocalResumeUpdated("skill_created:" + entity.getId());
         return toSkillDto(entity);
     }
 
@@ -300,7 +346,7 @@ public class ResumeMybatisService {
             throw new BusinessException(ErrorCode.NOT_FOUND, "技能条目不存在 id=" + id);
         }
         cacheManager.evictResumeBundle();
-        eventPublisher.publishResumeUpdated("skill_updated:" + id);
+        publishLocalResumeUpdated("skill_updated:" + id);
         return toSkillDto(entity);
     }
 
@@ -314,7 +360,7 @@ public class ResumeMybatisService {
             throw new BusinessException(ErrorCode.NOT_FOUND, "技能条目不存在 id=" + id);
         }
         cacheManager.evictResumeBundle();
-        eventPublisher.publishResumeUpdated("skill_deleted:" + id);
+        publishLocalResumeUpdated("skill_deleted:" + id);
     }
 
     /// 【作用与原理】调用 [SkillMapper#aggregateByCategory] 执行原生 `GROUP BY` 分组聚合 SQL，
@@ -334,6 +380,10 @@ public class ResumeMybatisService {
     // =========================================================================
     // 【分区】六、内部实体组装、分隔字符串拆分与 DTO 转换辅助方法
     // =========================================================================
+
+    private void publishLocalResumeUpdated(String reason) {
+        applicationEventPublisher.publishEvent(ResumeUpdatedLocalEvent.of(MODULE_NAME, reason));
+    }
 
     private ProjectEntity buildProjectEntity(Long id, UpsertProjectRequest req, Instant createdAt, Long version) {
         return ProjectEntity.builder()

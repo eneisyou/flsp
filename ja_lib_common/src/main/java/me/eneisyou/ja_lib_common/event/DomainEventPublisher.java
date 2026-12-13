@@ -6,15 +6,15 @@ package me.eneisyou.ja_lib_common.event;
 /// - 【作用与原理】
 ///   本接口把“业务服务想要发出一条领域事件”这个业务意图，与“底层究竟发给本地日志/本机直推、谷歌云 Pub/Sub 还是阿里云 EventBridge”
 ///   彻底隔离开：
-///   - 业务服务（如 `ResumeJpaService`、`VisitorEventPublisher`）只面向本接口编程，代码里完全不出现任何云厂商类名或配置判断；
+///   - 业务模块（如 `VisitorEventPublisher`）只面向本接口编程，代码里完全不出现任何云厂商类名或配置判断；
 ///   - 具体适配器实现全部集中在自动配置库 `sp_lib_config/.../messaging/` 中，并通过单一环境变量
 ///     `MESSAGING_PROVIDER`（`local` / `gcp-pubsub` / `aliyun-eventbridge`）按条件自动切换；
-///   - 同一个编译好的容器镜像，无需修改代码或重新打包，只需在谷歌云 Cloud Run 与阿里云函数计算 FC 3.0（Custom Container）分别注入不同环境变量即可运行。
-/// - 【对比学习】为什么在双云 Serverless 场景下推荐「端口与适配器 + `@ConditionalOnProperty`」，而不是把两套云 SDK 写死在业务服务里？
+///   - 同一个编译好的单体容器镜像 `sp-app-flsp`，无需修改代码或重新打包，只需在谷歌云 Cloud Run 与阿里云函数计算 FC 3.0 分别注入不同环境变量即可运行。
+/// - 【对比学习】为什么在双云 Serverless 场景下推荐「端口与适配器 + `@ConditionalOnProperty`」，而不是把两套云 SDK 写死在业务模块里？
 ///   因为把云厂商协议收口在公共自动配置库的适配器中，既能保持业务代码零污染、单元测试可轻松替换为内存替身，
-///   又能避免把庞大的第三方云 SDK 扩散到全部业务微服务里拖慢编译与 GraalVM 原生构建。
+///   又能避免把庞大的第三方云 SDK 扩散到业务模块里拖慢编译与 GraalVM 原生构建。
 /// - 【调用链路】
-///   各微服务事件发布器 → 调用 [#publish(CloudEventEnvelope)] → Spring 容器按 `me.eneisyou.sp-lib-config.messaging.provider`
+///   访客模块事件发布器 → 调用 [#publish(CloudEventEnvelope)] → Spring 容器按 `me.eneisyou.sp-lib-config.messaging.provider`
 ///   路由到 `LocalDomainEventPublisher`、`GcpPubSubRestEventPublisher` 或 `AliyunEventBridgeHttpEventPublisher`。
 public interface DomainEventPublisher {
 

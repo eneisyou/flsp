@@ -17,7 +17,7 @@ import java.util.Map;
 
 /// 【文件定位】Serverless 访客邀约事件 HTTP Push 接收端点（sp_svc_visitor_jpa/.../event/VisitorEventPushController.java）
 ///
-/// - 所属层级：访客互动微服务（纯 JPA 版）-> Serverless 入站事件消费层（event/）。
+/// - 所属层级：访客互动域模块（纯 JPA 对照组） -> Serverless 入站事件消费层（event/）。
 /// - 【作用与原理】
 ///   在谷歌云 Cloud Run 与阿里云函数计算 FC 3.0（Custom Container）缩容到 0 的 Serverless 运行模式下，传统后台常驻 TCP 消费者无法在 0 实例时拉取消息；
 ///   因此改为暴露标准内部 HTTP Push 端点 `POST /internal/events/visitor-invite`：

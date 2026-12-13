@@ -1,0 +1,33 @@
+# ==============================================================================
+# 【文件定位】Liquibase 增量变更集 003：为 resume.t_project 增加乐观锁 version 列
+# ==============================================================================
+databaseChangeLog:
+  - logicalFilePath: db/changelog/resume/003-add-project-version-column.yaml
+  - changeSet:
+      id: 003-add-project-version-column
+      author: eneisyou
+      logicalFilePath: db/changelog/resume/003-add-project-version-column.yaml
+      comment: 为 resume.t_project 增加乐观锁版本号列，支撑 JPA @Version 与 MyBatis CAS 并发防覆盖对照
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            columnExists:
+              schemaName: resume
+              tableName: t_project
+              columnName: version
+      changes:
+        - addColumn:
+            schemaName: resume
+            tableName: t_project
+            columns:
+              - column:
+                  name: version
+                  type: BIGINT
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+      rollback:
+        - dropColumn:
+            schemaName: resume
+            tableName: t_project
+            columnName: version

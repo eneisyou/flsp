@@ -1,0 +1,23 @@
+# ==============================================================================
+# 【文件定位】纯 JPA 简历模块独立集成测试基础配置（sp_svc_resume_jpa/src/test/resources/application.yaml）
+# ------------------------------------------------------------------------------
+# - 【作用与原理】仅在运行本模块独立 Testcontainers PostgreSQL 17 集成测试（无 test Profile）时生效；
+#   生产运行统一使用 `sp_app_flsp/src/main/resources/application.yaml`，彻底避免多模块 `application.yaml` 冲突。
+# ==============================================================================
+spring:
+  application:
+    name: sp-svc-resume-jpa-test
+  liquibase:
+    change-log: classpath:db/changelog/resume/db.changelog-resume.yaml
+    contexts: dev
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  cache:
+    type: simple
+
+management:
+  health:
+    redis:
+      enabled: false

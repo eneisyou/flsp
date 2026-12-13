@@ -7,7 +7,7 @@ import jakarta.validation.constraints.Size;
 
 /// 【文件定位】新增或更新技能条目的请求入参对象（sp_svc_resume_mybatis/.../dto/UpsertSkillRequest.java）
 ///
-/// - 所属层级：简历业务微服务（纯 MyBatis 实现） -> 接口请求模型（DTO）层。
+/// - 所属层级：简历业务域模块（纯 MyBatis 默认主线） -> 接口请求模型（DTO）层。
 /// - 【数据流向】
 ///   前端或管理后台向 `POST /api/v1/resume/skills` 或 `PUT /api/v1/resume/skills/{id}` 提交 JSON ->
 ///   `ResumeController` 通过 `@Valid` 自动校验 -> `ResumeMybatisService` 组装成 `SkillEntity` ->

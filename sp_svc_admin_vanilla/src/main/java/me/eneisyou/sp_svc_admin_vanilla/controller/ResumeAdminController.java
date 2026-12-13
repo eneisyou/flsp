@@ -3,9 +3,9 @@ package me.eneisyou.sp_svc_admin_vanilla.controller;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import me.eneisyou.ja_lib_common.api.ResumeModuleApi;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ProjectDto;
 import me.eneisyou.ja_lib_common.model.ApiResponse;
-import me.eneisyou.sp_svc_admin_vanilla.client.ResumeAdminClient;
 import me.eneisyou.sp_svc_admin_vanilla.dto.ProfileForm;
 import me.eneisyou.sp_svc_admin_vanilla.dto.ProjectForm;
 import me.eneisyou.sp_svc_admin_vanilla.service.AdminGatewayService;
@@ -33,30 +33,30 @@ import java.util.List;
 ///   让启用 JavaScript 的浏览器享受无刷新局部删除，禁用 JavaScript 的浏览器则无缝退回传统表单提交与重定向。
 /// - 【依赖来源】
 ///   - [AdminGatewayService]：由 `@Service` 注册并叠加 Spring 7 `@Retryable` 代理，专门负责只读项目列表查询；
-///   - [ResumeAdminClient]：由 [me.eneisyou.sp_svc_admin_vanilla.config.AdminHttpClientConfig#resumeAdminClient(String)] 创建并注册的声明式 HTTP 代理 Bean，直接负责新增、修改与删除等写操作。
+///   - [ResumeModuleApi]：来自 `ja_lib_common` 的进程内契约接口，直接负责新增、修改与删除等非幂等写操作。
 /// - 【调用链路】
 ///   - 项目列表：`GET /admin/projects` → `AdminGatewayService#fetchProjects` → Thymeleaf 渲染 `projects/list.html` 与 `projects/project-row.html`；
-///   - 新建项目：`GET /admin/projects/new` 渲染 `projects/form.html` → `POST /admin/projects` 校验通过后调 `ResumeAdminClient#createProject` → PRG 302 跳转列表页；
+///   - 新建项目：`GET /admin/projects/new` 渲染 `projects/form.html` → `POST /admin/projects` 校验通过后调 `ResumeModuleApi#createProject` → PRG 302 跳转列表页；
 ///   - 渐进增强删除（有 JS）：点击删除 → `confirm-dialog.js` 弹出原生 `<dialog>` 确认 → `visitor-actions.js` 读取 `<meta name="_csrf">` 发出 `fetch()`（携带 `X-Requested-With: fetch` 与 CSRF 请求头）→ 命中 [#deleteProjectFetch(Long)] 返回 200 JSON → 前端淡出移除该行 DOM；
 ///   - 无 JS 回退删除：标准 `<form method="post">` 自动携带隐藏域 `_csrf` 提交 → 命中 [#deleteProject(Long, RedirectAttributes)] → PRG 302 刷新列表页。
 /// - 【对比学习】
-///   与 `sp_svc_admin_vendor`（端口 8084）相比，Vendor 版在项目列表页借助 HTMX 发送 `HX-Request` 请求并接收空 HTML 碎片替换表格行，
+///   与 `sp_svc_admin_vendor` 相比，Vendor 版在项目列表页借助 HTMX 发送 `HX-Request` 请求并接收空 HTML 碎片替换表格行，
 ///   而本模块（Vanilla 版）不引入任何前端库，直接用原生 `fetch()` + `X-Requested-With: fetch` 换取标准 `ApiResponse` JSON 并由几十行原生 DOM 代码完成行移除。
 /// - 【避坑提醒】
 ///   1. [#deleteProjectFetch(Long)] 与 [#deleteProject(Long, RedirectAttributes)] 共享同一个 URL 路径，必须靠 `headers = "X-Requested-With=fetch"` 精确区分，避免 Spring MVC 启动时因重复路由映射报错；
 ///   2. 本类使用 `@Controller`（仅在 JSON 分支方法上单独加 `@ResponseBody`），这样普通网页渲染路径就不会被 `sp_lib_config` 的 `GlobalExceptionHandler`（只拦截 `@RestController`）强行接管成 JSON 响应。
-// 【注解】@Slf4j（来自 Lombok）：编译期生成日志对象 log，用于记录调用下游简历服务失败时的告警信息。
+// 【注解】@Slf4j（来自 Lombok）：编译期生成日志对象 log，用于记录调用简历模块失败时的告警信息。
 @Slf4j
 // 【注解】@Controller（来自 Spring MVC）：声明本类为 Thymeleaf 服务端渲染控制器，同时允许个别方法通过 @ResponseBody 返回 JSON。
 @Controller
 // 【注解】@RequestMapping("/admin")（来自 Spring MVC）：为个人档案和作品集管理的所有处理方法统一添加 "/admin" 路径前缀。
 @RequestMapping("/admin")
-// 【注解】@RequiredArgsConstructor（来自 Lombok）：生成全参构造器，由 Spring 自动注入只读网关 AdminGatewayService 与写客户端 ResumeAdminClient。
+// 【注解】@RequiredArgsConstructor（来自 Lombok）：生成全参构造器，由 Spring 自动注入只读网关 AdminGatewayService 与简历模块契约 ResumeModuleApi。
 @RequiredArgsConstructor
 public class ResumeAdminController {
 
     private final AdminGatewayService gatewayService;
-    private final ResumeAdminClient resumeAdminClient;
+    private final ResumeModuleApi resumeModuleApi;
 
     // =========================================================================
     // 【分区】一、作品集项目列表查询与新建表单提交（PRG 防重复提交模式）
@@ -68,15 +68,15 @@ public class ResumeAdminController {
     public String listProjects(Model model) {
         model.addAttribute("activeNav", "projects");
         try {
-            ApiResponse<List<ProjectDto>> response = gatewayService.fetchProjects();
-            List<ProjectDto> projects = (response != null && response.data() != null) ? response.data() : List.of();
+            List<ProjectDto> fetched = gatewayService.fetchProjects();
+            List<ProjectDto> projects = fetched != null ? fetched : List.of();
             model.addAttribute("projects", projects);
             model.addAttribute("serviceOnline", true);
         } catch (Exception ex) {
             log.warn("[ResumeAdminVanilla] 加载项目列表失败: {}", ex.getMessage());
             model.addAttribute("projects", List.of());
             model.addAttribute("serviceOnline", false);
-            model.addAttribute("errorMessage", "sp_svc_resume 服务暂不可达，无法加载项目列表。");
+            model.addAttribute("errorMessage", "简历模块暂不可用，无法加载项目列表。");
         }
         return "projects/list";
     }
@@ -109,8 +109,8 @@ public class ResumeAdminController {
             return "projects/form";
         }
         try {
-            resumeAdminClient.createProject(form.toPayload());
-            redirectAttributes.addFlashAttribute("successMessage", "项目「" + form.getTitle() + "」已创建并同步至简历服务。");
+            resumeModuleApi.createProject(form.toCommand());
+            redirectAttributes.addFlashAttribute("successMessage", "项目「" + form.getTitle() + "」已创建并同步至简历模块。");
             return "redirect:/admin/projects";
         } catch (Exception ex) {
             log.warn("[ResumeAdminVanilla] 创建项目失败: {}", ex.getMessage());
@@ -135,7 +135,7 @@ public class ResumeAdminController {
             @PathVariable Long id
     ) {
         try {
-            resumeAdminClient.deleteProject(id);
+            resumeModuleApi.deleteProject(id);
             return ResponseEntity.ok(ApiResponse.ok(null));
         } catch (Exception ex) {
             log.warn("[ResumeAdminVanilla] fetch 删除项目失败 id={}: {}", id, ex.getMessage());
@@ -154,7 +154,7 @@ public class ResumeAdminController {
             RedirectAttributes redirectAttributes
     ) {
         try {
-            resumeAdminClient.deleteProject(id);
+            resumeModuleApi.deleteProject(id);
             redirectAttributes.addFlashAttribute("successMessage", "项目 #" + id + " 已删除。");
         } catch (Exception ex) {
             log.warn("[ResumeAdminVanilla] 删除项目失败 id={}: {}", id, ex.getMessage());
@@ -183,11 +183,11 @@ public class ResumeAdminController {
             return "redirect:/admin";
         }
         try {
-            resumeAdminClient.updateProfile(form.toPayload());
+            resumeModuleApi.updateProfile(form.toCommand());
             redirectAttributes.addFlashAttribute("successMessage", "个人档案已更新，并已触发缓存刷新。");
         } catch (Exception ex) {
             log.warn("[ResumeAdminVanilla] 更新个人档案失败: {}", ex.getMessage());
-            redirectAttributes.addFlashAttribute("errorMessage", "更新个人档案失败（sp_svc_resume 可能离线）：" + ex.getMessage());
+            redirectAttributes.addFlashAttribute("errorMessage", "更新个人档案失败：" + ex.getMessage());
         }
         return "redirect:/admin";
     }

@@ -25,7 +25,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /// 【文件定位】`sp_svc_visitor_jpa` 核心业务、Spring 事务隔离与 Java 25 `ScopedValue` 集成测试（sp_svc_visitor_jpa/.../VisitorServiceTest.java）
 ///
-/// - 所属层级：微服务业务层与数据持久层集成测试。
+/// - 所属层级：访客互动域模块（纯 JPA 对照组） -> 业务层与数据持久层集成测试。
 /// - 【作用与原理】
 ///   在 H2 内存库和完整 Spring 容器环境下，端到端验证本模块最核心的五项业务与事务行为：
 ///   1. Liquibase 三份脚本（001 建表 + 002 示例数据 + 003 审计表）正确初始化且实体读写正常；

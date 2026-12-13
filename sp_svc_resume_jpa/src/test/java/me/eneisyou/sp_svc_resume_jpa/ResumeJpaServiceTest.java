@@ -31,8 +31,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /// - 【对比学习】
 ///   本测试类覆盖的每一项业务场景，在 `sp_svc_resume_mybatis` 的 `ResumeMybatisServiceTest` 中都有一一对应的等价用例，
 ///   用于验证两套持久层引擎的业务行为完全一致。
-// 【注解】@SpringBootTest（来自 Spring Boot Test）：加载完整应用上下文，将 4 个 JPA 仓储、`ResumeJpaService`、
-//   `ResumeCacheManager`、`ResumeEventPublisher` 以及 `sp_lib_config` 的 `AuditAspect` 全部装配就绪。
+// 【注解】@SpringBootTest（来自 Spring Boot Test）：加载模块测试上下文，将 4 个 JPA 仓储、`ResumeJpaService`、
+//   `ResumeCacheManager`、进程内事件发布器以及 `sp_lib_config` 的 `AuditAspect` 全部装配就绪。
 @SpringBootTest
 // 【注解】@ActiveProfiles("test")（来自 Spring Test）：激活 `src/test/resources/application-test.yaml`，
 //   使用带随机 UUID 的隔离 H2 内存库并保持 MESSAGING_PROVIDER=local 本地事件模式。

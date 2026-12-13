@@ -14,14 +14,14 @@ import org.springframework.web.client.RestClient;
 ///   当环境变量 `MESSAGING_PROVIDER=local`（也是未配置时的默认值）时，由 `CloudMessagingAutoConfiguration` 自动装配本类。
 ///   它专门解决「本地电脑与 CI 测试环境既没有谷歌云 Metadata Server、也没有阿里云 EventBridge」的现实痛点，提供两档能力：
 ///   1. **零依赖日志模式（默认，未配置 `localTargets`）**：只把标准 [CloudEventEnvelope] 打印成清晰的结构化日志，
-///      不发起任何外部网络请求，保证在本地单独启动任意一个微服务或跑单元测试时 100% 丝滑零报错；
+///      不发起任何外部网络请求，保证在本地启动双单体应用或跑各模块单元测试时 100% 丝滑零报错；
 ///   2. **本机/CI 闭环直推模式（配置了 `localTargets.<eventType>=http://...`）**：使用 Spring 7 内置 [RestClient]
-///      把 CloudEvents 1.0 JSON 直接 POST 到目标微服务的 `/internal/events/**` 端口（若配置了 `pushToken` 会自动附带
-///      `X-Event-Token` 请求头），实现零云账号、零消息队列容器的本地跨服务真实事件联调。
+///      把 CloudEvents 1.0 JSON 直接 POST 到指定的 `/internal/events/**` 回调地址（若配置了 `pushToken` 会自动附带
+///      `X-Event-Token` 请求头），实现零云账号、零消息队列容器的本地异步回调真闭环联调。
 /// - 【依赖来源】
-///   由 [me.eneisyou.sp_lib_config.autoconfigure.CloudMessagingAutoConfiguration] 通过 `@ConditionalOnProperty` 创建并注入到各微服务的事件发布组件。
+///   由 [me.eneisyou.sp_lib_config.autoconfigure.CloudMessagingAutoConfiguration] 通过 `@ConditionalOnProperty` 创建并注入到业务事件发布组件（如 `VisitorEventPublisher`）。
 /// - 【避坑提醒】
-///   事件通知属于主业务写库之外的异步弱依赖：即便本机下游微服务尚未启动导致直推连接被拒，本类也只打印告警日志而不抛异常，
+///   事件通知属于主业务写库之外的异步弱依赖：即便目标回调端点暂时未启动导致直推连接被拒，本类也只打印告警日志而不抛异常，
 ///   绝不干扰已经提交成功的主业务写操作。
 // 【注解】@Slf4j（来自 Lombok）：生成日志记录器 `log`，输出本地事件发布明细与直推告警。
 @Slf4j

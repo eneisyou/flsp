@@ -1,0 +1,448 @@
+# ==============================================================================
+# 【文件定位】PUT 阶段零容器持续集成质量门禁流水线（.github/workflows/put.yaml）
+# ------------------------------------------------------------------------------
+# - 所属层级：仓库根目录 -> V 字模型第 4 阶段（PUT：実装・単体テスト / 对应 DDD 详细设计书）。
+# - 【作用与原理】
+#   坚持「0 Docker 容器、几分钟极速反馈、全员一视同仁」原则，服务于长期复用的 `dev` 分支：
+#   1. 您在 `dev` 分支日常改代码 `git push origin dev`，或外部贡献者 Fork 提 PR 到 `dev` 时自动触发；
+#   2. 仅执行零容器的静态门禁、单元测试、覆盖率校验、AOT 预检与前端 Web 预编译（不拉 PG/Redis/Chromium 容器，不打生产镜像）；
+#   3. 末尾由收口任务 `PUT Gate` 统一盖上绿色合格印章，作为 `dev -> main` PR 合并保护的必过检查项之一。
+# - 【调用链路】
+#   * 后端引擎：调用 `gradle/build-logic/` 中的 `me.eneisyou.put-tool`、`me.eneisyou.put-lint`、
+#     `me.eneisyou.sit-build`（`processAot`）与 `me.eneisyou.uat-tool`（`testCodeCoverageReport`）；
+#   * 前端引擎：调用根目录 `pubspec.yaml` 的 `build_runner`、`dart format`、`dart analyze`、`dart/flutter test` 与 `flutter build web`；
+#   * Python 引擎：调用根目录 `pyproject.toml` 的 `ruff` 与轻量组（`--group ci`）`pytest`；
+#   * IaC 引擎：调用双云 `infra/{gcp,aliyun}` 的零凭据 `terraform fmt -check` 与 `terraform validate`；
+#   * 下游衔接：发起 `dev -> main` PR 时，由 `.github/workflows/sit.yaml` 接棒执行 ITa / ITb / 真容器 E2E。
+# - 【规则级别】《工程规范》 本流水线仅申请 `contents: read` 最小只读权限，绝不接触任何容器推送或云密钥。
+# ==============================================================================
+
+name: flsp PUT (Static Gates, UT & AOT)
+
+on:
+  push:
+    branches: [dev]
+  pull_request:
+    branches: [dev]
+  workflow_dispatch:
+
+concurrency:
+  group: put-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # ============================================================================
+  # 【阶段 1】按 20 模块依赖图计算受影响范围（detect-changes）
+  # ============================================================================
+  detect-changes:
+    name: "PUT · Detect Affected Modules"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      full_regression: ${{ steps.plan.outputs.full_regression }}
+      run_backend: ${{ steps.plan.outputs.run_backend }}
+      run_frontend: ${{ steps.plan.outputs.run_frontend }}
+      run_python: ${{ steps.plan.outputs.run_python }}
+      run_terraform: ${{ steps.plan.outputs.run_terraform }}
+      backend_modules: ${{ steps.plan.outputs.backend_modules }}
+      frontend_packages: ${{ steps.plan.outputs.frontend_packages }}
+      python_packages: ${{ steps.plan.outputs.python_packages }}
+    steps:
+      - name: Checkout Repository (Full History for Diff)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compute Affected Modules via Dependency Graph
+        id: plan
+        shell: bash
+        run: |
+          set -euo pipefail
+          ALL_BACKEND="ja_lib_common sp_lib_config sp_svc_resume_jpa sp_svc_resume_mybatis sp_svc_visitor_jpa sp_svc_visitor_mybatis sp_svc_twin_r4j sp_svc_twin_vt sp_svc_admin_vendor sp_svc_admin_vanilla sp_app_flsp_mybatis sp_app_flsp_jpa"
+          ALL_FRONTEND="da_pkg_common fl_pkg_widget fl_app_client_riverpod fl_app_client_bloc fl_app_client_cubit"
+          ALL_PYTHON="py_lib_common py_model_blend py_algo_duckrl"
+
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            echo "手动触发 PUT 全仓 20 模块 + 双云 Terraform 全量校验。"
+            echo "full_regression=true" >> "$GITHUB_OUTPUT"
+            echo "run_backend=true" >> "$GITHUB_OUTPUT"
+            echo "run_frontend=true" >> "$GITHUB_OUTPUT"
+            echo "run_python=true" >> "$GITHUB_OUTPUT"
+            echo "run_terraform=true" >> "$GITHUB_OUTPUT"
+            echo "backend_modules=${ALL_BACKEND}" >> "$GITHUB_OUTPUT"
+            echo "frontend_packages=${ALL_FRONTEND}" >> "$GITHUB_OUTPUT"
+            echo "python_packages=${ALL_PYTHON}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
+            BASE_SHA="${{ github.event.pull_request.base.sha }}"
+          else
+            BASE_SHA="${{ github.event.before }}"
+          fi
+
+          if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            echo "检测到首次推送或历史重写，安全回退为全量 PUT 校验。"
+            echo "full_regression=true" >> "$GITHUB_OUTPUT"
+            echo "run_backend=true" >> "$GITHUB_OUTPUT"
+            echo "run_frontend=true" >> "$GITHUB_OUTPUT"
+            echo "run_python=true" >> "$GITHUB_OUTPUT"
+            echo "run_terraform=true" >> "$GITHUB_OUTPUT"
+            echo "backend_modules=${ALL_BACKEND}" >> "$GITHUB_OUTPUT"
+            echo "frontend_packages=${ALL_FRONTEND}" >> "$GITHUB_OUTPUT"
+            echo "python_packages=${ALL_PYTHON}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          CHANGED=$(git diff --name-only "$BASE_SHA" HEAD)
+          echo "本次变更文件列表："
+          echo "$CHANGED"
+
+          BACKEND_ALL=false
+          FRONTEND_ALL=false
+          PYTHON_ALL=false
+          RUN_TERRAFORM=false
+          declare -A B_SET=()
+          declare -A F_SET=()
+          declare -A P_SET=()
+
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            case "$file" in
+              build.gradle.kts|settings.gradle.kts|gradle.properties|lombok.config|gradle/*|config/spotbugs/*|ja_lib_common/*|sp_lib_config/*)
+                BACKEND_ALL=true
+                ;;
+              .github/workflows/put.yaml)
+                BACKEND_ALL=true
+                FRONTEND_ALL=true
+                PYTHON_ALL=true
+                RUN_TERRAFORM=true
+                ;;
+              sp_svc_resume_mybatis/*|sp_svc_visitor_mybatis/*|sp_svc_twin_vt/*|sp_svc_admin_vendor/*)
+                mod="${file%%/*}"
+                B_SET["$mod"]=1
+                B_SET["sp_app_flsp_mybatis"]=1
+                ;;
+              sp_svc_resume_jpa/*|sp_svc_visitor_jpa/*|sp_svc_twin_r4j/*|sp_svc_admin_vanilla/*)
+                mod="${file%%/*}"
+                B_SET["$mod"]=1
+                B_SET["sp_app_flsp_jpa"]=1
+                ;;
+              sp_app_flsp_mybatis/*|sp_app_flsp_jpa/*)
+                mod="${file%%/*}"
+                B_SET["$mod"]=1
+                ;;
+              pubspec.yaml|pubspec.lock|analysis_options.yaml|da_pkg_common/*|fl_pkg_widget/*)
+                FRONTEND_ALL=true
+                ;;
+              fl_app_client_*/*)
+                pkg="${file%%/*}"
+                F_SET["$pkg"]=1
+                ;;
+              pyproject.toml|uv.lock|.python-version|py_lib_common/*)
+                PYTHON_ALL=true
+                ;;
+              py_model_blend/*|py_algo_duckrl/*)
+                pkg="${file%%/*}"
+                P_SET["$pkg"]=1
+                ;;
+              infra/*)
+                RUN_TERRAFORM=true
+                ;;
+            esac
+          done <<< "$CHANGED"
+
+          if [ "$BACKEND_ALL" = "true" ]; then
+            B_LIST="$ALL_BACKEND"
+          else
+            B_LIST="${!B_SET[*]:-}"
+          fi
+
+          if [ "$FRONTEND_ALL" = "true" ]; then
+            F_LIST="$ALL_FRONTEND"
+          else
+            F_LIST="${!F_SET[*]:-}"
+          fi
+
+          if [ "$PYTHON_ALL" = "true" ]; then
+            P_LIST="$ALL_PYTHON"
+          else
+            P_LIST="${!P_SET[*]:-}"
+          fi
+
+          echo "full_regression=false" >> "$GITHUB_OUTPUT"
+          echo "run_backend=$([ -n "$B_LIST" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "run_frontend=$([ -n "$F_LIST" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "run_python=$([ -n "$P_LIST" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "run_terraform=${RUN_TERRAFORM}" >> "$GITHUB_OUTPUT"
+          echo "backend_modules=${B_LIST}" >> "$GITHUB_OUTPUT"
+          echo "frontend_packages=${F_LIST}" >> "$GITHUB_OUTPUT"
+          echo "python_packages=${P_LIST}" >> "$GITHUB_OUTPUT"
+          echo "PUT 增量判定 -> backend=[${B_LIST:-无}] | frontend=[${F_LIST:-无}] | python=[${P_LIST:-无}] | terraform=${RUN_TERRAFORM}"
+
+  # ============================================================================
+  # 【阶段 2A】后端 PUT 零容器质量门禁（Spotless / SpotBugs / Javadoc / UT / JaCoCo / AOT）
+  # ============================================================================
+  backend-put-ut-aot:
+    name: "PUT · Backend Static Gates, UT & AOT (Zero Docker)"
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.run_backend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 25 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Setup Gradle & Dependency Cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run Backend Zero-Docker PUT Gates
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ needs.detect-changes.outputs.full_regression }}" = "true" ]; then
+            echo ">>> 全量执行 12 个后端模块 PUT 门禁（Spotless + SpotBugs + UT + Javadoc + IT 编译校验 + JaCoCo + 双总装 AOT）..."
+            ./gradlew spotlessCheck spotbugsMain test javadoc compileIntegrationTestJava jacocoTestCoverageVerification testCodeCoverageReport :sp_app_flsp_mybatis:processAot :sp_app_flsp_jpa:processAot --no-daemon
+          else
+            TASKS=()
+            for mod in ${{ needs.detect-changes.outputs.backend_modules }}; do
+              TASKS+=(":${mod}:spotlessCheck" ":${mod}:spotbugsMain" ":${mod}:test" ":${mod}:javadoc" ":${mod}:jacocoTestCoverageVerification")
+              case "$mod" in
+                sp_svc_*|sp_app_flsp_*)
+                  TASKS+=(":${mod}:compileIntegrationTestJava")
+                  ;;
+              esac
+              case "$mod" in
+                sp_app_flsp_*)
+                  TASKS+=(":${mod}:processAot")
+                  ;;
+              esac
+            done
+            echo ">>> 增量执行后端 PUT 门禁：${TASKS[*]}"
+            ./gradlew "${TASKS[@]}" --no-daemon
+          fi
+
+      - name: Upload Backend PUT Coverage & SpotBugs Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-put-reports
+          path: |
+            build/reports/jacoco/**
+            */build/reports/jacoco/**
+            */build/reports/spotbugs/**
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # ============================================================================
+  # 【阶段 2B】前端 PUT 门禁（build_runner 防漂移 / Format / Analyze / UT / Web 预编译）
+  # ============================================================================
+  frontend-put-ut:
+    name: "PUT · Frontend Format, Analyze, UT & Web Dry-Run"
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.run_frontend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter (Stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install Dart Pub Workspace Dependencies
+        run: flutter pub get
+
+      - name: Verify Code Generation Drift (build_runner + git diff)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for pkg in da_pkg_common fl_app_client_bloc fl_app_client_cubit fl_app_client_riverpod; do
+            if echo " ${{ needs.detect-changes.outputs.frontend_packages }} " | grep -q " ${pkg} "; then
+              echo ">>> 校验 ${pkg} 代码生成物..."
+              (cd "$pkg" && dart run build_runner build)
+            fi
+          done
+          git diff --exit-code -- '*.g.dart' '*.freezed.dart' '*.config.dart' || {
+            echo "::error::检测到自动生成代码与源码不同步，请在本地运行 build_runner 并提交更新后的生成文件。"
+            exit 1
+          }
+
+      - name: Verify Dart Formatting & Static Analysis
+        shell: bash
+        run: |
+          set -euo pipefail
+          PKGS=(${{ needs.detect-changes.outputs.frontend_packages }})
+          dart format --output=none --set-exit-if-changed "${PKGS[@]}"
+          dart analyze "${PKGS[@]}"
+
+      - name: Run Frontend Unit & Widget Tests with Coverage
+        shell: bash
+        run: |
+          set -euo pipefail
+          for pkg in ${{ needs.detect-changes.outputs.frontend_packages }}; do
+            echo ">>> 运行 ${pkg} 单元测试并统计覆盖率..."
+            if [ "$pkg" = "da_pkg_common" ]; then
+              (cd "$pkg" && dart test --coverage=coverage)
+            else
+              (cd "$pkg" && flutter test --coverage)
+              if [ -f "${pkg}/coverage/lcov.info" ]; then
+                awk '
+                  /^SF:/ { skip = ($0 ~ /\.(g|freezed|config)\.dart$/) }
+                  !skip && /^LF:/ { total += substr($0, 4) }
+                  !skip && /^LH:/ { hit += substr($0, 4) }
+                  END {
+                    if (total > 0) printf "Covered lines (%s): %d / %d (%.1f%%)\n", FILENAME, hit, total, (hit * 100.0 / total);
+                  }
+                ' "${pkg}/coverage/lcov.info"
+              fi
+            fi
+          done
+
+      - name: Build Affected Flutter Web Release Bundles (Dry-Run Verify)
+        shell: bash
+        run: |
+          set -euo pipefail
+          for app in fl_app_client_riverpod fl_app_client_bloc fl_app_client_cubit; do
+            if echo " ${{ needs.detect-changes.outputs.frontend_packages }} " | grep -q " ${app} "; then
+              echo ">>> 预编译 ${app} Flutter Web Release 产物..."
+              (cd "$app" && flutter build web --release)
+            fi
+          done
+
+      - name: Upload Frontend PUT Coverage Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-put-lcov
+          path: "*/coverage/lcov.info"
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # ============================================================================
+  # 【阶段 2C】双云 Terraform IaC 离线格式与语法体检
+  # ============================================================================
+  terraform-validate:
+    name: "PUT · Terraform Format & Validate (GCP & Aliyun)"
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.run_terraform == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform CLI
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.9.8"
+          terraform_wrapper: false
+
+      - name: Check Terraform Formatting
+        shell: bash
+        run: |
+          set -euo pipefail
+          terraform fmt -check -recursive -diff infra/ || {
+            echo "::error::Terraform 格式不规范，请在本地运行 'terraform fmt -recursive infra/' 修复后再提交。"
+            exit 1
+          }
+
+      - name: Validate GCP & Aliyun Root Modules
+        shell: bash
+        run: |
+          set -euo pipefail
+          for dir in infra/gcp infra/aliyun; do
+            (
+              cd "$dir"
+              terraform init -backend=false -input=false
+              terraform validate
+            )
+          done
+
+  # ============================================================================
+  # 【阶段 2D】Python uv Workspace 静态检查与轻量单测
+  # ============================================================================
+  python-put-ut:
+    name: "PUT · Python Ruff & Pytest (uv Workspace)"
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.run_python == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup uv & Python 3.13
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          python-version: "3.13"
+
+      - name: Sync Lightweight CI Dependencies
+        run: uv sync --all-packages --no-dev --group ci --frozen
+
+      - name: Verify Python Formatting & Lint (Ruff)
+        shell: bash
+        run: |
+          set -euo pipefail
+          PKGS=(${{ needs.detect-changes.outputs.python_packages }})
+          uv run --no-sync ruff format --check "${PKGS[@]}"
+          uv run --no-sync ruff check "${PKGS[@]}"
+
+      - name: Run Python Unit & MuJoCo Physics Tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          TEST_DIRS=()
+          for pkg in ${{ needs.detect-changes.outputs.python_packages }}; do
+            TEST_DIRS+=("${pkg}/tests")
+          done
+          uv run --no-sync pytest -m "not bpy and not train and not gpu" "${TEST_DIRS[@]}"
+
+  # ============================================================================
+  # 【收口印章】PUT Gate（始终执行，汇总全部并行 PUT 任务供分支保护检查）
+  # ============================================================================
+  put-gate:
+    name: "PUT Gate"
+    needs: [detect-changes, backend-put-ut-aot, frontend-put-ut, terraform-validate, python-put-ut]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify All PUT Jobs Passed or Cleanly Skipped
+        shell: bash
+        run: |
+          set -euo pipefail
+          RESULTS=(
+            "detect-changes:${{ needs.detect-changes.result }}"
+            "backend-put-ut-aot:${{ needs.backend-put-ut-aot.result }}"
+            "frontend-put-ut:${{ needs.frontend-put-ut.result }}"
+            "terraform-validate:${{ needs.terraform-validate.result }}"
+            "python-put-ut:${{ needs.python-put-ut.result }}"
+          )
+          FAILED=0
+          for entry in "${RESULTS[@]}"; do
+            job="${entry%%:*}"
+            res="${entry##*:}"
+            echo "  - ${job}: ${res}"
+            if [ "$res" != "success" ] && [ "$res" != "skipped" ]; then
+              echo "::error::PUT 阶段任务 [${job}] 未通过（状态：${res}）！"
+              FAILED=1
+            fi
+          done
+          if [ "$FAILED" -ne 0 ]; then
+            exit 1
+          fi
+          echo "全部 PUT 零容器质量门禁通过，已盖章 [PUT Gate]！"

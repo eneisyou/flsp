@@ -1,5 +1,5 @@
 # ==============================================================================
-# 【文件定位】纯 Spring Data JPA 版简历微服务测试专属配置（sp_svc_resume_jpa/src/test/resources/application-test.yaml）
+# 【文件定位】纯 Spring Data JPA 版简历业务域模块测试专属配置（sp_svc_resume_jpa/src/test/resources/application-test.yaml）
 # ------------------------------------------------------------------------------
 # - 所属层级：测试环境配置层（由测试类上的 `@ActiveProfiles("test")` 激活）。
 # - 【作用与原理】
@@ -28,7 +28,7 @@ spring:
   # 【分区】测试库 Liquibase 迁移配置（显式指定小写日志表名，对齐 PostgreSQL 习惯）
   # ----------------------------------------------------------------------------
   liquibase:
-    change-log: classpath:db/changelog/db.changelog-master.yaml
+    change-log: classpath:db/changelog/resume/db.changelog-resume.yaml
     contexts: dev
     database-change-log-table: databasechangelog
     database-change-log-lock-table: databasechangeloglock

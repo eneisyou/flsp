@@ -37,8 +37,8 @@ import lombok.ToString;
 @ToString
 // 【注解】@Entity（来自 Jakarta Persistence）：声明本类为 JPA 实体，启动时由 Hibernate 按 `ddl-auto=validate` 校验与 `t_skill` 表结构一致。
 @Entity
-// 【注解】@Table(name = "t_skill")（来自 Jakarta Persistence）：显式指定物理表名为 `t_skill`，避免默认按类名推导成 `skill_entity`。
-@Table(name = "t_skill")
+// 【注解】@Table(name = "t_skill", schema = "resume")（来自 Jakarta Persistence）：显式指定物理表名与所属 Schema，支撑模块化单体单连接池下的多 Schema 隔离。
+@Table(name = "t_skill", schema = "resume")
 public class SkillEntity {
 
     // =========================================================================

@@ -24,32 +24,32 @@ import java.util.List;
 
 /// 【文件定位】访客留言、面试邀约与互动统计 REST 接口控制器（sp_svc_visitor_mybatis/.../controller/VisitorController.java）
 ///
-/// - 所属层级：访客互动微服务（纯 MyBatis 版，默认端口 8182）-> Web REST 接口控制层。
+/// - 所属层级：访客互动域模块（纯 MyBatis 主线，静态装入 `sp_app_flsp_mybatis`） -> Web REST 接口控制层。
 /// - 【作用与原理】
 ///   对外暴露 8 个标准 REST 接口，覆盖公开留言浏览、提交留言或面试邀约（附带 Java 25 `ScopedValue` 全链路追踪）、
 ///   管理后台全量查看/审核通过/删除，以及作品点赞、浏览原子累加与热度榜单查询。
 ///   所有返回值都统一包装在公共库 [ApiResponse] 外层 JSON 对象中；任何参数校验错误或业务异常均由
 ///   `sp_lib_config/.../web/GlobalExceptionHandler` 自动拦截并转成标准错误 JSON。
 /// - 【依赖来源】
-///   1. 本类标注 `@RestController`，由启动类包扫描自动注册进 Spring MVC；
+///   1. 本类标注 `@RestController`，由 `sp_app_flsp_mybatis` 启动扫描自动注册进 Spring MVC；
 ///   2. 构造器依赖的 [VisitorService] 定义在 `service/VisitorService.java`，由 Spring 生成动态代理
 ///      （附加 `@Transactional`、`@ConcurrencyLimit`、`@AuditLog` 拦截能力）后注入本控制器；
 ///   3. 统一返回包装类 [ApiResponse] 与 DTO 定义在纯 Java 公共库 `ja_lib_common`。
 /// - 【调用链路】
-///   Flutter 前端 `fl_app_client` / 数字分身 `sp_svc_twin` / 管理后台 `sp_svc_admin`
-///   -> Java 25 虚拟线程驱动的内嵌 Tomcat 接收 HTTP 请求 -> 本控制器解析路径参数、校验请求体并设置 `ScopedValue` 追踪编号
-///   -> 调用 [VisitorService] 执行限流、事务、MyBatis SQL 与事件发布 -> 返回 [ApiResponse] JSON。
+///   Flutter 前端经单体 `sp_app_flsp_mybatis`（`/api/v1/visitor/**`）发起 HTTP 请求 -> 本控制器解析路径参数、校验请求体并设置 `ScopedValue` 追踪编号
+///   -> 调用 [VisitorService] 执行限流、事务、MyBatis SQL 与异步事件发布 -> 返回 [ApiResponse] JSON；
+///   同进程 `sp_svc_twin_*` 与 `sp_svc_admin_*` 则不经过本控制器，直接通过 `VisitorModuleApi` 接口调用 [VisitorService]。
 /// - 【对比学习】
-///   本控制器的全部 8 个 URL 路径、HTTP 方法、请求体校验规则与 JSON 响应格式与 `sp_svc_visitor_jpa`（8082 端口）完全一致，
-///   调用方只需把地址从 8082 切换到 8182，即可在不改动任何调用代码的前提下无缝切换底层持久层实现。
+///   本控制器的全部 8 个 URL 路径、HTTP 方法、请求体校验规则与 JSON 响应格式与对照组 `sp_svc_visitor_jpa` 完全一致，
+///   双单体对所有调用方完全透明。
 // 【注解】@RestController（Spring MVC）：组合了 @Controller 与 @ResponseBody，表示所有处理方法的返回值都会直接序列化为 JSON 响应体。
 @RestController
 // 【注解】@RequestMapping("/api/v1/visitor")（Spring MVC）：为本类全部 8 个接口统一加上版本化路径前缀 /api/v1/visitor。
-// 【规则级别】《工程规范》 与 8082 端口的 JPA 版本保持路径完全一致，确保两套对照组可直接互换联调。
+// 【规则级别】《工程规范》 与对照组 `sp_svc_visitor_jpa` 保持路径完全一致，确保两套实现可直接互换装配。
 @RequestMapping("/api/v1/visitor")
 // 【注解】@RequiredArgsConstructor（Lombok）：为下方的 final 字段 visitorService 生成构造器，由 Spring 自动完成构造器注入。
 @RequiredArgsConstructor
-// 【注解】@Tag（SpringDoc OpenAPI 3）：在 Swagger UI（http://localhost:8182/swagger-ui.html）中把本控制器的接口归类到统一分组。
+// 【注解】@Tag（SpringDoc OpenAPI 3）：在单体 Swagger UI（`http://localhost:8080/swagger-ui.html`）中把本控制器的接口归类到统一分组。
 @Tag(name = "Visitor API (MyBatis)", description = "访客留言、面试邀约与项目互动统计接口（100% 纯 MyBatis 4.0.1 实现）")
 public class VisitorController {
 

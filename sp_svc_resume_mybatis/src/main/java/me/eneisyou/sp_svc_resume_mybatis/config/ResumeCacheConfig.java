@@ -5,7 +5,7 @@ import org.springframework.context.annotation.Configuration;
 
 /// 【文件定位】声明式 Spring Cache 开关配置类（sp_svc_resume_mybatis/.../config/ResumeCacheConfig.java）
 ///
-/// - 所属层级：简历业务微服务（纯 MyBatis 实现） -> 基础设施配置层。
+/// - 所属层级：简历业务域模块（纯 MyBatis 默认主线） -> 基础设施配置层。
 /// - 【作用与原理】
 ///   专门开启 Spring 声明式缓存代理机制，使 [me.eneisyou.sp_svc_resume_mybatis.manager.ResumeCacheManager] 上的
 ///   `@Cacheable` 和 `@CacheEvict` 注解真正生效。具体使用进程内内存缓存还是 Redis 缓存，

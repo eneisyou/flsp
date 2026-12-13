@@ -1,5 +1,7 @@
 package me.eneisyou.sp_svc_twin_r4j;
 
+import me.eneisyou.ja_lib_common.api.ResumeModuleApi;
+import me.eneisyou.ja_lib_common.api.VisitorModuleApi;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ExperienceDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ProfileDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ProjectDto;
@@ -7,10 +9,7 @@ import me.eneisyou.ja_lib_common.dto.ResumeContracts.ResumeBundleDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.SkillDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.TwinChatResponseDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.VisitorMessageDto;
-import me.eneisyou.ja_lib_common.model.ApiResponse;
 import me.eneisyou.sp_svc_twin_r4j.ai.TwinResumeAiTools;
-import me.eneisyou.sp_svc_twin_r4j.client.ResumeHttpClient;
-import me.eneisyou.sp_svc_twin_r4j.client.VisitorHttpClient;
 import me.eneisyou.sp_svc_twin_r4j.dto.TwinChatRequest;
 import me.eneisyou.sp_svc_twin_r4j.manager.TwinSessionManager;
 import me.eneisyou.sp_svc_twin_r4j.manager.TwinSessionSnapshot;
@@ -52,13 +51,13 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class TwinR4jChatServiceTest {
 
-    // 【注解】@Mock（来自 Mockito）：为简历服务客户端接口生成可控测试替身，无需真正启动 8081 端口服务。
+    // 【注解】@Mock（来自 Mockito）：为简历模块公开契约生成可控测试替身。
     @Mock
-    private ResumeHttpClient resumeHttpClient;
+    private ResumeModuleApi resumeModuleApi;
 
-    // 【注解】@Mock（来自 Mockito）：为访客服务客户端接口生成可控测试替身，方便模拟邀约成功与访客服务断连。
+    // 【注解】@Mock（来自 Mockito）：为访客模块公开契约生成可控测试替身，方便模拟邀约成功与异常降级。
     @Mock
-    private VisitorHttpClient visitorHttpClient;
+    private VisitorModuleApi visitorModuleApi;
 
     private TwinKnowledgeService knowledgeService;
     private TwinSessionManager sessionManager;
@@ -68,10 +67,10 @@ class TwinR4jChatServiceTest {
     // 【注解】@BeforeEach（来自 JUnit 5）：每条用例运行前重新创建干净的对象实例，避免不同测试之间互相残留内存快照。
     @BeforeEach
     void setUp() {
-        knowledgeService = new TwinKnowledgeService(resumeHttpClient);
+        knowledgeService = new TwinKnowledgeService(resumeModuleApi);
         sessionManager = new TwinSessionManager(null, false);
-        resumeAiTools = new TwinResumeAiTools(knowledgeService, visitorHttpClient);
-        twinChatService = new TwinChatService(knowledgeService, visitorHttpClient, sessionManager, resumeAiTools, null);
+        resumeAiTools = new TwinResumeAiTools(knowledgeService, visitorModuleApi);
+        twinChatService = new TwinChatService(knowledgeService, visitorModuleApi, sessionManager, resumeAiTools, null);
     }
 
     // =========================================================================
@@ -83,7 +82,7 @@ class TwinR4jChatServiceTest {
     // 【注解】@DisplayName（来自 JUnit 5）：在测试报告中用中文说明本用例检查在线问答和会话轮次记录。
     @DisplayName("在线模式应拉取实时简历回答项目问题，并将轮次写入会话管理器")
     void shouldAnswerInLiveModeAndRecordSession() {
-        when(resumeHttpClient.getBundle()).thenReturn(ApiResponse.ok(sampleBundle()));
+        when(resumeModuleApi.getBundle()).thenReturn(sampleBundle());
 
         TwinChatResponseDto response = twinChatService.chat(
                 new TwinChatRequest("介绍一下你的代表项目", "HR Bob", "Tech Co", "bob@tech.co")
@@ -130,16 +129,16 @@ class TwinR4jChatServiceTest {
         assertThat(restored.updatedAt()).isNotNull();
     }
 
-    // 【注解】@Test（来自 JUnit 5）：验证识别面试邀约意图后会调用 `VisitorHttpClient` 并记录工具轨迹。
+    // 【注解】@Test（来自 JUnit 5）：验证识别面试邀约意图后会经 `VisitorModuleApi` 提交邀约并记录工具轨迹。
     @Test
     // 【注解】@DisplayName（来自 JUnit 5）：中文描述在线代发面试邀约验证场景。
-    @DisplayName("在线模式提交面试邀约应调用 VisitorHttpClient 并记录工具链")
+    @DisplayName("在线模式提交面试邀约应调用 VisitorModuleApi 并记录工具链")
     void shouldDispatchInterviewInviteInLiveMode() {
-        when(resumeHttpClient.getBundle()).thenReturn(ApiResponse.ok(sampleBundle()));
-        when(visitorHttpClient.submitMessage(any())).thenReturn(ApiResponse.ok(
+        when(resumeModuleApi.getBundle()).thenReturn(sampleBundle());
+        when(visitorModuleApi.submitMessage(any(), any())).thenReturn(
                 new VisitorMessageDto(10L, "HR Alice", "Acme", "Interviewer", "alice@acme.dev",
                         "INTERVIEW_INVITE", "约个面试", false, Instant.now())
-        ));
+        );
 
         TwinChatResponseDto response = twinChatService.chat(
                 new TwinChatRequest("想邀请你参加技术面试", "HR Alice", "Acme", "alice@acme.dev")
@@ -151,7 +150,7 @@ class TwinR4jChatServiceTest {
                 TwinChatService.TOOL_SUBMIT_INVITE
         );
         assertThat(response.answer()).contains("HR Alice");
-        verify(visitorHttpClient).submitMessage(any());
+        verify(visitorModuleApi).submitMessage(any(), any());
     }
 
     // 【注解】@Test（来自 JUnit 5）：验证 Spring AI 2.0 `@Tool` 方法返回的结构化摘要与关键词过滤结果。
@@ -159,7 +158,7 @@ class TwinR4jChatServiceTest {
     // 【注解】@DisplayName（来自 JUnit 5）：中文描述 Spring AI `@Tool` 工具集单测。
     @DisplayName("Spring AI 2.0 @Tool 工具集应正确返回结构化简历摘要与关键词项目检索结果")
     void shouldExecuteSpringAiToolsCorrectly() {
-        when(resumeHttpClient.getBundle()).thenReturn(ApiResponse.ok(sampleBundle()));
+        when(resumeModuleApi.getBundle()).thenReturn(sampleBundle());
 
         String summary = resumeAiTools.queryResumeProfileSummary();
         String projects = resumeAiTools.searchPortfolioProjects("Flutter");
@@ -168,13 +167,13 @@ class TwinR4jChatServiceTest {
         assertThat(projects).contains("flsp 实时测试项目");
     }
 
-    // 【注解】@Test（来自 JUnit 5）：验证访客微服务离线时不会抛 500，而是温和引导发邮件。
+    // 【注解】@Test（来自 JUnit 5）：验证访客模块不可用时不会抛 500，而是温和引导发邮件。
     @Test
-    // 【注解】@DisplayName（来自 JUnit 5）：中文描述访客服务离线时的邮箱降级兜底测试。
-    @DisplayName("访客服务离线时提交面试邀约应优雅降级为邮箱指引")
+    // 【注解】@DisplayName（来自 JUnit 5）：中文描述访客模块异常时的邮箱降级兜底测试。
+    @DisplayName("访客模块异常时提交面试邀约应优雅降级为邮箱指引")
     void shouldFallbackWhenVisitorServiceOffline() {
-        when(resumeHttpClient.getBundle()).thenReturn(ApiResponse.ok(sampleBundle()));
-        when(visitorHttpClient.submitMessage(any())).thenThrow(new RuntimeException("Service unavailable"));
+        when(resumeModuleApi.getBundle()).thenReturn(sampleBundle());
+        when(visitorModuleApi.submitMessage(any(), any())).thenThrow(new RuntimeException("Service unavailable"));
 
         TwinChatResponseDto response = twinChatService.chat(new TwinChatRequest("我想发送面试邀约"));
 
@@ -194,7 +193,7 @@ class TwinR4jChatServiceTest {
         );
         ExperienceDto exp = new ExperienceDto(
                 1L, "2024 - 至今", "Cloud Labs", "Staff Engineer", "cloud",
-                List.of("主导微服务升级"), "orbit_left", 1
+                List.of("主导模块化单体演进"), "orbit_left", 1
         );
         SkillDto skill = new SkillDto(1L, "Backend", "Java 25", 95, "Resilience4j & Spring Boot 4", 1);
         ProjectDto project = new ProjectDto(

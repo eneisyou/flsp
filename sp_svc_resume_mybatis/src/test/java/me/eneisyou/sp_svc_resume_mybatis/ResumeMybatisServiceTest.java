@@ -25,7 +25,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /// 【文件定位】纯 MyBatis 4.0.1 版业务层集成测试（sp_svc_resume_mybatis/.../ResumeMybatisServiceTest.java）
 ///
-/// - 所属层级：简历业务微服务（纯 MyBatis 实现） -> Service 层集成测试。
+/// - 所属层级：简历业务域模块（纯 MyBatis 默认主线） -> Service 层集成测试。
 /// - 【作用与原理】
 ///   启动完整的纯 MyBatis 上下文并连接独立 H2 内存库，依次验证 4 张表示例数据加载、项目增删改查、
 ///   手写 CAS 乐观锁版本号递增与 409 冲突拦截、技能动态 SQL 筛选、原生 `GROUP BY` 统计以及写后缓存清除一致性。

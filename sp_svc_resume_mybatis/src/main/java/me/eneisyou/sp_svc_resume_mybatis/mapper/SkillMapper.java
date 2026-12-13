@@ -15,7 +15,7 @@ import java.util.Optional;
 
 /// 【文件定位】技能条目 MyBatis 4.0.1 数据访问接口（sp_svc_resume_mybatis/.../mapper/SkillMapper.java）
 ///
-/// - 所属层级：简历业务微服务（纯 MyBatis 实现） -> 数据访问（Mapper）层（操作表 `t_skill`）。
+/// - 所属层级：简历业务域模块（纯 MyBatis 默认主线） -> 数据访问（Mapper）层（操作表 `resume.t_skill`）。
 /// - 【作用与原理】
 ///   负责技能列表的有序读取、动态条件筛选、新增主键回填、动态字段更新、删除以及按分类聚合统计。
 /// - 【依赖来源】
@@ -37,7 +37,7 @@ public interface SkillMapper {
     // 【注解】@Select（MyBatis 查询注解）：查询全表技能列表，`display_order` 等蛇形列名由全局配置自动填入 `SkillEntity` 驼峰属性。
     @Select("""
             SELECT id, category, name, proficiency, summary, display_order
-            FROM t_skill
+            FROM resume.t_skill
             ORDER BY display_order ASC, id ASC
             """)
     List<SkillEntity> findAllOrdered();
@@ -46,7 +46,7 @@ public interface SkillMapper {
     // 【注解】@Select（MyBatis 查询注解）：按主键查询单条技能记录，使用 `#{id}` 预编译占位符防止 SQL 注入。
     @Select("""
             SELECT id, category, name, proficiency, summary, display_order
-            FROM t_skill
+            FROM resume.t_skill
             WHERE id = #{id}
             """)
     // 【注解】@Param("id")（MyBatis 参数命名注解）：显式命名主键形参为 `"id"` 供 SQL 中的 `#{id}` 引用。
@@ -60,7 +60,7 @@ public interface SkillMapper {
     @Select("""
             <script>
             SELECT id, category, name, proficiency, summary, display_order
-            FROM t_skill
+            FROM resume.t_skill
             <where>
                 <if test="category != null and category != ''">
                     AND category = #{category}
@@ -86,7 +86,7 @@ public interface SkillMapper {
     /// 【作用与原理】向 `t_skill` 插入一条新技能记录，并把数据库自增生成的主键自动回填到入参 `entity.id`。
     // 【注解】@Insert（MyBatis 插入注解）：声明插入单条技能记录的预编译 SQL，返回受影响行数（成功应为 1）。
     @Insert("""
-            INSERT INTO t_skill (category, name, proficiency, summary, display_order)
+            INSERT INTO resume.t_skill (category, name, proficiency, summary, display_order)
             VALUES (#{category}, #{name}, #{proficiency}, #{summary}, #{displayOrder})
             """)
     // 【注解】@Options（MyBatis 执行选项注解）：开启 `useGeneratedKeys = true`，插入完成后自动调用 `setId` 把新主键写回入参对象。
@@ -98,7 +98,7 @@ public interface SkillMapper {
     // 【注解】@Update（MyBatis 更新注解）：结合 `<script><set>` 动态更新非空文本字段以及熟练度与排序权重，返回受影响行数。
     @Update("""
             <script>
-            UPDATE t_skill
+            UPDATE resume.t_skill
             <set>
                 <if test="category != null">category = #{category},</if>
                 <if test="name != null">name = #{name},</if>
@@ -113,7 +113,7 @@ public interface SkillMapper {
 
     /// 【作用与原理】按主键删除单条技能记录，返回受影响行数供 Service 判断目标是否存在。
     // 【注解】@Delete（MyBatis 删除注解）：按主键精准删除 `t_skill` 中的单条记录。
-    @Delete("DELETE FROM t_skill WHERE id = #{id}")
+    @Delete("DELETE FROM resume.t_skill WHERE id = #{id}")
     // 【注解】@Param("id")（MyBatis 参数命名注解）：显式命名待删除技能主键为 `"id"` 供 `#{id}` 使用。
     int deleteById(@Param("id") Long id);
 
@@ -123,7 +123,7 @@ public interface SkillMapper {
 
     /// 【作用与原理】统计当前技能表的总条目数，供 `ResumeMybatisService#getAnalytics` 汇总返回。
     // 【注解】@Select（MyBatis 查询注解）：执行 `COUNT(*)` 统计全表技能总条数。
-    @Select("SELECT COUNT(*) FROM t_skill")
+    @Select("SELECT COUNT(*) FROM resume.t_skill")
     long countAll();
 
     /// 【作用与原理】使用原生 SQL 按技能分类分组统计条数、平均熟练度（保留 1 位小数）和最高熟练度，并按平均熟练度降序输出；
@@ -136,7 +136,7 @@ public interface SkillMapper {
                    COUNT(*) AS skill_count,
                    ROUND(CAST(AVG(proficiency) AS NUMERIC), 1) AS avg_proficiency,
                    MAX(proficiency) AS max_proficiency
-            FROM t_skill
+            FROM resume.t_skill
             GROUP BY category
             ORDER BY avg_proficiency DESC, category ASC
             """)

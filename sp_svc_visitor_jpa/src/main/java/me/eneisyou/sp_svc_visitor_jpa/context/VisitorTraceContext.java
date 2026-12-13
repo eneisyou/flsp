@@ -4,7 +4,7 @@ import java.util.UUID;
 
 /// 【文件定位】基于 Java 25 [ScopedValue] 的请求追踪编号上下文工具类（sp_svc_visitor_jpa/.../context/VisitorTraceContext.java）
 ///
-/// - 所属层级：微服务请求上下文层。
+/// - 所属层级：访客互动域模块（纯 JPA 对照组） -> 请求上下文层。
 /// - 【作用与原理】
 ///   在一次 HTTP 提交留言请求进入 `VisitorController#submitMessage` 时，将本次请求的只读追踪编号 `traceId`
 ///   放入 `ScopedValue` 作用域中；在作用域内部调用的 `VisitorService` 可以直接通过 [#currentTraceId()]

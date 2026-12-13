@@ -6,7 +6,7 @@ import org.springframework.scheduling.annotation.EnableAsync;
 
 /// 【文件定位】异步执行与并发上限保护配置类（sp_svc_visitor_jpa/.../config/VisitorResilienceConfig.java）
 ///
-/// - 所属层级：微服务基础配置层。
+/// - 所属层级：访客互动域模块（纯 JPA 对照组） -> 基础配置层。
 /// - 【作用与原理】
 ///   专门用来集中开启两项框架级代理能力，而不把它们直接贴在主启动类 `VisitorJpaApplication` 上：
 ///   1. [EnableAsync]：激活 `VisitorEventPublisher#onVisitorMessageSubmitted` 上的 `@Async`，

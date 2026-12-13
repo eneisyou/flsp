@@ -18,7 +18,7 @@
 //   - 启用 JS 时：走本脚本的 fetch() + JSON + 局部 DOM 更新，操作无整页闪烁；
 //   - 禁用 JS 时：HTML 中原本的标准 <form th:action="..." method="post"> 依然完整保留并自带隐藏域 _csrf，浏览器自动走传统 PRG 重定向流程，管理功能不受任何影响。
 // - 【对比学习】
-//   对比 sp_svc_admin_vendor（端口 8084）：
+//   对比 sp_svc_admin_vendor（静态装入 sp_app_flsp_mybatis，本模块静态装入 sp_app_flsp_jpa）：
 //   Vendor 版采用 HTMX，由服务端重新渲染整行 HTML 碎片返回并替换 DOM；
 //   Vanilla 版（本文件）零外部依赖，服务端只返回轻量 JSON，由本脚本用标准 DOM API 精准更新节点，代码完全可控、便于调试。
 // - 【避坑提醒】
@@ -140,7 +140,7 @@
                 applyDeletedDomUpdate(form);
             }
         } catch (error) {
-            showFeedbackBanner('error', '操作未能完成，请确认下游微服务在线后重试（' + error.message + '）。');
+            showFeedbackBanner('error', '操作未能完成，请确认后端模块与数据库连接正常后重试（' + error.message + '）。');
             if (submitButton) {
                 submitButton.disabled = false;
             }

@@ -46,8 +46,8 @@ import java.time.Instant;
 @ToString
 // 【注解】@Entity（来自 Jakarta Persistence）：声明本类为 JPA 受管持久化实体，启动时由 Hibernate 校验与 `t_project` 表的结构一致性。
 @Entity
-// 【注解】@Table(name = "t_project")（来自 Jakarta Persistence）：显式指定对应的物理表名为 `t_project`，与 Liquibase 001 和 003 脚本对齐。
-@Table(name = "t_project")
+// 【注解】@Table(name = "t_project", schema = "resume")（来自 Jakarta Persistence）：显式指定物理表名与所属 Schema，支撑模块化单体单连接池下的多 Schema 隔离。
+@Table(name = "t_project", schema = "resume")
 public class ProjectEntity {
 
     // =========================================================================

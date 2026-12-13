@@ -7,7 +7,7 @@ import java.util.List;
 
 /// 【文件定位】访客留言与面试邀约 JPA 仓储接口（sp_svc_visitor_jpa/.../repository/VisitorMessageRepository.java）
 ///
-/// - 所属层级：微服务数据访问层（映射表 `visitor.t_visitor_message`）。
+/// - 所属层级：访客互动域模块（纯 JPA 对照组） -> 数据访问层（映射表 `visitor.t_visitor_message`）。
 /// - 【作用与原理】
 ///   继承 [JpaRepository]，向 `VisitorService` 提供前台已审核公开留言列表查询、
 ///   管理后台全量留言列表查询以及标准的保存、按主键查找、存在性判断与删除能力。

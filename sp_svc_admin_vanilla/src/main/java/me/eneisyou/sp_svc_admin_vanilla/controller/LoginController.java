@@ -25,7 +25,7 @@ public class LoginController {
     // 【分区】根路径入口跳转与自定义登录页面路由
     // =========================================================================
 
-    /// 【作用与原理】当用户直接打开后台根地址 `http://localhost:8184/` 时，发出 HTTP 302 重定向到 `/admin`。
+    /// 【作用与原理】当用户直接打开单体根地址（例如 `http://localhost:8080/`）时，发出 HTTP 302 重定向到 `/admin`。
     // 【注解】@GetMapping("/")（来自 Spring MVC）：映射站点根路径 HTTP GET 请求。
     @GetMapping("/")
     public String rootRedirect() {

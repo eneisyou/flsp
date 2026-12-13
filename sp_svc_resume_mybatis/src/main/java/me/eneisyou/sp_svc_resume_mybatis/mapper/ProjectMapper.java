@@ -14,7 +14,7 @@ import java.util.Optional;
 
 /// 【文件定位】精选项目作品 MyBatis 4.0.1 数据访问接口（sp_svc_resume_mybatis/.../mapper/ProjectMapper.java）
 ///
-/// - 所属层级：简历业务微服务（纯 MyBatis 实现） -> 数据访问（Mapper）层（操作表 `t_project`）。
+/// - 所属层级：简历业务域模块（纯 MyBatis 默认主线） -> 数据访问（Mapper）层（操作表 `resume.t_project`）。
 /// - 【作用与原理】
 ///   负责项目作品的有序查询、按主键/唯一标识检索、模糊搜索、新增主键回填、手写 CAS 乐观锁更新、删除及数量统计。
 /// - 【依赖来源】
@@ -40,7 +40,7 @@ public interface ProjectMapper {
     @Select("""
             SELECT id, slug, title, subtitle, category, summary, content, cover_url,
                    tech_stack_csv, repo_url, demo_url, highlight, display_order, created_at, version
-            FROM t_project
+            FROM resume.t_project
             ORDER BY display_order ASC, id ASC
             """)
     List<ProjectEntity> findAllOrdered();
@@ -50,7 +50,7 @@ public interface ProjectMapper {
     @Select("""
             SELECT id, slug, title, subtitle, category, summary, content, cover_url,
                    tech_stack_csv, repo_url, demo_url, highlight, display_order, created_at, version
-            FROM t_project
+            FROM resume.t_project
             WHERE id = #{id}
             """)
     // 【注解】@Param("id")（MyBatis 参数命名注解）：显式命名主键形参为 `"id"`，避免依赖编译器 `-parameters` 开关。
@@ -61,7 +61,7 @@ public interface ProjectMapper {
     @Select("""
             SELECT id, slug, title, subtitle, category, summary, content, cover_url,
                    tech_stack_csv, repo_url, demo_url, highlight, display_order, created_at, version
-            FROM t_project
+            FROM resume.t_project
             WHERE slug = #{slug}
             """)
     // 【注解】@Param("slug")（MyBatis 参数命名注解）：把路径参数命名为 `"slug"` 传给 SQL 中的 `#{slug}`。
@@ -72,7 +72,7 @@ public interface ProjectMapper {
     // 【注解】@Select（MyBatis 查询注解）：执行轻量查重查询，供新增和修改 `slug` 时提前发现重复冲突。
     @Select("""
             SELECT CASE WHEN COUNT(*) > 0 THEN TRUE ELSE FALSE END
-            FROM t_project
+            FROM resume.t_project
             WHERE slug = #{slug}
             """)
     // 【注解】@Param("slug")（MyBatis 参数命名注解）：把待查重标识命名为 `"slug"` 传入预编译占位符。
@@ -85,7 +85,7 @@ public interface ProjectMapper {
     @Select("""
             SELECT id, slug, title, subtitle, category, summary, content, cover_url,
                    tech_stack_csv, repo_url, demo_url, highlight, display_order, created_at, version
-            FROM t_project
+            FROM resume.t_project
             WHERE LOWER(title) LIKE LOWER(CONCAT('%', #{kw}, '%'))
                OR LOWER(summary) LIKE LOWER(CONCAT('%', #{kw}, '%'))
                OR LOWER(COALESCE(tech_stack_csv, '')) LIKE LOWER(CONCAT('%', #{kw}, '%'))
@@ -101,7 +101,7 @@ public interface ProjectMapper {
     /// 【作用与原理】向 `t_project` 插入新项目记录，写入初始创建时间和初始版本号 `0`，并自动把自增主键回填到 `entity.id`。
     // 【注解】@Insert（MyBatis 插入注解）：声明插入全部项目字段的预编译 SQL，返回受影响行数。
     @Insert("""
-            INSERT INTO t_project (
+            INSERT INTO resume.t_project (
                 slug, title, subtitle, category, summary, content, cover_url,
                 tech_stack_csv, repo_url, demo_url, highlight, display_order, created_at, version
             ) VALUES (
@@ -119,7 +119,7 @@ public interface ProjectMapper {
     /// 调用方 `ResumeMybatisService` 收到 `0` 后必须立刻抛出 409 乐观锁冲突异常。
     // 【注解】@Update（MyBatis 更新注解）：手写带 `WHERE id = #{id} AND version = #{version}` 条件的乐观锁更新语句，与 JPA `@Version` 形成直接对照。
     @Update("""
-            UPDATE t_project
+            UPDATE resume.t_project
             SET slug = #{slug},
                 title = #{title},
                 subtitle = #{subtitle},
@@ -139,7 +139,7 @@ public interface ProjectMapper {
 
     /// 【作用与原理】按主键直接删除单条项目记录，返回实际删除的行数；若为 `0` 说明记录不存在，由 Service 层抛出 404 异常。
     // 【注解】@Delete（MyBatis 删除注解）：直接发一条 `DELETE` 语句并根据受影响行数判断是否存在，比先查再删少一次数据库往返。
-    @Delete("DELETE FROM t_project WHERE id = #{id}")
+    @Delete("DELETE FROM resume.t_project WHERE id = #{id}")
     // 【注解】@Param("id")（MyBatis 参数命名注解）：将待删除的主键参数命名为 `"id"` 传给 `#{id}`。
     int deleteById(@Param("id") Long id);
 
@@ -149,11 +149,11 @@ public interface ProjectMapper {
 
     /// 【作用与原理】统计 `t_project` 表中的项目作品总数。
     // 【注解】@Select（MyBatis 查询注解）：执行 `COUNT(*)` 统计全部项目数量。
-    @Select("SELECT COUNT(*) FROM t_project")
+    @Select("SELECT COUNT(*) FROM resume.t_project")
     long countAll();
 
     /// 【作用与原理】统计标记为精选高亮（`highlight = TRUE`）的项目数量，对应 JPA 版的 `countByHighlightTrue()`。
     // 【注解】@Select（MyBatis 查询注解）：按布尔条件统计精选项目数，兼容 PostgreSQL 与 H2。
-    @Select("SELECT COUNT(*) FROM t_project WHERE highlight = TRUE")
+    @Select("SELECT COUNT(*) FROM resume.t_project WHERE highlight = TRUE")
     long countByHighlightTrue();
 }

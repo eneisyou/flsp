@@ -28,7 +28,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/// 【文件定位】纯 JPA 版访客微服务真实 PostgreSQL 17 容器与双云 HTTP Push 集成测试（sp_svc_visitor_jpa/src/integrationTest/java/.../VisitorJpaSystemIntegrationTest.java）
+/// 【文件定位】纯 JPA 版访客业务域模块真实 PostgreSQL 17 容器与双云 HTTP Push 集成测试（sp_svc_visitor_jpa/src/integrationTest/java/.../VisitorJpaSystemIntegrationTest.java）
 ///
 /// - 所属层级：Gradle `jvm-test-suite` 独立集成测试套件（`src/integrationTest/java`）。
 /// - 【作用与原理】

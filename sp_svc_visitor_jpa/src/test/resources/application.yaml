@@ -1,0 +1,25 @@
+# ==============================================================================
+# 【文件定位】纯 JPA 访客模块独立集成测试基础配置（sp_svc_visitor_jpa/src/test/resources/application.yaml）
+# ==============================================================================
+spring:
+  application:
+    name: sp-svc-visitor-jpa-test
+  threads:
+    virtual:
+      enabled: true
+  liquibase:
+    change-log: classpath:db/changelog/visitor/db.changelog-visitor.yaml
+    contexts: dev
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+
+me:
+  eneisyou:
+    sp-lib-config:
+      messaging:
+        provider: local
+        push-token: ${EVENT_PUSH_TOKEN:}
+    sp-svc-visitor:
+      rate-limit-per-minute: ${VISITOR_RATE_LIMIT_PER_MINUTE:10}

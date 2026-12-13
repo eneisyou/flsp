@@ -1,7 +1,7 @@
 # ==============================================================================
-# 【文件定位】访客互动微服务测试环境专属配置文件（sp_svc_visitor_mybatis/src/test/resources/application-test.yaml）
+# 【文件定位】访客互动域模块测试环境专属配置文件（sp_svc_visitor_mybatis/src/test/resources/application-test.yaml）
 # ------------------------------------------------------------------------------
-# - 所属层级：访客互动微服务（纯 MyBatis 版）-> 自动化测试配置层（由测试类上的 @ActiveProfiles("test") 激活）。
+# - 所属层级：访客互动域模块（纯 MyBatis 默认主线） -> 自动化测试配置层（由测试类上的 @ActiveProfiles("test") 激活）。
 # - 【作用与原理】
 #   将生产 PostgreSQL 数据源切换为每次启动随机命名的 H2 内存数据库，保持本地零依赖 CloudEvents 模式，
 #   保持 MyBatis 蛇形列名自动转驼峰规则，并将单客户端每分钟防刷限流上限压低为 3 次，
@@ -20,7 +20,7 @@ spring:
     password: ""
   # 【作用与原理】测试启动时同样执行全套 Liquibase 迁移脚本，端到端验证建表脚本、演示数据与 MyBatis SQL 字段名完全匹配。
   liquibase:
-    change-log: classpath:db/changelog/db.changelog-master.yaml
+    change-log: classpath:db/changelog/visitor/db.changelog-visitor.yaml
     contexts: dev
     # 【避坑提醒】显式把 Liquibase 两张元数据表名设为小写，避免 H2 在大小写敏感模式下出现表名不匹配报错。
     database-change-log-table: databasechangelog

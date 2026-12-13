@@ -1,0 +1,20 @@
+# ==============================================================================
+# 【文件定位】MyBatis 路线模块化单体 Liquibase 全局迁移总清单（sp_app_flsp_mybatis/.../db.changelog-master.yaml）
+# ------------------------------------------------------------------------------
+# - 【作用与原理】启动时按序预留 `twin` Schema，并加载 `sp_svc_resume_mybatis` 与 `sp_svc_visitor_mybatis`
+#   的双 Schema 建表与种子脚本（与 `sp_app_flsp_jpa` 共享相同 `logicalFilePath` 校验和）。
+# ==============================================================================
+databaseChangeLog:
+  - logicalFilePath: db/changelog/db.changelog-master.yaml
+  - changeSet:
+      id: 000-ensure-twin-schema
+      author: eneisyou
+      logicalFilePath: db/changelog/db.changelog-master.yaml
+      comment: 幂等预留 twin 命名空间（Schema），与 docker/postgres/init-schemas.sql 保持一致
+      changes:
+        - sql:
+            sql: CREATE SCHEMA IF NOT EXISTS twin;
+  - include:
+      file: db/changelog/resume/db.changelog-resume.yaml
+  - include:
+      file: db/changelog/visitor/db.changelog-visitor.yaml

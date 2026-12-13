@@ -13,7 +13,7 @@
 //       由 `twinRepositoryProvider` 通过 `ref.watch(flspApiClientProvider)` 构造并常驻缓存。
 // - 【调用链路】
 //   * 上游调用方：三个前端应用中的 `AskDigitalTwinUseCase` 与对话状态管理器；
-//   * 下游依赖方：`FlspApiClient`（调用 `8083`/`8183` 数字分身服务）与本地常量 `DemoResumeData`；
+//   * 下游依赖方：`FlspApiClient`（调用统一后端单体 `API_BASE_URL` 下的 `/api/v1/twin/**` 接口）与本地常量 `DemoResumeData`；
 //   * 界面直接复用的数据对象：`TwinChatEntry` 同时被 `fl_pkg_widget/lib/src/views/twin_chat_section_view.dart` 渲染。
 // =============================================================================
 
@@ -202,7 +202,7 @@ class TwinRepository {
     this.offlineThinkingDelay = const Duration(milliseconds: 450),
   });
 
-  /// 远程 HTTP 请求客户端，负责真正调用后端 `sp_svc_twin_r4j`（8083）或 `sp_svc_twin_vt`（8183）。
+  /// 远程 HTTP 请求客户端，统一访问模块化单体（`sp_app_flsp_mybatis` / `sp_app_flsp_jpa`）暴露的 `/api/v1/twin/**` 接口（底层由 `sp_svc_twin_vt` 或 `sp_svc_twin_r4j` 实现）。
   final FlspApiClient _apiClient;
 
   /// 后端未连接进入本地演示模式时模拟的思考延迟时长；留出 450 毫秒可以让左侧 3D 人物的思考光环自然亮起再熄灭。
@@ -220,8 +220,8 @@ class TwinRepository {
     id: 'welcome',
     isUser: false,
     content:
-        '你好！我是 Eneisyou 的 AI 数字分身（由 Spring AI 2.0 + Resilience4j / Java 25 虚拟线程 + @HttpExchange 驱动）。'
-        '你可以点击下方快捷问题，或直接向我询问简历经历、项目架构细节与面试安排。',
+        '你好！我是 Eneisyou 的 AI 数字分身（由 Spring AI 2.0 + Java 25 虚拟线程 / Resilience4j + 同进程模块契约驱动）。'
+        '你可以点击下方快捷问题，或直接向我询问简历经历、模块化单体架构细节与面试安排。',
     provider: 'spring-ai-2.0',
     toolsUsed: <String>['resumeBundleReady'],
   );
@@ -244,7 +244,7 @@ class TwinRepository {
   /// 【数据流向】
   /// 接收用户提问和可选 `sessionId`
   /// ──▶ 去掉首尾空白并确保存在有效的 `sessionId`
-  /// ──▶ 尝试调 `FlspApiClient.askDigitalTwin` 访问后端 8083 / 8183
+  /// ──▶ 尝试调 `FlspApiClient.askDigitalTwin` 访问后端单体 `/api/v1/twin/chat`
   /// ──▶ 成功则把后端回复和 `toolsUsed` 包装成 `TwinReplyResult` 返回；
   /// ──▶ 失败则等待短暂的 `offlineThinkingDelay` 后调用 `_buildOfflineDemoReply` 返回本地离线回答。
   Future<TwinReplyResult> ask({
@@ -286,25 +286,25 @@ class TwinRepository {
     final String reply;
     final List<String> tools;
 
-    // 分支 1：询问 flsp 整体架构或项目亮点时，介绍 15 模块控制变量双栈结构。
+    // 分支 1：询问 flsp 整体架构或项目亮点时，介绍双栈 Monorepo + 双静态模块化单体设计。
     if (lower.contains('flsp') ||
         lower.contains('架构') ||
         lower.contains('项目')) {
       reply =
-          'flsp 是一个 15 模块平铺式双栈 Monorepo：后端基于 Java 25 + Spring Boot 4 拆出 '
-          'sp_svc_resume_jpa / sp_svc_resume_mybatis、sp_svc_visitor_jpa / sp_svc_visitor_mybatis、'
-          'sp_svc_twin_r4j / sp_svc_twin_vt（StringRedisTemplate + Spring AI 2.0）与 '
-          'sp_svc_admin_vendor / sp_svc_admin_vanilla 共 8 个对照微服务；'
-          '前端基于 Pub Workspaces 共享 3D 滚轮舞台，并用 Bloc、Cubit、Riverpod（@riverpod 代码生成）分别实现完整交互。';
+          'flsp 是一个平铺式双栈 Monorepo（12 个 Java 后端模块 + 5 个 Flutter 前端包），采用日本 SIer 主流的模块化单体架构：'
+          '后端基于 Java 25 + Spring Boot 4 在 4 个业务域提供控制变量对照库（sp_svc_resume_mybatis / sp_svc_resume_jpa、'
+          'sp_svc_visitor_mybatis / sp_svc_visitor_jpa、sp_svc_twin_vt / sp_svc_twin_r4j、sp_svc_admin_vendor / sp_svc_admin_vanilla），'
+          '静态装入 sp_app_flsp_mybatis（部署 GCP Cloud Run）与 sp_app_flsp_jpa（部署阿里云 FC 3.0）并直连托管 PostgreSQL 与 Redis；'
+          '前端基于 Pub Workspaces 共享 3D 滚轮舞台，并用 Riverpod、Bloc、Cubit 分别实现完整交互。';
       tools = const <String>['queryResumeBundle', 'listFeaturedProjects'];
     } else if (lower.contains('java') ||
         lower.contains('spring') ||
         lower.contains('技能')) {
       // 分支 2：询问 Java / Spring 工程技能时，列出核心技术栈实战点。
       reply =
-          '在后端工程方面，Eneisyou 深度实践 Java 25 虚拟线程与 ScopedValue、Spring Boot 4 自定义 '
-          '@AutoConfiguration Starter、纯 JPA 与纯 MyBatis 双路线对照、Spring 事务传播 REQUIRES_NEW、'
-          'Spring Security 7、@HttpExchange、StringRedisTemplate、Liquibase YAML 迁移以及 GraalVM Native Serverless 部署。';
+          '在后端工程方面，Eneisyou 深度实践 Java 25 模块化单体与虚拟线程、ScopedValue、Spring Boot 4 自定义 '
+          '@AutoConfiguration Starter、MyBatis 与 JPA 双持久层选型、进程内模块契约（ResumeModuleApi / VisitorModuleApi）、'
+          'Spring Security 7 双过滤链、托管 Redis 缓存与分布式 Session、Liquibase 多 Schema 迁移以及双云 Serverless 单容器交付。';
       tools = const <String>['querySkillsMatrix'];
     } else if (lower.contains('面试') ||
         lower.contains('联系') ||
@@ -321,7 +321,7 @@ class TwinRepository {
       reply =
           '${DemoResumeData.profile.fullName}（${DemoResumeData.profile.headline}）'
           '目前位于 ${DemoResumeData.profile.location}，${DemoResumeData.profile.bio} '
-          '当前后端 sp_svc_twin 服务未连接，已由本地简历数据为你即时应答。';
+          '当前后端单体服务未连接，已由本地简历数据为你即时应答。';
       tools = const <String>['localResumeSnapshot'];
     }
 

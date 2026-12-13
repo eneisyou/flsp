@@ -6,7 +6,7 @@ import jakarta.validation.constraints.Size;
 
 /// 【文件定位】更新个人档案的请求入参对象（sp_svc_resume_mybatis/.../dto/UpsertProfileRequest.java）
 ///
-/// - 所属层级：简历业务微服务（纯 MyBatis 实现） -> 接口请求模型（DTO）层。
+/// - 所属层级：简历业务域模块（纯 MyBatis 默认主线） -> 接口请求模型（DTO）层。
 /// - 【数据流向】
 ///   前端或管理后台向 `PUT /api/v1/resume/profile` 提交 JSON 请求体 -> Jackson 反序列化为本 `record` ->
 ///   `ResumeController#updateProfile` 上的 `@Valid` 触发 Bean Validation 校验 -> 校验通过后由

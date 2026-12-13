@@ -23,9 +23,9 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/// 【文件定位】访客互动微服务核心业务、纯 JDBC 事务与 `ScopedValue` 集成测试（sp_svc_visitor_mybatis/.../VisitorServiceTest.java）
+/// 【文件定位】访客互动域模块核心业务、纯 JDBC 事务与 `ScopedValue` 集成测试（sp_svc_visitor_mybatis/.../VisitorServiceTest.java）
 ///
-/// - 所属层级：访客互动微服务（纯 MyBatis 版）-> 业务与事务集成测试层。
+/// - 所属层级：访客互动域模块（纯 MyBatis 默认主线） -> 业务与事务集成测试层。
 /// - 【作用与原理】
 ///   在完全不含 JPA/Hibernate 的测试容器中，逐项验证以下 5 大核心能力：
 ///   1. Liquibase 001/002/003 迁移脚本建表、演示数据写入及 MyBatis 蛇形转驼峰基础查询；

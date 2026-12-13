@@ -10,14 +10,14 @@ import org.aspectj.lang.annotation.Aspect;
 ///
 /// - 所属层级：后端基础设施公共库 -> Spring AOP 横切逻辑层。
 /// - 【作用与原理】
-///   本类配合纯 Java 公共库里的 [AuditLog] 注解一起工作：只要某个微服务的业务方法上方贴了
+///   本类配合纯 Java 公共库里的 [AuditLog] 注解一起工作：只要某个业务模块的 Service 方法上方贴了
 ///   `@AuditLog(module = "...", action = "...")`，Spring 容器在启动时就会为该业务类生成动态代理；
 ///   每次外部调用那个方法时，请求都会先经过这里的 [#logExecution]，自动完成“开始计时 → 执行原业务方法 →
 ///   计算毫秒耗时并输出结构化日志”的全过程，业务方法本身完全不用掺杂计时和日志代码。
 /// - 【依赖来源】
 ///   本类上面刻意**没有**写 `@Component`。它的类型定义在本文件，而它的唯一容器实例是在
 ///   [me.eneisyou.sp_lib_config.autoconfigure.AuditAopAutoConfiguration#auditAspect()] 方法里通过 `@Bean` 创建并注册进 Spring 容器的。
-///   这样做的好处是：下游微服务既可以在 `application.yaml` 里配置 `me.eneisyou.sp-lib-config.audit.enabled=false` 一键关闭它，
+///   这样做的好处是：双模块化单体既可以在 `application.yaml` 里配置 `me.eneisyou.sp-lib-config.audit.enabled=false` 一键关闭它，
 ///   也可以自己注册一个自定义 `AuditAspect` Bean 来替换默认实现。
 /// - 【调用链路】
 ///   - 自动注册方：`AutoConfiguration.imports` → `AuditAopAutoConfiguration#auditAspect()`；

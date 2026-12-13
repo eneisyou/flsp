@@ -14,7 +14,7 @@ import java.util.Map;
 
 /// 【文件定位】事务提交后虚拟线程异步 CloudEvents 发布器（sp_svc_visitor_mybatis/.../event/VisitorEventPublisher.java）
 ///
-/// - 所属层级：访客互动微服务（纯 MyBatis 4.0.1 版）-> 事务后置异步事件发布层（event/）。
+/// - 所属层级：访客互动域模块（纯 MyBatis 默认主线） -> 事务后置异步事件发布层（event/）。
 /// - 【作用与原理】
 ///   通过组合 `@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)` 与 `@Async`，
 ///   确保只有在 MyBatis 写入留言的 JDBC 事务**真正提交成功后**，才由 Java 25 虚拟线程构造标准 CloudEvents 1.0 事件并交给

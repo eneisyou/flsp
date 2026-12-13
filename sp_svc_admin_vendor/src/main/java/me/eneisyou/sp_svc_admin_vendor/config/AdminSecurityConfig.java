@@ -3,6 +3,7 @@ package me.eneisyou.sp_svc_admin_vendor.config;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
@@ -46,18 +47,19 @@ public class AdminSecurityConfig {
     // 【分区】一、HTTP 请求权限控制与表单登录/退出过滤链
     // =========================================================================
 
-    /// 【作用与原理】装配 Spring Security 7 请求安全过滤链，按「精确白名单在前、角色限制在中、最小权限兜底在后」的顺序匹配路径。
-    /// 【规则级别】《框架强制》 `authorizeHttpRequests` 从上到下按首次命中规则生效，更具体的公开路径必须写在 `/admin/**` 与 `anyRequest()` 之前。
-    // 【注解】@Bean（来自 Spring Framework）：注册自定义 SecurityFilterChain Bean，取代 Spring Boot 默认生成的随机密码 Basic Auth 登录。
+    /// 【作用与原理】装配管理台专属 Spring Security 7 过滤链（`@Order(2)`），通过 `securityMatcher`
+    /// 精准收口在 `/admin/**` 及后台静态资源，与 `sp_lib_config` 提供的 `@Order(1)` 单体 API 过滤链互不干扰。
+    // 【注解】@Bean + @Order(2)：确保 API 过滤链优先匹配 `/api/**` 与 `/internal/events/**`，管理后台路径由本链走表单登录与 CSRF 保护。
     @Bean
+    @Order(2)
     public SecurityFilterChain adminSecurityFilterChain(HttpSecurity http) throws Exception {
         http
+                .securityMatcher("/admin/**", "/css/**", "/js/**", "/images/**")
                 .authorizeHttpRequests(auth -> auth
-                        // 1. 公开白名单：登录页、本地静态 CSS/JS（含 vendor 目录）、图片资源以及 Actuator 健康探针允许匿名访问
-                        .requestMatchers("/admin/login", "/css/**", "/js/**", "/images/**", "/actuator/health").permitAll()
-                        // 2. 全部管理后台页面、表单提交与 HTMX 局部写接口都要求持有 ADMIN 角色（Spring Security 会自动补全为 ROLE_ADMIN）
+                        // 1. 公开白名单：登录页与本地静态 CSS/JS（含 vendor 目录）、图片资源允许匿名访问
+                        .requestMatchers("/admin/login", "/css/**", "/js/**", "/images/**").permitAll()
+                        // 2. 全部管理后台页面、表单提交与 HTMX 局部写接口都要求持有 ADMIN 角色
                         .requestMatchers("/admin/**").hasRole("ADMIN")
-                        // 3. 其余未单独声明的路径一律要求先登录认证，实现最小权限兜底
                         .anyRequest().authenticated()
                 )
                 .formLogin(form -> form
@@ -94,10 +96,10 @@ public class AdminSecurityConfig {
     // 【注解】@Bean（来自 Spring Framework）：注册 InMemoryUserDetailsManager 作为 UserDetailsService Bean，适合个人管理后台且无需额外维护用户数据库表。
     @Bean
     public UserDetailsService userDetailsService(
-            // 【注解】@Value（来自 Spring Framework）：读取管理员登录用户名，优先取环境变量 ADMIN_USERNAME，本地开发默认为 admin。
-            @Value("${me.eneisyou.sp-svc-admin-vendor.username:admin}") String username,
-            // 【注解】@Value（来自 Spring Framework）：读取管理员登录口令，优先取环境变量 ADMIN_PASSWORD，线上部署必须通过密钥服务覆盖默认值。
-            @Value("${me.eneisyou.sp-svc-admin-vendor.password:admin2026}") String password,
+            // 【注解】@Value（来自 Spring Framework）：读取统一管理员用户名配置，优先取环境变量 ADMIN_USERNAME。
+            @Value("${me.eneisyou.admin.username:${ADMIN_USERNAME:admin}}") String username,
+            // 【注解】@Value（来自 Spring Framework）：读取统一管理员口令配置，线上必须通过密钥服务覆盖默认值。
+            @Value("${me.eneisyou.admin.password:${ADMIN_PASSWORD:admin2026}}") String password,
             PasswordEncoder passwordEncoder
     ) {
         UserDetails admin = User.builder()

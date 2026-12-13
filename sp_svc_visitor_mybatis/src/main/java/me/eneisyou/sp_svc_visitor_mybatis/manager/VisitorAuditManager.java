@@ -13,7 +13,7 @@ import java.util.List;
 
 /// 【文件定位】访客独立子事务审计管理器（sp_svc_visitor_mybatis/.../manager/VisitorAuditManager.java）
 ///
-/// - 所属层级：访客互动微服务（MyBatis 版）-> 独立事务管理组件层（`Propagation.REQUIRES_NEW` 核心组件）。
+/// - 所属层级：访客互动域模块（纯 MyBatis 默认主线） -> 独立事务管理组件层（`Propagation.REQUIRES_NEW` 核心组件）。
 /// - 【作用与原理】
 ///   在完全不含 JPA/Hibernate 的纯 MyBatis + Spring JDBC（`DataSourceTransactionManager`）环境中，
 ///   将写入 `t_visitor_audit_log` 表的逻辑封装在独立于 `VisitorService` 之外的 Spring Bean 中，

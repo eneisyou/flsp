@@ -3,7 +3,7 @@
 // -----------------------------------------------------------------------------
 // - 所属层级：前端 Data 层 -> 数据模型（model/）。
 // - 【作用与原理】
-//   本文件用 Freezed 3.x 定义了前端与后端 3 组业务微服务之间交换的全部 11 个不可变数据类
+//   本文件用 Freezed 3.x 定义了前端与后端单体中 3 个 REST 业务域模块之间交换的全部 11 个不可变数据类
 //   （个人名片、履历、技能、技能统计、全局报表、项目、首屏简历包、访客留言、提交留言请求、项目统计、AI 回复）。
 //   所有字段名与类型都和后端 `ja_lib_common/.../ResumeContracts.java` 输出的 JSON 一一对应。
 // - 【对比学习】
@@ -33,7 +33,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 part 'resume_models.freezed.dart';
 part 'resume_models.g.dart';
 
-// 【分区】一、简历与作品集领域模型（对应后端 `sp_svc_resume_jpa` 8081 / `sp_svc_resume_mybatis` 8181）
+// 【分区】一、简历与作品集领域模型（对应后端 `sp_svc_resume_mybatis` / `sp_svc_resume_jpa`）
 
 /// 个人名片与 3D 形象路径模型，字段结构与后端 `ResumeContracts.ProfileDto` 及表 `t_profile` 一一对应。
 // 【注解】@freezed（来自 `package:freezed_annotation`）：告诉 Freezed 3 代码生成器自动为当前抽象类生成
@@ -225,7 +225,7 @@ abstract class ResumeBundleDto with _$ResumeBundleDto {
       _$ResumeBundleDtoFromJson(json);
 }
 
-// 【分区】二、访客留言与项目点赞领域模型（对应后端 `sp_svc_visitor_jpa` 8082 / `sp_svc_visitor_mybatis` 8182）
+// 【分区】二、访客留言与项目点赞领域模型（对应后端 `sp_svc_visitor_mybatis` / `sp_svc_visitor_jpa`）
 
 /// 访客留言或面试邀约展示模型，字段结构与后端 `ResumeContracts.VisitorMessageDto` 及表 `t_visitor_message` 一一对应。
 // 【注解】@freezed（来自 `package:freezed_annotation`）：为访客留言记录生成不可变实现类 `_VisitorMessageDto`，并自动解析 ISO-8601 时间字符串。
@@ -290,7 +290,7 @@ abstract class ProjectLikeStatsDto with _$ProjectLikeStatsDto {
       _$ProjectLikeStatsDtoFromJson(json);
 }
 
-// 【分区】三、AI 数字分身领域模型（对应后端 `sp_svc_twin_r4j` 8083 / `sp_svc_twin_vt` 8183）
+// 【分区】三、AI 数字分身领域模型（对应后端 `sp_svc_twin_vt` / `sp_svc_twin_r4j`）
 
 /// AI 数字分身单轮回答模型，字段结构与后端 `ResumeContracts.TwinChatResponseDto` 一一对应。
 // 【注解】@freezed（来自 `package:freezed_annotation`）：为 AI 回复结果生成不可变实现类 `_TwinChatResponseDto`，方便展示本次调用了哪些工具以及是否走了降级路径。

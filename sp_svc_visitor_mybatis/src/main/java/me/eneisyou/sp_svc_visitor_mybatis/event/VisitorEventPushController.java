@@ -17,7 +17,7 @@ import java.util.Map;
 
 /// 【文件定位】Serverless 访客邀约事件 HTTP Push 接收端点（sp_svc_visitor_mybatis/.../event/VisitorEventPushController.java）
 ///
-/// - 所属层级：访客互动微服务（纯 MyBatis 4.0.1 版）-> Serverless 入站事件消费层（event/）。
+/// - 所属层级：访客互动域模块（纯 MyBatis 默认主线） -> Serverless 入站事件消费层（event/）。
 /// - 【作用与原理】
 ///   与 `sp_svc_visitor_jpa` 保持完全对称的 Serverless HTTP Push 消费入口 `POST /internal/events/visitor-invite`，
 ///   统一支持谷歌云 Pub/Sub Push、阿里云 EventBridge HTTP Target 与本地直推回调，并由公共库 `sp_lib_config` 提供

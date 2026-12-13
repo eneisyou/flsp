@@ -9,7 +9,7 @@ import java.time.Instant;
 
 /// 【文件定位】访客独立子事务审计流水纯 MyBatis 数据实体（sp_svc_visitor_mybatis/.../entity/VisitorAuditLogEntity.java）
 ///
-/// - 所属层级：访客互动微服务（MyBatis 版）-> 持久层数据对象（对应物理表 `visitor.t_visitor_audit_log`，不含任何 JPA 注解）。
+/// - 所属层级：访客互动域模块（纯 MyBatis 默认主线） -> 持久层数据对象（对应物理表 `visitor.t_visitor_audit_log`，不含任何 JPA 注解）。
 /// - 【作用与原理】
 ///   对应 Liquibase 003 变更集创建的独立审计表，用于在纯 MyBatis + Spring JDBC（`DataSourceTransactionManager`）架构下，
 ///   保存由 `VisitorAuditManager` 在 `Propagation.REQUIRES_NEW` 独立子事务中提交的受理与限流拦截记录。

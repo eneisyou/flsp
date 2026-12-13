@@ -1,0 +1,23 @@
+# ==============================================================================
+# 【文件定位】纯 MyBatis 简历模块独立集成测试基础配置（sp_svc_resume_mybatis/src/test/resources/application.yaml）
+# ------------------------------------------------------------------------------
+# - 【作用与原理】仅在运行本模块独立 Testcontainers PostgreSQL 17 集成测试（无 test Profile）时生效；
+#   生产运行统一由 `sp_app_flsp/src/main/resources/application.yaml` 管控。
+# ==============================================================================
+spring:
+  application:
+    name: sp-svc-resume-mybatis-test
+  liquibase:
+    change-log: classpath:db/changelog/resume/db.changelog-resume.yaml
+    contexts: dev
+  cache:
+    type: simple
+
+mybatis:
+  configuration:
+    map-underscore-to-camel-case: true
+
+management:
+  health:
+    redis:
+      enabled: false

@@ -1,12 +1,11 @@
 package me.eneisyou.sp_svc_admin_vanilla;
 
+import me.eneisyou.ja_lib_common.api.ResumeModuleApi;
+import me.eneisyou.ja_lib_common.api.VisitorModuleApi;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ProfileDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ProjectDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ResumeBundleDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.VisitorMessageDto;
-import me.eneisyou.ja_lib_common.model.ApiResponse;
-import me.eneisyou.sp_svc_admin_vanilla.client.ResumeAdminClient;
-import me.eneisyou.sp_svc_admin_vanilla.client.VisitorAdminClient;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -23,6 +22,7 @@ import java.util.List;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -39,25 +39,24 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 ///
 /// - 所属层级：后端自动化集成测试层。
 /// - 【作用与原理】
-///   在不启动外部 `sp_svc_resume`（8081）和 `sp_svc_visitor`（8082）的前提下，
-///   拉起完整的 Spring Boot 应用上下文、真实的 Spring Security 7 过滤链以及 Thymeleaf 模板引擎，
-///   用 `@MockitoBean` 替换两个下游声明式 HTTP 客户端，一次性验证 6 条核心能力：
+///   在不依赖外部数据库的前提下，拉起模块测试上下文、真实的 Spring Security 7 过滤链以及 Thymeleaf 模板引擎，
+///   用 `@MockitoBean` 为跨模块契约接口 [ResumeModuleApi] 与 [VisitorModuleApi] 提供可控替身，一次性验证 6 条核心能力：
 ///   1. 未认证用户访问 `/admin` 被 302 重定向到 `/admin/login`；
 ///   2. 登录页以及全部 6 个纯原生 CSS/JS 静态资源允许匿名访问并返回 `200 OK`；
 ///   3. 角色权限隔离（`USER` 返回 403，`ADMIN` 返回 200 并正确渲染母版、指标卡片、确认弹窗与 CSRF 元数据）；
 ///   4. CSRF 防护生效（漏传令牌被拦返回 403；带上令牌提交合法表单走 PRG 302 跳转）；
 ///   5. 原生 `fetch()` 渐进增强审核分支（携带 `X-Requested-With: fetch` + CSRF 返回 200 JSON）；
-///   6. Spring Framework 7 原生 `@Retryable` 在下游首调瞬时异常后自动重试并成功渲染列表页。
+///   6. Spring Framework 7 原生 `@Retryable` 在首调瞬时异常后自动重试并成功渲染列表页。
 /// - 【依赖来源】
 ///   - `context`：由 `@SpringBootTest` 启动的完整 [WebApplicationContext] 自动注入；
-///   - `resumeAdminClient` 与 `visitorAdminClient`：通过 `@MockitoBean` 覆盖 `AdminHttpClientConfig` 注册的真实动态代理 Bean，使测试完全隔离外部网络；
+///   - `resumeModuleApi` 与 `visitorModuleApi`：通过 `@MockitoBean` 注入测试替身，使测试完全隔离持久层；
 ///   - `mockMvc`：在 [#setUp()] 中通过 `MockMvcBuilders.webAppContextSetup(context).apply(springSecurity())` 挂载真实安全过滤器链。
-// 【注解】@SpringBootTest（来自 Spring Boot Test）：启动完整的 Spring Boot 4 应用上下文，真实加载 AdminSecurityConfig、AdminResilienceConfig、Thymeleaf 模板和静态资源映射。
+// 【注解】@SpringBootTest（来自 Spring Boot Test）：启动模块测试上下文，真实加载 AdminSecurityConfig、AdminResilienceConfig、Thymeleaf 模板和静态资源映射。
 @SpringBootTest
 class AdminVanillaSecurityTest {
 
     // =========================================================================
-    // 【分区】一、测试上下文、MockMvc 与下游声明式客户端替身装配
+    // 【分区】一、测试上下文、MockMvc 与跨模块契约接口替身装配
     // =========================================================================
 
     // 【注解】@Autowired（来自 Spring Framework）：从测试应用上下文注入 WebApplicationContext，供下方装配挂载了安全链的 MockMvc。
@@ -66,13 +65,13 @@ class AdminVanillaSecurityTest {
 
     private MockMvc mockMvc;
 
-    // 【注解】@MockitoBean（来自 Spring Framework 7 / Spring Boot 4 Test）：用可控 Mockito 替身替换容器中由 AdminHttpClientConfig 注册的 ResumeAdminClient 代理 Bean。
+    // 【注解】@MockitoBean（来自 Spring Framework 7 / Spring Boot 4 Test）：为 ResumeModuleApi 注入可控 Mockito 替身。
     @MockitoBean
-    private ResumeAdminClient resumeAdminClient;
+    private ResumeModuleApi resumeModuleApi;
 
-    // 【注解】@MockitoBean（来自 Spring Framework 7 / Spring Boot 4 Test）：用可控 Mockito 替身替换容器中由 AdminHttpClientConfig 注册的 VisitorAdminClient 代理 Bean。
+    // 【注解】@MockitoBean（来自 Spring Framework 7 / Spring Boot 4 Test）：为 VisitorModuleApi 注入可控 Mockito 替身。
     @MockitoBean
-    private VisitorAdminClient visitorAdminClient;
+    private VisitorModuleApi visitorModuleApi;
 
     // 【注解】@BeforeEach（来自 JUnit 5）：在每条测试方法执行前重建 MockMvc，并显式通过 .apply(springSecurity()) 挂上真实的 Spring Security 7 过滤器链。
     @BeforeEach
@@ -126,15 +125,15 @@ class AdminVanillaSecurityTest {
                 1L, "Eneisyou", "Full-Stack Engineer", "Bio", "Tokyo",
                 "hello@eneisyou.me", "https://github.com/eneisyou/flsp", "assets/models/avatar.glb", true
         );
-        when(resumeAdminClient.getBundle()).thenReturn(ApiResponse.ok(
+        when(resumeModuleApi.getBundle()).thenReturn(
                 new ResumeBundleDto(profile, List.of(), List.of(), List.of())
-        ));
-        when(visitorAdminClient.listAllMessages()).thenReturn(ApiResponse.ok(List.of()));
-        when(visitorAdminClient.listStats()).thenReturn(ApiResponse.ok(List.of()));
+        );
+        when(visitorModuleApi.listAllMessages()).thenReturn(List.of());
+        when(visitorModuleApi.listProjectStats()).thenReturn(List.of());
 
         mockMvc.perform(get("/admin"))
                 .andExpect(status().isOk())
-                .andExpect(content().string(containsString("微服务控制台总览")))
+                .andExpect(content().string(containsString("模块化单体控制台总览")))
                 .andExpect(content().string(containsString("FLSP CONTROL PLANE")))
                 .andExpect(content().string(containsString("flsp-confirm-dialog")))
                 .andExpect(content().string(containsString("name=\"_csrf\"")));
@@ -167,10 +166,10 @@ class AdminVanillaSecurityTest {
                         .param("title", "无令牌测试"))
                 .andExpect(status().isForbidden());
 
-        when(resumeAdminClient.createProject(any())).thenReturn(ApiResponse.ok(
+        when(resumeModuleApi.createProject(any())).thenReturn(
                 new ProjectDto(1L, "vanilla-test-proj", "纯原生后台测试项目", null, "全栈",
                         "摘要", null, null, List.of("Java 25", "Vanilla CSS"), null, null, false, 10)
-        ));
+        );
 
         mockMvc.perform(post("/admin/projects")
                         .with(csrf())
@@ -194,7 +193,7 @@ class AdminVanillaSecurityTest {
                 2L, "李工程师", "TechStudio", "Backend Lead", "lead@techstudio.dev",
                 "GUESTBOOK", "纯原生渐进增强写得很清晰！", true, Instant.now()
         );
-        when(visitorAdminClient.approveMessage(2L)).thenReturn(ApiResponse.ok(approved));
+        when(visitorModuleApi.approveMessage(2L)).thenReturn(approved);
 
         mockMvc.perform(post("/admin/visitors/2/approve")
                         .with(csrf())
@@ -217,17 +216,17 @@ class AdminVanillaSecurityTest {
                 "验证 Spring 7 原生 @Retryable 自动重试", null, null, List.of("Spring 7", "Vanilla JS"), null, null, true, 1
         );
         // 设定替身行为：第 1 次调用抛出瞬时运行时异常，第 2 次重试调用返回正常数据
-        when(resumeAdminClient.listProjects())
-                .thenThrow(new RuntimeException("Transient network blip"))
-                .thenReturn(ApiResponse.ok(List.of(sample)));
+        when(resumeModuleApi.listProjects())
+                .thenThrow(new RuntimeException("Transient read blip"))
+                .thenReturn(List.of(sample));
 
         mockMvc.perform(get("/admin/projects"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Vanilla 重试恢复验证项目")))
                 .andExpect(content().string(containsString("id=\"project-row-1\"")));
 
-        // 断言下游客户端确实被连续调用了 2 次（1 次首次失败 + 1 次重试成功），证明 @Retryable 代理已真实生效
-        verify(resumeAdminClient, times(2)).listProjects();
+        // 断言契约接口确实被连续调用了 2 次（1 次首次失败 + 1 次重试成功），证明 @Retryable 代理已真实生效
+        verify(resumeModuleApi, times(2)).listProjects();
     }
 
     // =========================================================================
@@ -245,9 +244,9 @@ class AdminVanillaSecurityTest {
                 5L, "佐藤架构师", "Tokyo Cloud", "Architect", "sato@example.jp",
                 "INTERVIEW", "希望能沟通全栈架构设计。", false, Instant.now()
         );
-        when(visitorAdminClient.listAllMessages()).thenReturn(ApiResponse.ok(List.of(pending)));
-        when(visitorAdminClient.approveMessage(5L)).thenReturn(ApiResponse.ok(pending));
-        when(visitorAdminClient.deleteMessage(5L)).thenReturn(ApiResponse.ok(null));
+        when(visitorModuleApi.listAllMessages()).thenReturn(List.of(pending));
+        when(visitorModuleApi.approveMessage(5L)).thenReturn(pending);
+        doNothing().when(visitorModuleApi).deleteMessage(5L);
 
         mockMvc.perform(get("/admin/visitors"))
                 .andExpect(status().isOk())
@@ -279,12 +278,12 @@ class AdminVanillaSecurityTest {
     // 【注解】@DisplayName（来自 JUnit 5）：说明本用例覆盖新建项目表单页、双路径项目删除与个人档案更新。
     @DisplayName("应支持新建项目表单页、原生 fetch()/表单双路径删除项目及个人档案 PRG 更新")
     void shouldRenderNewProjectFormAndDeleteAndUpdateProfile() throws Exception {
-        when(resumeAdminClient.deleteProject(1L)).thenReturn(ApiResponse.ok(null));
+        doNothing().when(resumeModuleApi).deleteProject(1L);
         ProfileDto updatedProfile = new ProfileDto(
                 1L, "Eneisyou", "Principal Architect", "Full-Stack Bio", "Tokyo",
                 "hello@eneisyou.me", "https://github.com/eneisyou/flsp", "assets/models/avatar.glb", true
         );
-        when(resumeAdminClient.updateProfile(any())).thenReturn(ApiResponse.ok(updatedProfile));
+        when(resumeModuleApi.updateProfile(any())).thenReturn(updatedProfile);
 
         mockMvc.perform(get("/admin/projects/new"))
                 .andExpect(status().isOk())

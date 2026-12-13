@@ -1,0 +1,75 @@
+# ==============================================================================
+# 【文件定位】双模块化单体精简 JVM 25 分层容器镜像构建脚本（docker/Dockerfile.jvm）
+# ------------------------------------------------------------------------------
+# - 所属层级：仓库根目录 -> 备选手动容器构建方案（与 `bootBuildImage` 默认 JVM 25 模式互为对照）。
+# - 【作用与原理】
+#   采用两阶段构建 + Spring Boot 4.2 官方 `jarmode=tools` 分层解压技术，将指定静态单体入口
+#   （`sp_app_flsp_mybatis` 或 `sp_app_flsp_jpa`）打包为极简、高缓存命中率的 JVM 25 运行时镜像：
+#   1. 阶段 1（builder）：基于 Eclipse Temurin JDK 25，按 `APP_MODULE` 参数执行
+#      `./gradlew :${APP_MODULE}:bootJar` 并拆解出 4 层目录；
+#   2. 阶段 2（runtime）：基于精简 JRE 25 镜像，以非 root 用户运行并配置 `MaxRAMPercentage=75.0`。
+# - 【规则级别】《架构取舍》 容器镜像原则上仅由 `.github/workflows/sit.yaml` 构建并推送至 GHCR；
+#   本地日常预览请直接使用 `docker compose up -d` + `./gradlew :sp_app_flsp_mybatis:bootRun`。
+# - 【调用链路】手动按需构建示例：
+#   docker build -f docker/Dockerfile.jvm --build-arg APP_MODULE=sp_app_flsp_mybatis \
+#     -t ghcr.io/eneisyou/sp-app-flsp-mybatis:jvm .
+#   docker build -f docker/Dockerfile.jvm --build-arg APP_MODULE=sp_app_flsp_jpa \
+#     -t ghcr.io/eneisyou/sp-app-flsp-jpa:jvm .
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# 【分区】阶段 1（builder）：JDK 25 编译打包与 Spring Boot 分层提取
+# ------------------------------------------------------------------------------
+FROM eclipse-temurin:25-jdk-noble AS builder
+
+# 【作用与原理】指定静态总装启动模块：`sp_app_flsp_mybatis`（GCP Cloud Run）或 `sp_app_flsp_jpa`（阿里云 FC 3.0）
+ARG APP_MODULE=sp_app_flsp_mybatis
+
+WORKDIR /workspace
+
+# 【作用与原理】`COPY gradle ./gradle` 同时包含 `gradle/libs.versions.toml` 与 `gradle/build-logic/` 5 张功能卡
+COPY gradlew settings.gradle.kts build.gradle.kts gradle.properties lombok.config ./
+COPY gradle ./gradle
+COPY config ./config
+
+COPY ja_lib_common ./ja_lib_common
+COPY sp_lib_config ./sp_lib_config
+COPY sp_svc_resume_jpa ./sp_svc_resume_jpa
+COPY sp_svc_resume_mybatis ./sp_svc_resume_mybatis
+COPY sp_svc_visitor_jpa ./sp_svc_visitor_jpa
+COPY sp_svc_visitor_mybatis ./sp_svc_visitor_mybatis
+COPY sp_svc_twin_r4j ./sp_svc_twin_r4j
+COPY sp_svc_twin_vt ./sp_svc_twin_vt
+COPY sp_svc_admin_vendor ./sp_svc_admin_vendor
+COPY sp_svc_admin_vanilla ./sp_svc_admin_vanilla
+COPY sp_app_flsp_mybatis ./sp_app_flsp_mybatis
+COPY sp_app_flsp_jpa ./sp_app_flsp_jpa
+
+RUN chmod +x ./gradlew \
+    && ./gradlew :${APP_MODULE}:bootJar -x test --no-daemon \
+    && cp $(ls ${APP_MODULE}/build/libs/${APP_MODULE}-*.jar | grep -v -- '-plain.jar$' | head -n 1) /workspace/app.jar \
+    && java -Djarmode=tools -jar /workspace/app.jar extract --layers --destination /workspace/extracted
+
+# ------------------------------------------------------------------------------
+# 【分区】阶段 2（runtime）：精简 JRE 25 无状态生产运行时（非 root + 容器堆自适应）
+# ------------------------------------------------------------------------------
+FROM eclipse-temurin:25-jre-noble
+
+WORKDIR /app
+
+RUN groupadd --gid 65532 appuser \
+    && useradd --uid 65532 --gid 65532 --no-create-home --shell /usr/sbin/nologin appuser
+
+COPY --from=builder --chown=65532:65532 /workspace/extracted/dependencies/ ./
+COPY --from=builder --chown=65532:65532 /workspace/extracted/spring-boot-loader/ ./
+COPY --from=builder --chown=65532:65532 /workspace/extracted/snapshot-dependencies/ ./
+COPY --from=builder --chown=65532:65532 /workspace/extracted/application/ ./
+
+USER 65532:65532
+
+ENV PORT=8080
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75.0"
+EXPOSE 8080
+
+# 【规则级别】《框架强制》 exec 数组形式确保 java 作为 PID 1 直接接收云平台 SIGTERM 优雅停机信号
+ENTRYPOINT ["java", "-jar", "/app/app.jar"]

@@ -1,19 +1,15 @@
 // ==============================================================================
 // 【文件定位】谷歌云基建结果与 GitHub Actions 配置速查输出（infra/gcp/outputs.tf）
 // ------------------------------------------------------------------------------
-// - 所属层级：基础设施即代码层（IaC）-> 与 `.github/workflows/cd.yaml` 的自动化对接桥梁。
+// - 所属层级：基础设施即代码层（IaC）-> 与 `.github/workflows/uat.yaml` 的自动化对接桥梁。
 // - 【作用与原理】
-//   执行完 `terraform apply` 后，再运行 `terraform output` 即可直接在终端看到全部建好的服务网址、
-//   以及可直接逐项填入 GitHub 仓库 Settings -> Secrets / Variables 的完整键值对清单，
-//   彻底告别去十几个 GCP 控制台页面翻找 ID 的繁琐操作！
+//   执行完 `terraform apply` 后，运行 `terraform output` 即可直接查看唯一模块化单体服务网址
+//   以及可直接逐项填入 GitHub Settings -> Secrets / Variables 的精简键值对清单。
 // ==============================================================================
 
-output "cloud_run_service_urls" {
-  description = "全部已部署 Cloud Run 微服务的公开 HTTPS 访问地址（按模块名索引）。"
-  value = merge(
-    { for k, v in google_cloud_run_v2_service.core_services : k => v.uri },
-    { for k, v in google_cloud_run_v2_service.edge_services : k => v.uri },
-  )
+output "monolith_service_url" {
+  description = "MyBatis 路线模块化单体后端（sp-app-flsp-mybatis）在 GCP Cloud Run 的公开 HTTPS 访问地址（承载 /api/v1/** 与 /admin/**）。"
+  value       = google_cloud_run_v2_service.monolith.uri
 }
 
 output "github_actions_secrets" {
@@ -31,10 +27,8 @@ output "github_actions_variables" {
     DEPLOY_GCP_ENABLED       = "true"
     GCP_REGION               = var.region
     GCP_GAR_REPO             = google_artifact_registry_repository.services.repository_id
-    GCP_ENABLED_SERVICES     = join(",", var.enabled_services)
-    GCP_RESUME_API_URL       = try(google_cloud_run_v2_service.core_services["sp_svc_resume_jpa"].uri, "")
-    GCP_VISITOR_API_URL      = try(google_cloud_run_v2_service.core_services["sp_svc_visitor_jpa"].uri, "")
-    GCP_TWIN_API_URL         = try(google_cloud_run_v2_service.edge_services["sp_svc_twin_r4j"].uri, "")
+    GCP_CLOUD_RUN_SERVICE    = google_cloud_run_v2_service.monolith.name
+    GCP_API_BASE_URL         = google_cloud_run_v2_service.monolith.uri
     GCP_GCS_BUCKET_RIVERPOD  = try(google_storage_bucket.frontend_origin["fl_app_client_riverpod"].name, "")
     GCP_CDN_URL_MAP_RIVERPOD = try(google_compute_url_map.frontend_cdn["fl_app_client_riverpod"].name, "")
     GCP_GCS_BUCKET_BLOC      = try(google_storage_bucket.frontend_origin["fl_app_client_bloc"].name, "")

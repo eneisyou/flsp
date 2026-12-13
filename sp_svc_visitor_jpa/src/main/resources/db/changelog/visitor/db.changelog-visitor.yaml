@@ -1,0 +1,25 @@
+# ==============================================================================
+# 【文件定位】访客业务域 Liquibase 迁移清单（db/changelog/visitor/db.changelog-visitor.yaml）
+# ------------------------------------------------------------------------------
+# - 所属层级：访客互动业务模块（JPA / MyBatis 对照共用）-> 模块独立数据库迁移入口。
+# - 【作用与原理】
+#   1. 首先幂等执行 `CREATE SCHEMA IF NOT EXISTS visitor`，自动兼容独立模块测试、Testcontainers 与全新云托管 PostgreSQL；
+#   2. 随后按固定顺序执行 001 核心表、002 dev 示例数据与 003 独立审计表脚本；
+#   3. 在单体总装模块 `sp_app_flsp` 中由总入口 `db/changelog/db.changelog-master.yaml` 引入本清单。
+# ==============================================================================
+databaseChangeLog:
+  - logicalFilePath: db/changelog/visitor/db.changelog-visitor.yaml
+  - changeSet:
+      id: 000-ensure-visitor-schema
+      author: eneisyou
+      logicalFilePath: db/changelog/visitor/db.changelog-visitor.yaml
+      comment: 幂等确保 visitor 命名空间（Schema）存在，兼容 H2、Testcontainers 与全新云托管 PostgreSQL
+      changes:
+        - sql:
+            sql: CREATE SCHEMA IF NOT EXISTS visitor;
+  - include:
+      file: db/changelog/visitor/001-init-visitor-schema.yaml
+  - include:
+      file: db/changelog/visitor/002-seed-dev-visitor-data.yaml
+  - include:
+      file: db/changelog/visitor/003-add-visitor-audit-log.yaml

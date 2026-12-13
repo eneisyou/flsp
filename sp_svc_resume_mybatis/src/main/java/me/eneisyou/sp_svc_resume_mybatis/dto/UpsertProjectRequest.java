@@ -8,7 +8,7 @@ import java.util.List;
 
 /// 【文件定位】新增或更新项目作品的请求入参对象（sp_svc_resume_mybatis/.../dto/UpsertProjectRequest.java）
 ///
-/// - 所属层级：简历业务微服务（纯 MyBatis 实现） -> 接口请求模型（DTO）层。
+/// - 所属层级：简历业务域模块（纯 MyBatis 默认主线） -> 接口请求模型（DTO）层。
 /// - 【数据流向】
 ///   前端或管理后台向 `POST /api/v1/resume/projects` 或 `PUT /api/v1/resume/projects/{id}` 提交 JSON ->
 ///   `ResumeController` 触发 `@Valid` 参数校验 -> `ResumeMybatisService` 把本对象转换成 `ProjectEntity` ->

@@ -1,6 +1,7 @@
 package me.eneisyou.sp_svc_visitor_mybatis.service;
 
 import me.eneisyou.ja_lib_common.annotation.AuditLog;
+import me.eneisyou.ja_lib_common.api.VisitorModuleApi;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ProjectLikeStatsDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.VisitorMessageDto;
 import me.eneisyou.ja_lib_common.exception.BusinessException;
@@ -29,7 +30,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /// 【文件定位】访客留言、面试邀约与互动统计核心业务服务层（sp_svc_visitor_mybatis/.../service/VisitorService.java）
 ///
-/// - 所属层级：访客互动微服务（纯 MyBatis 4.0.1 版）-> 业务逻辑与事务控制层。
+/// - 所属层级：访客互动域模块（纯 MyBatis 默认主线） -> 业务逻辑与事务控制层。
 /// - 【作用与原理】
 ///   在完全不含 JPA/Hibernate 的纯 MyBatis + Spring JDBC（`DataSourceTransactionManager`）架构下，
 ///   完整实现留言公开查询、后台全量查询/审核/删除、单客户端滑动窗口防刷限流、作品高并发原子点赞与浏览递增，
@@ -56,7 +57,7 @@ import java.util.concurrent.ConcurrentHashMap;
 ///   -> 跨 Bean 调用 [VisitorAuditManager#recordAudit]（`REQUIRES_NEW` 独立事务）
 ///   -> [ApplicationEventPublisher#publishEvent] -> 事务提交后由 `VisitorEventPublisher` 在虚拟线程发布标准 CloudEvent（按配置路由至本地/GCP/阿里云）。
 /// - 【对比学习】
-///   与 `sp_svc_visitor_jpa`（8082 端口）中的同名服务相比，业务规则、错误码、限流阈值和事务传播行为完全一致；
+///   与对照组 `sp_svc_visitor_jpa` 中的同名服务相比，业务规则、错误码、限流阈值和事务传播行为完全一致；
 ///   不同之处在于：本模块由 `DataSourceTransactionManager` 驱动纯 MyBatis 显式 SQL（如定向 `approveById`、直接看受影响行数的 `deleteById`
 ///   以及原子 `incrementLikeCountAtomically`），不涉及 Hibernate 一级缓存和脏检查快照。
 /// - 【避坑提醒】
@@ -93,7 +94,7 @@ deactivate Svc
 // 【注解】@Service（Spring Framework）：将本类注册为业务逻辑层单例 Bean，并在启动时由 Spring 生成动态代理，
 //   统一承载方法上的 @Transactional、@ConcurrencyLimit 与 @AuditLog 拦截逻辑。
 @Service
-public class VisitorService {
+public class VisitorService implements VisitorModuleApi {
 
     // 【作用与原理】防刷限流的滑动时间窗口长度，固定为 1 分钟。
     private static final Duration RATE_WINDOW = Duration.ofMinutes(1);
@@ -145,6 +146,7 @@ public class VisitorService {
 
     /// 【作用与原理】查询包含未审核项在内的全量访客留言与面试邀约，供管理后台 `sp_svc_admin` 审核处理。
     // 【注解】@Transactional(readOnly = true)（Spring 事务注解）：以只读事务执行全量查询，保持读写边界清晰。
+    @Override
     @Transactional(readOnly = true)
     public List<VisitorMessageDto> listAllMessages() {
         return messageMapper.findAllOrdered()
@@ -219,9 +221,27 @@ public class VisitorService {
         return toMessageDto(entity);
     }
 
+    /// 【作用与原理】模块化单体进程内契约实现：供 AI 数字分身通过 [VisitorModuleApi] 直接登记面试邀约，
+    /// 完整复用水印限流、独立审计子事务与 `AFTER_COMMIT` 双云 Pub/Sub & EventBridge 异步通知闭环。
+    @Override
+    @AuditLog(module = "visitor", action = "提交访客留言或面试邀约（进程内模块契约）")
+    @ConcurrencyLimit(20)
+    @Transactional(rollbackFor = Exception.class)
+    public VisitorMessageDto submitMessage(SubmitVisitorMessageCommand command, String clientKey) {
+        return submitMessage(new CreateVisitorMessageRequest(
+                command.visitorName(),
+                command.company(),
+                command.role(),
+                command.contact(),
+                command.messageType(),
+                command.content()
+        ), clientKey);
+    }
+
     /// 【作用与原理】管理员审核通过指定留言：先执行单条定向 `UPDATE`，若受影响行数为 0 说明主键不存在立即抛 404，
     /// 否则重新查回最新记录并转为 DTO 返回。
     // 【注解】@AuditLog（ja_lib_common）：记录管理员点击审核通过的接口耗时与结果日志。
+    @Override
     @AuditLog(module = "visitor", action = "审核通过访客留言")
     // 【注解】@Transactional(rollbackFor = Exception.class)（Spring 事务注解）：将定向更新与回查最新记录包在同一读写事务内保证一致性。
     @Transactional(rollbackFor = Exception.class)
@@ -237,6 +257,7 @@ public class VisitorService {
 
     /// 【作用与原理】管理员删除指定留言：直接执行按主键删除 SQL，利用受影响行数判断目标是否存在，不存在则抛 404 异常。
     // 【注解】@AuditLog（ja_lib_common）：为不可逆的删除操作留下结构化审计日志，便于事后排查。
+    @Override
     @AuditLog(module = "visitor", action = "删除访客留言")
     // 【注解】@Transactional(rollbackFor = Exception.class)（Spring 事务注解）：在全异常回滚事务中执行删除操作。
     // 【对比学习】相比 JPA 常见写法先查 existsById 再删，MyBatis 直接检查 deleteById 受影响行数少了一次数据库查询。
@@ -254,6 +275,7 @@ public class VisitorService {
 
     /// 【作用与原理】查询全部项目的累计点赞与浏览榜单，按点赞数降序排列并转换为跨端 DTO 列表。
     // 【注解】@Transactional(readOnly = true)（Spring 事务注解）：以只读事务读取作品互动榜单。
+    @Override
     @Transactional(readOnly = true)
     public List<ProjectLikeStatsDto> listProjectStats() {
         return statsMapper.findAllOrdered()

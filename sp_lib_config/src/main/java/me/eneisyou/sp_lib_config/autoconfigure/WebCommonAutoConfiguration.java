@@ -16,7 +16,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 ///
 /// - 所属层级：后端基础设施公共库 -> Spring Boot 4 自动配置层。
 /// - 【作用与原理】
-///   为全部 8 个基于 Spring MVC 的微服务（简历双服务、访客双服务、AI 分身双服务、管理后台双服务）一次自动装好 3 项 Web 公共能力：
+///   为双模块化单体（`sp_app_flsp_mybatis` / `sp_app_flsp_jpa`）及各业务模块测试上下文一次自动装好 3 项 Web 公共能力：
 ///   1. 注册 [GlobalExceptionHandler]：自动拦截所有 `@RestController` 抛出的异常，转成统一的 `ApiResponse` JSON；
 ///   2. 注册 [WebMvcConfigurer]：统一配置 `/api/**` 的浏览器跨域（CORS）白名单，让不同端口/域名的 Flutter Web 前端合法访问；
 ///   3. 挂载 [SpLibConfigRuntimeHints]：向 GraalVM 原生编译报备数据库脚本与 HTML 模板资源白名单。
@@ -34,7 +34,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 // 【依赖来源】`SpLibConfigProperties` 类定义在 `sp_lib_config/.../properties/SpLibConfigProperties.java`；
 //   正是靠这里贴的 `@EnableConfigurationProperties`，Spring Boot 才会把 YAML/环境变量读进它的实例并注册为 Bean，
 //   进而才能自动注入到下方 `spLibConfigCorsConfigurer(SpLibConfigProperties properties)` 方法的参数里。
-// 【规则级别】《框架强制》 公共自动配置库不能指望下游微服务自己去扫描配置类，必须由自己主动启用。
+// 【规则级别】《框架强制》 公共自动配置库不能指望宿主应用自己去扫描配置类，必须由自己主动启用。
 @EnableConfigurationProperties(SpLibConfigProperties.class)
 // 【注解】@ImportRuntimeHints(SpLibConfigRuntimeHints.class)（来自 Spring Framework AOT）：
 //   把静态资源白名单注册器挂载到当前配置类的生命周期中，在 AOT 编译或打原生镜像时自动执行 `registerHints(...)`。
@@ -50,7 +50,7 @@ public class WebCommonAutoConfiguration {
     /// 通过本方法进入 Spring 容器后，Spring MVC 的异常解析器就会自动识别它并接管所有 REST 接口的异常处理。
     // 【注解】@Bean（来自 Spring Framework）：把创建的默认 `GlobalExceptionHandler` 注册进 Spring 容器。
     @Bean
-    // 【注解】@ConditionalOnMissingBean（来自 Spring Boot）：如果下游微服务自己注册了定制版 `GlobalExceptionHandler`，这里的默认实现自动退让。
+    // 【注解】@ConditionalOnMissingBean（来自 Spring Boot）：如果宿主应用自己注册了定制版 `GlobalExceptionHandler`，这里的默认实现自动退让。
     @ConditionalOnMissingBean
     public GlobalExceptionHandler globalExceptionHandler() {
         return new GlobalExceptionHandler();

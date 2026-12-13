@@ -110,11 +110,11 @@ class ResumeRepository {
   /// 通过构造器接收远程 HTTP 客户端实例；不自己内部 `new FlspApiClient()`，方便依赖注入容器和单元测试按需替换。
   const ResumeRepository(this._apiClient);
 
-  /// 远程 HTTP 请求客户端，负责真正往后端简历微服务发网络请求。
+  /// 远程 HTTP 请求客户端，负责向后端模块化单体（`sp_app_flsp_mybatis` / `sp_app_flsp_jpa`）的 `/api/v1/resume/**` 端点发网络请求。
   final FlspApiClient _apiClient;
 
   /// 连不上后端时附带的默认中文说明文字，让三套前端应用弹出的提示保持完全一致。
-  static const String demoFallbackNotice = '后端微服务未连接，已自动切换至本地离线演示数据集';
+  static const String demoFallbackNotice = '后端服务未连接，已自动切换至本地离线演示数据集';
 
   /// 并发拉取首屏简历主包和统计报表；只要后端不可达就自动改用本地演示数据，绝不把网络错误直接甩给页面。
   ///

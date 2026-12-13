@@ -15,7 +15,7 @@ import lombok.Getter;
 ///   2. 调用链上的每个方法都不用被迫在签名后面声明 `throws BusinessException`，代码更干净，也方便在 Lambda 表达式中使用。
 /// - 【规则级别】《工程规范》 在 Spring 后端项目中，自定义业务异常统一继承 `RuntimeException` 是通行做法。
 /// - 【调用链路】
-///   - 抛出方：全部 8 个微服务中的业务服务层（如 `ResumeService`、`VisitorService`、`TwinChatService`）；
+///   - 抛出方：各业务域模块的 Service 层（如 `ResumeMyBatisService`、`VisitorService`、`TwinChatService`）；
 ///   - 捕获方：`sp_lib_config/.../web/GlobalExceptionHandler#handleBusinessException` 自动拦截并转换成统一的 JSON 错误返回；
 ///   - 前端处理方：前端 `da_pkg_common/.../client/flsp_api_client.dart` 解析出对应的 `code` 和 `message` 并抛出 `ApiException`。
 // 【注解】@Getter（来自 Lombok）：在编译阶段自动为当前类的字段（这里只有 `code`）生成 `public int getCode()` 方法。
@@ -49,7 +49,7 @@ public class BusinessException extends RuntimeException {
         this.code = errorCode.getCode();
     }
 
-    /// 【作用与原理】直接用数字错误码和错误提示构造异常，常用于网关或管理后台把下游微服务返回的错误原样转抛给上层。
+    /// 【作用与原理】直接用数字错误码和错误提示构造异常，常用于网关、管理台或外部适配器透传结构化错误码给上层。
     public BusinessException(int code, String message) {
         super(message);
         this.code = code;

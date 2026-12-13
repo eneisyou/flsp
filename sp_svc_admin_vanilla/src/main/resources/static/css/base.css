@@ -9,8 +9,8 @@
  *   由 templates/common/head.html 作为第一张样式表最先引入（base.css -> layout.css -> components.css），
  *   色板数值与前台 Flutter 主题 fl_pkg_widget/lib/src/theme/flsp_theme.dart 保持一致。
  * - 【对比学习】
- *   对比 sp_svc_admin_vendor（端口 8084）使用 Tailwind CSS v4 实用类来配置主题色，
- *   本文件完全依赖浏览器原生 CSS 变量，无需任何前端构建工具或编译步骤，改完刷新页面即生效。
+ *   对比 sp_svc_admin_vendor（默认主线）使用 Tailwind CSS v4 实用类来配置主题色，
+ *   本文件（sp_svc_admin_vanilla 对照组）完全依赖浏览器原生 CSS 变量，无需任何前端构建工具或编译步骤，改完刷新页面即生效。
  * ============================================================================ */
 
 /* ============================================================================

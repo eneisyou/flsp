@@ -18,9 +18,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /// 【文件定位】`sp_svc_visitor_jpa` Web 接口层 MockMvc 集成测试（sp_svc_visitor_jpa/.../VisitorControllerTest.java）
 ///
-/// - 所属层级：微服务 Web 接入层自动化集成测试。
+/// - 所属层级：访客互动域模块（纯 JPA 对照组） -> Web 接入层自动化集成测试。
 /// - 【作用与原理】
-///   在不占用真实 8082 网络端口的情况下，通过 [MockMvc] 将模拟 HTTP 请求送入完整的 Spring MVC 处理链，
+///   在不占用真实网络端口的情况下，通过 [MockMvc] 将模拟 HTTP 请求送入完整的 Spring MVC 处理链，
 ///   端到端验证 URL 路由、蛇形 JSON 字段反序列化与输出、`X-Trace-Id` 原样传递、`@Valid` 参数校验拦截（400）、
 ///   `GlobalExceptionHandler` 不存在资源错误包装（404），以及点赞浏览接口的完整返回格式。
 /// - 【依赖来源】

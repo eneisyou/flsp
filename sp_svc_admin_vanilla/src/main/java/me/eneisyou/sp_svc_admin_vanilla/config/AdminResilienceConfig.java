@@ -8,8 +8,8 @@ import org.springframework.resilience.annotation.EnableResilientMethods;
 /// - 所属层级：后端配置层（config/）。
 /// - 【作用与原理】
 ///   在不引入 Resilience4j 或旧版 Spring Retry 等外部依赖的前提下，打开 Spring Framework 7 内置的声明式重试拦截机制，
-///   让 [me.eneisyou.sp_svc_admin_vanilla.service.AdminGatewayService] 上标注了 `@Retryable` 的只读方法
-///   在遇到下游微服务瞬时网络抖动或冷启动超时时能够按指数退避策略自动重试。
+///   让 [me.eneisyou.sp_svc_admin_vanilla.service.AdminGatewayService] 上标注了 `@Retryable` 的跨模块只读查询
+///   在遇到瞬时数据库或缓存抖动时能够按指数退避策略自动重试。
 /// - 【调用链路】
 ///   - 拦截目标：[me.eneisyou.sp_svc_admin_vanilla.service.AdminGatewayService] 中的 4 个 `@Retryable` 只读方法；
 ///   - 自动化验证：`AdminVanillaSecurityTest#shouldRetryTransientReadFailureViaSpring7Retryable` 模拟首次调用抛异常、第二次成功，验证代理确已生效。

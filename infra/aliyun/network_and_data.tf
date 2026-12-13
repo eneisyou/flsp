@@ -7,12 +7,12 @@
 //   1. 仅当 `enable_managed_postgres = true` 或 `enable_managed_redis = true` 时才自动创建专有网络 VPC、
 //      可用区交换机 VSwitch 与安全组，避免在“零成本纯 FC 3.0 + 外置免费库”模式下创建多余网络资源；
 //   2. 开启 `enable_managed_postgres = true`：创建阿里云 RDS PostgreSQL + `eneisyou_db` 数据库 + `alicloud_rds_account`
-//      高权限账号，并把内网连接串自动注入到 4 个连库 FC 3.0 函数；
+//      高权限账号，并把内网连接串自动注入到模块化单体 FC 3.0 函数；
 //   3. 开启 `enable_managed_redis = true`：创建阿里云托管 Redis（Tair 社区版）并把内网地址、密码以及
-//      `SPRING_CACHE_TYPE=redis` / `REDIS_ENABLED=true` / `HEALTH_REDIS_ENABLED=true` 注入到简历与 AI 函数。
+//      `SPRING_CACHE_TYPE=redis` / `TWIN_REDIS_ENABLED=true` / `MANAGEMENT_HEALTH_REDIS_ENABLED=true` 注入到单体函数（同时激活 Spring Session）。
 // - 【避坑提醒】
-//   1. 首次建出全新云端 PostgreSQL 空库后，请通过阿里云 DMS 或 psql 执行一次 `docker/postgres/init-schemas.sql`
-//      创建 `resume` 与 `visitor` Schema；随后 Liquibase 会在函数首次启动时自动建表；
+//   1. 模块化单体启动时 Liquibase 已自动幂等执行 `CREATE SCHEMA IF NOT EXISTS resume / visitor / twin` 与全量建表，
+//      亦可通过 DMS 或 psql 手动执行 `docker/postgres/init-schemas.sql` 预先建好 Schema；
 //   2. 使用 `alicloud_rds_account` 替代已废弃的 `alicloud_db_account`，紧跟新版 Provider 规范。
 // ==============================================================================
 
@@ -149,7 +149,7 @@ locals {
   pg_db       = var.enable_managed_postgres ? var.postgres_db_name : var.external_postgres_db
   pg_username = var.enable_managed_postgres ? var.postgres_username : var.external_postgres_username
   pg_password = var.enable_managed_postgres ? local.managed_postgres_password : var.external_postgres_password
-  pg_ssl_q    = var.enable_managed_postgres ? "" : "&sslmode=${var.external_postgres_sslmode}"
+  pg_ssl_q    = var.enable_managed_postgres ? "" : "?sslmode=${var.external_postgres_sslmode}"
 
   redis_configured = var.enable_managed_redis || var.external_redis_host != ""
   redis_host       = var.enable_managed_redis ? alicloud_kvstore_instance.redis[0].connection_domain : var.external_redis_host
@@ -159,17 +159,18 @@ locals {
   redis_ssl        = var.enable_managed_redis ? "false" : tostring(var.external_redis_ssl_enabled)
 
   common_redis_env = local.redis_configured ? {
-    SPRING_CACHE_TYPE             = "redis"
-    REDIS_ENABLED                 = "true"
-    HEALTH_REDIS_ENABLED          = "true"
-    SPRING_DATA_REDIS_HOST        = local.redis_host
-    SPRING_DATA_REDIS_PORT        = local.redis_port
-    SPRING_DATA_REDIS_USERNAME    = local.redis_username
-    SPRING_DATA_REDIS_PASSWORD    = local.redis_password
-    SPRING_DATA_REDIS_SSL_ENABLED = local.redis_ssl
-  } : {
-    SPRING_CACHE_TYPE    = "simple"
-    REDIS_ENABLED        = "false"
-    HEALTH_REDIS_ENABLED = "false"
+    SPRING_CACHE_TYPE               = "redis"
+    TWIN_REDIS_ENABLED              = "true"
+    MANAGEMENT_HEALTH_REDIS_ENABLED = "true"
+    SPRING_DATA_REDIS_HOST          = local.redis_host
+    SPRING_DATA_REDIS_PORT          = local.redis_port
+    SPRING_DATA_REDIS_USERNAME      = local.redis_username
+    SPRING_DATA_REDIS_PASSWORD      = local.redis_password
+    SPRING_DATA_REDIS_SSL_ENABLED   = local.redis_ssl
+    } : {
+    SPRING_CACHE_TYPE               = "simple"
+    TWIN_REDIS_ENABLED              = "false"
+    MANAGEMENT_HEALTH_REDIS_ENABLED = "false"
+    SPRING_AUTOCONFIGURE_EXCLUDE    = "org.springframework.boot.session.data.redis.autoconfigure.RedisSessionAutoConfiguration,org.springframework.boot.session.autoconfigure.SessionAutoConfiguration"
   }
 }

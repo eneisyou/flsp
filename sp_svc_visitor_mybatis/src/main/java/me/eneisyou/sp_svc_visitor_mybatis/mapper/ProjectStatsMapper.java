@@ -14,7 +14,7 @@ import java.util.Optional;
 
 /// 【文件定位】项目作品互动统计纯 MyBatis 4.0.1 数据访问映射器（sp_svc_visitor_mybatis/.../mapper/ProjectStatsMapper.java）
 ///
-/// - 所属层级：访客互动微服务（MyBatis 版）-> 持久层 SQL 映射接口（对应物理表 `visitor.t_project_stats`）。
+/// - 所属层级：访客互动域模块（纯 MyBatis 默认主线） -> 持久层 SQL 映射接口（对应物理表 `visitor.t_project_stats`）。
 /// - 【作用与原理】
 ///   提供作品热度榜单查询、按 `project_slug` 单条查询、首次统计行插入，以及本服务的高并发核心能力——
 ///   **数据库级原子递增点赞数与浏览数 SQL**。
@@ -41,7 +41,7 @@ public interface ProjectStatsMapper {
     // 【注解】@Select（MyBatis）：查询全部作品统计，排序规则与 JPA 版本的 findAllByOrderByLikeCountDescProjectSlugAsc 完全一致。
     @Select("""
             SELECT id, project_slug, like_count, view_count, updated_at
-            FROM t_project_stats
+            FROM visitor.t_project_stats
             ORDER BY like_count DESC, project_slug ASC
             """)
     List<ProjectStatsEntity> findAllOrdered();
@@ -50,7 +50,7 @@ public interface ProjectStatsMapper {
     // 【注解】@Select（MyBatis）：按 project_slug 唯一索引查询单条记录，返回 Optional 方便业务层处理记录不存在的情况。
     @Select("""
             SELECT id, project_slug, like_count, view_count, updated_at
-            FROM t_project_stats
+            FROM visitor.t_project_stats
             WHERE project_slug = #{slug}
             """)
     Optional<ProjectStatsEntity> findByProjectSlug(
@@ -65,7 +65,7 @@ public interface ProjectStatsMapper {
     /// 【作用与原理】在数据库行锁保护下，用单条原子 SQL 把 `like_count` 加一并刷新更新时间。
     /// 返回受影响行数：1 表示递增成功；0 表示这是全新作品第一次被点赞，随后由 `VisitorService` 调用 [#insert] 初始化首行。
     // 【注解】@Update（MyBatis）：把 like_count = like_count + 1 下推到数据库行锁内部原子执行，彻底消除高并发并发覆盖丢赞问题。
-    @Update("UPDATE t_project_stats SET like_count = like_count + 1, updated_at = #{now} WHERE project_slug = #{slug}")
+    @Update("UPDATE visitor.t_project_stats SET like_count = like_count + 1, updated_at = #{now} WHERE project_slug = #{slug}")
     int incrementLikeCountAtomically(
             // 【注解】@Param("slug")（MyBatis）：显式命名为 slug，对应 WHERE 条件中的 #{slug} 预编译占位符。
             @Param("slug") String slug,
@@ -75,7 +75,7 @@ public interface ProjectStatsMapper {
 
     /// 【作用与原理】用单条原子 SQL 把 `view_count` 加一并刷新更新时间，防止高并发打开详情页时丢失浏览计数。
     // 【注解】@Update（MyBatis）：在数据库行锁内原子执行 view_count = view_count + 1；返回 0 行说明尚无统计记录，需首次建行。
-    @Update("UPDATE t_project_stats SET view_count = view_count + 1, updated_at = #{now} WHERE project_slug = #{slug}")
+    @Update("UPDATE visitor.t_project_stats SET view_count = view_count + 1, updated_at = #{now} WHERE project_slug = #{slug}")
     int incrementViewCountAtomically(
             // 【注解】@Param("slug")（MyBatis）：显式命名为 slug，定位目标作品统计行。
             @Param("slug") String slug,
@@ -86,7 +86,7 @@ public interface ProjectStatsMapper {
     /// 【作用与原理】当从未统计过的新作品第一次收到点赞或浏览时，向 `t_project_stats` 插入首条统计记录并回填自增主键。
     // 【注解】@Insert（MyBatis）：向 t_project_stats 插入首条统计记录，配合表上的 project_slug 唯一约束防止建出重复行。
     @Insert("""
-            INSERT INTO t_project_stats (project_slug, like_count, view_count, updated_at)
+            INSERT INTO visitor.t_project_stats (project_slug, like_count, view_count, updated_at)
             VALUES (#{projectSlug}, #{likeCount}, #{viewCount}, #{updatedAt})
             """)
     // 【注解】@Options（MyBatis）：开启 JDBC 自增主键回填（useGeneratedKeys = true），插入后立刻把数据库分配的 id 填回实体属性。

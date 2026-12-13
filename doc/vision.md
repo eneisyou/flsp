@@ -1,28 +1,32 @@
-# `flsp` 视觉与交互设计蓝图（代码同步版 + 3D 资产替换指南 + Stitch 生图提示词）
+# `flsp` 视觉与交互设计蓝图
 
-> **文档定位**：本文件与全仓源码注释互为补充——每个 Flutter 组件的详细实现原理、官方 Widget 选型和参数说明均已按统一 11 标签写在对应源码中；本文件专门保留**全局视觉规范、页面与源码文件对照表、3D 资产替换步骤**以及 **Google Stitch 4 画板生图 Prompt**。全仓学习导览与分层架构图请阅读 [instruct.md](./instruct.md)。
+> **文档定位**：本文件专门讲清楚个人 3D 简历展示站的**视觉配色基调、四阶段 3D 滚轮叙事节奏、真实 3D 形象资产替换流程（含 `py_model_blend` Blender 渲染衔接）**，以及后续画衍生页面可直接复用的 **Google Stitch 4 画板参考提示词**。
+>
+> 每个 Flutter 组件的逐行代码原理、尺寸约束和官方 Widget 选型，都已经用统一标签直接写在源码注释里；全仓 20 模块架构、三栈分层图与学习路线请看 [instruct.md](./instruct.md)。
 
 ---
 
-## 一、视觉基调与源码文件一一对应表
+## 一、视觉基调与源码文件对照表
 
-- **核心色调**：**深邃墨黑（Cinematic Black）↔ 深海青蓝（Deep Ocean Cyan/Teal）↔ 暖日落橙（Warm Sunset Orange）** 单一电影感配色模式（不设明暗双主题切换，拒绝大片死黑块或普通白底表格卡片）。
-- **设计规范与真实源码对应关系**：
+- **电影感核心色调**：全站只做一套统一的**深邃墨黑（Cinematic Black）↔ 深海青蓝（Deep Ocean Cyan/Teal）↔ 暖日落橙（Warm Sunset Orange）**流光配色，不额外做亮暗双主题切换，避免单调的大片死黑背景或普通的白底后台表格感。
+- **三套前端共用同一套视觉壳子**：不管你打开 `fl_app_client_riverpod`、`fl_app_client_bloc` 还是 `fl_app_client_cubit`，看到的画面、动效和交互 100% 一模一样——因为所有纯展示界面全部抽离在共享包 `fl_pkg_widget` 中，三套客户端各自只负责用不同的状态管理框架给界面喂数据。
 
-| 视觉或交互能力 | 对应源码文件（内含 11 标签大白话教学注释） |
+| 视觉或交互能力 | 对应源码文件（打开即见大白话注释） |
 | :--- | :--- |
 | 黑·青·橙流光色彩变量、字体层级与 Material 3 主题 | [`fl_pkg_widget/lib/src/theme/flsp_theme.dart`](../fl_pkg_widget/lib/src/theme/flsp_theme.dart) |
-| 顶部常驻悬浮胶囊导航栏（半透明磨砂玻璃 `BackdropFilter`） | [`fl_pkg_widget/lib/src/navbar/floating_capsule_navbar.dart`](../fl_pkg_widget/lib/src/navbar/floating_capsule_navbar.dart) |
-| 四阶段单轴进度状态机（`0.00 → 0.25 → 1.50 → 1.85 → 3.20` 正倒放 + 导航平滑飞跃） | [`fl_pkg_widget/lib/src/stage/narrative_scroll_controller.dart`](../fl_pkg_widget/lib/src/stage/narrative_scroll_controller.dart) |
+| 顶部常驻悬浮毛玻璃胶囊导航栏（`BackdropFilter` + 渐变描边） | [`fl_pkg_widget/lib/src/navbar/floating_capsule_navbar.dart`](../fl_pkg_widget/lib/src/navbar/floating_capsule_navbar.dart) |
+| 四阶段单轴进度状态机（`0.00 → 0.25 → 1.50 → 1.85 → 3.20` 正倒放 + 平滑飞跃） | [`fl_pkg_widget/lib/src/stage/narrative_scroll_controller.dart`](../fl_pkg_widget/lib/src/stage/narrative_scroll_controller.dart) |
 | Stage 2 无卡片悬浮 `Résumé` 纵向时间线 | [`fl_pkg_widget/lib/src/components/resume_timeline_overlay.dart`](../fl_pkg_widget/lib/src/components/resume_timeline_overlay.dart) |
-| Stage 4 杂志专栏容器、悬停玻璃卡片、交错入场动效、自适应宽度容器 | [`editorial_column.dart`](../fl_pkg_widget/lib/src/components/editorial_column.dart) · [`glass_card.dart`](../fl_pkg_widget/lib/src/components/glass_card.dart) · [`fade_slide_entrance.dart`](../fl_pkg_widget/lib/src/animation/fade_slide_entrance.dart) · [`responsive_container.dart`](../fl_pkg_widget/lib/src/layout/responsive_container.dart) |
-| 可替换渲染器的 3D 舞台（内置矢量光影渲染器 + `.webp` 序列帧渲染器） | [`fl_pkg_widget/lib/src/stage/avatar_stage.dart`](../fl_pkg_widget/lib/src/stage/avatar_stage.dart) |
-| 共享 3D 外壳与 4 大业务专栏 + 局域项目详情纯展示视图 | [`portfolio_shell_view.dart`](../fl_pkg_widget/lib/src/views/portfolio_shell_view.dart) · [`projects_section_view.dart`](../fl_pkg_widget/lib/src/views/projects_section_view.dart) · [`skills_section_view.dart`](../fl_pkg_widget/lib/src/views/skills_section_view.dart) · [`visitor_section_view.dart`](../fl_pkg_widget/lib/src/views/visitor_section_view.dart) · [`twin_chat_section_view.dart`](../fl_pkg_widget/lib/src/views/twin_chat_section_view.dart) · [`scoped_project_detail_view.dart`](../fl_pkg_widget/lib/src/views/scoped_project_detail_view.dart) |
-| 三套控制变量前端的 `ShellRoute` 局域路由（`/` ↔ `/projects/:slug`）与页面胶水 | Riverpod 主线：[`app_router.dart`](../fl_app_client_riverpod/lib/router/app_router.dart) · [`portfolio_shell_page.dart`](../fl_app_client_riverpod/lib/pages/portfolio_shell_page.dart)（`fl_app_client_bloc` 与 `fl_app_client_cubit` 同名路径完全对称） |
+| Stage 4 杂志专栏容器、悬停毛玻璃卡片、交错入场动效、容器级自适应宽度 | [`editorial_column.dart`](../fl_pkg_widget/lib/src/components/editorial_column.dart) · [`glass_card.dart`](../fl_pkg_widget/lib/src/components/glass_card.dart) · [`fade_slide_entrance.dart`](../fl_pkg_widget/lib/src/animation/fade_slide_entrance.dart) · [`responsive_container.dart`](../fl_pkg_widget/lib/src/layout/responsive_container.dart) |
+| 可替换渲染器的 3D 舞台（内置 2.5D 矢量光影渲染器 + `.webp` 序列帧渲染器） | [`fl_pkg_widget/lib/src/stage/avatar_stage.dart`](../fl_pkg_widget/lib/src/stage/avatar_stage.dart) |
+| 共享 3D 外壳、4 大业务专栏与右侧局域项目详情纯展示视图 | [`portfolio_shell_view.dart`](../fl_pkg_widget/lib/src/views/portfolio_shell_view.dart) · [`projects_section_view.dart`](../fl_pkg_widget/lib/src/views/projects_section_view.dart) · [`skills_section_view.dart`](../fl_pkg_widget/lib/src/views/skills_section_view.dart) · [`visitor_section_view.dart`](../fl_pkg_widget/lib/src/views/visitor_section_view.dart) · [`twin_chat_section_view.dart`](../fl_pkg_widget/lib/src/views/twin_chat_section_view.dart) · [`scoped_project_detail_view.dart`](../fl_pkg_widget/lib/src/views/scoped_project_detail_view.dart) |
+| 三套客户端的 `ShellRoute` 局域路由（`/` ↔ `/projects/:slug`）与薄连接页 | Riverpod：[`app_router.dart`](../fl_app_client_riverpod/lib/router/app_router.dart) · [`portfolio_shell_page.dart`](../fl_app_client_riverpod/lib/pages/portfolio_shell_page.dart)<br>Bloc / Cubit：[`fl_app_client_bloc/.../app_router.dart`](../fl_app_client_bloc/lib/router/app_router.dart) · [`fl_app_client_cubit/.../app_router.dart`](../fl_app_client_cubit/lib/router/app_router.dart)（三套目录与行为完全对称） |
 
 ---
 
-## 二、四阶段 3D 滚轮叙事节奏速查
+## 二、四阶段 3D 滚轮叙事节奏
+
+整页所有动效都绑在同一根“时间轴进度值 `masterProgress`（`0.00` 到 `3.20`）”上——往下滚鼠标就是正放电影，往上滚就是 100% 倒放：
 
 ```text
 [0.00 ─ 0.25]         [0.25 ─ 1.50]                 [1.50 ─ 1.85]              [1.85 ─ 3.20]
@@ -32,23 +36,30 @@ Stage 1 首屏待机  ──▶  Stage 2 多机位环绕+时间线  ──▶  S
 底部斜体大标题简介      （向下滚正放 / 向上滚 100% 倒放）                            01 → 02 → 03 → 04
 ```
 
-- **顶部悬浮胶囊栏平滑跳转（Animated Scrub Jump）**：点击任意章节按钮后，页面会按 `0.9s–2.2s` 的 `easeInOutCubic` 缓动曲线平滑快进或倒放途经的所有 3D 动画帧；只要用户在跳转中途手动滚动鼠标滚轮，动画会立刻把控制权交还给用户。
-- **右侧面板局域路由与滚轮锁**：点击项目卡片进入 `/projects/:slug` 时，只替换右侧 72% 面板里的内容，左侧 28% 的 3D 舞台保持原地不重绘并锁定外层 `masterProgress`；在宽度小于 `768px` 的小屏幕上，布局自动切换为“上 30% 3D 视窗 + 下 70% 标签页”。
+- **顶部悬浮胶囊栏平滑跳转（Animated Scrub Jump）**：点击顶部导航栏任意章节按钮，画面会按 `0.9s–2.2s` 的 `easeInOutCubic` 缓动曲线平滑快进或倒放途经的所有 3D 帧；一旦你在飞跃途中自己拨动滚轮，控制权会立刻交还给你，绝不和用户抢滚动条。
+- **右侧面板局域路由与滚轮锁**：点进某个项目详情（`/projects/:slug`）时，路由只替换右侧 72% 区域的内容，左侧 28% 的 3D 舞台原地保活、不闪屏不重绘，并自动锁住外层 `masterProgress` 防止误滚；在宽度小于 `768px` 的窄屏设备上，会自动切为“上 30% 3D 视窗 + 下 70% 标签页”的移动端布局。
 
 ---
 
-## 三、替换个人 3D 形象资产指南（无需修改页面布局代码）
+## 三、替换个人 3D 形象资产指南
 
-[`AvatarStageRenderer`](../fl_pkg_widget/lib/src/stage/avatar_stage.dart) 已经把 3D 渲染实现与外层页面布局彻底分开。准备好真实个人 3D 资产后，只需在三套客户端应用的 `PortfolioShellPage(stageRenderer: ...)` 里传入对应渲染器即可：
+[`AvatarStageRenderer`](../fl_pkg_widget/lib/src/stage/avatar_stage.dart) 已经把“3D 画面怎么画”和“外层页面怎么排版”彻底拆开。你准备好自己的真实 3D 模型后，不需要改任何页面布局代码，只需按下面两种路线二选一即可：
 
-1. **接入 Blender 导出的 `.webp` 序列帧（兼容性最稳、无实时渲染卡顿）**：把导出的 90–120 张 `.webp` 帧图放进前端应用的 `assets/frames/` 目录，在启动时预解码为 `List<ui.Image>`，再直接传入现成的 `FrameSequenceAvatarStage(frames: decodedFrames)`。
-2. **接入实时 `.glb` 3D 模型**：引入 `flutter_scene` 实现一个自定义 `FlutterSceneAvatarStage implements AvatarStageRenderer`，读取传入的 `state.orbitProgress`、`state.dockProgress`、`state.pointerOffset` 与 `state.isSpeaking` 驱动 3D 相机视角和骨骼动作即可。
+1. **路线 A（推荐，最稳零卡顿）：用本仓库内置的 `py_model_blend` 渲染 `.webp` 序列帧**
+   - 本仓库已经自带基于 Blender `bpy` 的自动化 3D 渲染工厂（[`pipeline.py`](../py_model_blend/src/py_model_blend/avatar/pipeline.py) 与黑·青·橙 Cycles Metal GPU 光棚 [`studio.py`](../py_model_blend/src/py_model_blend/avatar/studio.py)）。
+   - 在仓库根目录把你的个人 3D 胸像 `.glb` 交给 `py_model_blend`，一键自动修模、打光并导出 96 张 `.webp` 环绕帧图（完整 Python 环境初始化命令见 [instruct.md §七](./instruct.md#七分层本地验证启动与发布命令速查)）：
+     ```bash
+     uv run py-model-blend avatar --input-glb py_model_blend/assets/raw/avatar/self.glb --frames 96
+     ```
+   - 把导出的 90–120 张 `.webp` 帧图放进前端应用的 `assets/frames/` 并在启动时预解码为 `List<ui.Image>`，最后在 `PortfolioShellPage(stageRenderer: FrameSequenceAvatarStage(frames: decodedFrames))` 传入现成渲染器即可实现丝滑正倒放。
+2. **路线 B（实时 3D 渲染）：接入 `.glb` 实时场景**
+   - 引入 `flutter_scene` 编写自定义 `FlutterSceneAvatarStage implements AvatarStageRenderer`，读取框架实时传进来的 `state.orbitProgress`（环绕进度）、`state.dockProgress`（停靠进度）、`state.pointerOffset`（鼠标视线偏移）和 `state.isSpeaking`（AI 分身说话状态），去驱动 3D 相机视角和骨骼动作即可。
 
 ---
 
-## 四、Google Stitch 专属 4 画板参考 Prompt
+## 四、Google Stitch 专属 4 画板参考提示词
 
-> 后续如需继续细化视觉稿或设计衍生页面，可直接复制下面 4 段英文提示词粘贴到 Google Stitch 生成参考图。
+> 后续如果需要继续细化视觉稿、调整构图或派生新页面，可以直接复制下面 4 段英文 Prompt 到 Google Stitch 生成参考图。
 
 ### 画板 1：Stage 1 全屏黑·青·橙渐变 3D 肖像开场 + 顶部悬浮胶囊导航栏（Desktop 1440×900）
 

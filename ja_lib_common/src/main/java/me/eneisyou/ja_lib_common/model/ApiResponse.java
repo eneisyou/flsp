@@ -10,11 +10,11 @@ import java.time.Instant;
 ///
 /// - 所属层级：后端纯 Java 公共库 -> 通用响应模型层。
 /// - 【作用与原理】
-///   让全部 REST 后端微服务（简历双服务、访客双服务、AI 分身双服务）不管请求成功还是出错，
+///   让双模块化单体中全部 REST 接口模块（简历域、访客域、AI 分身域）不管请求成功还是出错，
 ///   都返回结构完全一致的外层 JSON 对象：`{"code": 200, "message": "OK", "data": ..., "trace_id": "...", "timestamp": "..."}`。
 ///   这样前端网络客户端只需要写一套统一的拆包与错误处理逻辑，就能对接全部后端接口。
 /// - 【调用链路】
-///   - 后端成功返回方：各微服务的 `@RestController` 调用 [#ok(Object)] 或 [#ok(Object, String)]；
+///   - 后端成功返回方：各业务域的 `@RestController` 调用 [#ok(Object)] 或 [#ok(Object, String)]；
 ///   - 后端异常返回方：`sp_lib_config/.../web/GlobalExceptionHandler` 捕获异常后统一调用 [#error(int, String, String)]；
 ///   - 前端解析方：`da_pkg_common/lib/src/model/api_response.dart` 中的 `ApiResponse<T>` 与本类 JSON 字段一一对应，
 ///     由 `da_pkg_common/lib/src/client/flsp_api_client.dart` 负责把里面的 `data` 取出给仓储层。

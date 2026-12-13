@@ -2,23 +2,30 @@ package me.eneisyou.sp_svc_twin_vt.context;
 
 import java.util.UUID;
 
-/// 【文件定位】Java 25 正式特性 [ScopedValue] 全链路追踪上下文（sp_svc_twin_vt/.../context/TwinTraceContext.java）
+/// 【文件定位】Java 25 正式特性
+/// [ScopedValue] 全链路追踪上下文（sp_svc_twin_vt/.../context/TwinTraceContext.java）
 ///
 /// - 所属层级：后端通用上下文工具层（context/）。
 /// - 【作用与原理】
-///   当 HTTP 请求进入 `TwinController` 时，把本次对话的只读请求追踪号 `traceId` 放进当前虚拟线程的 [ScopedValue] 作用域中；
-///   随后整条调用链（`TwinChatService` → `TwinKnowledgeService` → `TwinSessionManager`）都可以直接调用
+///   当 HTTP 请求进入 `TwinController` 时，把本次对话的只读请求追踪号 `traceId` 放进当前虚拟线程的
+///   [ScopedValue] 作用域中；
+///   随后整条调用链（`TwinChatService` → `TwinKnowledgeService` →
+///   `TwinSessionManager`）都可以直接调用
 ///   [#currentTraceId()] 读取同一个追踪号，无需在每个业务方法上层层多传一个 `traceId` 形参。
 /// - 【对比学习】为什么在 Java 25 虚拟线程时代要用正式转正的 `ScopedValue`（JEP 506）替代老式 `ThreadLocal`？
-///   - **自动清理、彻底杜绝内存泄漏和串号**：`ThreadLocal` 是可变容器，用完必须在 `finally` 里手工调用 `remove()`，
+///   - **自动清理、彻底杜绝内存泄漏和串号**：`ThreadLocal` 是可变容器，用完必须在 `finally` 里手工调用
+///     `remove()`，
 ///     在线程池复用场景下一旦漏写就会内存泄漏，甚至把 A 用户的追踪信息串给 B 用户；而 `ScopedValue` 的生命周期严格限定在
 ///     `ScopedValue.where(...).call(...)` 代码块之内，代码块退出瞬间 JVM 自动销毁，不可能忘记清理；
 ///   - **天然适合高并发虚拟线程**：百万级虚拟线程如果各自维护一份可写 `ThreadLocal` 哈希表开销很大，
 ///     而 `ScopedValue` 天生只读不可变，内存占用极低，还能零拷贝地安全传递给结构化并发子任务。
 /// - 【调用链路】
-///   写入入口：[me.eneisyou.sp_svc_twin_vt.controller.TwinController#chat] 解析 `X-Trace-Id` 请求头后写入作用域 →
+///   写入入口：[me.eneisyou.sp_svc_twin_vt.controller.TwinController#chat] 解析
+///   `X-Trace-Id` 请求头后写入作用域 →
 ///   读取消费：[me.eneisyou.sp_svc_twin_vt.service.TwinChatService#chat]、[me.eneisyou.sp_svc_twin_vt.service.TwinKnowledgeService]
-///   与 [me.eneisyou.sp_svc_twin_vt.manager.TwinSessionManager#recordTurn] 直接读取并写入日志与 Redis 会话快照。
+///   与
+///   [me.eneisyou.sp_svc_twin_vt.manager.TwinSessionManager#recordTurn] 直接读取并写入日志与
+///   Redis 会话快照。
 public final class TwinTraceContext {
 
     // =========================================================================

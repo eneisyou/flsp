@@ -9,7 +9,7 @@ import java.time.Instant;
 
 /// 【文件定位】项目作品点赞与浏览计数纯 MyBatis 数据实体（sp_svc_visitor_mybatis/.../entity/ProjectStatsEntity.java）
 ///
-/// - 所属层级：访客互动微服务（MyBatis 版）-> 持久层数据对象（对应物理表 `visitor.t_project_stats`，不含任何 JPA 注解）。
+/// - 所属层级：访客互动域模块（纯 MyBatis 默认主线） -> 持久层数据对象（对应物理表 `visitor.t_project_stats`，不含任何 JPA 注解）。
 /// - 【作用与原理】
 ///   承载作品热度榜单查询结果以及全新作品首次插入统计行时的入参；
 ///   对于已有作品的点赞和浏览累加，不通过本对象在内存里改值再整行更新，而是直接执行 `ProjectStatsMapper` 中的数据库原子 `@Update` 语句，

@@ -2,6 +2,7 @@ package me.eneisyou.sp_svc_resume_jpa.service;
 
 import lombok.RequiredArgsConstructor;
 import me.eneisyou.ja_lib_common.annotation.AuditLog;
+import me.eneisyou.ja_lib_common.api.ResumeModuleApi;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ExperienceDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ProfileDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ProjectDto;
@@ -9,6 +10,7 @@ import me.eneisyou.ja_lib_common.dto.ResumeContracts.ResumeAnalyticsDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ResumeBundleDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.SkillCategoryStatDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.SkillDto;
+import me.eneisyou.ja_lib_common.event.ResumeUpdatedLocalEvent;
 import me.eneisyou.ja_lib_common.exception.BusinessException;
 import me.eneisyou.ja_lib_common.exception.ErrorCode;
 import me.eneisyou.sp_svc_resume_jpa.dto.UpsertProfileRequest;
@@ -19,11 +21,11 @@ import me.eneisyou.sp_svc_resume_jpa.entity.ProfileEntity;
 import me.eneisyou.sp_svc_resume_jpa.entity.ProjectEntity;
 import me.eneisyou.sp_svc_resume_jpa.entity.SkillEntity;
 import me.eneisyou.sp_svc_resume_jpa.manager.ResumeCacheManager;
-import me.eneisyou.sp_svc_resume_jpa.event.ResumeEventPublisher;
 import me.eneisyou.sp_svc_resume_jpa.repository.ExperienceRepository;
 import me.eneisyou.sp_svc_resume_jpa.repository.ProfileRepository;
 import me.eneisyou.sp_svc_resume_jpa.repository.ProjectRepository;
 import me.eneisyou.sp_svc_resume_jpa.repository.SkillRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -41,8 +43,8 @@ import java.util.List;
 ///   [me.eneisyou.sp_svc_resume_jpa.controller.ResumeController]
 ///   -> 本 `ResumeJpaService`（经过 Spring 事务代理与 `sp_lib_config` 的 `AuditAspect` 审计代理）
 ///   -> [ResumeCacheManager]（读写本地内存或 Redis 缓存）
-///   -> 4 个 Spring Data JPA Repository（访问 PostgreSQL / H2 数据库）
-///   -> [ResumeEventPublisher]（写操作成功后通过 CloudEvents 端口通知本地/GCP Pub/Sub/阿里云 EventBridge）。
+///   -> 4 个 Spring Data JPA Repository（访问 PostgreSQL `resume` Schema / H2 数据库）
+///   -> Spring [ApplicationEventPublisher]（写操作成功后发布进程内 [ResumeUpdatedLocalEvent]，瞬时通知同进程 AI 分身清空降级快照）。
 /// - 【数据流向】
 ///   写请求：HTTP JSON -> `Upsert*Request` DTO -> 复制字段到受管 JPA `*Entity` -> Hibernate 生成 SQL 写入数据库 ->
 ///   清缓存并发布事件 -> 转换为 `ja_lib_common` 的不可变 `*Dto` -> `ApiResponse` JSON 返回；
@@ -56,7 +58,9 @@ import java.util.List;
 // 【注解】@RequiredArgsConstructor（来自 Lombok）：编译期自动生成包含下方 6 个 `private final` 字段的全参构造器；
 //   Spring 发现本类只有这一个构造器后，会自动从容器取出对应的 6 个 Bean 注入进来，无需手写 `@Autowired`。
 @RequiredArgsConstructor
-public class ResumeJpaService {
+public class ResumeJpaService implements ResumeModuleApi {
+
+    private static final String MODULE_NAME = "sp_svc_resume_jpa";
 
     // 【作用与原理】乐观锁版本冲突对应的标准 HTTP 409 状态码，用于在跨请求并发修改项目时提示客户端刷新后重试。
     private static final int HTTP_CONFLICT_CODE = 409;
@@ -86,9 +90,8 @@ public class ResumeJpaService {
     //   类上标注 `@Component` 被组件扫描注册为 Bean，并由 `ResumeCacheConfig` 开启的 `@EnableCaching` 套上缓存代理后通过构造器注入。
     private final ResumeCacheManager cacheManager;
 
-    // 【依赖来源】`ResumeEventPublisher` 定义在 `sp_svc_resume_jpa/.../mq/ResumeEventPublisher.java`，
-    //   类上标注 `@Component` 被组件扫描注册为单例 Bean，经构造器注入本服务，用于写库成功后发送 MQ 变更事件。
-    private final ResumeEventPublisher eventPublisher;
+    // 【依赖来源】Spring 容器内置的 [ApplicationEventPublisher]，用于在写库并清理 Redis 缓存后发布进程内 [ResumeUpdatedLocalEvent]。
+    private final ApplicationEventPublisher applicationEventPublisher;
 
     // =========================================================================
     // 【分区】一、首屏聚合查询（先查声明式缓存，未命中再查四张 JPA 表）
@@ -102,6 +105,7 @@ public class ResumeJpaService {
     /// 另外，Lambda 内调用的 `getProfile()` 虽然属于同类自调用，但当前 `getBundle()` 外层已经开启了 `@Transactional(readOnly = true)`，
     /// 所以整个 Lambda 依然运行在同一个只读事务里。
     // 【注解】@AuditLog（来自 ja_lib_common）：自定义操作审计注解，调用时会被 `sp_lib_config` 自动注册的 `AuditAspect` 切面拦截，记录模块名、动作名、耗时与执行结果。
+    @Override
     @AuditLog(module = "resume-jpa", action = "加载完整简历聚合数据")
     // 【注解】@Transactional(readOnly = true)（来自 Spring Framework）：开启只读数据库事务，
     //   通知 Hibernate 跳过实体脏检查快照创建以节省内存和 CPU，并允许主从数据库把只读请求路由到只读副本。
@@ -129,6 +133,7 @@ public class ResumeJpaService {
     // =========================================================================
 
     // 【注解】@Transactional(readOnly = true)（来自 Spring Framework）：开启只读事务查询第一条个人档案，省去 Hibernate 脏检查快照开销。
+    @Override
     @Transactional(readOnly = true)
     public ProfileDto getProfile() {
         ProfileEntity entity = profileRepository.findFirstByOrderByIdAsc()
@@ -156,10 +161,27 @@ public class ResumeJpaService {
 
         // 交给 JPA 保存：新对象会发 INSERT 并回填自增主键，已有受管实体则由 Hibernate 脏检查发 UPDATE
         ProfileEntity saved = profileRepository.save(entity);
-        // 遵循 Cache-Aside 顺序：先写数据库成功，再清理旧的简历整包缓存，最后通知下游 MQ
+        // 遵循 Cache-Aside 顺序：先写数据库成功，再清理统一缓存，最后发布进程内刷新事件
         cacheManager.evictResumeBundle();
-        eventPublisher.publishResumeUpdated("profile_updated:" + saved.getId());
+        publishLocalResumeUpdated("profile_updated:" + saved.getId());
         return toProfileDto(saved);
+    }
+
+    /// 【作用与原理】模块化单体进程内契约实现：供管理后台通过 [ResumeModuleApi] 直接更新个人档案，免去跨网 HTTP 调用。
+    @Override
+    @AuditLog(module = "resume-jpa", action = "更新个人档案（进程内模块契约）")
+    @Transactional(rollbackFor = Exception.class)
+    public ProfileDto updateProfile(UpdateProfileCommand command) {
+        return updateProfile(new UpsertProfileRequest(
+                command.fullName(),
+                command.headline(),
+                command.bio(),
+                command.location(),
+                command.email(),
+                command.githubUrl(),
+                command.avatarModelUrl(),
+                command.openToWork()
+        ));
     }
 
     // =========================================================================
@@ -167,6 +189,7 @@ public class ResumeJpaService {
     // =========================================================================
 
     // 【注解】@Transactional(readOnly = true)（来自 Spring Framework）：开启只读事务有序读取全部项目作品列表。
+    @Override
     @Transactional(readOnly = true)
     public List<ProjectDto> listProjects() {
         return projectRepository.findAllByOrderByDisplayOrderAscIdAsc()
@@ -197,8 +220,29 @@ public class ResumeJpaService {
         // 保存后 JPA 返回带有数据库自增主键 id 与初始版本号 version=0 的受管实体
         ProjectEntity saved = projectRepository.save(entity);
         cacheManager.evictResumeBundle();
-        eventPublisher.publishResumeUpdated("project_created:" + saved.getSlug());
+        publishLocalResumeUpdated("project_created:" + saved.getSlug());
         return toProjectDto(saved);
+    }
+
+    /// 【作用与原理】模块化单体进程内契约实现：供管理后台通过 [ResumeModuleApi] 直接创建项目，避免同进程 HTTP 自调用。
+    @Override
+    @AuditLog(module = "resume-jpa", action = "新增项目作品（JPA 进程内模块契约）")
+    @Transactional(rollbackFor = Exception.class)
+    public ProjectDto createProject(CreateProjectCommand command) {
+        return createProject(new UpsertProjectRequest(
+                command.slug(),
+                command.title(),
+                command.subtitle(),
+                command.category(),
+                command.summary(),
+                command.content(),
+                command.coverUrl(),
+                command.techStack(),
+                command.repoUrl(),
+                command.demoUrl(),
+                command.highlight(),
+                command.displayOrder()
+        ));
     }
 
     /// 【作用与原理】
@@ -239,11 +283,12 @@ public class ResumeJpaService {
         // 立刻刷盘发出 UPDATE 语句，由 Hibernate @Version 自动将 version 加 1 并校验并发版本
         ProjectEntity saved = projectRepository.saveAndFlush(entity);
         cacheManager.evictResumeBundle();
-        eventPublisher.publishResumeUpdated("project_updated:" + saved.getSlug());
+        publishLocalResumeUpdated("project_updated:" + saved.getSlug());
         return toProjectDto(saved);
     }
 
     // 【注解】@AuditLog（来自 ja_lib_common）：记录按主键删除项目作品的审计日志与耗时。
+    @Override
     @AuditLog(module = "resume-jpa", action = "删除项目作品（JPA）")
     // 【注解】@Transactional(rollbackFor = Exception.class)（来自 Spring Framework）：开启读写事务保护存在性检查与删除操作。
     @Transactional(rollbackFor = Exception.class)
@@ -254,7 +299,7 @@ public class ResumeJpaService {
         }
         projectRepository.deleteById(id);
         cacheManager.evictResumeBundle();
-        eventPublisher.publishResumeUpdated("project_deleted:" + id);
+        publishLocalResumeUpdated("project_deleted:" + id);
     }
 
     // =========================================================================
@@ -288,7 +333,7 @@ public class ResumeJpaService {
         // JPA save 执行 INSERT 并返回带有数据库自增主键的受管实体（对比 MyBatis 原地回填入参对象的 id）
         SkillEntity saved = skillRepository.save(entity);
         cacheManager.evictResumeBundle();
-        eventPublisher.publishResumeUpdated("skill_created:" + saved.getId());
+        publishLocalResumeUpdated("skill_created:" + saved.getId());
         return toSkillDto(saved);
     }
 
@@ -303,7 +348,7 @@ public class ResumeJpaService {
         applySkillFields(entity, req);
         SkillEntity saved = skillRepository.save(entity);
         cacheManager.evictResumeBundle();
-        eventPublisher.publishResumeUpdated("skill_updated:" + saved.getId());
+        publishLocalResumeUpdated("skill_updated:" + saved.getId());
         return toSkillDto(saved);
     }
 
@@ -317,7 +362,7 @@ public class ResumeJpaService {
         }
         skillRepository.deleteById(id);
         cacheManager.evictResumeBundle();
-        eventPublisher.publishResumeUpdated("skill_deleted:" + id);
+        publishLocalResumeUpdated("skill_deleted:" + id);
     }
 
     /// 【作用与原理】
@@ -411,6 +456,10 @@ public class ResumeJpaService {
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
                 .toList();
+    }
+
+    private void publishLocalResumeUpdated(String reason) {
+        applicationEventPublisher.publishEvent(ResumeUpdatedLocalEvent.of(MODULE_NAME, reason));
     }
 
     private double roundToOneDecimal(Double value) {

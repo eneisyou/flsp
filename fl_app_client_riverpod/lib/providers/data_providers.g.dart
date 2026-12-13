@@ -8,35 +8,63 @@ part of 'data_providers.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
-/// 提供简历微服务（`sp_svc_resume`）的基础访问地址：优先使用 `--dart-define=RESUME_API_BASE_URL`，
-/// 未显式传入时再根据 `flspEnv` 在本地 `8081` 端口与线上网关之间切换。
-///
-/// 【依赖来源】直接读取当前文件编译期常量 `resumeApiBaseUrlOverride` 与 `flspEnv`；生成的 `resumeBaseUrlProvider` 由
-/// `flspApiClientProvider` 通过 `ref.watch(resumeBaseUrlProvider)` 读取。
-// 【注解】@Riverpod(keepAlive: true)（来自 `package:riverpod_annotation`）：让代码生成器产出一个常驻内存的
-//   `resumeBaseUrlProvider`，在整个应用运行期间保持缓存而不会因为短暂没有监听者就被释放。
+/// 提供模块化单体统一后端地址：优先读取 `--dart-define=API_BASE_URL`，未传时按 `flspEnv` 切换本地 `8080` 或线上域名。
+
+@ProviderFor(apiBaseUrl)
+final apiBaseUrlProvider = ApiBaseUrlProvider._();
+
+/// 提供模块化单体统一后端地址：优先读取 `--dart-define=API_BASE_URL`，未传时按 `flspEnv` 切换本地 `8080` 或线上域名。
+
+final class ApiBaseUrlProvider
+    extends $FunctionalProvider<String, String, String>
+    with $Provider<String> {
+  /// 提供模块化单体统一后端地址：优先读取 `--dart-define=API_BASE_URL`，未传时按 `flspEnv` 切换本地 `8080` 或线上域名。
+  ApiBaseUrlProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'apiBaseUrlProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$apiBaseUrlHash();
+
+  @$internal
+  @override
+  $ProviderElement<String> $createElement($ProviderPointer pointer) =>
+      $ProviderElement(pointer);
+
+  @override
+  String create(Ref ref) {
+    return apiBaseUrl(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(String value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<String>(value),
+    );
+  }
+}
+
+String _$apiBaseUrlHash() => r'83d33091fffbc4924f1ede6898489739a882f007';
+
+/// 提供简历接口根地址：优先读取独立覆写 `RESUME_API_BASE_URL`，否则自动复用 `apiBaseUrlProvider`。
 
 @ProviderFor(resumeBaseUrl)
 final resumeBaseUrlProvider = ResumeBaseUrlProvider._();
 
-/// 提供简历微服务（`sp_svc_resume`）的基础访问地址：优先使用 `--dart-define=RESUME_API_BASE_URL`，
-/// 未显式传入时再根据 `flspEnv` 在本地 `8081` 端口与线上网关之间切换。
-///
-/// 【依赖来源】直接读取当前文件编译期常量 `resumeApiBaseUrlOverride` 与 `flspEnv`；生成的 `resumeBaseUrlProvider` 由
-/// `flspApiClientProvider` 通过 `ref.watch(resumeBaseUrlProvider)` 读取。
-// 【注解】@Riverpod(keepAlive: true)（来自 `package:riverpod_annotation`）：让代码生成器产出一个常驻内存的
-//   `resumeBaseUrlProvider`，在整个应用运行期间保持缓存而不会因为短暂没有监听者就被释放。
+/// 提供简历接口根地址：优先读取独立覆写 `RESUME_API_BASE_URL`，否则自动复用 `apiBaseUrlProvider`。
 
 final class ResumeBaseUrlProvider
     extends $FunctionalProvider<String, String, String>
     with $Provider<String> {
-  /// 提供简历微服务（`sp_svc_resume`）的基础访问地址：优先使用 `--dart-define=RESUME_API_BASE_URL`，
-  /// 未显式传入时再根据 `flspEnv` 在本地 `8081` 端口与线上网关之间切换。
-  ///
-  /// 【依赖来源】直接读取当前文件编译期常量 `resumeApiBaseUrlOverride` 与 `flspEnv`；生成的 `resumeBaseUrlProvider` 由
-  /// `flspApiClientProvider` 通过 `ref.watch(resumeBaseUrlProvider)` 读取。
-  // 【注解】@Riverpod(keepAlive: true)（来自 `package:riverpod_annotation`）：让代码生成器产出一个常驻内存的
-  //   `resumeBaseUrlProvider`，在整个应用运行期间保持缓存而不会因为短暂没有监听者就被释放。
+  /// 提供简历接口根地址：优先读取独立覆写 `RESUME_API_BASE_URL`，否则自动复用 `apiBaseUrlProvider`。
   ResumeBaseUrlProvider._()
     : super(
         from: null,
@@ -70,31 +98,19 @@ final class ResumeBaseUrlProvider
   }
 }
 
-String _$resumeBaseUrlHash() => r'88f1d0c99536b90ecf7e516d22e6cfb296d585e7';
+String _$resumeBaseUrlHash() => r'49696c682c5d1a430b544a0d1790be31a1bb06d7';
 
-/// 提供访客互动微服务（`sp_svc_visitor`）的基础访问地址：优先使用 `--dart-define=VISITOR_API_BASE_URL`，
-/// 未显式传入时再根据 `flspEnv` 在本地 `8082` 端口与线上网关之间切换。
-///
-/// 【依赖来源】直接读取当前文件编译期常量 `visitorApiBaseUrlOverride` 与 `flspEnv`；生成的 `visitorBaseUrlProvider` 由 `flspApiClientProvider` 订阅。
-// 【注解】@Riverpod(keepAlive: true)（来自 `package:riverpod_annotation`）：生成常驻内存的 `visitorBaseUrlProvider`。
+/// 提供访客互动接口根地址：优先读取独立覆写 `VISITOR_API_BASE_URL`，否则自动复用 `apiBaseUrlProvider`。
 
 @ProviderFor(visitorBaseUrl)
 final visitorBaseUrlProvider = VisitorBaseUrlProvider._();
 
-/// 提供访客互动微服务（`sp_svc_visitor`）的基础访问地址：优先使用 `--dart-define=VISITOR_API_BASE_URL`，
-/// 未显式传入时再根据 `flspEnv` 在本地 `8082` 端口与线上网关之间切换。
-///
-/// 【依赖来源】直接读取当前文件编译期常量 `visitorApiBaseUrlOverride` 与 `flspEnv`；生成的 `visitorBaseUrlProvider` 由 `flspApiClientProvider` 订阅。
-// 【注解】@Riverpod(keepAlive: true)（来自 `package:riverpod_annotation`）：生成常驻内存的 `visitorBaseUrlProvider`。
+/// 提供访客互动接口根地址：优先读取独立覆写 `VISITOR_API_BASE_URL`，否则自动复用 `apiBaseUrlProvider`。
 
 final class VisitorBaseUrlProvider
     extends $FunctionalProvider<String, String, String>
     with $Provider<String> {
-  /// 提供访客互动微服务（`sp_svc_visitor`）的基础访问地址：优先使用 `--dart-define=VISITOR_API_BASE_URL`，
-  /// 未显式传入时再根据 `flspEnv` 在本地 `8082` 端口与线上网关之间切换。
-  ///
-  /// 【依赖来源】直接读取当前文件编译期常量 `visitorApiBaseUrlOverride` 与 `flspEnv`；生成的 `visitorBaseUrlProvider` 由 `flspApiClientProvider` 订阅。
-  // 【注解】@Riverpod(keepAlive: true)（来自 `package:riverpod_annotation`）：生成常驻内存的 `visitorBaseUrlProvider`。
+  /// 提供访客互动接口根地址：优先读取独立覆写 `VISITOR_API_BASE_URL`，否则自动复用 `apiBaseUrlProvider`。
   VisitorBaseUrlProvider._()
     : super(
         from: null,
@@ -128,31 +144,19 @@ final class VisitorBaseUrlProvider
   }
 }
 
-String _$visitorBaseUrlHash() => r'a9468480a36f64699c1f4116f91c9e58731cff38';
+String _$visitorBaseUrlHash() => r'eb676b8bcb926b4a13738a7f96f3439e1d23a526';
 
-/// 提供 AI 数字分身微服务（`sp_svc_twin`）的基础访问地址：优先使用 `--dart-define=TWIN_API_BASE_URL`，
-/// 未显式传入时再根据 `flspEnv` 在本地 `8083` 端口与线上网关之间切换。
-///
-/// 【依赖来源】直接读取当前文件编译期常量 `twinApiBaseUrlOverride` 与 `flspEnv`；生成的 `twinBaseUrlProvider` 由 `flspApiClientProvider` 订阅。
-// 【注解】@Riverpod(keepAlive: true)（来自 `package:riverpod_annotation`）：生成常驻内存的 `twinBaseUrlProvider`。
+/// 提供 AI 数字分身接口根地址：优先读取独立覆写 `TWIN_API_BASE_URL`，否则自动复用 `apiBaseUrlProvider`。
 
 @ProviderFor(twinBaseUrl)
 final twinBaseUrlProvider = TwinBaseUrlProvider._();
 
-/// 提供 AI 数字分身微服务（`sp_svc_twin`）的基础访问地址：优先使用 `--dart-define=TWIN_API_BASE_URL`，
-/// 未显式传入时再根据 `flspEnv` 在本地 `8083` 端口与线上网关之间切换。
-///
-/// 【依赖来源】直接读取当前文件编译期常量 `twinApiBaseUrlOverride` 与 `flspEnv`；生成的 `twinBaseUrlProvider` 由 `flspApiClientProvider` 订阅。
-// 【注解】@Riverpod(keepAlive: true)（来自 `package:riverpod_annotation`）：生成常驻内存的 `twinBaseUrlProvider`。
+/// 提供 AI 数字分身接口根地址：优先读取独立覆写 `TWIN_API_BASE_URL`，否则自动复用 `apiBaseUrlProvider`。
 
 final class TwinBaseUrlProvider
     extends $FunctionalProvider<String, String, String>
     with $Provider<String> {
-  /// 提供 AI 数字分身微服务（`sp_svc_twin`）的基础访问地址：优先使用 `--dart-define=TWIN_API_BASE_URL`，
-  /// 未显式传入时再根据 `flspEnv` 在本地 `8083` 端口与线上网关之间切换。
-  ///
-  /// 【依赖来源】直接读取当前文件编译期常量 `twinApiBaseUrlOverride` 与 `flspEnv`；生成的 `twinBaseUrlProvider` 由 `flspApiClientProvider` 订阅。
-  // 【注解】@Riverpod(keepAlive: true)（来自 `package:riverpod_annotation`）：生成常驻内存的 `twinBaseUrlProvider`。
+  /// 提供 AI 数字分身接口根地址：优先读取独立覆写 `TWIN_API_BASE_URL`，否则自动复用 `apiBaseUrlProvider`。
   TwinBaseUrlProvider._()
     : super(
         from: null,
@@ -186,7 +190,7 @@ final class TwinBaseUrlProvider
   }
 }
 
-String _$twinBaseUrlHash() => r'f326b8b870f326d94b1e86a06454a5cd83bd4d04';
+String _$twinBaseUrlHash() => r'14d293ca9ce0a2bf5ecdc5f256e9e75c3eee7668';
 
 /// 提供全应用唯一共享的远程 HTTP 客户端 `FlspApiClient`（定义于 `da_pkg_common/lib/src/client/flsp_api_client.dart`）。
 ///

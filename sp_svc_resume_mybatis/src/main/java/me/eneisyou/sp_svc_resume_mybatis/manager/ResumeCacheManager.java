@@ -9,7 +9,7 @@ import java.util.function.Supplier;
 
 /// 【文件定位】简历聚合数据缓存管理组件（sp_svc_resume_mybatis/.../manager/ResumeCacheManager.java）
 ///
-/// - 所属层级：简历业务微服务（纯 MyBatis 实现） -> 通用能力管理（Manager）层。
+/// - 所属层级：简历业务域模块（纯 MyBatis 默认主线） -> 通用能力管理（Manager）层。
 /// - 【作用与原理】
 ///   专门负责首屏“完整简历聚合包”的缓存读取与写后清除。缓存底层具体存放在进程内内存还是 Redis，
 ///   由 `application.yaml` 中的 `spring.cache.type` 决定，本类本身不关心底层存储差异。

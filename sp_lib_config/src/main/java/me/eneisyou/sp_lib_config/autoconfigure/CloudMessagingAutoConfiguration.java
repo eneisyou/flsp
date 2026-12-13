@@ -36,8 +36,8 @@ import tools.jackson.databind.json.JsonMapper;
 @startuml
 skinparam shadowing false
 skinparam componentStyle rectangle
-package "業務マイクロサービス (Resume / Visitor / Twin)" {
-  [Business Service] --> [DomainEventPublisher\n(Port Interface)]
+package "モジュラーモノリス業務ドメイン (sp_app_flsp_{mybatis,jpa} / Visitor)" {
+  [VisitorEventPublisher] --> [DomainEventPublisher\n(Port Interface)]
 }
 package "sp_lib_config · CloudMessagingAutoConfiguration" {
   [DomainEventPublisher\n(Port Interface)] <|.. [LocalDomainEventPublisher\nprovider=local (default)]
@@ -64,10 +64,10 @@ public class CloudMessagingAutoConfiguration {
     // =========================================================================
 
     /// 【作用与原理】默认本地适配器（`matchIfMissing = true`）：
-    /// 本地开发、单元测试与未配置公有云环境变量时自动生效，保证零云账号依赖即可启动全部微服务。
+    /// 本地开发、单元测试与未配置公有云环境变量时自动生效，保证零云账号依赖即可启动模块化单体与全部模块测试。
     // 【注解】@Bean（来自 Spring Framework）：向容器注册默认本地事件发布器。
     @Bean
-    // 【注解】@ConditionalOnMissingBean(DomainEventPublisher.class)（来自 Spring Boot）：允许下游微服务或测试按需用自定义实现覆盖。
+    // 【注解】@ConditionalOnMissingBean(DomainEventPublisher.class)（来自 Spring Boot）：允许应用或测试按需用自定义实现覆盖。
     @ConditionalOnMissingBean(DomainEventPublisher.class)
     // 【注解】@ConditionalOnProperty（来自 Spring Boot）：当 `provider` 为 `local` 或未配置时激活。
     @ConditionalOnProperty(

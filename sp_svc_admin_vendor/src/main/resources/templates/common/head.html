@@ -11,7 +11,7 @@
     2. 本碎片输出的 <meta name="_csrf"> 与 <meta name="_csrf_header"> 会被 static/js/admin-htmx-csrf.js 读取，
        并在 HTMX 发出异步写请求前自动添加到 HTTP 请求头中。
   - 【对比学习】
-    本文件是 sp_svc_admin_vendor（端口 8084）与 sp_svc_admin_vanilla（端口 8184）最核心的前端选型分界点：
+    本文件是 sp_svc_admin_vendor（装入 sp_app_flsp_mybatis）与 sp_svc_admin_vanilla（纯原生对照，装入 sp_app_flsp_jpa）最核心的前端选型分界点：
     下方每一条 <link> 与 <script> 旁都详细说明了为什么不用 Tailwind Play CDN、为什么不用 WebJars，
     以及为什么「本地 static/{css,js}/vendor/ + Tailwind Standalone CLI」是生产环境与 GraalVM Native Image 的稳妥方案。
   - 【避坑提醒】

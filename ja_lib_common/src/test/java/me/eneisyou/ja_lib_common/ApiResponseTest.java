@@ -18,7 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 ///   在几十毫秒内验证 [ApiResponse]、[BusinessException]、[ErrorCode] 和 [PageQuery]
 ///   的核心行为是否正确，尤其是防回归验证 Lombok 的 `@Builder.Default` 没有因为误删注解而退化成 0。
 /// - 【对比学习】本仓库完整演示了测试金字塔的 4 个层次：
-///   1. 纯单元测试（本类以及微服务里的 Service 单元测试）—— 毫秒级执行，零框架启动；
+///   1. 纯单元测试（本类以及各业务模块里的 Service 单元测试）—— 毫秒级执行，零框架启动；
 ///   2. 自动配置测试（`sp_lib_config/.../AutoConfigurationTest`）—— 用轻量的 `ApplicationContextRunner` 测自动装配；
 ///   3. 分层切片测试（如 `@WebMvcTest`、`@DataJpaTest`）—— 只加载 Web 层或数据库层；
 ///   4. 全链路集成测试（`@SpringBootTest` + Testcontainers 真实 PostgreSQL）—— 验证完整系统行为。

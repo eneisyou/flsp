@@ -5,7 +5,7 @@ import org.springframework.context.annotation.Configuration;
 
 /// 【文件定位】声明式 Spring Cache 独立开关配置类（sp_svc_resume_jpa/.../config/ResumeCacheConfig.java）
 ///
-/// - 所属层级：微服务本地配置层。
+/// - 所属层级：简历业务域模块（JPA 对照组）本地配置层。
 /// - 【作用与原理】
 ///   专门负责开启 Spring 声明式缓存拦截机制。开启后，Spring 容器会在初始化阶段扫描所有带有
 ///   `@Cacheable`、`@CacheEvict` 注解的组件，并为它们创建代理拦截器；

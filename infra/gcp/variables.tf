@@ -17,7 +17,7 @@
 // ------------------------------------------------------------------------------
 
 variable "project_id" {
-  description = "谷歌云项目 ID（GCP Project ID），用于创建所有资源与注入微服务 GCP_PROJECT_ID 环境变量。"
+  description = "谷歌云项目 ID（GCP Project ID），用于创建所有资源与注入单体容器 GCP_PROJECT_ID 环境变量。"
   type        = string
 }
 
@@ -61,28 +61,19 @@ variable "gar_repository_id" {
 }
 
 variable "bootstrap_image" {
-  description = "首次执行 terraform apply 创建 Cloud Run 骨架时使用的占位镜像；后续真实业务镜像由 `.github/workflows/cd.yaml` 滚动替换，Terraform 通过 ignore_changes 永不覆盖。"
+  description = "首次执行 terraform apply 创建 Cloud Run 骨架时使用的占位镜像；后续真实业务镜像由 `.github/workflows/uat.yaml` 滚动替换，Terraform 通过 ignore_changes 永不覆盖。"
   type        = string
   default     = "us-docker.pkg.dev/cloudrun/container/hello"
 }
 
 // ------------------------------------------------------------------------------
-// 【分区】三、按需启用微服务与前端应用清单（与 cd.yaml 联动）
+// 【分区】三、模块化单体服务名称与前端应用清单（与 uat.yaml 联动）
 // ------------------------------------------------------------------------------
 
-variable "enabled_services" {
-  description = "要部署到 GCP Cloud Run 的微服务模块列表（默认全 8 个，闲置缩容到 0 不收计算费；若只想部署 4 个主线服务，在 terraform.tfvars 中精简列表即可，cd.yaml 会按 GCP_ENABLED_SERVICES 自动跳过未启用服务）。"
-  type        = list(string)
-  default = [
-    "sp_svc_resume_jpa",
-    "sp_svc_resume_mybatis",
-    "sp_svc_visitor_jpa",
-    "sp_svc_visitor_mybatis",
-    "sp_svc_twin_r4j",
-    "sp_svc_twin_vt",
-    "sp_svc_admin_vendor",
-    "sp_svc_admin_vanilla",
-  ]
+variable "monolith_service_name" {
+  description = "部署到 GCP Cloud Run 的 MyBatis 路线模块化单体服务名称（与镜像名及 GitHub Variables 中的 GCP_CLOUD_RUN_SERVICE 保持一致，默认 sp-app-flsp-mybatis）。"
+  type        = string
+  default     = "sp-app-flsp-mybatis"
 }
 
 variable "enabled_frontends" {
@@ -100,15 +91,15 @@ variable "enabled_frontends" {
 // ------------------------------------------------------------------------------
 
 variable "cloud_run_cpu" {
-  description = "单个 Cloud Run 容器实例 CPU 核数（GraalVM Native 极轻量，1 核已绰绰有余）。"
+  description = "模块化单体 Cloud Run 容器实例 CPU 核数（JVM 25 + 虚拟线程默认 1 核即可流畅承载全部 4 个业务域）。"
   type        = string
   default     = "1"
 }
 
 variable "cloud_run_memory" {
-  description = "单个 Cloud Run 容器实例内存上限（GraalVM Native 运行内存约 80~150Mi，512Mi 留足余量）。"
+  description = "模块化单体 Cloud Run 容器实例内存上限（默认 1Gi 兼顾 JVM 25 + CDS 与 4 大模块运行余量；若切换 GraalVM Native 可调回 512Mi）。"
   type        = string
-  default     = "512Mi"
+  default     = "1Gi"
 }
 
 variable "cloud_run_max_instances" {
@@ -118,7 +109,7 @@ variable "cloud_run_max_instances" {
 }
 
 variable "cors_allowed_origins" {
-  description = "允许浏览器跨域访问 `/api/**` 的前端正式域名列表（英文逗号分隔，将自动注入 6 个 REST 微服务的 CORS_ALLOWED_ORIGINS）。"
+  description = "允许浏览器跨域访问 `/api/**` 的前端正式域名列表（英文逗号分隔，将自动注入单体容器 `sp-app-flsp-mybatis` 的 CORS_ALLOWED_ORIGINS）。"
   type        = string
   default     = "https://eneisyou.me,https://*.eneisyou.me,http://localhost:*"
 }
@@ -148,7 +139,7 @@ variable "event_push_token" {
 // ------------------------------------------------------------------------------
 
 variable "enable_managed_postgres" {
-  description = "是否由 Terraform 创建谷歌云托管 Cloud SQL for PostgreSQL 17（默认 false 防月费；开启 true 后自动建库、配内网 VPC 并向 4 个连库微服务注入连接信息）。"
+  description = "是否由 Terraform 创建谷歌云托管 Cloud SQL for PostgreSQL 17（默认 false 防月费；开启 true 后自动建库、配内网 VPC 并向单体容器 `sp-app-flsp-mybatis` 注入单一数据源连接信息）。"
   type        = bool
   default     = false
 }
@@ -228,7 +219,7 @@ variable "redis_memory_size_gb" {
 }
 
 variable "external_redis_host" {
-  description = "当 enable_managed_redis=false 时使用的外置 Redis 主机（如 Upstash Serverless Redis）；留空时微服务自动降级为进程内缓存，完全不报错。"
+  description = "当 enable_managed_redis=false 时使用的外置 Redis 主机（如 Upstash Serverless Redis）；留空时单体应用自动降级为进程内缓存，完全不报错。"
   type        = string
   default     = ""
 }
@@ -263,7 +254,7 @@ variable "external_redis_ssl_enabled" {
 // ------------------------------------------------------------------------------
 
 variable "enable_gcp_cloud_cdn" {
-  description = "是否为 3 套 Flutter Web GCS 源站桶创建 Cloud CDN 后端桶与 URL Map（默认 false；开启后可配合外部负载均衡器绑定域名并由 cd.yaml 自动刷新全网 CDN 缓存）。"
+  description = "是否为 3 套 Flutter Web GCS 源站桶创建 Cloud CDN 后端桶与 URL Map（默认 false；开启后可配合外部负载均衡器绑定域名并由 uat.yaml 自动刷新全网 CDN 缓存）。"
   type        = bool
   default     = false
 }

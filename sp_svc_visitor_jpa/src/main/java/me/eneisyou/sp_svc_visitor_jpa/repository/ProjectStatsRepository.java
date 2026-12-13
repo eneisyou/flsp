@@ -12,7 +12,7 @@ import java.util.Optional;
 
 /// 【文件定位】项目作品点赞与浏览统计 JPA 仓储接口（sp_svc_visitor_jpa/.../repository/ProjectStatsRepository.java）
 ///
-/// - 所属层级：微服务数据访问层（映射表 `visitor.t_project_stats`）。
+/// - 所属层级：访客互动域模块（纯 JPA 对照组） -> 数据访问层（映射表 `visitor.t_project_stats`）。
 /// - 【作用与原理】
 ///   继承 [JpaRepository]，提供按作品短标识查询统计、按点赞数降序查询热门榜单，以及最核心的
 ///   **数据库行锁级原子递增点赞与浏览量**方法。应用启动时，Spring Data JPA 会自动扫描本接口、

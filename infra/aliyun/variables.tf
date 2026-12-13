@@ -43,27 +43,18 @@ variable "acr_namespace" {
 }
 
 variable "bootstrap_image" {
-  description = "首次执行 terraform apply 创建 FC 3.0 函数骨架时使用的初始 ACR 镜像地址（例如同地域 `registry-vpc.cn-hangzhou.aliyuncs.com/<ns>/sp-svc-resume-jpa:latest`）；后续由 `cd.yaml` 自动滚动更新且被 Terraform ignore_changes 保护。"
+  description = "首次执行 terraform apply 创建 FC 3.0 单体函数骨架时使用的初始 ACR 镜像地址（例如同地域 `registry-vpc.cn-hangzhou.aliyuncs.com/<ns>/sp-app-flsp-jpa:latest`）；后续由 `uat.yaml` 自动滚动更新且被 Terraform ignore_changes 保护。"
   type        = string
 }
 
 // ------------------------------------------------------------------------------
-// 【分区】三、按需启用后端函数与前端应用清单（与 cd.yaml 联动）
+// 【分区】三、模块化单体函数名称与前端应用清单（与 uat.yaml 联动）
 // ------------------------------------------------------------------------------
 
-variable "enabled_services" {
-  description = "要部署到阿里云函数计算 FC 3.0（Custom Container）的后端微服务列表（默认全 8 个，闲置缩容到 0 不收计算费；未列入的服务在 cd.yaml 中会自动优雅跳过）。"
-  type        = list(string)
-  default = [
-    "sp_svc_resume_jpa",
-    "sp_svc_resume_mybatis",
-    "sp_svc_visitor_jpa",
-    "sp_svc_visitor_mybatis",
-    "sp_svc_twin_r4j",
-    "sp_svc_twin_vt",
-    "sp_svc_admin_vendor",
-    "sp_svc_admin_vanilla",
-  ]
+variable "monolith_function_name" {
+  description = "部署到阿里云 FC 3.0（Custom Container）的 JPA 路线模块化单体函数名称（与镜像名及 GitHub Variables 中的 ALI_FC_FUNCTION_APP 保持一致，默认 sp-app-flsp-jpa）。"
+  type        = string
+  default     = "sp-app-flsp-jpa"
 }
 
 variable "enabled_frontends" {
@@ -81,15 +72,15 @@ variable "enabled_frontends" {
 // ------------------------------------------------------------------------------
 
 variable "fc_cpu" {
-  description = "单个 FC 3.0 容器实例 CPU 核数（如 0.5 或 1.0，GraalVM Native 轻快够用）。"
+  description = "模块化单体 FC 3.0 容器实例 CPU 核数（JVM 25 + 虚拟线程默认 1.0 核即可流畅承载全部 4 个业务域）。"
   type        = number
-  default     = 0.5
+  default     = 1.0
 }
 
 variable "fc_memory_mb" {
-  description = "单个 FC 3.0 容器实例内存大小（MB，需满足 FC 3.0 与 CPU 的配比规则，512MB~1024MB 足够原生镜像运行）。"
+  description = "模块化单体 FC 3.0 容器实例内存大小（MB，默认 1024MB 兼顾 JVM 25 + CDS 与 4 大模块运行余量；若切换 GraalVM Native 可调回 512MB）。"
   type        = number
-  default     = 512
+  default     = 1024
 }
 
 variable "fc_instance_concurrency" {
@@ -111,7 +102,7 @@ variable "fc_custom_domain" {
 }
 
 variable "cors_allowed_origins" {
-  description = "允许浏览器跨域访问 `/api/**` 的前端正式域名列表（英文逗号分隔，将注入 6 个 REST 微服务的 CORS_ALLOWED_ORIGINS）。"
+  description = "允许浏览器跨域访问 `/api/**` 的前端正式域名列表（英文逗号分隔，将注入单体函数 `sp-app-flsp-jpa` 的 CORS_ALLOWED_ORIGINS）。"
   type        = string
   default     = "https://eneisyou.me,https://*.eneisyou.me,http://localhost:*"
 }
@@ -137,7 +128,7 @@ variable "event_push_token" {
 }
 
 variable "eventbridge_webhook_url" {
-  description = "可选：EventBridge HTTP 自定义事件源 Webhook 地址（首次 apply 建好事件源后从控制台填入，或通过环境变量注入到微服务的 ALIYUN_EVENTBRIDGE_WEBHOOK_URL）。"
+  description = "可选：EventBridge HTTP 自定义事件源 Webhook 地址（首次 apply 建好事件源后从控制台填入，或通过环境变量注入到单体函数的 ALIYUN_EVENTBRIDGE_WEBHOOK_URL）。"
   type        = string
   sensitive   = true
   default     = ""
@@ -241,7 +232,7 @@ variable "redis_password" {
 }
 
 variable "external_redis_host" {
-  description = "当 enable_managed_redis=false 时使用的外置 Redis 主机；留空时微服务自动降级为内存模式。"
+  description = "当 enable_managed_redis=false 时使用的外置 Redis 主机；留空时单体应用自动降级为内存缓存与本地会话模式。"
   type        = string
   default     = ""
 }

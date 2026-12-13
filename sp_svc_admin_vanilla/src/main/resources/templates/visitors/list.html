@@ -4,7 +4,7 @@
   ------------------------------------------------------------------------------
   - 所属层级：Thymeleaf 服务端渲染视图层 -> 访客审核业务域。
   - 【作用与原理】
-    继承公共母版 common/layout.html，展示从下游 sp_svc_visitor（8082）读取的全部访客留言与面试邀约；
+    继承公共母版 common/layout.html，展示从同进程访客模块（VisitorModuleApi）读取的全部访客留言与面试邀约；
     每一条留言的渲染、审核按钮与删除确认表单均委托给同目录的 templates/visitors/visitor-row.html（th:fragment="row(msg)"）。
   - 【调用链路】
     浏览器 GET /admin/visitors -> VisitorAdminController#listVisitors 经 AdminGatewayService（含 @Retryable）拉取留言 ->

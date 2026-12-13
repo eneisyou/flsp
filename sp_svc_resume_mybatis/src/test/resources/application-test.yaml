@@ -1,7 +1,7 @@
 # ==============================================================================
-# 【文件定位】纯 MyBatis 4.0.1 版简历微服务测试专用配置（sp_svc_resume_mybatis/src/test/resources/application-test.yaml）
+# 【文件定位】纯 MyBatis 4.0.1 版简历业务域模块测试专用配置（sp_svc_resume_mybatis/src/test/resources/application-test.yaml）
 #
-# - 所属层级：简历业务微服务（纯 MyBatis 实现） -> 自动化测试配置层（由 `@ActiveProfiles("test")` 激活）。
+# - 所属层级：简历业务域模块（纯 MyBatis 默认主线） -> 自动化测试配置层（由 `@ActiveProfiles("test")` 激活）。
 # - 【作用与原理】
 #   将主配置里的外部 PostgreSQL 替换为内存 H2 数据库（开启 PostgreSQL 语法兼容模式与小写列名），
 #   让业务集成测试与 MockMvc 接口测试无需启动 Docker 即可快速验证全部 4 个 MyBatis Mapper 和 Liquibase 迁移脚本。
@@ -24,7 +24,7 @@ spring:
   # 【分区】二、测试环境 Liquibase 迁移配置
   # ============================================================================
   liquibase:
-    change-log: classpath:db/changelog/db.changelog-master.yaml
+    change-log: classpath:db/changelog/resume/db.changelog-resume.yaml
     contexts: dev
     database-change-log-table: databasechangelog
     database-change-log-lock-table: databasechangeloglock

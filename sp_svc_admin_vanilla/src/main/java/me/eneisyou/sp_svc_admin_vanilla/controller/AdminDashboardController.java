@@ -5,7 +5,6 @@ import lombok.extern.slf4j.Slf4j;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ProjectLikeStatsDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ResumeBundleDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.VisitorMessageDto;
-import me.eneisyou.ja_lib_common.model.ApiResponse;
 import me.eneisyou.sp_svc_admin_vanilla.dto.ProfileForm;
 import me.eneisyou.sp_svc_admin_vanilla.service.AdminGatewayService;
 import org.springframework.stereotype.Controller;
@@ -19,16 +18,16 @@ import java.util.List;
 ///
 /// - 所属层级：后端 Web 控制层（controller/） -> 仪表盘业务域。
 /// - 【作用与原理】
-///   聚合拉取下游 `sp_svc_resume`（8081）和 `sp_svc_visitor`（8082）的运行在线状态、核心指标统计以及个人档案数据，
+///   通过进程内只读网关 [AdminGatewayService] 聚合拉取简历模块与访客模块的运行状态、核心指标统计以及个人档案数据，
 ///   全部填入 Spring MVC [Model] 后交给 Thymeleaf 渲染 `templates/dashboard/index.html`。
-///   两个下游服务的拉取各自用独立的 `try/catch` 隔离：哪怕某一个下游服务离线，也只会把该服务的徽章显示为离线并记一条告警日志，
+///   两个业务模块的拉取各自用独立的 `try/catch` 隔离：哪怕某一个模块因底层数据库波动暂时失败，也只会把该模块徽章显示为异常并记一条告警日志，
 ///   绝不会让整个后台首页崩溃报错。
 /// - 【依赖来源】
 ///   构造器注入的 [AdminGatewayService] 是由 `@Service` 注册进 Spring 容器、并经过 `AdminResilienceConfig`
 ///   包装了 Spring 7 原生 `@Retryable` 退避重试代理的读取网关 Bean。
 /// - 【调用链路】
 ///   浏览器 `GET /admin` → Spring Security 7 校验 Session 与 `ROLE_ADMIN` → [#dashboard(Model)] →
-///   `AdminGatewayService`（含退避重试）→ `ResumeAdminClient` / `VisitorAdminClient` →
+///   `AdminGatewayService`（含退避重试）→ `ResumeModuleApi` / `VisitorModuleApi` →
 ///   Thymeleaf 渲染 `dashboard/index.html`（继承 `common/layout.html`，组合 4 个 `dashboard/stat-card.html` 与 `dashboard/profile-form.html`）→ 返回完整 HTML。
 /// - 【避坑提醒】
 ///   本类必须标注 `@Controller` 而不是 `@RestController`：一方面为了返回逻辑视图名触发 Thymeleaf 渲染，
@@ -67,11 +66,10 @@ public class AdminDashboardController {
         int experienceCount = 0;
         ProfileForm profileForm = new ProfileForm();
 
-        // 1. 拉取简历服务聚合数据：失败时保留默认值并标记 resumeOnline = false，不影响访客数据展示
+        // 1. 拉取简历模块聚合数据：失败时保留默认值并标记 resumeOnline = false，不影响访客数据展示
         try {
-            ApiResponse<ResumeBundleDto> bundleResp = gatewayService.fetchResumeBundle();
-            if (bundleResp != null && bundleResp.data() != null) {
-                ResumeBundleDto bundle = bundleResp.data();
+            ResumeBundleDto bundle = gatewayService.fetchResumeBundle();
+            if (bundle != null) {
                 resumeOnline = true;
                 projectCount = bundle.projects() == null ? 0 : bundle.projects().size();
                 skillCount = bundle.skills() == null ? 0 : bundle.skills().size();
@@ -79,27 +77,27 @@ public class AdminDashboardController {
                 profileForm = ProfileForm.from(bundle.profile());
             }
         } catch (Exception ex) {
-            log.warn("[AdminVanillaDashboard] sp_svc_resume 暂不可达（重试后仍失败）: {}", ex.getMessage());
+            log.warn("[AdminVanillaDashboard] 简历模块暂不可用（重试后仍失败）: {}", ex.getMessage());
         }
 
         int messageCount = 0;
         long pendingCount = 0;
         long totalLikes = 0;
 
-        // 2. 拉取访客服务全量留言与点赞统计：失败时仅标记 visitorOnline = false，避免影响个人档案编辑
+        // 2. 拉取访客模块全量留言与点赞统计：失败时仅标记 visitorOnline = false，避免影响个人档案编辑
         try {
-            ApiResponse<List<VisitorMessageDto>> msgResp = gatewayService.fetchAllMessages();
-            if (msgResp != null && msgResp.data() != null) {
+            List<VisitorMessageDto> messages = gatewayService.fetchAllMessages();
+            if (messages != null) {
                 visitorOnline = true;
-                messageCount = msgResp.data().size();
-                pendingCount = msgResp.data().stream().filter(m -> !m.approved()).count();
+                messageCount = messages.size();
+                pendingCount = messages.stream().filter(m -> !m.approved()).count();
             }
-            ApiResponse<List<ProjectLikeStatsDto>> statsResp = gatewayService.fetchProjectStats();
-            if (statsResp != null && statsResp.data() != null) {
-                totalLikes = statsResp.data().stream().mapToLong(ProjectLikeStatsDto::likeCount).sum();
+            List<ProjectLikeStatsDto> stats = gatewayService.fetchProjectStats();
+            if (stats != null) {
+                totalLikes = stats.stream().mapToLong(ProjectLikeStatsDto::likeCount).sum();
             }
         } catch (Exception ex) {
-            log.warn("[AdminVanillaDashboard] sp_svc_visitor 暂不可达（重试后仍失败）: {}", ex.getMessage());
+            log.warn("[AdminVanillaDashboard] 访客模块暂不可用（重试后仍失败）: {}", ex.getMessage());
         }
 
         model.addAttribute("resumeOnline", resumeOnline);

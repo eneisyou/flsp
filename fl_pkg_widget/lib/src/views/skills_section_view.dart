@@ -43,7 +43,7 @@ class SkillsSectionView extends StatelessWidget {
     this.showRightDivider = true,
   });
 
-  /// 全部技能列表，来自后端简历微服务或本地演示常量。
+  /// 全部技能列表，来自后端单体简历模块或本地演示常量。
   final List<SkillDto> skills;
 
   /// 可选的简历全局统计报表，非空时在筛选胶囊下方显示一行统计摘要条。
@@ -74,7 +74,7 @@ class SkillsSectionView extends StatelessWidget {
       indexLabel: '02',
       title: '技术栈与架构',
       subtitle:
-          'Java 25 / Spring Boot 4 微服务基座 ↔ Flutter 3.50 / Dart 3.14 跨端工作区',
+          'Java 25 / Spring Boot 4 模块化单体基座 ↔ Flutter 3.50 / Dart 3.14 跨端工作区',
       showRightDivider: showRightDivider,
       // 【Widget】Column（Flutter 官方垂直线性布局）：上方放分类筛选胶囊与可选统计摘要条，下方用 `Expanded` 把剩余高度交给滚动技能列表。
       child: Column(

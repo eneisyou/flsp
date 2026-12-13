@@ -14,7 +14,7 @@ import java.util.Map;
 
 /// 【文件定位】事务提交后虚拟线程异步 CloudEvents 发布器（sp_svc_visitor_jpa/.../event/VisitorEventPublisher.java）
 ///
-/// - 所属层级：访客互动微服务（纯 JPA 版）-> 事务后置异步事件发布层（event/）。
+/// - 所属层级：访客互动域模块（纯 JPA 对照组） -> 事务后置异步事件发布层（event/）。
 /// - 【作用与原理】
 ///   监听 `VisitorService#submitMessage` 在主写事务里发出的 [VisitorMessageSubmittedEvent]，
 ///   借助 `@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)` 强制推迟到数据库事务

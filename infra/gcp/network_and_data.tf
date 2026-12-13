@@ -8,13 +8,12 @@
 //      （纯内网私有 IP，Cloud Run 通过原生 Direct VPC Egress 直连，**无需在 Java 中引入 Cloud SQL Socket 依赖**，
 //      100% 保持 GraalVM 原生镜像轻量化）；
 //   2. `enable_managed_redis = true`：在同一私有 VPC 内创建 Memorystore for Redis 7（开启密码认证 AUTH），
-//      并自动向简历与 AI 服务注入 `SPRING_CACHE_TYPE=redis`、`REDIS_ENABLED=true`、`HEALTH_REDIS_ENABLED=true`；
+//      并自动向模块化单体注入 `SPRING_CACHE_TYPE=redis`、`TWIN_REDIS_ENABLED=true`、`MANAGEMENT_HEALTH_REDIS_ENABLED=true`（同时激活 Spring Session Data Redis）；
 //   3. 两个开关都保持默认 `false` 时：不建任何按小时计费的 VPC/数据库/缓存资源，直接透传 `external_*` 外部免费库
-//      连接参数（如 Neon PostgreSQL / Upstash Redis，或 Redis 留空走内存降级）。
+//      连接参数（如 Neon PostgreSQL / Upstash Redis，或 Redis 留空并自动排除 Redis Spring Session 走内存降级）。
 // - 【避坑提醒】
-//   首次开启 `enable_managed_postgres = true` 建出全新的空数据库后，请执行一次仓库里的
-//   `docker/postgres/init-schemas.sql`（仅 3 行 `CREATE SCHEMA IF NOT EXISTS`），创建 `resume` 与 `visitor` Schema；
-//   之后所有业务表均由各微服务内的 Liquibase 启动自动创建与演进，无需手动建表。
+//   模块化单体启动时 Liquibase 已自动幂等执行 `CREATE SCHEMA IF NOT EXISTS resume / visitor / twin` 与全量建表，
+//   仓库中的 `docker/postgres/init-schemas.sql` 亦可用于建库后手动预初始化。
 // ==============================================================================
 
 locals {
@@ -143,7 +142,7 @@ resource "google_redis_instance" "redis" {
 }
 
 // ------------------------------------------------------------------------------
-// 【分区】四、自动汇总最终注入微服务的数据库与 Redis 环境变量（托管 / 外置 / 降级自动切换）
+// 【分区】四、自动汇总最终注入模块化单体容器的数据库与 Redis 环境变量（托管 / 外置 / 降级自动切换）
 // ------------------------------------------------------------------------------
 
 locals {
@@ -152,7 +151,7 @@ locals {
   pg_db       = var.enable_managed_postgres ? var.postgres_db_name : var.external_postgres_db
   pg_username = var.enable_managed_postgres ? var.postgres_username : var.external_postgres_username
   pg_password = var.enable_managed_postgres ? local.managed_postgres_password : var.external_postgres_password
-  pg_ssl_q    = var.enable_managed_postgres ? "" : "&sslmode=${var.external_postgres_sslmode}"
+  pg_ssl_q    = var.enable_managed_postgres ? "" : "?sslmode=${var.external_postgres_sslmode}"
 
   redis_configured = var.enable_managed_redis || var.external_redis_host != ""
   redis_host       = var.enable_managed_redis ? google_redis_instance.redis[0].host : var.external_redis_host
@@ -161,19 +160,20 @@ locals {
   redis_password   = var.enable_managed_redis ? google_redis_instance.redis[0].auth_string : var.external_redis_password
   redis_ssl        = var.enable_managed_redis ? "false" : tostring(var.external_redis_ssl_enabled)
 
-  // 仅当真正接通了云托管 Redis 或外置 Redis 时才开启 Redis 缓存、会话与健康检查探针；否则零报错自动降级为内存模式
+  // 仅当真正接通了云托管 Redis 或外置 Redis 时才开启 Redis 缓存、AI 会话与 Spring Session；否则自动排除 Redis Session 降级为内存模式
   common_redis_env = local.redis_configured ? {
-    SPRING_CACHE_TYPE             = "redis"
-    REDIS_ENABLED                 = "true"
-    HEALTH_REDIS_ENABLED          = "true"
-    SPRING_DATA_REDIS_HOST        = local.redis_host
-    SPRING_DATA_REDIS_PORT        = local.redis_port
-    SPRING_DATA_REDIS_USERNAME    = local.redis_username
-    SPRING_DATA_REDIS_PASSWORD    = local.redis_password
-    SPRING_DATA_REDIS_SSL_ENABLED = local.redis_ssl
-  } : {
-    SPRING_CACHE_TYPE    = "simple"
-    REDIS_ENABLED        = "false"
-    HEALTH_REDIS_ENABLED = "false"
+    SPRING_CACHE_TYPE               = "redis"
+    TWIN_REDIS_ENABLED              = "true"
+    MANAGEMENT_HEALTH_REDIS_ENABLED = "true"
+    SPRING_DATA_REDIS_HOST          = local.redis_host
+    SPRING_DATA_REDIS_PORT          = local.redis_port
+    SPRING_DATA_REDIS_USERNAME      = local.redis_username
+    SPRING_DATA_REDIS_PASSWORD      = local.redis_password
+    SPRING_DATA_REDIS_SSL_ENABLED   = local.redis_ssl
+    } : {
+    SPRING_CACHE_TYPE               = "simple"
+    TWIN_REDIS_ENABLED              = "false"
+    MANAGEMENT_HEALTH_REDIS_ENABLED = "false"
+    SPRING_AUTOCONFIGURE_EXCLUDE    = "org.springframework.boot.session.data.redis.autoconfigure.RedisSessionAutoConfiguration,org.springframework.boot.session.autoconfigure.SessionAutoConfiguration"
   }
 }

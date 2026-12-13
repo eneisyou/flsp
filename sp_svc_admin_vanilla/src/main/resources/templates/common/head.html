@@ -12,8 +12,8 @@
     被 templates/common/layout.html 与 templates/auth/login.html 通过 th:replace="~{common/head :: assets}" 复用，
     所有 6 个静态资源路径均已在 AdminSecurityConfig 的安全白名单中允许匿名访问。
   - 【对比学习】
-    对比 sp_svc_admin_vendor（端口 8084）引入 Tailwind CSS 编译产物、HTMX 与 Alpine.js 三个外部框架，
-    本模块严守“零第三方前端框架、零编译打包步骤、零 WebJars”路线，所有样式和脚本直接依托浏览器原生能力运行。
+    对比 sp_svc_admin_vendor（装入 sp_app_flsp_mybatis）引入 Tailwind CSS 编译产物、HTMX 与 Alpine.js 三个外部框架，
+    本模块（装入 sp_app_flsp_jpa 对照路线）严守“零第三方前端框架、零编译打包步骤、零 WebJars”路线，所有样式和脚本直接依托浏览器原生能力运行。
   - 【避坑提醒】
     三个 <script defer> 标签的声明顺序不可随意打乱：visitor-actions.js 依赖 admin-csrf.js 提供的 window.FlspCsrf
     与 confirm-dialog.js 提供的 window.FlspConfirm；加上 defer 后浏览器会并行下载并严格按照声明顺序在 DOM 解析完后依次执行。

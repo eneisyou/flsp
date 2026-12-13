@@ -15,10 +15,10 @@ import java.lang.annotation.Target;
 /// - 【规则级别】《架构取舍》 把“注解定义”放在纯 Java 库 `ja_lib_common`，把真正干活的“Spring 切面实现”
 ///   放在 `sp_lib_config`，这样业务代码只需要依赖轻量注解，不被具体的日志框架或 Spring 切面实现绑死。
 /// - 【调用链路】
-///   - 标注方：各个微服务的业务服务层方法（如 `ResumeService`、`VisitorService`、`TwinChatService`）；
+///   - 标注方：各业务模块的 Service 方法（如 `ResumeMyBatisService`、`VisitorService`、`TwinChatService`）；
 ///   - 拦截执行方：`sp_lib_config/.../aspect/AuditAspect#logExecution` 通过 `@Around("@annotation(auditLog)")` 拦截并记录耗时；
 ///   - 自动注册链：`sp_lib_config/.../autoconfigure/AuditAopAutoConfiguration` 负责创建 `AuditAspect` 实例，
-///     并通过 `AutoConfiguration.imports` 自动装配到全部 8 个后端微服务中。
+///     并通过 `AutoConfiguration.imports` 自动装配进双单体入口（`sp_app_flsp_mybatis` / `sp_app_flsp_jpa`）及全部 `sp_svc_*` 测试上下文。
 // 【注解】@Target(ElementType.METHOD)（Java 标准元注解）：限制 `@AuditLog` 只能贴在方法上，不能贴在类、字段或构造器上。
 // 【作用与原理】审计日志记录的是“单次具体业务动作的执行结果与耗时”；如果允许贴在类上，连同简单的辅助方法都会被一并拦截，既浪费性能又制造大量无关日志。
 // 【规则级别】《工程规范》 自定义注解必须显式写明 `@Target` 缩小使用范围，避免团队成员贴错位置。

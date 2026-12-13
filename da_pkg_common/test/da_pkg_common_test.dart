@@ -140,7 +140,7 @@ void main() {
     test(
       'round-trips ProjectDto with snake_case keys matching Java contracts',
       () {
-        // 模拟后端简历微服务返回的蛇形命名 JSON 数据。
+        // 模拟后端单体简历模块返回的蛇形命名 JSON 数据。
         final json = <String, dynamic>{
           'id': 1,
           'slug': 'flsp-monorepo',

@@ -3,9 +3,8 @@ package me.eneisyou.sp_svc_admin_vendor.controller;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import me.eneisyou.ja_lib_common.api.ResumeModuleApi;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ProjectDto;
-import me.eneisyou.ja_lib_common.model.ApiResponse;
-import me.eneisyou.sp_svc_admin_vendor.client.ResumeAdminClient;
 import me.eneisyou.sp_svc_admin_vendor.dto.ProfileForm;
 import me.eneisyou.sp_svc_admin_vendor.dto.ProjectForm;
 import me.eneisyou.sp_svc_admin_vendor.service.AdminGatewayService;
@@ -31,7 +30,7 @@ import java.util.List;
 ///   负责作品集列表展示、新建项目表单校验与保存、仪表盘个人档案快捷更新，以及同时兼容 HTMX 无刷新删除与传统表单回退的项目删除接口。
 /// - 【依赖来源】
 ///   - `gatewayService`：来自 [AdminGatewayService]（带 Spring 7 `@Retryable` 的只读查询服务）；
-///   - `resumeAdminClient`：由 [me.eneisyou.sp_svc_admin_vendor.config.AdminHttpClientConfig#resumeAdminClient(String)] 创建动态代理，供非幂等写操作直接调用。
+///   - `resumeModuleApi`：定义在 `ja_lib_common/.../api/ResumeModuleApi.java` 的进程内契约接口，供非幂等写操作直接调用。
 /// - 【调用链路】
 ///   1. 列表与表单：浏览器请求 -> Spring Security 7 鉴权 -> 本类查询或保存 -> Thymeleaf 渲染 `projects/list.html` / `projects/form.html` 或 PRG 302 重定向；
 ///   2. HTMX 局部删除：浏览器点击「确认删除」-> `static/js/admin-htmx-csrf.js` 注入 CSRF 请求头且 HTMX 自动带上 `HX-Request: true` ->
@@ -47,12 +46,12 @@ import java.util.List;
 @Controller
 // 【注解】@RequestMapping（来自 Spring Web）：为本控制器里的个人档案与作品集路径统一加上 "/admin" 前缀。
 @RequestMapping("/admin")
-// 【注解】@RequiredArgsConstructor（来自 Lombok）：生成全参构造器，注入只读重试服务 AdminGatewayService 和写客户端 ResumeAdminClient。
+// 【注解】@RequiredArgsConstructor（来自 Lombok）：生成全参构造器，注入只读重试服务 AdminGatewayService 和简历模块契约接口 ResumeModuleApi。
 @RequiredArgsConstructor
 public class ResumeAdminController {
 
     private final AdminGatewayService gatewayService;
-    private final ResumeAdminClient resumeAdminClient;
+    private final ResumeModuleApi resumeModuleApi;
 
     // =========================================================================
     // 【分区】一、作品集项目列表查询与新建项目表单
@@ -64,15 +63,15 @@ public class ResumeAdminController {
     public String listProjects(Model model) {
         model.addAttribute("activeNav", "projects");
         try {
-            ApiResponse<List<ProjectDto>> response = gatewayService.fetchProjects();
-            List<ProjectDto> projects = (response != null && response.data() != null) ? response.data() : List.of();
+            List<ProjectDto> fetched = gatewayService.fetchProjects();
+            List<ProjectDto> projects = fetched != null ? fetched : List.of();
             model.addAttribute("projects", projects);
             model.addAttribute("serviceOnline", true);
         } catch (Exception ex) {
             log.warn("[ResumeAdminVendor] 加载项目列表失败: {}", ex.getMessage());
             model.addAttribute("projects", List.of());
             model.addAttribute("serviceOnline", false);
-            model.addAttribute("errorMessage", "sp_svc_resume 服务暂不可达，无法加载项目列表。");
+            model.addAttribute("errorMessage", "简历模块暂不可用，无法加载项目列表。");
         }
         return "projects/list";
     }
@@ -88,9 +87,9 @@ public class ResumeAdminController {
         return "projects/form";
     }
 
-    /// 【作用与原理】接收新建项目表单提交并执行参数校验：有错误时留在表单页原地回显错误信息，校验通过后转为不可变载荷发送给下游简历服务并执行 PRG 重定向。
-    /// 【数据流向】浏览器 POST 表单字段 -> Spring MVC 填入 [ProjectForm] -> `@Valid` 校验 -> `form.toPayload()` 转为 `ProjectCreatePayload` ->
-    /// `ResumeAdminClient#createProject` -> 写入 Flash 提示并 302 跳转 `/admin/projects` 防止 F5 重复提交。
+    /// 【作用与原理】接收新建项目表单提交并执行参数校验：有错误时留在表单页原地回显错误信息，校验通过后转为不可变指令提交给简历模块并执行 PRG 重定向。
+    /// 【数据流向】浏览器 POST 表单字段 -> Spring MVC 填入 [ProjectForm] -> `@Valid` 校验 -> `form.toCommand()` 转为 `CreateProjectCommand` ->
+    /// `ResumeModuleApi#createProject` -> 写入 Flash 提示并 302 跳转 `/admin/projects` 防止 F5 重复提交。
     // 【注解】@PostMapping（来自 Spring Web）：处理带 CSRF 令牌校验的 HTTP POST /admin/projects 表单提交请求。
     @PostMapping("/projects")
     public String createProject(
@@ -106,8 +105,8 @@ public class ResumeAdminController {
             return "projects/form";
         }
         try {
-            resumeAdminClient.createProject(form.toPayload());
-            redirectAttributes.addFlashAttribute("successMessage", "项目「" + form.getTitle() + "」已创建并同步至简历服务。");
+            resumeModuleApi.createProject(form.toCommand());
+            redirectAttributes.addFlashAttribute("successMessage", "项目「" + form.getTitle() + "」已创建并同步至简历模块。");
             return "redirect:/admin/projects";
         } catch (Exception ex) {
             log.warn("[ResumeAdminVendor] 创建项目失败: {}", ex.getMessage());
@@ -133,7 +132,7 @@ public class ResumeAdminController {
             @PathVariable Long id
     ) {
         try {
-            resumeAdminClient.deleteProject(id);
+            resumeModuleApi.deleteProject(id);
             return ResponseEntity.ok().build();
         } catch (Exception ex) {
             log.warn("[ResumeAdminVendor] HTMX 删除项目失败 id={}: {}", id, ex.getMessage());
@@ -151,7 +150,7 @@ public class ResumeAdminController {
             RedirectAttributes redirectAttributes
     ) {
         try {
-            resumeAdminClient.deleteProject(id);
+            resumeModuleApi.deleteProject(id);
             redirectAttributes.addFlashAttribute("successMessage", "项目 #" + id + " 已删除。");
         } catch (Exception ex) {
             log.warn("[ResumeAdminVendor] 删除项目失败 id={}: {}", id, ex.getMessage());
@@ -179,11 +178,11 @@ public class ResumeAdminController {
             return "redirect:/admin";
         }
         try {
-            resumeAdminClient.updateProfile(form.toPayload());
+            resumeModuleApi.updateProfile(form.toCommand());
             redirectAttributes.addFlashAttribute("successMessage", "个人档案已更新，并已触发缓存刷新。");
         } catch (Exception ex) {
             log.warn("[ResumeAdminVendor] 更新个人档案失败: {}", ex.getMessage());
-            redirectAttributes.addFlashAttribute("errorMessage", "更新个人档案失败（sp_svc_resume 可能离线）：" + ex.getMessage());
+            redirectAttributes.addFlashAttribute("errorMessage", "更新个人档案失败：" + ex.getMessage());
         }
         return "redirect:/admin";
     }

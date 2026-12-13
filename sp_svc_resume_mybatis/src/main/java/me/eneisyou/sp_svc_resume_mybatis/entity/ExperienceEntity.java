@@ -7,7 +7,7 @@ import lombok.NoArgsConstructor;
 
 /// 【文件定位】履历时间线 MyBatis 实体类（sp_svc_resume_mybatis/.../entity/ExperienceEntity.java）
 ///
-/// - 所属层级：简历业务微服务（纯 MyBatis 实现） -> 数据库持久化实体层（对应表 `resume.t_experience`）。
+/// - 所属层级：简历业务域模块（纯 MyBatis 默认主线） -> 数据库持久化实体层（对应表 `resume.t_experience`）。
 /// - 【作用与原理】
 ///   这是一个普通的 Java 数据对象（不含任何 JPA 注解），用于承载 `t_experience` 表的每一行记录。
 ///   配合 `application.yaml` 中的 `mybatis.configuration.map-underscore-to-camel-case: true`，

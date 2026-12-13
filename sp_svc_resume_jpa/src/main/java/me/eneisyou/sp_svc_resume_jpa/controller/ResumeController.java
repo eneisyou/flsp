@@ -26,23 +26,24 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/// 【文件定位】纯 Spring Data JPA 版简历微服务 REST 接口控制器（sp_svc_resume_jpa/.../controller/ResumeController.java）
+/// 【文件定位】纯 Spring Data JPA 版简历业务域 REST 接口控制器（sp_svc_resume_jpa/.../controller/ResumeController.java）
 ///
-/// - 所属层级：Web 接口层（Controller）。
+/// - 所属层级：简历业务域模块（JPA 对照路线，静态装入 `sp_app_flsp_jpa`） -> Web 接口层（Controller）。
 /// - 【作用与原理】
 ///   遵循「薄控制器（Thin Controller）」原则：本类不写任何数据库读写或业务规则，只做三件事：
 ///   1. 将 HTTP 路径参数、查询参数与 JSON 请求体映射成 Java 方法参数；
 ///   2. 通过 `@Valid` 触发入参校验；
 ///   3. 调用 [ResumeJpaService] 执行业务逻辑，并把结果统一装进 [ApiResponse] 返回 JSON。
 /// - 【调用链路】
-///   客户端（`fl_app_client` / `sp_svc_twin` / `sp_svc_admin`）
-///   -> 本 `ResumeController`
-///   -> [ResumeJpaService]（开启事务、读写缓存、发布事件）
-///   -> Spring Data JPA Repository（访问 PostgreSQL / H2）；
+///   Flutter 客户端经单体 `sp_app_flsp_jpa`（`/api/v1/resume/**`）-> 本 `ResumeController`
+///   -> [ResumeJpaService]（开启事务、读写托管 Redis 缓存、发布进程内 `ResumeUpdatedLocalEvent`）
+///   -> Spring Data JPA Repository（访问 PostgreSQL `resume` Schema / H2）；
+///   同进程 `sp_svc_twin_*` 与 `sp_svc_admin_*` 则不经过本控制器，而是直接调用 `ResumeJpaService` 实现的 `ResumeModuleApi` 接口；
 ///   过程中抛出的任何业务异常或校验异常，都会被 `sp_lib_config` 的 `GlobalExceptionHandler` 自动拦截并转成统一错误 JSON。
 /// - 【对比学习】
 ///   本类暴露的全部接口路径（`/api/v1/resume/bundle`、`profile`、`projects`、`skills`、`analytics`）、
-///   入参格式和返回 JSON 结构与 `sp_svc_resume_mybatis` 的 `ResumeController` 完全一致，下游调用方无需修改任何代码就能直接切换两套服务。
+///   入参格式和返回 JSON 结构与 `sp_svc_resume_mybatis` 的 `ResumeController` 完全一致，
+///   双云分别部署 `sp-app-flsp-mybatis` 与 `sp-app-flsp-jpa` 时前端完全无感知。
 // 【注解】@RestController（来自 Spring WebMVC）：等价于 `@Controller` + `@ResponseBody`，
 //   表示本类由 Spring 容器托管且所有方法的返回值都会经 Jackson 3 直接序列化为 JSON 响应体，
 //   同时也会被 `sp_lib_config` 中的 `GlobalExceptionHandler` 统一接管异常处理。

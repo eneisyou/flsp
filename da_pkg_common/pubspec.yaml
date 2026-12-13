@@ -36,7 +36,7 @@ resolution: workspace
 
 # 【分区】运行时依赖区（这些包会被真正编译打包进前端 Web / App 产物中）
 dependencies:
-  # 成熟的纯 Dart HTTP 客户端，负责向后端 8081/8082/8083 微服务发请求、控制超时并捕获网络异常
+  # 成熟的纯 Dart HTTP 客户端，负责向后端模块化单体（`sp_app_flsp_mybatis` / `sp_app_flsp_jpa`，默认 8080 端口）发请求、控制超时并捕获网络异常
   dio: ^5.8.0
   # Freezed 3.x 的纯注解标记包（体积极小），给数据模型打上 @freezed 和 @Default 标记
   freezed_annotation: ^3.0.0

@@ -1,0 +1,150 @@
+# ==============================================================================
+# 【文件定位】MyBatis 路线模块化单体专属运行配置（sp_app_flsp_mybatis/src/main/resources/application.yaml）
+# ------------------------------------------------------------------------------
+# - 所属层级：后端总装入口层（纯净 MyBatis + VT + Vendor 路线配置，不含多余的 Hibernate/JPA 参数）。
+# - 【作用与原理】
+#   Spring Boot 4.2 启动 `FlspMybatisApplication` 时自动加载本文件，集中收口全部运行参数：
+#   1. 内嵌虚拟线程 Tomcat、优雅停机、反向代理头信任与管理台 Session Cookie 安全属性；
+#   2. 单一云托管 PostgreSQL 17 数据源（GCP Cloud SQL）与共享 HikariCP 连接池；
+#   3. 统一 Liquibase 双 Schema 迁移总入口（`db/changelog/db.changelog-master.yaml`）；
+#   4. 纯 MyBatis 4.0.1 驼峰映射配置；
+#   5. 云托管 Redis（声明式缓存 + AI 数字分身会话 + Spring Session 多实例登录态共享）；
+#   6. `sp_svc_twin_vt` 熔断器补位参数、业务配置与双云异步回调配置；
+#   7. 显式开启 `me.eneisyou.sp-lib-config.monolith-security.enabled=true` 激活共享 `@Order(1)` API 安全链。
+# - 【依赖来源】
+#   - 生产 GCP Cloud Run：`infra/gcp/services.tf`（`local.monolith_env`）+ `infra/gcp/network_and_data.tf`；
+#   - 本地按需预览：沿用冒号后默认值，配合根目录 `docker-compose.yaml`（PG 17 + Redis 7）即可运行；
+#   - 零容器离线单测：`src/test/resources/application-test.yaml` 在激活 `test` Profile 时覆盖数据源与 Redis。
+# ==============================================================================
+
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+  # 【规则级别】《框架强制》 运行在 Cloud Run HTTPS 反向代理之后，必须信任 X-Forwarded-* 头防止重定向退化为 http://
+  forward-headers-strategy: framework
+  servlet:
+    session:
+      cookie:
+        http-only: true
+        same-site: lax
+        # 生产环境由 `infra/gcp/services.tf` 注入 `ADMIN_COOKIE_SECURE=true` 强制仅限 HTTPS 传输
+        secure: ${ADMIN_COOKIE_SECURE:false}
+
+spring:
+  application:
+    name: sp-app-flsp-mybatis
+  lifecycle:
+    timeout-per-shutdown-phase: 20s
+
+  # 【作用与原理】开启 Java 25 虚拟线程，支撑 `sp_svc_twin_vt` 并发调度与高吞吐 Tomcat HTTP 处理
+  threads:
+    virtual:
+      enabled: ${SPRING_THREADS_VIRTUAL_ENABLED:true}
+
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/eneisyou_db}
+    username: ${SPRING_DATASOURCE_USERNAME:eneisyou}
+    password: ${SPRING_DATASOURCE_PASSWORD:dev_password}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      pool-name: flsp-mybatis-hikari
+      maximum-pool-size: ${DB_POOL_MAX_SIZE:10}
+      minimum-idle: ${DB_POOL_MIN_IDLE:2}
+      connection-timeout: 10000
+
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.yaml
+    contexts: ${LIQUIBASE_CONTEXTS:dev}
+
+  data:
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST:localhost}
+      port: ${SPRING_DATA_REDIS_PORT:6379}
+      username: ${SPRING_DATA_REDIS_USERNAME:}
+      password: ${SPRING_DATA_REDIS_PASSWORD:}
+      ssl:
+        enabled: ${SPRING_DATA_REDIS_SSL_ENABLED:false}
+      timeout: 3s
+
+  cache:
+    type: ${SPRING_CACHE_TYPE:redis}
+    redis:
+      time-to-live: 10m
+      key-prefix: "flsp:cache:"
+      use-key-prefix: true
+
+  session:
+    redis:
+      namespace: "flsp:session"
+      # 【避坑提醒】云托管 Redis（Memorystore 等）禁用 CONFIG 命令，设为 none 避免启动崩溃
+      configure-action: none
+
+  thymeleaf:
+    cache: ${THYMELEAF_CACHE:true}
+
+# 【读取方】MyBatis Spring Boot Starter 4.0.1：将 PostgreSQL 下划线列名自动映射为 Java 驼峰字段
+mybatis:
+  configuration:
+    map-underscore-to-camel-case: true
+
+# 【读取方】`sp_svc_twin_vt` 仅引入 Resilience4j `@CircuitBreaker` 补位断路器（重试与并发上限由 Spring 7 原生注解承担）
+resilience4j:
+  circuitbreaker:
+    circuit-breaker-aspect-order: 1
+    instances:
+      resumeService:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 6
+        minimum-number-of-calls: 3
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 15s
+        permitted-number-of-calls-in-half-open-state: 2
+
+me:
+  eneisyou:
+    admin:
+      username: ${ADMIN_USERNAME:admin}
+      password: ${ADMIN_PASSWORD:admin2026}
+
+    sp-svc-visitor:
+      rate-limit-per-minute: ${VISITOR_RATE_LIMIT_PER_MINUTE:10}
+
+    sp-svc-twin:
+      redis-enabled: ${TWIN_REDIS_ENABLED:true}
+
+    sp-lib-config:
+      # 【读取方】`sp_lib_config/.../MonolithApiSecurityAutoConfiguration`：显式激活 `@Order(1)` 单体 API 安全过滤链
+      monolith-security:
+        enabled: true
+      cors:
+        allowed-origin-patterns: ${CORS_ALLOWED_ORIGINS:http://localhost:*,http://127.0.0.1:*,https://*.eneisyou.me,https://eneisyou.me}
+      audit:
+        enabled: true
+      messaging:
+        provider: ${MESSAGING_PROVIDER:local}
+        push-token: ${EVENT_PUSH_TOKEN:}
+        local-targets:
+          me.eneisyou.visitor.invite.created: ${LOCAL_VISITOR_INVITE_PUSH_URL:}
+        gcp:
+          project-id: ${GCP_PROJECT_ID:}
+          topic-prefix: ${GCP_PUBSUB_TOPIC_PREFIX:eneisyou}
+          topics:
+            me.eneisyou.visitor.invite.created: ${GCP_TOPIC_VISITOR_INVITE:eneisyou-visitor-invite-created}
+        aliyun:
+          default-webhook-url: ${ALIYUN_EVENTBRIDGE_WEBHOOK_URL:}
+          webhook-urls:
+            me.eneisyou.visitor.invite.created: ${ALIYUN_EVENTBRIDGE_VISITOR_INVITE_URL:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+  health:
+    redis:
+      enabled: ${MANAGEMENT_HEALTH_REDIS_ENABLED:true}

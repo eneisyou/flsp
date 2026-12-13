@@ -1,0 +1,58 @@
+# ==============================================================================
+# 【文件定位】Liquibase 变更集 002：访客域开发环境演示数据（仅 context=dev 生效）
+# ==============================================================================
+databaseChangeLog:
+  - logicalFilePath: db/changelog/visitor/002-seed-dev-visitor-data.yaml
+  - changeSet:
+      id: 002-seed-dev-visitor-data
+      author: eneisyou
+      logicalFilePath: db/changelog/visitor/002-seed-dev-visitor-data.yaml
+      context: dev
+      comment: 仅在 dev 环境写入 visitor Schema 示例访客留言与项目点赞统计
+      changes:
+        - insert:
+            schemaName: visitor
+            tableName: t_visitor_message
+            columns:
+              - column: { name: visitor_name, value: "Alex Chen" }
+              - column: { name: company, value: "CloudNative Labs" }
+              - column: { name: role, value: "Engineering Manager" }
+              - column: { name: contact, value: "alex@cloudnativelabs.dev" }
+              - column: { name: message_type, value: "GUESTBOOK" }
+              - column: { name: content, value: "Java 25 + Flutter Web 3D 滚轮交互很有创意，架构拆解非常清晰！" }
+              - column: { name: approved, valueBoolean: true }
+        - insert:
+            schemaName: visitor
+            tableName: t_visitor_message
+            columns:
+              - column: { name: visitor_name, value: "Mina Sato" }
+              - column: { name: company, value: "Tokyo FinTech" }
+              - column: { name: role, value: "Tech Recruiter" }
+              - column: { name: contact, value: "mina.sato@tokyofintech.jp" }
+              - column: { name: message_type, value: "INTERVIEW_INVITE" }
+              - column: { name: content, value: "您好，我们正在寻找具备 Spring Boot 与跨端经验的全栈工程师，期待约一场 30 分钟技术交流。" }
+              - column: { name: approved, valueBoolean: false }
+        - insert:
+            schemaName: visitor
+            tableName: t_project_stats
+            columns:
+              - column: { name: project_slug, value: "flsp-monorepo" }
+              - column: { name: like_count, valueNumeric: 42 }
+              - column: { name: view_count, valueNumeric: 318 }
+        - insert:
+            schemaName: visitor
+            tableName: t_project_stats
+            columns:
+              - column: { name: project_slug, value: "digital-twin-engine" }
+              - column: { name: like_count, valueNumeric: 27 }
+              - column: { name: view_count, valueNumeric: 196 }
+        - insert:
+            schemaName: visitor
+            tableName: t_project_stats
+            columns:
+              - column: { name: project_slug, value: "serverless-native-pipeline" }
+              - column: { name: like_count, valueNumeric: 19 }
+              - column: { name: view_count, valueNumeric: 145 }
+      rollback:
+        - delete: { schemaName: visitor, tableName: t_project_stats }
+        - delete: { schemaName: visitor, tableName: t_visitor_message }
