@@ -55,7 +55,7 @@ final GetIt getIt = GetIt.instance;
 
 /// 启动编译期依赖注入容器，按传入的环境名称注册对应的后端地址、数据仓储、业务用例和状态机。
 ///
-/// 【规则级别】[框架强制] 每当新增或修改带有 `@injectable`、`@lazySingleton`、`@module` 的类及其构造参数后，
+/// 【规则级别】《框架强制》 每当新增或修改带有 `@injectable`、`@lazySingleton`、`@module` 的类及其构造参数后，
 /// 都必须在本目录运行 `dart run build_runner build` 重新生成 `injection.config.dart`，切勿手工修改生成文件。
 // 【注解】@InjectableInit（来自 `package:injectable`）：告诉代码生成器从这里开始扫描整个包内的
 //   依赖注入注解并产出 `injection.config.dart`；`asExtension: true` 会把 `init(...)` 扩展挂到 `GetIt` 上，

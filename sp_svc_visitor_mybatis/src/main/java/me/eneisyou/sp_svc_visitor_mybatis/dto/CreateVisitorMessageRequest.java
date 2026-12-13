@@ -24,7 +24,7 @@ public record CreateVisitorMessageRequest(
         // 【作用与原理】一份请求模型即可同时服务 Flutter 前端（蛇形 JSON）和内部 Spring 微服务（驼峰 JSON），无需维护两套请求类。
         @JsonAlias("visitor_name")
         // 【注解】@NotBlank（Jakarta Bean Validation）：要求访客姓名不能为 null，且去掉首尾空格后长度必须大于 0。
-        // 【规则级别】[工程规范] 在接口入口挡住空白无效提交，由 GlobalExceptionHandler 统一返回 HTTP 400 与中文提示。
+        // 【规则级别】《工程规范》 在接口入口挡住空白无效提交，由 GlobalExceptionHandler 统一返回 HTTP 400 与中文提示。
         @NotBlank(message = "访客姓名不能为空")
         // 【注解】@Size(max = 64)（Jakarta Bean Validation）：限制访客姓名不超过 64 个字符，与表 t_visitor_message.visitor_name 列宽一致。
         // 【避坑提醒】入口长度校验能避免超长文本穿透到 MyBatis SQL 执行阶段才抛出数据库字段截断异常。

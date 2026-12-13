@@ -22,7 +22,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 // 【注解】@SpringBootApplication（来自 Spring Boot）：顶层组合启动注解，等价于 @SpringBootConfiguration + @EnableAutoConfiguration + @ComponentScan。
 // 【作用与原理】启动时自动扫描 me.eneisyou.sp_svc_admin_vanilla 包及其子包下的配置类、控制器与业务服务，
 //   并自动装配内嵌 Tomcat、Thymeleaf 视图引擎、Spring Security 7、Actuator 健康检查以及 sp_lib_config 公共自动配置。
-// 【规则级别】[工程规范] 启动类保持简洁，安全开关与重试开关分别放在 AdminSecurityConfig 与 AdminResilienceConfig 中，方便切片测试按需加载。
+// 【规则级别】《工程规范》 启动类保持简洁，安全开关与重试开关分别放在 AdminSecurityConfig 与 AdminResilienceConfig 中，方便切片测试按需加载。
 @SpringBootApplication
 public class AdminVanillaApplication {
 

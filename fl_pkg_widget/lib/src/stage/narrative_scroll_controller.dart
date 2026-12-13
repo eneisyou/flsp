@@ -83,7 +83,7 @@ enum NarrativeChapter {
 /// 2. 本控制器内置平滑快进/倒放跳转（Animated Scrub Jump）：点击顶栏任意章节时，会按 `0.9s~2.2s` 曲线完整播完沿途每一帧，
 ///    而且用户一旦在飞行中途转动滚轮，就能立刻打断自动飞行并平滑接管控制权；
 /// 3. 配合官方 `ListenableBuilder` 能直接以屏幕 60/120Hz 刷新率局部驱动重绘，不用引入额外的状态流。
-/// 【规则级别】[架构取舍] 纯视口动画状态留在控制器内，不混入业务状态管理库。
+/// 【规则级别】《架构取舍》 纯视口动画状态留在控制器内，不混入业务状态管理库。
 class NarrativeScrollController extends ChangeNotifier {
   /// 创建一个单轴叙事控制器，支持通过 `initialProgress` 指定初始停留位置（用于详情直链落地或单元测试）。
   NarrativeScrollController({

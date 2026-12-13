@@ -24,7 +24,7 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 // 【注解】@EnableCaching（来自 Spring Framework Cache）：开启 Spring 声明式缓存总开关，
 //   让容器为带有 `@Cacheable` / `@CacheEvict` 的 Bean（即 `ResumeCacheManager`）生成缓存拦截代理。
-// 【规则级别】[框架强制] 如果不加 `@EnableCaching`，方法上的 `@Cacheable` 和 `@CacheEvict` 会静默失效且没有任何启动报错。
+// 【规则级别】《框架强制》 如果不加 `@EnableCaching`，方法上的 `@Cacheable` 和 `@CacheEvict` 会静默失效且没有任何启动报错。
 @EnableCaching
 public class ResumeCacheConfig {
 }

@@ -38,11 +38,11 @@
 
 | 规约编号 | 规约条款（大白话说明） | 【规则级别】 | 源码锚点 |
 | :--- | :--- | :---: | :--- |
-| `CODE-TH-01` | **控制器一律 `@Controller`（非 `@RestController`）**：避免公共库 `GlobalExceptionHandler` 劫持页面异常成 JSON；仅异步空体/JSON 方法单贴 `@ResponseBody`。 | `[框架强制]` | [VisitorAdminController.java](../../sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/controller/VisitorAdminController.java) |
-| `CODE-TH-02` | **局部碎片必用服务端注释 `<!--/* ... */-->`**：绝不在会被 HTMX 单独返回的 `<tr>` 碎片中写 `<!-- ... -->`，避免注释污染浏览器 DOM。 | `[工程規範]` | [visitor-row.html](../../sp_svc_admin_vendor/src/main/resources/templates/visitors/visitor-row.html#L16-L18) |
-| `CODE-TH-03` | **防 XSS 铁律**：模板统一用 `th:text`（禁 `th:utext`）；Vanilla 原生 JS 统一用 `textContent`（禁 `innerHTML`）。 | `[業界標準]` | [visitor-actions.js](../../sp_svc_admin_vanilla/src/main/resources/static/js/visitor-actions.js#L27) |
-| `CODE-TH-04` | **表单必用 `th:action` 自动注入 `_csrf`**：手写原生 `<form action="...">` 会漏掉隐藏 CSRF 字段导致提交直接 403！ | `[框架强制]` | [visitor-row.html](../../sp_svc_admin_vendor/src/main/resources/templates/visitors/visitor-row.html#L60) |
-| `CODE-TH-05` | **拼接展示字段前先判空**：在 Thymeleaf 表达式中拼接 `company` 与 `role` 时必须三元判空，防页面印出难看的 `"null"` 字样。 | `[工程規範]` | [visitor-row.html](../../sp_svc_admin_vendor/src/main/resources/templates/visitors/visitor-row.html#L32-L35) |
+| `CODE-TH-01` | **控制器一律 `@Controller`（非 `@RestController`）**：避免公共库 `GlobalExceptionHandler` 劫持页面异常成 JSON；仅异步空体/JSON 方法单贴 `@ResponseBody`。 | 《框架强制》 | [VisitorAdminController.java](../../sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/controller/VisitorAdminController.java) |
+| `CODE-TH-02` | **局部碎片必用服务端注释 `<!--/* ... */-->`**：绝不在会被 HTMX 单独返回的 `<tr>` 碎片中写 `<!-- ... -->`，避免注释污染浏览器 DOM。 | 《工程规范》 | [visitor-row.html](../../sp_svc_admin_vendor/src/main/resources/templates/visitors/visitor-row.html#L16-L18) |
+| `CODE-TH-03` | **防 XSS 铁律**：模板统一用 `th:text`（禁 `th:utext`）；Vanilla 原生 JS 统一用 `textContent`（禁 `innerHTML`）。 | 《業界標準》 | [visitor-actions.js](../../sp_svc_admin_vanilla/src/main/resources/static/js/visitor-actions.js#L27) |
+| `CODE-TH-04` | **表单必用 `th:action` 自动注入 `_csrf`**：手写原生 `<form action="...">` 会漏掉隐藏 CSRF 字段导致提交直接 403！ | 《框架强制》 | [visitor-row.html](../../sp_svc_admin_vendor/src/main/resources/templates/visitors/visitor-row.html#L60) |
+| `CODE-TH-05` | **拼接展示字段前先判空**：在 Thymeleaf 表达式中拼接 `company` 与 `role` 时必须三元判空，防页面印出难看的 `"null"` 字样。 | 《工程规范》 | [visitor-row.html](../../sp_svc_admin_vendor/src/main/resources/templates/visitors/visitor-row.html#L32-L35) |
 
 ---
 

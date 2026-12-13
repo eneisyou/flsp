@@ -31,7 +31,7 @@ import 'package:injectable/injectable.dart';
 
 import '../../../domain/usecases/ask_digital_twin_use_case.dart';
 
-// 【规则级别】[框架强制] 引入 Freezed 自动生成文件，绝不能手工编辑 `twin_chat_bloc.freezed.dart`。
+// 【规则级别】《框架强制》 引入 Freezed 自动生成文件，绝不能手工编辑 `twin_chat_bloc.freezed.dart`。
 part 'twin_chat_bloc.freezed.dart';
 
 // 【分区】一、输入事件密封联合类

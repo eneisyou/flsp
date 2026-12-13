@@ -54,7 +54,7 @@ final GetIt getIt = GetIt.instance;
 
 /// 初始化编译期生成的依赖注册表，根据传入的环境名称选择注册开发地址或线上地址。
 ///
-/// 【规则级别】[框架强制] 每当新增、删除 `@injectable` 类或修改构造器参数后，
+/// 【规则级别】《框架强制》 每当新增、删除 `@injectable` 类或修改构造器参数后，
 /// 都必须在 `fl_app_client_cubit/` 目录重新运行 `dart run build_runner build` 更新 `injection.config.dart`。
 // 【注解】@InjectableInit（来自 `package:injectable`）：声明代码生成器的初始化入口；
 //   `asExtension: true` 会为 `GetIt` 生成 `getIt.init(...)` 扩展方法，`preferRelativeImports: true` 让生成代码使用相对导入。

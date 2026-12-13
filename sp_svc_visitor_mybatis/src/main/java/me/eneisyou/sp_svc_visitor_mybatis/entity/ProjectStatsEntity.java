@@ -25,7 +25,7 @@ import java.time.Instant;
 // 【注解】@Builder（Lombok 建造者注解）：让业务层在首次为全新作品建行时能用链式 builder() 清晰指定 slug、初始计数与时间戳。
 @Builder
 // 【注解】@NoArgsConstructor（Lombok）：保留无参构造器，供 MyBatis 执行 @Select 查询后通过反射创建实体实例。
-// 【规则级别】[框架强制] 搭配 @Builder 使用时必须显式写出，避免 MyBatis 反射实例化失败。
+// 【规则级别】《框架强制》 搭配 @Builder 使用时必须显式写出，避免 MyBatis 反射实例化失败。
 @NoArgsConstructor
 // 【注解】@AllArgsConstructor（Lombok）：提供全参构造器以支撑 @Builder 内部 build() 调用，并方便测试直接构造对照对象。
 @AllArgsConstructor

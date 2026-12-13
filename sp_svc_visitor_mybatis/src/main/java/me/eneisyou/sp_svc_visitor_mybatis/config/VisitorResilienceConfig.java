@@ -22,13 +22,13 @@ import org.springframework.scheduling.annotation.EnableAsync;
 ///   开启 Java 25 虚拟线程后，Tomcat 可轻松接住数万级并发 HTTP 请求，但底层 PostgreSQL 与 HikariCP 连接池容量依然有限；
 ///   如果忘记在这里启用 `@EnableResilientMethods`，业务方法上的 `@ConcurrencyLimit(20)` 会变成无效摆设，高并发写流量会直接挤爆数据库连接池。
 // 【注解】@Configuration（Spring Framework）：声明本类为 Spring 配置类，集中管理异步与并发保护开关，让主启动类保持干净。
-// 【规则级别】[工程规范] 将全局横切特性开关放进独立配置类，有助于控制测试上下文加载范围。
+// 【规则级别】《工程规范》 将全局横切特性开关放进独立配置类，有助于控制测试上下文加载范围。
 @Configuration
 // 【注解】@EnableAsync（Spring Framework）：开启 @Async 异步方法动态代理，让事务提交后的事件通知在后台线程异步运行，不拖慢 HTTP 接口响应。
 // 【作用与原理】因为 application.yaml 开启了 spring.threads.virtual.enabled=true，Spring Boot 4 会自动把默认异步执行器切换为 Java 25 虚拟线程。
 @EnableAsync
 // 【注解】@EnableResilientMethods（Spring Framework 7 原生注解）：开启内置韧性方法拦截器，使 @ConcurrencyLimit 与 @Retryable 注解真正生效。
-// 【规则级别】[框架强制] 仅在方法上标注 @ConcurrencyLimit 不会自动生效，必须在配置类上开启 @EnableResilientMethods 才会注册对应的拦截代理。
+// 【规则级别】《框架强制》 仅在方法上标注 @ConcurrencyLimit 不会自动生效，必须在配置类上开启 @EnableResilientMethods 才会注册对应的拦截代理。
 @EnableResilientMethods
 public class VisitorResilienceConfig {
 }

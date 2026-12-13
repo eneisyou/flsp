@@ -32,12 +32,12 @@ import java.util.List;
 ///   并不依赖 JPA：在 `sp_svc_visitor_jpa` 里由 `JpaTransactionManager` 执行，在本模块里由轻量的 `DataSourceTransactionManager` 执行，
 ///   两者的事务挂起、新借连接与独立提交效果完全一致。
 /// - 【避坑提醒】
-///   【规则级别】`[框架强制]` 绝对不能把 `recordAudit` 方法直接写回 `VisitorService` 内部并通过 `this.recordAudit(...)` 调用！
+///   【规则级别】《框架强制》 绝对不能把 `recordAudit` 方法直接写回 `VisitorService` 内部并通过 `this.recordAudit(...)` 调用！
 ///   同类内部直接调用会绕过 Spring 生成的事务代理对象，导致 `REQUIRES_NEW` 彻底失效，审计记录会跟着外层事务一起回滚消失。
 // 【注解】@Slf4j（Lombok）：编译期自动生成 private static final Logger log，用于打印独立子事务审计写入后的主键、追踪编号与当前线程。
 @Slf4j
 // 【注解】@Component（Spring Framework）：将本类注册为独立于 VisitorService 的 Spring 单例 Bean，确保跨 Bean 调用必定经过事务代理。
-// 【规则级别】[框架强制] 独立子事务方法拆入单独 Bean，是防止同类自调用导致 @Transactional 失效的标准做法。
+// 【规则级别】《框架强制》 独立子事务方法拆入单独 Bean，是防止同类自调用导致 @Transactional 失效的标准做法。
 @Component
 // 【注解】@RequiredArgsConstructor（Lombok）：为下方的 final 字段 auditLogMapper 自动生成单参构造器，供 Spring 启动时执行构造器注入。
 @RequiredArgsConstructor
@@ -94,7 +94,7 @@ public class VisitorAuditManager {
 
     /// 【作用与原理】按全链路追踪编号倒序查询已提交的审计流水，供运维排查或自动化测试核验独立子事务留存证据。
     // 【注解】@Transactional(readOnly = true)（Spring 事务注解）：标记为只读事务，向 JDBC 连接与读写分离代理传递只读提示。
-    // 【规则级别】[工程规范] 纯查询方法统一声明只读事务，使读写边界一目了然。
+    // 【规则级别】《工程规范》 纯查询方法统一声明只读事务，使读写边界一目了然。
     @Transactional(readOnly = true)
     public List<VisitorAuditLogEntity> findByTraceId(String traceId) {
         return auditLogMapper.findByTraceIdOrderByCreatedAtDescIdDesc(traceId);

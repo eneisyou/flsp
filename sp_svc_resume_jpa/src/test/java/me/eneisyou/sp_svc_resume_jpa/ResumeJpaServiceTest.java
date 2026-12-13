@@ -46,7 +46,7 @@ class ResumeJpaServiceTest {
     // 【注解】@Autowired（来自 Spring Framework）：按类型把容器里被事务代理和审计切面包裹的 `ResumeJpaService` Bean 注入测试类字段。
     // 【依赖来源】`ResumeJpaService` 定义在 `sp_svc_resume_jpa/.../service/ResumeJpaService.java`，
     //   类上标注 `@Service`，由 `@SpringBootTest` 触发组件扫描并完成构造器注入（6 个底层依赖）后注册进测试容器。
-    // 【规则级别】[工程规范] 生产代码推荐构造器注入，JUnit 5 测试类由测试框架无参实例化，允许直接使用字段 `@Autowired`。
+    // 【规则级别】《工程规范》 生产代码推荐构造器注入，JUnit 5 测试类由测试框架无参实例化，允许直接使用字段 `@Autowired`。
     @Autowired
     private ResumeJpaService resumeService;
 

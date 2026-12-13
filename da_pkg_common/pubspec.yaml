@@ -4,7 +4,7 @@
 # - 所属层级：前端 Data 层（数据层），专门提供数据模型（model/）、远程 HTTP 请求（client/）、
 #   本地演示数据（local/）以及数据仓储（repository/）。
 # - 为什么绝不能在这里依赖 Flutter？
-#   【规则级别】[架构取舍] 本包刻意不引入 `flutter: sdk: flutter`，保持 100% 纯 Dart。
+#   【规则级别】《架构取舍》 本包刻意不引入 `flutter: sdk: flutter`，保持 100% 纯 Dart。
 #   这样做有两个明显好处：第一，不管将来增加手机 App、桌面端还是命令行工具，都可以直接复用本包；
 #   第二，执行 `dart test` 时不需要启动笨重的 Flutter 图形引擎，几百毫秒就能跑完全部单元测试。
 # - 【调用链路】
@@ -19,18 +19,18 @@ name: da_pkg_common
 description: Pure Dart data models, REST client, local fallback data, and repositories for flsp (zero Flutter dependency).
 version: 0.1.0
 # 【作用与原理】明确声明本包不发布到公开的 pub.dev 仓库，防止误执行发布命令把内部学习项目传到公网。
-# 【规则级别】[工程规范] 私有项目或学习用多包仓库都应当显式写上 `publish_to: none`。
+# 【规则级别】《工程规范》 私有项目或学习用多包仓库都应当显式写上 `publish_to: none`。
 publish_to: none
 
 environment:
   # 【作用与原理】要求本机 Dart SDK 至少为 3.14.0，才能正常使用 Dart 3 的 Record 并发等待、
   # 空安全集合语法以及根目录 Pub Workspaces 功能。
-  # 【规则级别】[框架强制] 所有子包的 sdk 版本范围必须与根目录 pubspec.yaml 保持兼容。
+  # 【规则级别】《框架强制》 所有子包的 sdk 版本范围必须与根目录 pubspec.yaml 保持兼容。
   sdk: ^3.14.0
 
 # 【作用与原理】声明本包加入根目录 pubspec.yaml 的 Dart Pub Workspaces 工作区。
 # 加入后，整个前端 5 个包共用根目录同一份 pubspec.lock，避免不同子包解析出互相冲突的依赖版本。
-# 【规则级别】[框架强制] 必须与根目录 pubspec.yaml 的 `workspace:` 列表同时配置才会生效。
+# 【规则级别】《框架强制》 必须与根目录 pubspec.yaml 的 `workspace:` 列表同时配置才会生效。
 # 【避坑提醒】本仓库长期坚持 Monorepo 工作区协同；若将来在工作区之外单独拷出本包做独立测试或复用，需移除这一行，否则执行 pub get 会报找不到父工作区。
 resolution: workspace
 

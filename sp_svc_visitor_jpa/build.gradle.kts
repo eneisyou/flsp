@@ -28,7 +28,7 @@ dependencies {
     // 【作用与原理】引入 Jakarta 参数校验引擎，让请求体 DTO 上的 `@NotBlank`、`@Size` 以及控制器上的 `@Valid` 真正生效。
     implementation(libs.spring.boot.starter.validation)
     // 【作用与原理】引入 AspectJ 切面支持，用来激活公共库 `sp_lib_config` 里的 `@AuditLog` 审计环绕拦截器。
-    // 【规则级别】[框架强制] 如果缺少 AspectJ 依赖，`@AuditLog` 切面将无法创建代理拦截目标方法。
+    // 【规则级别】《框架强制》 如果缺少 AspectJ 依赖，`@AuditLog` 切面将无法创建代理拦截目标方法。
     implementation(libs.spring.boot.starter.aspectj)
 
     // ==========================================================================
@@ -37,7 +37,7 @@ dependencies {
     // 【作用与原理】引入 Spring Data JPA 与 Hibernate ORM，负责把 PostgreSQL `visitor` 模式下的三张业务表映射为实体对象并管理数据库事务。
     implementation(libs.spring.boot.starter.data.jpa)
     // 【作用与原理】引入 Liquibase 数据库版本迁移引擎，服务启动时按主清单顺序建表、建索引并写入开发环境示例数据。
-    // 【规则级别】[工程规范] 所有建表和改表语句统一由 Liquibase 管理，严禁依赖 Hibernate 自动修改生产表结构。
+    // 【规则级别】《工程规范》 所有建表和改表语句统一由 Liquibase 管理，严禁依赖 Hibernate 自动修改生产表结构。
     implementation(libs.spring.boot.starter.liquibase)
 
     // ==========================================================================

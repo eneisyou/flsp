@@ -42,7 +42,7 @@ import org.springframework.boot.gradle.tasks.bundling.BootBuildImage
 //   用于把 10 个子模块的覆盖率合并输出为一份总报告。
 // 【避坑提醒】Gradle 9 严禁对内置核心插件（如 `java-library`、`jacoco`、`jvm-test-suite`）写 `apply false`，
 //   因此内置插件留在下方 `subprojects` 里用 `apply(plugin = ...)` 按需开启。
-// 【规则级别】[框架强制] Gradle 9 插件声明规则。
+// 【规则级别】《框架强制》 Gradle 9 插件声明规则。
 plugins {
     id("jacoco-report-aggregation")
     alias(libs.plugins.spring.boot) apply false
@@ -97,7 +97,7 @@ val jacocoExcludedPatterns = listOf(
 // ==============================================================================
 subprojects {
     // 【作用与原理】给所有后端子模块开启 `java-library`、`jacoco`、`spotless` 与 `spotbugs` 四个基础工程插件。
-    // 【规则级别】[工程规范] Java 多模块项目统一启用 `java-library` 以区分 `api(...)` 对外契约与 `implementation(...)` 内部实现。
+    // 【规则级别】《工程规范》 Java 多模块项目统一启用 `java-library` 以区分 `api(...)` 对外契约与 `implementation(...)` 内部实现。
     apply(plugin = "java-library")
     apply(plugin = "jacoco")
     apply(plugin = "com.diffplug.spotless")
@@ -122,14 +122,14 @@ subprojects {
 
         // 【作用与原理】全后端统一配置 Lombok（仅在编译阶段生成 `@Slf4j`、`@Getter`、`@RequiredArgsConstructor` 等代码）：
         //   `compileOnly` 保证最终运行时不会把 Lombok Jar 打进产物，`annotationProcessor` 让 `javac` 在编译时执行代码生成。
-        // 【规则级别】[框架强制] Gradle 中配置 Lombok 必须写齐下面 4 行。
+        // 【规则级别】《框架强制》 Gradle 中配置 Lombok 必须写齐下面 4 行。
         "compileOnly"(rootProject.libs.lombok)
         "annotationProcessor"(rootProject.libs.lombok)
         "testCompileOnly"(rootProject.libs.lombok)
         "testAnnotationProcessor"(rootProject.libs.lombok)
 
         // 【避坑提醒】Gradle 9 要求显式声明 `junit-platform-launcher`，如果漏掉这一行，运行 `./gradlew test` 会报找不到测试启动器。
-        // 【规则级别】[框架强制] Gradle 9 运行 JUnit 5 必填项。
+        // 【规则级别】《框架强制》 Gradle 9 运行 JUnit 5 必填项。
         "testRuntimeOnly"(rootProject.libs.junit.platform.launcher)
     }
 
@@ -138,7 +138,7 @@ subprojects {
         // 【避坑提醒】开启 `-parameters` 后，编译器会把方法参数的原始名字（如 `slug`、`id`、`keyword`）保留进 `.class` 字节码！
         //   Spring Framework 6.1+ / Spring Boot 4 已彻底移除“靠调试信息猜参数名”的旧做法；
         //   如果漏掉 `-parameters`，凡是没写明名字的 `@PathVariable`、`@RequestParam`、MyBatis 参数或 Spring AI `@ToolParam` 都会在运行时直接报错！
-        // 【规则级别】[框架强制] Spring Boot 4 后端项目必须开启 `-parameters`。
+        // 【规则级别】《框架强制》 Spring Boot 4 后端项目必须开启 `-parameters`。
         options.compilerArgs.add("-parameters")
     }
 
@@ -245,7 +245,7 @@ subprojects {
         )
         violationRules {
             rule {
-                // 【规则级别】[工程规范] 兜底防线：排除纯 DTO/实体/启动类后，业务代码行覆盖率不得低于 50%
+                // 【规则级别】《工程规范》 兜底防线：排除纯 DTO/实体/启动类后，业务代码行覆盖率不得低于 50%
                 limit {
                     counter = "LINE"
                     value = "COVEREDRATIO"

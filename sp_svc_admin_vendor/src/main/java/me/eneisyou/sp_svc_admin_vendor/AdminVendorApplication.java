@@ -18,7 +18,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 ///   本模块与兄弟模块 `sp_svc_admin_vanilla`（默认端口 8184）实现完全相同的后台业务能力，方便开发者对照学习「Tailwind + HTMX + Alpine 本地静态文件」与「纯原生 CSS + 原生 ES JS」两种服务端渲染路线。
 // 【注解】@SpringBootApplication（来自 Spring Boot）：顶层组合启动注解（等价于 @SpringBootConfiguration + @EnableAutoConfiguration + @ComponentScan），
 //   告诉 Spring 从 me.eneisyou.sp_svc_admin_vendor 根包开始扫描全部控制器、服务和配置类，并自动装配内嵌 Tomcat、Thymeleaf 模板引擎和 Spring Security 7。
-// 【规则级别】[工程规范] 为了让启动类保持简洁，@EnableWebSecurity 与 @EnableResilientMethods 分别放在各自独立的配置类中声明，避免启动类堆满注解。
+// 【规则级别】《工程规范》 为了让启动类保持简洁，@EnableWebSecurity 与 @EnableResilientMethods 分别放在各自独立的配置类中声明，避免启动类堆满注解。
 @SpringBootApplication
 public class AdminVendorApplication {
 

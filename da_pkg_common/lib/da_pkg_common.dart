@@ -7,7 +7,7 @@
 //   我们在本文件里统一使用 `export` 把需要公开的类重新暴露出去，这样其他包只需要写一行
 //   `import 'package:da_pkg_common/da_pkg_common.dart';` 就能拿到全部公开模型、客户端和仓储类，
 //   以后就算调整 `lib/src/` 里的内部目录结构，也不会把外部包的 import 路径全部弄坏。
-// - 【规则级别】[工程规范] 外部包只应导入本文件，不要直接写 `package:da_pkg_common/src/...`。
+// - 【规则级别】《工程规范》 外部包只应导入本文件，不要直接写 `package:da_pkg_common/src/...`。
 // - 【调用链路】
 //   * 下游消费方：共享界面包 `fl_pkg_widget`（只用其中的数据模型）、以及
 //     `fl_app_client_bloc`、`fl_app_client_cubit`、`fl_app_client_riverpod`（使用模型、客户端和三大仓储）。

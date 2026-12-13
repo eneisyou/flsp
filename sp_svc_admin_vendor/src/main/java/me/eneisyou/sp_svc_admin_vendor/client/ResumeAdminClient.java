@@ -66,7 +66,7 @@ public interface ResumeAdminClient {
     ApiResponse<List<ProjectDto>> listProjects();
 
     /// 【作用与原理】向简历服务发送 `POST /api/v1/resume/projects`，新增一条作品集项目记录。
-    /// 【规则级别】`[工程规范]` 新建项目属于非幂等写操作，不放在 `@Retryable` 网关中自动重试，防止网络超时时重复插入两条相同记录。
+    /// 【规则级别】《工程规范》 新建项目属于非幂等写操作，不放在 `@Retryable` 网关中自动重试，防止网络超时时重复插入两条相同记录。
     // 【注解】@PostExchange（来自 Spring Framework）：声明该方法发送 HTTP POST 请求到 "/api/v1/resume/projects"。
     @PostExchange("/projects")
     ApiResponse<ProjectDto> createProject(

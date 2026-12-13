@@ -79,7 +79,7 @@ public class TwinKnowledgeService {
     }
 
     /// 【作用与原理】断路器触发降级时的兜底方法：优先返回内存中保存的最近一次实时简历，若从未拉取成功过则返回内置静态档案。
-    /// 【规则级别】`[框架强制]` 降级方法必须与原方法位于同一个类、返回值类型相同，并在末尾多加一个 [Throwable] 参数，
+    /// 【规则级别】《框架强制》 降级方法必须与原方法位于同一个类、返回值类型相同，并在末尾多加一个 [Throwable] 参数，
     /// 这样才能同时接住远程网络异常和断路器跳闸后抛出的 `CallNotPermittedException`。
     public KnowledgeSnapshot fallbackResumeBundle(Throwable cause) {
         log.warn("[TwinKnowledge][R4J][CircuitBreaker] 下游简历服务不可用或断路器已跳闸，自动切换两级优雅降级 cause={}",

@@ -37,7 +37,7 @@ import 'package:injectable/injectable.dart';
 
 import '../../../domain/usecases/ask_digital_twin_use_case.dart';
 
-// 【规则级别】[框架强制] 严禁手动编辑下面这行引入的自动生成文件；增删状态字段后需运行 `dart run build_runner build`。
+// 【规则级别】《框架强制》 严禁手动编辑下面这行引入的自动生成文件；增删状态字段后需运行 `dart run build_runner build`。
 part 'twin_chat_cubit.freezed.dart';
 
 // 【分区】AI 数字分身对话不可变状态定义

@@ -28,7 +28,7 @@ public final class VisitorTraceContext {
     // =========================================================================
 
     /// 【作用与原理】声明全局唯一的 [ScopedValue] 访问钥匙，用于在单次请求作用域内存放当前链路追踪编号。
-    /// 【规则级别】`[框架强制]` 按照 Java 25 官方用法，`ScopedValue` 实例本身不包含业务值，只作为强类型键，
+    /// 【规则级别】《框架强制》 按照 Java 25 官方用法，`ScopedValue` 实例本身不包含业务值，只作为强类型键，
     /// 必须声明为 `public static final` 常量供全服务共享访问。
     public static final ScopedValue<String> TRACE_ID = ScopedValue.newInstance();
 

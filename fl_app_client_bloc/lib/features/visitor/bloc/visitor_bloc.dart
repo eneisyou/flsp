@@ -37,7 +37,7 @@ import 'package:injectable/injectable.dart';
 import '../../../domain/usecases/submit_visitor_inquiry_use_case.dart';
 import '../../../domain/usecases/toggle_project_like_use_case.dart';
 
-// 【规则级别】[框架强制] 引入 Freezed 自动生成文件，绝不能手工编辑 `visitor_bloc.freezed.dart`。
+// 【规则级别】《框架强制》 引入 Freezed 自动生成文件，绝不能手工编辑 `visitor_bloc.freezed.dart`。
 part 'visitor_bloc.freezed.dart';
 
 // 【分区】一、输入事件密封联合类

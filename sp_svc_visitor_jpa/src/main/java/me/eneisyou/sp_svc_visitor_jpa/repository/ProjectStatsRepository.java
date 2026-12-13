@@ -42,7 +42,7 @@ public interface ProjectStatsRepository extends JpaRepository<ProjectStatsEntity
     // 【注解】@Modifying(clearAutomatically = true)（来自 Spring Data JPA）：
     //   声明下方 `@Query` 是数据修改语句而非查询语句，并在更新执行完毕后自动清空 Hibernate 一级缓存，
     //   确保同一事务后续再调用 `findByProjectSlug` 时会重新查数据库拿到加一后的最新数值。
-    // 【规则级别】[框架强制] 使用 `@Query` 执行 UPDATE/DELETE 时必须配合 `@Modifying`，且调用方必须处于活动事务中。
+    // 【规则级别】《框架强制》 使用 `@Query` 执行 UPDATE/DELETE 时必须配合 `@Modifying`，且调用方必须处于活动事务中。
     @Modifying(clearAutomatically = true)
     // 【注解】@Query（来自 Spring Data JPA）：手写 JPQL 原子递增语句，将加一运算直接交给数据库行锁执行，彻底杜绝并发丢赞。
     @Query("UPDATE ProjectStatsEntity p SET p.likeCount = p.likeCount + 1, p.updatedAt = :now WHERE p.projectSlug = :slug")

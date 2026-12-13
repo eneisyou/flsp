@@ -104,7 +104,7 @@ final class ResumeOverviewResult {
 
 /// 加载并整理首屏简历总览数据的业务用例。
 ///
-/// 【规则级别】[工程规范] 用例类只依赖仓储接口与领域数据模型，不依赖 Flutter 界面库和状态管理库，
+/// 【规则级别】《工程规范》 用例类只依赖仓储接口与领域数据模型，不依赖 Flutter 界面库和状态管理库，
 /// 这样可以保持业务逻辑独立、清晰且易于复用。
 // 【注解】@injectable（来自 `package:injectable`）：告诉 `injectable_generator` 在
 //   `lib/di/injection.config.dart` 中自动注册本类的工厂方法，并在创建 `ResumeBloc` 时自动注入。

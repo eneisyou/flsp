@@ -30,7 +30,7 @@ import lombok.ToString;
 // 【注解】@Setter（来自 Lombok）：编译期自动生成所有字段的 setter 方法，供 Hibernate 反射赋值和业务层更新使用。
 @Setter
 // 【注解】@EqualsAndHashCode(onlyExplicitlyIncluded = true)（来自 Lombok）：仅依据下方标记了 `@EqualsAndHashCode.Include` 的主键 `id` 判断实体相等性。
-// 【规则级别】[工程规范] JPA 实体不得对全部业务字段生成 `equals`/`hashCode`。
+// 【规则级别】《工程规范》 JPA 实体不得对全部业务字段生成 `equals`/`hashCode`。
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
 // 【注解】@ToString（来自 Lombok）：自动生成可读的字段文本描述，方便测试失败或日志排查时直接查看履历内容。
 @ToString

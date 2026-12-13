@@ -49,7 +49,7 @@ import java.util.List;
 @RequestMapping("/api/v1/visitor")
 // 【注解】@RequiredArgsConstructor（来自 Lombok）：在编译期自动生成包含 `final` 字段 `visitorService` 的构造方法，
 //   Spring 容器发现本类只有一个构造方法时会自动执行构造器注入，无需额外贴 `@Autowired`。
-// 【规则级别】[工程规范] 生产代码统一使用构造器注入代替字段注入，保证依赖不可变且易于编写单元测试。
+// 【规则级别】《工程规范》 生产代码统一使用构造器注入代替字段注入，保证依赖不可变且易于编写单元测试。
 @RequiredArgsConstructor
 // 【注解】@Tag（来自 SpringDoc OpenAPI 3）：在 Swagger UI（`http://localhost:8082/swagger-ui.html`）中将这 8 个接口归入同一个分组，
 //   并清晰标明当前是纯 Spring Data JPA 实现。
@@ -118,7 +118,7 @@ public class VisitorController {
     /// 【作用与原理】审核通过指定主键的访客留言，将其 `approved` 状态更新为 `true` 使其在前台公开展示。
     /// 如果指定主键不存在，业务层会抛出 404 `BusinessException` 并由全局异常处理器转为标准 404 JSON。
     // 【注解】@PatchMapping("/messages/{id}/approve")（来自 Spring MVC）：将 HTTP `PATCH` 局部更新请求映射到本方法。
-    // 【规则级别】[工程规范] 这里只修改 `approved` 单个布尔状态位，不覆盖整条留言正文，因此采用 `PATCH` 比全量替换的 `PUT` 更贴切。
+    // 【规则级别】《工程规范》 这里只修改 `approved` 单个布尔状态位，不覆盖整条留言正文，因此采用 `PATCH` 比全量替换的 `PUT` 更贴切。
     @PatchMapping("/messages/{id}/approve")
     // 【注解】@Operation（来自 SpringDoc OpenAPI 3）：说明本接口用于将待审核留言审核放行。
     @Operation(summary = "审核通过指定留言")

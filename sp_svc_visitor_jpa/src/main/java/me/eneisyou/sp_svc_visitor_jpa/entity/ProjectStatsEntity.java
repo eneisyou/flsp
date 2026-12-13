@@ -35,7 +35,7 @@ import java.time.Instant;
 @Setter
 // 【注解】@EqualsAndHashCode(onlyExplicitlyIncluded = true)（来自 Lombok）：强制只将标有 `@EqualsAndHashCode.Include` 的主键 `id`
 //   纳入相等性与哈希计算，确保即使计数列高频变化，实体在内存集合中的哈希身份依然稳定。
-// 【规则级别】[工程规范] 所有 JPA 实体必须拆开使用精细可控的 Lombok 注解，禁止直接贴 `@Data`。
+// 【规则级别】《工程规范》 所有 JPA 实体必须拆开使用精细可控的 Lombok 注解，禁止直接贴 `@Data`。
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
 // 【注解】@ToString（来自 Lombok）：自动生成可读字符串便于日志排查；本实体不含访客隐私信息，因此可以安全输出全部字段。
 @ToString

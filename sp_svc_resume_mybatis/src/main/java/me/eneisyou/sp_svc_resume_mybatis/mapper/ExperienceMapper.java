@@ -27,7 +27,7 @@ import java.util.Optional;
 ///   对应 `sp_svc_resume_jpa` 中的 `ExperienceRepository`，两者的排序条件均为 `display_order ASC, id ASC`，
 ///   保证首屏接口 `GET /api/v1/resume/bundle` 返回的时间线顺序完全一致。
 // 【注解】@Mapper（MyBatis 核心注解）：标记本接口需要由 MyBatis 自动配置通过 `MapperFactoryBean` 创建 JDK 动态代理 Bean 并注册进 Spring 容器。
-// 【规则级别】[框架强制] 在未使用全局 `@MapperScan` 时，每个 Mapper 接口都必须贴上 `@Mapper`，否则无法被注入到 Service。
+// 【规则级别】《框架强制》 在未使用全局 `@MapperScan` 时，每个 Mapper 接口都必须贴上 `@Mapper`，否则无法被注入到 Service。
 @Mapper
 public interface ExperienceMapper {
 

@@ -6,7 +6,7 @@
 //   本模块专门存放全部后端微服务共用的纯 Java 数据模型（`ResumeContracts`、`ApiResponse`、`PageQuery`）、
 //   标准错误码与业务异常（`ErrorCode`、`BusinessException`）以及操作审计注解（`@AuditLog`）。
 //   它本身只引入最轻量的注解规范包，不引入任何 Spring 依赖，也不引入数据库或网络实现库。
-// - 【规则级别】[架构取舍] 严禁在本模块引入 `org.springframework.*`，确保这组数据模型和异常类
+// - 【规则级别】《架构取舍》 严禁在本模块引入 `org.springframework.*`，确保这组数据模型和异常类
 //   可以零负担地被任何普通 Java 程序、定时批处理任务或测试工具直接复用。
 // - 【对比学习】本模块与前端纯 Dart 共享包 `da_pkg_common`（不依赖 Flutter 界面框架）采用了完全相同的分层思路。
 // - 【调用链路】
@@ -24,7 +24,7 @@ dependencies {
     //   直接贴了 `@JsonProperty`、`@JsonInclude`、`@JsonFormat` 和 `@Min`/`@Max` 等注解。
     //   当下游微服务编译自己的代码并引用本模块的类时，编译器也需要看懂这些注解的类型定义；
     //   `api`（由根目录 `build.gradle.kts` 统一启用的 `java-library` 插件提供）会把它们自动传递给所有下游模块的编译期类路径。
-    // 【规则级别】[工程规范] 只要公共库对外公开的类、接口或方法签名里出现了第三方库的类型或注解，就应该用 `api` 声明。
+    // 【规则级别】《工程规范》 只要公共库对外公开的类、接口或方法签名里出现了第三方库的类型或注解，就应该用 `api` 声明。
     // 1. Jackson 注解定义包（仅包含注解本身，不包含序列化引擎）：用于 `ApiResponse` 与 `ResumeContracts` 声明 JSON 字段名与日期格式。
     api(libs.jackson.annotations)
     // 2. Jakarta 参数校验规范注解包（仅包含 `@Min`/`@Max` 等注解，不包含校验引擎实现）：用于 `PageQuery` 声明分页边界规则。

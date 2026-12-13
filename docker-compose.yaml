@@ -1,16 +1,23 @@
 # ==============================================================================
-# 【文件定位】本地开发中间件容器配置文件（docker-compose.yaml）
+# 【文件定位】按需本地联调与演示用中间件编排文件（docker-compose.yaml）
 # ------------------------------------------------------------------------------
-# - 所属层级：仓库根目录 -> 本地基础设施运行环境配置。
+# - 所属层级：仓库根目录 -> 本地按需基础设施编排配置（非 CI/CD 依赖、非自动化单测/集成测试依赖）。
+# - 【使用边界与存在意义（先分清什么时候用不到、什么时候才用它）】
+#   1. **以下场景完全不需要本文件**：
+#      * 日常 `git push` 触发的 GitHub Actions CI/CD（`ci.yaml` 用 Testcontainers 自启容器，`cd.yaml` 直接用 `docker run` 自建临时容器）；
+#      * AGY（Antigravity）完成代码任务后在本地跑的自动化校验（`./gradlew test` 用内存 H2、`./gradlew integrationTest` 用 Testcontainers 自动起停、`flutter test` 零 Docker）。
+#   2. **本文件专用于以下 2 个按需场景**：
+#      * **AGY 任务后本机实机预览/联调测试**：当 AGY 改动界面或全栈交互，需要在本机真正启动 `bootRun` 后端进程并用浏览器打开 `localhost:8084` / Flutter 网页截图验收时，
+#        用 `docker compose up -d` 一键拉起 `localhost:5432`（PostgreSQL 17）与 `localhost:6379`（Redis 7），免去每次手工拼 `docker run` 参数；
+#      * **外部读者 / 面试官快速体验**：克隆本“代码即教材”仓库后，照着 `README.md` 一条命令即可拉起与生产一致的本地数据库和缓存。
 # - 【作用与原理】
-#   在仓库根目录执行 `docker compose up -d`（`-d` 表示在后台运行，不占住终端窗口），
-#   Docker 会按本文件同时拉起本地开发与全栈联调所需的 2 个核心中间件容器：
+#   在仓库根目录执行 `docker compose up -d`（`-d` 表示后台运行），自动拉起 2 个核心中间件容器：
 #   1. PostgreSQL 17 关系型数据库（给简历双服务和访客双服务存表数据）；
 #   2. Redis 7 内存存储（给简历缓存、数字分身会话、后台登录态使用）。
 #   跨微服务异步事件采用双云 Serverless 友好的 CloudEvents HTTP Push 模式
 #   （本地默认 `MESSAGING_PROVIDER=local` 零中间件即可运行，云端分别切换为 GCP Pub/Sub Push 与阿里云 EventBridge），
 #   因此无需再维护厚重的常驻消息代理容器。
-# - 【规则级别】[架构取舍] 服务名、库名、账号与数据卷名刻意不含仓库名 `flsp`，便于跨项目复用。
+# - 【规则级别】《架构取舍》 服务名、库名、账号与数据卷名刻意不含仓库名 `flsp`，便于跨项目复用。
 # - 【调用链路】
 #   * 首次初始化空数据库卷时，PostgreSQL 会自动执行挂载进去的 `docker/postgres/init-schemas.sql`，建好独立命名空间；
 #   * 端口（5432 / 6379）、库名（eneisyou_db）与账号密码与全部微服务 `application.yaml` 的本地默认值完全一致。

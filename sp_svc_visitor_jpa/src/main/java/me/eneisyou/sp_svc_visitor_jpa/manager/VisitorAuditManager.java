@@ -34,7 +34,7 @@ import java.util.List;
 // 【注解】@Slf4j（来自 Lombok）：编译期自动生成 `private static final Logger log`，用于记录独立子事务提交后的主键、追踪编号与当前虚拟线程。
 @Slf4j
 // 【注解】@Component（来自 Spring Framework）：将本类注册为独立于 `VisitorService` 的 Spring 单例 Bean。
-// 【规则级别】[框架强制] 只有作为独立的 Spring Bean 被其他 Bean 调用，Spring AOP 事务代理才能拦截进入并执行 `REQUIRES_NEW` 挂起与新建事务逻辑。
+// 【规则级别】《框架强制》 只有作为独立的 Spring Bean 被其他 Bean 调用，Spring AOP 事务代理才能拦截进入并执行 `REQUIRES_NEW` 挂起与新建事务逻辑。
 @Component
 // 【注解】@RequiredArgsConstructor（来自 Lombok）：为唯一的 `final` 字段 `auditLogRepository` 自动生成构造器，交给 Spring 完成构造器注入。
 @RequiredArgsConstructor

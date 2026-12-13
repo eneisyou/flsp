@@ -45,7 +45,7 @@ import java.util.List;
 // 【注解】@RestController（Spring MVC）：组合了 @Controller 与 @ResponseBody，表示所有处理方法的返回值都会直接序列化为 JSON 响应体。
 @RestController
 // 【注解】@RequestMapping("/api/v1/visitor")（Spring MVC）：为本类全部 8 个接口统一加上版本化路径前缀 /api/v1/visitor。
-// 【规则级别】[工程规范] 与 8082 端口的 JPA 版本保持路径完全一致，确保两套对照组可直接互换联调。
+// 【规则级别】《工程规范》 与 8082 端口的 JPA 版本保持路径完全一致，确保两套对照组可直接互换联调。
 @RequestMapping("/api/v1/visitor")
 // 【注解】@RequiredArgsConstructor（Lombok）：为下方的 final 字段 visitorService 生成构造器，由 Spring 自动完成构造器注入。
 @RequiredArgsConstructor

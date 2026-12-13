@@ -23,7 +23,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 ///   `DataSourceTransactionManager`、Liquibase 与 `sp_lib_config` 公共自动配置 -> 扫描并注册本包下全部业务组件与 `@Mapper` 代理 Bean。
 // 【注解】@SpringBootApplication（Spring Boot 组合启动注解，等价于 @SpringBootConfiguration + @EnableAutoConfiguration + @ComponentScan）：
 //   触发自动配置并扫描 me.eneisyou.sp_svc_visitor_mybatis 包及其子包下的所有控制器、服务、配置类与 MyBatis 映射器。
-// 【规则级别】[工程规范] 启动类保持简洁，不直接堆叠 @EnableAsync 和 @EnableResilientMethods，而是拆到 VisitorResilienceConfig 中，
+// 【规则级别】《工程规范》 启动类保持简洁，不直接堆叠 @EnableAsync 和 @EnableResilientMethods，而是拆到 VisitorResilienceConfig 中，
 //   避免局部切片测试误加载无关的后台代理组件。
 @SpringBootApplication
 public class VisitorMybatisApplication {

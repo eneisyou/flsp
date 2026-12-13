@@ -14,7 +14,7 @@ databaseChangeLog:
       id: 002-seed-dev-visitor-data
       author: eneisyou
       logicalFilePath: db/changelog/changes/002-seed-dev-visitor-data.yaml
-      # 【规则级别】[工程规范] 仅在 dev 上下文执行，生产环境传入 prod 时自动跳过。
+      # 【规则级别】《工程规范》 仅在 dev 上下文执行，生产环境传入 prod 时自动跳过。
       context: dev
       comment: 仅在 dev 环境写入示例访客留言与项目点赞统计
       changes:

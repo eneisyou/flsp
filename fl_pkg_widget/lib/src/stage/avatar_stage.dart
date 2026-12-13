@@ -36,7 +36,7 @@ import '../theme/flsp_theme.dart';
 /// 直接通过 `oldDelegate.state != state` 精准判断画面有没有变化，防止外层无关组件刷新时重复重绘整张高复杂度 Canvas。
 // 【注解】@immutable（来自 Flutter foundation / `package:meta`）：要求静态分析器检查本类全部字段均为 `final` 只读，
 //   确保帧渲染期间状态不会被中途修改，同时支持在编译期用 `const AvatarStageState(...)` 创建常量快照。
-// 【规则级别】[工程规范] 传给 `CustomPainter` 的状态快照应当完全不可变并实现值相等比较。
+// 【规则级别】《工程规范》 传给 `CustomPainter` 的状态快照应当完全不可变并实现值相等比较。
 @immutable
 // 用 Dart 3 的 `final class` 禁止外部继承本快照类，避免子类破坏 `==` 的对称性。
 final class AvatarStageState {
@@ -122,7 +122,7 @@ abstract interface class AvatarStageRenderer {
 /// 因为 `GestureDetector` 只处理点击、拖拽和缩放等手势，根本不暴露鼠标滚轮信号；
 /// 只有 `Listener.onPointerSignal` 能接收到浏览器发来的 `PointerScrollEvent` 并读取纵向滚轮增量 `scrollDelta.dy`。
 /// 内层再叠加 `MouseRegion(opaque: false)`，在不挡住按钮点击的前提下把鼠标位置换算到 `[-1.0, 1.0]`，驱动 3D 人物眼神跟随。
-/// 【规则级别】[框架强制] 在 Flutter Web / 桌面端监听鼠标滚轮增量必须使用 `Listener.onPointerSignal`。
+/// 【规则级别】《框架强制》 在 Flutter Web / 桌面端监听鼠标滚轮增量必须使用 `Listener.onPointerSignal`。
 class ScrollytellingViewport extends StatelessWidget {
   const ScrollytellingViewport({
     super.key,
@@ -1028,7 +1028,7 @@ class _StylizedAvatarStagePainter extends CustomPainter {
 /// 因为 MP4/WebM 视频依赖帧间压缩（关键帧与预测帧），向下正放能顺序解码，但一旦向上滚轮倒放或快速跳转，
 /// 解码器必须反复跳回前一个关键帧重新解码整段画面，容易出现明显掉帧和黑屏闪烁；
 /// 把导出的 `.webp` 图片提前解码为内存 `List<ui.Image>` 后，按进度直接按数组下标绘制，正放和倒放都能稳定保持 60fps。
-/// 【规则级别】[架构取舍] 当资产目录还没放入序列帧（`frames.isEmpty`）时，自动回退到 `fallback` 矢量引擎。
+/// 【规则级别】《架构取舍》 当资产目录还没放入序列帧（`frames.isEmpty`）时，自动回退到 `fallback` 矢量引擎。
 class FrameSequenceAvatarStage implements AvatarStageRenderer {
   const FrameSequenceAvatarStage({
     required this.frames,

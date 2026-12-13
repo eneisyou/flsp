@@ -25,7 +25,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 // 【注解】@SpringBootApplication（来自 Spring Boot）：组合了配置类声明、自动配置开关与组件扫描三项能力。
 // 【作用与原理】程序从下方 main 方法启动后，Spring 会以 `me.eneisyou.sp_svc_visitor_jpa` 为根包扫描所有控制器、业务层、
 //   管理器、仓储接口和事件组件，并按类路径下的自动配置清单依次装配虚拟线程版 Tomcat、Hibernate JPA、Liquibase 与双云事件适配器。
-// 【规则级别】[框架强制] Spring Boot 应用必须有一个标有 `@SpringBootApplication` 的启动引导类位于根包下。
+// 【规则级别】《框架强制》 Spring Boot 应用必须有一个标有 `@SpringBootApplication` 的启动引导类位于根包下。
 @SpringBootApplication
 public class VisitorJpaApplication {
 

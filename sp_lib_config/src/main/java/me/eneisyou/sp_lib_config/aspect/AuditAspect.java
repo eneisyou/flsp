@@ -27,7 +27,7 @@ import org.aspectj.lang.annotation.Aspect;
 // 【避坑提醒】服务端代码严禁使用 `System.out.println`，因为它带全局同步锁会拖慢高并发吞吐，而且无法分级别管理。
 @Slf4j
 // 【注解】@Aspect（来自 AspectJ）：告诉 Spring AOP 代理生成器，当前类是一个切面，里面包含切点规则和拦截逻辑。
-// 【规则级别】[框架强制] 使用本注解需要依赖 `spring-boot-starter-aspectj`（注意：Spring Boot 4 中官方已把旧名字 `spring-boot-starter-aop` 改名为 `spring-boot-starter-aspectj`）。
+// 【规则级别】《框架强制》 使用本注解需要依赖 `spring-boot-starter-aspectj`（注意：Spring Boot 4 中官方已把旧名字 `spring-boot-starter-aop` 改名为 `spring-boot-starter-aspectj`）。
 @Aspect
 public class AuditAspect {
 
@@ -47,7 +47,7 @@ public class AuditAspect {
     // 【注解】@Around("@annotation(auditLog)")（来自 AspectJ）：环绕通知注解，拦截所有方法上贴了 `@AuditLog` 的调用。
     // 【作用与原理】表达式括号里的名字 `auditLog` 和下面方法参数 `AuditLog auditLog` 的参数名完全一致，
     //   Spring AOP 会自动把目标方法上贴的那个 `@AuditLog` 注解实例直接传进参数里，省去手动写反射去读注解的麻烦。
-    // 【规则级别】[框架强制] 环绕通知必须接收 `ProceedingJoinPoint` 参数，并在内部调用 `joinPoint.proceed()` 放行原方法。
+    // 【规则级别】《框架强制》 环绕通知必须接收 `ProceedingJoinPoint` 参数，并在内部调用 `joinPoint.proceed()` 放行原方法。
     @Around("@annotation(auditLog)")
     public Object logExecution(ProceedingJoinPoint joinPoint, AuditLog auditLog) throws Throwable {
         // 必须使用单调递增的 System.nanoTime() 计算耗时；不能用 System.currentTimeMillis()，因为系统对时（NTP）可能造成时间回拨算出负数

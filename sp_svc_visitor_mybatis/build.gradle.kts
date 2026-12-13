@@ -49,7 +49,7 @@ dependencies {
     // 【分区】五、数据库 JDBC 驱动（生产用 PostgreSQL，测试用 H2 内存库）
     // ==========================================================================
 
-    // 【规则级别】[工程规范] 仅在运行期加载 PostgreSQL 驱动，防止业务代码在编译期误依赖厂商私有类。
+    // 【规则级别】《工程规范》 仅在运行期加载 PostgreSQL 驱动，防止业务代码在编译期误依赖厂商私有类。
     runtimeOnly(libs.postgresql)
     // 【作用与原理】仅在测试运行期加载 H2 内存库驱动，配合 application-test.yaml 的 PostgreSQL 兼容模式实现离线快速测试。
     testRuntimeOnly(libs.h2)

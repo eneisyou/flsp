@@ -13,14 +13,14 @@ import lombok.Getter;
 ///   1. Spring 的 `@Transactional` 声明式事务默认只在遇到 `RuntimeException` 或 `Error` 时自动回滚数据库修改，
 ///      如果继承受检异常，一旦忘记写 `rollbackFor` 就会导致数据只写了一半却意外提交；
 ///   2. 调用链上的每个方法都不用被迫在签名后面声明 `throws BusinessException`，代码更干净，也方便在 Lambda 表达式中使用。
-/// - 【规则级别】`[工程规范]` 在 Spring 后端项目中，自定义业务异常统一继承 `RuntimeException` 是通行做法。
+/// - 【规则级别】《工程规范》 在 Spring 后端项目中，自定义业务异常统一继承 `RuntimeException` 是通行做法。
 /// - 【调用链路】
 ///   - 抛出方：全部 8 个微服务中的业务服务层（如 `ResumeService`、`VisitorService`、`TwinChatService`）；
 ///   - 捕获方：`sp_lib_config/.../web/GlobalExceptionHandler#handleBusinessException` 自动拦截并转换成统一的 JSON 错误返回；
 ///   - 前端处理方：前端 `da_pkg_common/.../client/flsp_api_client.dart` 解析出对应的 `code` 和 `message` 并抛出 `ApiException`。
 // 【注解】@Getter（来自 Lombok）：在编译阶段自动为当前类的字段（这里只有 `code`）生成 `public int getCode()` 方法。
 // 【作用与原理】Lombok 通过 Java 编译期注解处理器直接把方法写进 `.class` 字节码文件，程序运行时没有任何反射开销。
-// 【规则级别】[工程规范] 异常对象创建后错误码不应再被中途篡改，因此这里只贴 `@Getter`，绝对不贴 `@Setter` 或 `@Data`。
+// 【规则级别】《工程规范》 异常对象创建后错误码不应再被中途篡改，因此这里只贴 `@Getter`，绝对不贴 `@Setter` 或 `@Data`。
 // 【调用链路】`sp_lib_config/.../web/GlobalExceptionHandler#handleBusinessException` 会调用 `ex.getCode()` 来决定返回哪个 HTTP 状态码。
 @Getter
 public class BusinessException extends RuntimeException {

@@ -26,7 +26,7 @@ import org.springframework.web.service.annotation.HttpExchange;
 public interface ResumeHttpClient {
 
     /// 【作用与原理】向简历微服务发送 `GET /api/v1/resume/bundle` 请求，并由 Jackson 3 自动把返回的 JSON 转为 `ApiResponse<ResumeBundleDto>`。
-    /// 【规则级别】`[架构取舍]` 这是一个幂等的只读查询请求，因此在调用它的 `TwinKnowledgeService#loadResumeBundle()` 上可以安全叠加自动重试。
+    /// 【规则级别】《架构取舍》 这是一个幂等的只读查询请求，因此在调用它的 `TwinKnowledgeService#loadResumeBundle()` 上可以安全叠加自动重试。
     // 【注解】@GetExchange("/bundle")（来自 Spring Framework 7）：声明该方法发送 HTTP GET 请求到 `/api/v1/resume/bundle`。
     @GetExchange("/bundle")
     ApiResponse<ResumeBundleDto> getBundle();

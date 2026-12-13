@@ -43,7 +43,7 @@ dependencies {
     // 【分区】数据库版本迁移、声明式缓存与在线接口文档
     // --------------------------------------------------------------------------
     // 【作用与原理】引入 Liquibase 数据库迁移起步依赖，应用启动时按 YAML 变更集自动建表、加列并校验脚本指纹。
-    // 【规则级别】[工程规范] 生产库表结构变更一律交给 Liquibase 管理，不允许 Hibernate 自动改表。
+    // 【规则级别】《工程规范》 生产库表结构变更一律交给 Liquibase 管理，不允许 Hibernate 自动改表。
     implementation(libs.spring.boot.starter.liquibase)
 
     // 【作用与原理】引入声明式缓存与 Redis 起步依赖，供 `ResumeCacheManager` 的 `@Cacheable`/`@CacheEvict`

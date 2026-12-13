@@ -32,7 +32,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../../providers/data_providers.dart';
 
-// 【规则级别】[框架强制] 引入 Freezed 生成的不可变状态实现文件与 Riverpod 生成的 Provider 文件，严禁手改。
+// 【规则级别】《框架强制》 引入 Freezed 生成的不可变状态实现文件与 Riverpod 生成的 Provider 文件，严禁手改。
 part 'twin_chat_provider.freezed.dart';
 part 'twin_chat_provider.g.dart';
 
@@ -41,7 +41,7 @@ part 'twin_chat_provider.g.dart';
 /// AI 数字分身多轮对话不可变状态快照。
 // 【注解】@freezed（来自 `package:freezed_annotation`）：自动生成不可变实现类 `_TwinChatState`、
 //   值相等判断和 `copyWith`，让 `twinChatProvider.select((s) => s.isThinking)` 准确识别单字段变化。
-// 【规则级别】[框架强制] Freezed 3 规定单个构造器的不可变类需写作 `abstract class 类名 with _$类名`。
+// 【规则级别】《框架强制》 Freezed 3 规定单个构造器的不可变类需写作 `abstract class 类名 with _$类名`。
 @freezed
 abstract class TwinChatState with _$TwinChatState {
   /// 创建一个带有安全默认值的数字分身对话状态快照。

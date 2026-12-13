@@ -106,7 +106,7 @@ class AskDigitalTwinUseCase {
 
   /// 清理用户输入并生成一条右侧用户提问气泡；如果输入去掉空格后为空，则返回 `null` 表示无需发送。
   ///
-  /// 【规则级别】[工程规范] 允许可选传入 `now` 时间戳，这样在单元测试里就能精确断言气泡的编号和时间，
+  /// 【规则级别】《工程规范》 允许可选传入 `now` 时间戳，这样在单元测试里就能精确断言气泡的编号和时间，
   /// 不受当前系统时钟波动影响。
   TwinChatEntry? buildUserEntry(String rawQuestion, {DateTime? now}) {
     final trimmed = rawQuestion.trim();

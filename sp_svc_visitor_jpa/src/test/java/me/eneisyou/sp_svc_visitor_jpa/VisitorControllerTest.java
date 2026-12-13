@@ -41,7 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class VisitorControllerTest {
 
     // 【注解】@Autowired（来自 Spring Framework）：从测试容器按类型注入由 `@AutoConfigureMockMvc` 自动创建的 `MockMvc` 实例。
-    // 【规则级别】[工程规范] 生产代码坚持构造器注入，而 JUnit 5 测试类允许使用字段注入以简化测试代码结构。
+    // 【规则级别】《工程规范》 生产代码坚持构造器注入，而 JUnit 5 测试类允许使用字段注入以简化测试代码结构。
     @Autowired
     private MockMvc mockMvc;
 

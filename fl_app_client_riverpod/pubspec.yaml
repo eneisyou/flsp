@@ -16,12 +16,12 @@
 
 name: fl_app_client_riverpod
 description: "flsp 3D scrollytelling portfolio implemented with Riverpod 3, @riverpod code generation, and native reactive DI."
-# 【规则级别】[工程规范] 明确禁止发布到公网 pub.dev，防止内部多包工程被误执行发布命令。
+# 【规则级别】《工程规范》 明确禁止发布到公网 pub.dev，防止内部多包工程被误执行发布命令。
 publish_to: "none"
 version: 1.0.0+1
 
 environment:
-  # 【规则级别】[框架强制] 与根目录工作区保持一致的 Dart SDK 要求，支持 Pub Workspaces 和 Dart 3 语法。
+  # 【规则级别】《框架强制》 与根目录工作区保持一致的 Dart SDK 要求，支持 Pub Workspaces 和 Dart 3 语法。
   sdk: ^3.14.0
 
 # 【作用与原理】加入根目录 pubspec.yaml 的 Dart Pub Workspaces，在长期 Monorepo 下与其他 4 个前端子包共用一份 pubspec.lock，

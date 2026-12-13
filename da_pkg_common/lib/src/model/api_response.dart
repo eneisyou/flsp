@@ -25,7 +25,7 @@ import 'package:meta/meta.dart';
 //   因为 Flutter 在打包手机 App 或 Web/Wasm 时为了把体积压到最小，全面禁用了 `dart:mirrors` 运行期反射；
 //   改由 `dart run build_runner build` 在编译前自动生成纯手写风格的 `_$ApiResponseFromJson` 函数并拼进当前文件，
 //   既能在编译期就检查出类型错误，又不会拖慢运行速度或撑大打包体积。
-// 【规则级别】[框架强制] 使用 `json_serializable` 必须写这行 `part` 指令，且严禁手动修改生成的 `api_response.g.dart`。
+// 【规则级别】《框架强制》 使用 `json_serializable` 必须写这行 `part` 指令，且严禁手动修改生成的 `api_response.g.dart`。
 part 'api_response.g.dart';
 
 /// 后端接口统一外层返回格式模型（泛型 `T` 表示具体接口的业务数据类型）。

@@ -68,7 +68,7 @@ package "本类修正后的正确顺序 (beforeExistingAdvisors = false)" #E8F8F
 @Configuration
 // 【注解】@EnableResilientMethods（来自 Spring Framework 7）：开启 Spring 7 内置容错能力的总开关，
 //   向容器注册 `RetryAnnotationBeanPostProcessor` 与 `ConcurrencyLimitBeanPostProcessor`；
-//   【规则级别】[框架强制] 如果缺少这个注解，代码里写的 `@Retryable` 与 `@ConcurrencyLimit` 会被静默忽略，完全不会生效。
+//   【规则级别】《框架强制》 如果缺少这个注解，代码里写的 `@Retryable` 与 `@ConcurrencyLimit` 会被静默忽略，完全不会生效。
 @EnableResilientMethods
 public class TwinResilienceConfig {
 
@@ -82,7 +82,7 @@ public class TwinResilienceConfig {
 
     /// 【作用与原理】在 Spring 容器实例化所有 `BeanPostProcessor` 之前，修改内置 `RetryAnnotationBeanPostProcessor` 的 Bean 定义，
     /// 把 `beforeExistingAdvisors` 设为 `false`，从而保证 Spring 7 `@Retryable` 始终嵌套在 Resilience4j `@CircuitBreaker` 内侧。
-    /// 【规则级别】`[框架强制]` 返回 [BeanFactoryPostProcessor] 的 `@Bean` 方法必须写成 `static`，
+    /// 【规则级别】《框架强制》 返回 [BeanFactoryPostProcessor] 的 `@Bean` 方法必须写成 `static`，
     /// 否则 Spring 为了调用这个实例方法会提前实例化外层 `TwinResilienceConfig`，导致其他后置处理器错过对配置类的正常处理。
     // 【注解】@Bean（来自 Spring Framework）：向容器生命周期最早阶段注册静态 `BeanFactoryPostProcessor`，在任何业务 Bean 生成代理前完成顺序调整。
     @Bean

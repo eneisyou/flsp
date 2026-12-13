@@ -44,7 +44,7 @@ spring:
       minimum-idle: ${DB_POOL_MIN_IDLE:1}
 
   # 【作用与原理】Liquibase 数据库结构迁移配置：服务启动时按主清单顺序依次检查并执行 001 建表、002 开发示例数据与 003 审计流水表。
-  # 【规则级别】[工程规范] 所有建表与改表操作只通过 Liquibase 演进，严禁手工改库或放任 Hibernate 自动建表。
+  # 【规则级别】《工程规范》 所有建表与改表操作只通过 Liquibase 演进，严禁手工改库或放任 Hibernate 自动建表。
   liquibase:
     change-log: classpath:db/changelog/db.changelog-master.yaml
     # 【作用与原理】本地默认激活 `dev` 上下文以写入演示数据；线上部署时设置 `LIQUIBASE_CONTEXTS=prod` 即可自动跳过示例数据。

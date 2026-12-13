@@ -21,7 +21,7 @@
 FROM ghcr.io/graalvm/native-image-community:25 AS builder
 
 # 【作用与原理】用构建参数 `SERVICE` 指定要打包哪一个微服务，8 个 `sp_svc_*` 共用这一份脚本，避免复制粘贴 8 份重复文件。
-# 【规则级别】[工程规范] 参数化模板是 Monorepo 管理多微服务镜像的常见做法。
+# 【规则级别】《工程规范》 参数化模板是 Monorepo 管理多微服务镜像的常见做法。
 ARG SERVICE=sp_svc_resume_jpa
 
 WORKDIR /workspace
@@ -47,7 +47,7 @@ COPY sp_svc_admin_vanilla ./sp_svc_admin_vanilla
 # 【作用与原理】执行 Spring Boot 4 AOT 预处理和 GraalVM `nativeCompile`，编译出独立的原生二进制文件。
 # 【调用链路】编译期间会自动读取 `sp_lib_config/.../SpLibConfigRuntimeHints`，把 Liquibase YAML 脚本、
 #   Thymeleaf HTML 模板以及 `static/` 里的前端静态文件一并打包进原生可执行程序的资源表中。
-# 【规则级别】[架构取舍] 这里加上 `-x test` 跳过测试（测试已在前置 CI 流水线全量跑完），把时间集中在耗时的原生编译上。
+# 【规则级别】《架构取舍》 这里加上 `-x test` 跳过测试（测试已在前置 CI 流水线全量跑完），把时间集中在耗时的原生编译上。
 RUN chmod +x ./gradlew \
     && ./gradlew :${SERVICE}:nativeCompile -x test --no-daemon \
     && cp ${SERVICE}/build/native/nativeCompile/${SERVICE} /workspace/app-native
@@ -65,7 +65,7 @@ WORKDIR /app
 # 【作用与原理】只把第 1 阶段编译好的单个原生可执行文件拷贝过来，直接抛弃上 GB 的编译环境。
 COPY --from=builder /workspace/app-native /app/app-native
 
-# 【规则级别】[工程规范] 明确使用 Distroless 内置的非 root 普通用户（UID 65532）运行程序，降低容器提权风险。
+# 【规则级别】《工程规范》 明确使用 Distroless 内置的非 root 普通用户（UID 65532）运行程序，降低容器提权风险。
 USER nonroot:nonroot
 
 # 【调用链路】各微服务的 `application.yaml` 都写了 `server.port: ${PORT:xxxx}`，云平台启动容器时会自动覆盖 `PORT` 环境变量。
@@ -74,5 +74,5 @@ EXPOSE 8080
 
 # 【作用与原理】使用 JSON 数组写法（exec 形式）启动程序，让原生二进制直接作为 1 号进程接收系统的 `SIGTERM` 关机信号，
 #   从而触发各微服务配置好的 `server.shutdown: graceful`（优雅停机，等正在处理的请求完成后再退出）。
-# 【规则级别】[框架强制] 在 Kubernetes 与 Serverless 平台上，容器入口必须用数组形式，否则关机信号会被外层 Shell 吞掉。
+# 【规则级别】《框架强制》 在 Kubernetes 与 Serverless 平台上，容器入口必须用数组形式，否则关机信号会被外层 Shell 吞掉。
 ENTRYPOINT ["/app/app-native"]

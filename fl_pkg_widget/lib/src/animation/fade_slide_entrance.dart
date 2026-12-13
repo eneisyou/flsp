@@ -59,7 +59,7 @@ class FadeSlideEntrance extends StatefulWidget {
 // 【作用与原理】混入 Flutter 官方的 `SingleTickerProviderStateMixin`，为单个 `AnimationController` 提供屏幕刷新节拍（vsync / `Ticker`）。
 // 当页面切到后台或被其他路由完全盖住时，`Ticker` 会自动暂停回调，避免后台白白消耗 CPU 和电量。
 // 【避坑提醒】如果同一个 `State` 里需要同时创建两个或更多 `AnimationController`，必须改用 `TickerProviderStateMixin`。
-// 【规则级别】[框架强制] 在 `State` 中构造 `AnimationController(vsync: this)` 必须混入对应的 TickerProvider。
+// 【规则级别】《框架强制》 在 `State` 中构造 `AnimationController(vsync: this)` 必须混入对应的 TickerProvider。
 class _FadeSlideEntranceState extends State<FadeSlideEntrance>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
@@ -85,7 +85,7 @@ class _FadeSlideEntranceState extends State<FadeSlideEntrance>
       _controller.forward();
     } else {
       // 【避坑提醒】延迟计时器回调真正执行前必须先检查 `mounted`，防止用户在等待期间离开页面导致操作已释放的控制器而抛出异常。
-      // 【规则级别】[框架强制] 异步回调里操作 `State` 或控制器前必须先判断 `mounted`。
+      // 【规则级别】《框架强制》 异步回调里操作 `State` 或控制器前必须先判断 `mounted`。
       _delayTimer = Timer(widget.delay, () {
         if (mounted) {
           _controller.forward();
@@ -97,7 +97,7 @@ class _FadeSlideEntranceState extends State<FadeSlideEntrance>
   // 【注解】@override（Dart 内置注解）：覆写 `State.dispose`，按「取消计时器 -> 释放动画控制器 -> 调用父类 `dispose`」的顺序回收资源。
   @override
   void dispose() {
-    // 【规则级别】[框架强制] 必须先取消未触发的 `Timer` 再释放 `AnimationController`，避免页面退出后触发泄漏或断言报错。
+    // 【规则级别】《框架强制》 必须先取消未触发的 `Timer` 再释放 `AnimationController`，避免页面退出后触发泄漏或断言报错。
     _delayTimer?.cancel();
     _controller.dispose();
     super.dispose();

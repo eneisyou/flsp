@@ -25,7 +25,7 @@ import org.springframework.resilience.annotation.EnableResilientMethods;
 @Configuration
 // 【注解】@EnableResilientMethods（来自 Spring Framework 7 Resilience）：开启 Spring 7 原生方法容错支持，
 //   让容器自动扫描并拦截所有标注了 @Retryable 或 @ConcurrencyLimit 的 Bean 方法。
-// 【规则级别】[框架强制] Spring Framework 7 默认不启用声明式重试拦截器，必须显式加上本注解才会生效。
+// 【规则级别】《框架强制》 Spring Framework 7 默认不启用声明式重试拦截器，必须显式加上本注解才会生效。
 @EnableResilientMethods
 public class AdminResilienceConfig {
 }

@@ -76,7 +76,7 @@ public class TwinSessionManager {
     /// 【避坑提醒】因为本类同时重载了下面那个两参数的测试构造器，如果这里不显式写 `@Autowired`，
     /// Spring 启动时就不知道该选哪一个构造器来创建 Bean，会直接启动失败！
     // 【注解】@Autowired（来自 Spring Framework）：在多构造器类中明确指定由 Spring 使用当前构造器完成依赖注入。
-    // 【规则级别】[框架强制] 只有一个构造器时可省略 `@Autowired`；一旦存在多个构造器，必须用 `@Autowired` 指明主构造器。
+    // 【规则级别】《框架强制》 只有一个构造器时可省略 `@Autowired`；一旦存在多个构造器，必须用 `@Autowired` 指明主构造器。
     @Autowired
     public TwinSessionManager(
             ObjectProvider<StringRedisTemplate> redisTemplateProvider,

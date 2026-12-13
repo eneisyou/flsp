@@ -14,12 +14,12 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-  <!-- 【规则级别】[框架强制] Flutter Web 构建占位符，部署到子路径时会自动替换为真实基准路径，保证资源和路由不失效。 -->
+  <!-- 【规则级别】《框架强制》 Flutter Web 构建占位符，部署到子路径时会自动替换为真实基准路径，保证资源和路由不失效。 -->
   <base href="$FLUTTER_BASE_HREF">
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <!-- 【规则级别】[工程规范] 声明移动端视口缩放和 `viewport-fit=cover`，配合 Flutter SafeArea 适配刘海屏安全区。 -->
+  <!-- 【规则级别】《工程规范》 声明移动端视口缩放和 `viewport-fit=cover`，配合 Flutter SafeArea 适配刘海屏安全区。 -->
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="description" content="flsp · 3D Portfolio (Riverpod) — 纯 Riverpod 3 与 @riverpod 代码生成对照应用，内置编译期安全依赖注入与衍生组合状态。">
 
@@ -39,7 +39,7 @@
       padding: 0;
       width: 100%;
       height: 100%;
-      /* 【规则级别】[架构取舍] 关闭浏览器原生滚动条，把鼠标滚轮与触控滑动完整交给 Flutter 的 3D 叙事视口处理。 */
+      /* 【规则级别】《架构取舍》 关闭浏览器原生滚动条，把鼠标滚轮与触控滑动完整交给 Flutter 的 3D 叙事视口处理。 */
       overflow: hidden;
       /* 【作用与原理】提前铺上与 fl_pkg_widget 舞台完全相同的黑·青·橙渐变，避免引擎加载前几百毫秒出现白屏。 */
       background: linear-gradient(135deg, #0A1115 0%, #113C46 42%, #1E7A82 68%, #D97736 100%);

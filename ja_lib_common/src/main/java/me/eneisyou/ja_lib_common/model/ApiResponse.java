@@ -32,7 +32,7 @@ import java.time.Instant;
 //   告诉 Jackson 在把这个对象转成 JSON 字符串时，如果某个字段的值是 `null`，就直接省略该字段，不要写出 `"data": null`。
 // 【作用与原理】当接口报错调用 `ApiResponse.error(...)` 时，`data` 是 `null`，省略它既能缩小响应体大小，
 //   也能与前端 Dart 的可空字段（`T? data`、`String? traceId`）干净配合。
-// 【规则级别】[工程规范] 统一的 JSON 外层包装类通常开启 `NON_NULL`，保持接口返回整洁。
+// 【规则级别】《工程规范》 统一的 JSON 外层包装类通常开启 `NON_NULL`，保持接口返回整洁。
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record ApiResponse<T>(
         // 【作用与原理】业务状态码：200 表示处理成功，4xx/5xx 与 ErrorCode 枚举保持一致。
@@ -43,11 +43,11 @@ public record ApiResponse<T>(
         T data,
         // 【注解】@JsonProperty("trace_id")（Jackson 字段改名注解）：把 Java 驼峰字段 `traceId` 对应到 JSON 的蛇形键名 `"trace_id"`。
         // 【作用与原理】序列化时写出 `"trace_id"`，反序列化时按 `"trace_id"` 读取，与前端 `da_pkg_common/.../api_response.dart` 的 `@JsonKey(name: 'trace_id')` 严格配对。
-        // 【规则级别】[工程规范] 对外 JSON 字段统一采用小写蛇形命名，Java 与 Dart 内部代码各自保持驼峰命名。
+        // 【规则级别】《工程规范》 对外 JSON 字段统一采用小写蛇形命名，Java 与 Dart 内部代码各自保持驼峰命名。
         @JsonProperty("trace_id") String traceId,
         // 【注解】@JsonFormat(shape = JsonFormat.Shape.STRING)（Jackson 日期格式注解）：强制把 `java.time.Instant` 输出为标准 ISO-8601 时间字符串（例如 `"2026-12-01T12:00:00Z"`）。
         // 【避坑提醒】如果不显式指定 `Shape.STRING`，部分 Jackson 配置会把 `Instant` 序列化成浮点秒数时间戳（例如 `1764590400.123`），导致前端 Dart 的 `DateTime.parse(...)` 直接解析失败。
-        // 【规则级别】[工程规范] 跨端接口传输时间字段应显式锁定为 ISO-8601 字符串格式。
+        // 【规则级别】《工程规范》 跨端接口传输时间字段应显式锁定为 ISO-8601 字符串格式。
         @JsonFormat(shape = JsonFormat.Shape.STRING) Instant timestamp
 ) {
 

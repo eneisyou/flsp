@@ -22,7 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 ///   2. 自动配置测试（`sp_lib_config/.../AutoConfigurationTest`）—— 用轻量的 `ApplicationContextRunner` 测自动装配；
 ///   3. 分层切片测试（如 `@WebMvcTest`、`@DataJpaTest`）—— 只加载 Web 层或数据库层；
 ///   4. 全链路集成测试（`@SpringBootTest` + Testcontainers 真实 PostgreSQL）—— 验证完整系统行为。
-// 【规则级别】[工程规范] JUnit 5 不要求测试类和测试方法写成 `public`，使用默认包级可见即可，代码更简洁。
+// 【规则级别】《工程规范》 JUnit 5 不要求测试类和测试方法写成 `public`，使用默认包级可见即可，代码更简洁。
 class ApiResponseTest {
 
     // =========================================================================
@@ -30,10 +30,10 @@ class ApiResponseTest {
     // =========================================================================
 
     // 【注解】@Test（来自 JUnit 5 `org.junit.jupiter.api.Test`）：告诉测试引擎把下面这个方法当成一个独立测试用例来运行。
-    // 【规则级别】[框架强制] 必须导入 JUnit 5 的 `org.junit.jupiter.api.Test`，不要误导入旧版 JUnit 4 的 `org.junit.Test`。
+    // 【规则级别】《框架强制》 必须导入 JUnit 5 的 `org.junit.jupiter.api.Test`，不要误导入旧版 JUnit 4 的 `org.junit.Test`。
     @Test
     // 【注解】@DisplayName（来自 JUnit 5）：为当前测试用例提供通俗的中文名称，方便在 IDE 测试树和 Gradle 测试报告中阅读。
-    // 【规则级别】[工程规范] 本项目所有后端测试用例都统一使用中文 `@DisplayName` 说明验收目标。
+    // 【规则级别】《工程规范》 本项目所有后端测试用例都统一使用中文 `@DisplayName` 说明验收目标。
     @DisplayName("ApiResponse.ok 应返回 200 状态码、业务数据与时间戳")
     void shouldCreateSuccessResponse() {
         // 准备并执行：调用静态工厂构造带链路追踪编号的成功返回对象

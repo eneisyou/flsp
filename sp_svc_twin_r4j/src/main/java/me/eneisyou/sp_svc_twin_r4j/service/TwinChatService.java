@@ -161,7 +161,7 @@ public class TwinChatService {
 
     /// 【作用与原理】当 `@RateLimiter` 触发限流或 `@Bulkhead` 并发槽位已满时执行的降级方法，
     /// 返回通俗友好的中文提示并把 `degraded` 置为 `true`，避免直接把 500 报错抛给前端。
-    /// 【规则级别】`[框架强制]` Resilience4j 的降级方法必须与原方法在同一个类里、返回类型相同、前面的入参一致，并在末尾多接收一个 [Throwable]。
+    /// 【规则级别】《框架强制》 Resilience4j 的降级方法必须与原方法在同一个类里、返回类型相同、前面的入参一致，并在末尾多接收一个 [Throwable]。
     public TwinChatResponseDto rateLimitedChatFallback(TwinChatRequest request, Throwable cause) {
         boolean isBulkheadFull = cause instanceof BulkheadFullException;
         String toolTag = isBulkheadFull ? TOOL_BULKHEAD_FULL : TOOL_RATE_LIMITED;

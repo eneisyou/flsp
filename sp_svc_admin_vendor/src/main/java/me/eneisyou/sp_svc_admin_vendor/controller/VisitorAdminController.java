@@ -122,7 +122,7 @@ public class VisitorAdminController {
         VisitorMessageDto updated = (response != null && response.data() != null)
                 ? response.data()
                 : new VisitorMessageDto(id, "访客 #" + id, null, null, null, "GUESTBOOK", "", true, null);
-        // 【规则级别】[工程规范] Thymeleaf 渲染 "visitors/visitor-row :: row" 时会读取名为 msg 的变量来填充单行 <tr>
+        // 【规则级别】《工程规范》 Thymeleaf 渲染 "visitors/visitor-row :: row" 时会读取名为 msg 的变量来填充单行 <tr>
         model.addAttribute("msg", updated);
         return "visitors/visitor-row :: row";
     }

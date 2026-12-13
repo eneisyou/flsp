@@ -24,7 +24,7 @@ import java.util.List;
 ///   - `resumeAdminClient` 与 `visitorAdminClient` 均由 [me.eneisyou.sp_svc_admin_vendor.config.AdminHttpClientConfig] 创建动态代理 Bean 并通过构造器注入；
 ///   - 本服务方法上的 `@Retryable` 由 [me.eneisyou.sp_svc_admin_vendor.config.AdminResilienceConfig] 上的 `@EnableResilientMethods` 激活；
 ///   - 本服务实例会被 `AdminDashboardController`、`ResumeAdminController` 和 `VisitorAdminController` 注入使用。
-/// - 【规则级别】`[架构取舍]` 分布式幂等性原则：只读 GET 请求执行多次不会改变下游数据状态，因此适合自动重试；
+/// - 【规则级别】《架构取舍》 分布式幂等性原则：只读 GET 请求执行多次不会改变下游数据状态，因此适合自动重试；
 ///   新建项目（POST）等非幂等写操作绝不放在这里重试，由控制器直接调用客户端，避免上游实际已保存但响应超时时被重试出重复记录。
 /// - 【避坑提醒】
 ///   Spring 7 原生 `@Retryable(maxRetries = 2, ...)` 表示「首次调用失败后再额外重试 2 次（总共最多执行 3 次）」，

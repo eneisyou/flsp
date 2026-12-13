@@ -33,7 +33,7 @@ import '../domain/usecases/load_resume_overview_use_case.dart';
 import '../domain/usecases/submit_visitor_inquiry_use_case.dart';
 import '../domain/usecases/toggle_project_like_use_case.dart';
 
-// 【规则级别】[框架强制] 引入由 `riverpod_generator` 自动生成的 Provider 定义文件，严禁手动修改 `.g.dart`。
+// 【规则级别】《框架强制》 引入由 `riverpod_generator` 自动生成的 Provider 定义文件，严禁手动修改 `.g.dart`。
 part 'data_providers.g.dart';
 
 // 【分区】一、编译期环境配置与后端服务地址

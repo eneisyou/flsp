@@ -199,7 +199,7 @@ resource "google_cloud_run_v2_service" "core_services" {
   }
 
   lifecycle {
-    // 【规则级别】[工程规范] 忽略由 cd.yaml 滚动发布更新的镜像版本，彻底杜绝 Terraform 与 CD 互相覆盖！
+    // 【规则级别】《工程规范》 忽略由 cd.yaml 滚动发布更新的镜像版本，彻底杜绝 Terraform 与 CD 互相覆盖！
     ignore_changes = [
       template[0].containers[0].image,
       client,

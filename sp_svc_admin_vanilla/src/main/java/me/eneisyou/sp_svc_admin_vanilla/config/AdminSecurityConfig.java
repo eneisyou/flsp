@@ -46,7 +46,7 @@ public class AdminSecurityConfig {
     // =========================================================================
 
     /// 【作用与原理】组装 Spring Security 7 的 HTTP 请求过滤链，遵循“具体放行规则在前、角色限制居中、最小权限兜底在后”的顺序配置访问策略。
-    /// 【规则级别】`[框架强制]` 路径匹配按声明顺序自上而下生效，必须把 `/admin/login` 放在 `/admin/**` 之前，否则未登录用户跳到登录页时会陷入无限重定向循环。
+    /// 【规则级别】《框架强制》 路径匹配按声明顺序自上而下生效，必须把 `/admin/login` 放在 `/admin/**` 之前，否则未登录用户跳到登录页时会陷入无限重定向循环。
     // 【注解】@Bean（来自 Spring Framework）：注册自定义 SecurityFilterChain Bean，取代 Spring Security 默认的全局拦截规则。
     @Bean
     public SecurityFilterChain adminSecurityFilterChain(HttpSecurity http) throws Exception {

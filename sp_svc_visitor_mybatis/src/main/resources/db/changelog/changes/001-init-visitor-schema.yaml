@@ -7,7 +7,7 @@
 #   1. t_visitor_message -> 对应 VisitorMessageEntity 与 VisitorMessageMapper，存放留言、面试邀约及审核状态；
 #   2. t_project_stats   -> 对应 ProjectStatsEntity 与 ProjectStatsMapper，存放各作品累计点赞与浏览数。
 # - 【避坑提醒】
-#   【规则级别】[工程规范] 本变更集固定了 logicalFilePath 并配置了 tableExists 前置守卫，
+#   【规则级别】《工程规范》 本变更集固定了 logicalFilePath 并配置了 tableExists 前置守卫，
 #   使 MyBatis 版与 JPA 版共用同一个 PostgreSQL visitor 模式时能够识别为同一变更记录，绝不重复建表或报错。
 # ==============================================================================
 databaseChangeLog:

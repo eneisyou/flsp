@@ -31,7 +31,7 @@ import lombok.ToString;
 // 【注解】@Setter（来自 Lombok）：编译期自动生成所有字段的 setter 方法，方便 `ResumeJpaService` 修改受管实体后触发 Hibernate 脏检查。
 @Setter
 // 【注解】@EqualsAndHashCode(onlyExplicitlyIncluded = true)（来自 Lombok）：强制只用下方标注 `@EqualsAndHashCode.Include` 的主键 `id` 判断对象相等性。
-// 【规则级别】[工程规范] JPA 实体严禁对可变业务字段计算 `equals`/`hashCode`。
+// 【规则级别】《工程规范》 JPA 实体严禁对可变业务字段计算 `equals`/`hashCode`。
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
 // 【注解】@ToString（来自 Lombok）：自动生成便于调试与日志输出的字符串表示。
 @ToString

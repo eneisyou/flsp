@@ -29,7 +29,7 @@ import java.util.Map;
 //   告诉 Spring Boot 从外部配置源里收集所有以 `me.eneisyou.sp-lib-config` 开头的配置项并绑定到下方 record。
 // 【避坑提醒】Spring Boot 强制规定 `prefix` 里只能使用小写字母、数字和连字符 `-`（kebab-case），
 //   绝对不能出现下划线 `_`，否则服务启动时会直接抛出 `InvalidConfigurationPropertyNameException`！
-// 【规则级别】[框架强制] 配置前缀必须采用中划线风格，并且不与具体项目仓库名 `flsp` 写死在一起。
+// 【规则级别】《框架强制》 配置前缀必须采用中划线风格，并且不与具体项目仓库名 `flsp` 写死在一起。
 @ConfigurationProperties(prefix = "me.eneisyou.sp-lib-config")
 public record SpLibConfigProperties(
         Cors cors,

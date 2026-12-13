@@ -21,7 +21,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 ///   如果启动类上直接贴了 `@EnableCaching`，切片测试启动时会因找不到缓存管理器而直接失败。
 // 【注解】@SpringBootApplication（来自 Spring Boot）：三合一启动组合注解，同时启用 `@SpringBootConfiguration`、
 //   `@EnableAutoConfiguration`（自动加载 `sp_lib_config` 与 Spring Boot 起步依赖的自动配置类）和 `@ComponentScan`（扫描本包及全部子包）。
-// 【规则级别】[框架强制] 启动类必须位于模块顶层根包 `me.eneisyou.sp_svc_resume_jpa`，否则组件扫描和 JPA 实体/仓储自动发现会遗漏同级或上级包。
+// 【规则级别】《框架强制》 启动类必须位于模块顶层根包 `me.eneisyou.sp_svc_resume_jpa`，否则组件扫描和 JPA 实体/仓储自动发现会遗漏同级或上级包。
 @SpringBootApplication
 public class ResumeJpaApplication {
 

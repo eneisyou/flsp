@@ -32,7 +32,7 @@ import java.time.Instant;
 @Setter
 // 【注解】@EqualsAndHashCode(onlyExplicitlyIncluded = true)（来自 Lombok）：仅允许标有 `@EqualsAndHashCode.Include` 的主键 `id`
 //   参与对象相等和哈希计算，避免把可变业务文本混进哈希值。
-// 【规则级别】[工程规范] JPA 实体统一只按主键判等，严禁使用 `@Data`。
+// 【规则级别】《工程规范》 JPA 实体统一只按主键判等，严禁使用 `@Data`。
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
 // 【注解】@ToString（来自 Lombok）：生成清晰的字符串格式便于日志排查与测试失败定位；本实体不包含隐私联系方式，可安全输出。
 @ToString

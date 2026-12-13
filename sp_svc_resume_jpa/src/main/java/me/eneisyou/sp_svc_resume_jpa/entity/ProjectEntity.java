@@ -40,7 +40,7 @@ import java.time.Instant;
 // 【注解】@Setter（来自 Lombok）：编译期为所有字段生成 setter 方法，供 `ResumeJpaService` 写入入参并触发 Hibernate 脏检查。
 @Setter
 // 【注解】@EqualsAndHashCode(onlyExplicitlyIncluded = true)（来自 Lombok）：限定仅比较显式勾选的主键 `id`，防止修改普通属性或版本号导致哈希漂移。
-// 【规则级别】[工程规范] JPA 实体必须只按主键或稳定业务键判等，严禁使用 `@Data`。
+// 【规则级别】《工程规范》 JPA 实体必须只按主键或稳定业务键判等，严禁使用 `@Data`。
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
 // 【注解】@ToString（来自 Lombok）：编译期生成便于排查日志和测试断言的文本输出方法。
 @ToString

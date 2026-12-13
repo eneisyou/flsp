@@ -33,11 +33,11 @@ import java.time.Instant;
 // 【注解】@Getter（来自 Lombok）：自动为全部属性生成标准读取方法，减少样板代码。
 @Getter
 // 【注解】@Setter（来自 Lombok）：自动为可变属性生成修改方法，供 Hibernate 反射赋值和业务层修改审核状态使用。
-// 【规则级别】[框架强制] JPA 实体要求具备可变状态与无参构造器，因此不能像 DTO 那样写成不可变的 Java `record`。
+// 【规则级别】《框架强制》 JPA 实体要求具备可变状态与无参构造器，因此不能像 DTO 那样写成不可变的 Java `record`。
 @Setter
 // 【注解】@EqualsAndHashCode(onlyExplicitlyIncluded = true)（来自 Lombok）：限定只按标了 `@EqualsAndHashCode.Include` 的主键 `id`
 //   判断实体是否相等，确保留言审核状态改变后集合中的对象身份依然稳定。
-// 【规则级别】[工程规范] JPA 实体严禁使用 `@Data`，必须将 getter/setter/equals/toString 拆开显式控制。
+// 【规则级别】《工程规范》 JPA 实体严禁使用 `@Data`，必须将 getter/setter/equals/toString 拆开显式控制。
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
 // 【注解】@ToString(exclude = "contact")（来自 Lombok）：生成方便排查问题的文本摘要，但强制排除隐私字段 `contact`，
 //   防止访客邮箱、微信号或手机号意外输出到日志文件中（`VisitorServiceTest` 对此有专门断言验证）。

@@ -8,7 +8,7 @@
 //   1. `doc/design/*.md` 中内嵌的 ```plantuml 代码块；
 //   2. `doc/design/uml/*.puml` 中的跨文档全仓共享全景图；
 //   3. Java / Dart / Terraform 等源码普通块注释（`/* @startuml ... @enduml */`，无行前缀）里的核心机制图。
-// - 【规则级别】[工程规范] 本脚本仅挂在根项目上（不可放入 `subprojects {}`），确保 10 个后端子模块不重复注册。
+// - 【规则级别】《工程规范》 本脚本仅挂在根项目上（不可放入 `subprojects {}`），确保 10 个后端子模块不重复注册。
 // - 【调用链路】
 //   * 由根目录 `build.gradle.kts` 末尾通过 `apply(from = "gradle/plantuml.gradle.kts")` 加载；
 //   * 终端命令：`./gradlew startPlantumlServer`（启动） / `./gradlew stopPlantumlServer`（停止清理）。

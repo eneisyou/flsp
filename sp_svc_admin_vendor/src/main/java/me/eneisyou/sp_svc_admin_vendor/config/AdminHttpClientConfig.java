@@ -26,7 +26,7 @@ import org.springframework.web.service.invoker.HttpServiceProxyFactory;
 ///   上的 `@PatchExchange` 会抛出 `ProtocolException: Invalid HTTP method: PATCH`。
 ///   改用基于 JDK 11+/25 内置 `java.net.http.HttpClient` 的 [JdkClientHttpRequestFactory] 后，
 ///   就能原生支持 HTTP/2 和包括 `PATCH` 在内的全部标准请求方法，同时不需要额外引入 Apache HttpClient 依赖。
-/// - 【规则级别】`[框架强制]` 使用 `@PatchExchange` 且未引入 Apache/OkHttp 客户端时，必须切换底层请求工厂以支持 PATCH 动词。
+/// - 【规则级别】《框架强制》 使用 `@PatchExchange` 且未引入 Apache/OkHttp 客户端时，必须切换底层请求工厂以支持 PATCH 动词。
 // 【注解】@Configuration（来自 Spring Framework）：声明这是一个 Spring 配置类，启动时会执行其中的 @Bean 方法并把返回值放进容器。
 @Configuration
 public class AdminHttpClientConfig {

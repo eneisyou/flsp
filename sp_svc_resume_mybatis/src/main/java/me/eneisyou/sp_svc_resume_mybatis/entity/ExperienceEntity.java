@@ -19,7 +19,7 @@ import lombok.NoArgsConstructor;
 ///   在 `sp_svc_resume_jpa` 中，JPA 实体不能直接贴 `@Data`（容易在双向关联或代理对象上引发 `hashCode` 错乱或懒加载递归）；
 ///   而在 MyBatis 中，查出来的实体只是普通内存对象，脱离数据库连接且没有代理子类，因此可以安全地组合使用 `@Data` 与 `@Builder`。
 // 【注解】@Data（Lombok 组合注解）：自动生成全部字段的 getter、setter、`equals`、`hashCode` 和 `toString`。
-// 【规则级别】[架构取舍] 纯 MyBatis 普通实体没有 Hibernate 懒加载代理风险，可以放心使用 `@Data` 减少样板代码。
+// 【规则级别】《架构取舍》 纯 MyBatis 普通实体没有 Hibernate 懒加载代理风险，可以放心使用 `@Data` 减少样板代码。
 @Data
 // 【注解】@Builder（Lombok 建造者注解）：支持在业务或测试代码里按字段名链式创建 `ExperienceEntity` 对象。
 @Builder

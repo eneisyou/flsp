@@ -33,7 +33,7 @@ dependencies {
     //   如果这里用了 `implementation`，就会强行把 Tomcat 和 Spring MVC 一起拖进那个命令行服务里。
     //   改成 `compileOnly` 后，只有下游服务自己引入了 `spring-boot-starter-webmvc` 或 `spring-boot-starter-aspectj`，
     //   对应的 `@ConditionalOnWebApplication` 与 `@ConditionalOnClass(Aspect.class)` 才会自动生效。
-    // 【规则级别】[工程规范] 开发自定义 Spring Boot Starter 时必须把可选框架依赖声明为 `compileOnly`。
+    // 【规则级别】《工程规范》 开发自定义 Spring Boot Starter 时必须把可选框架依赖声明为 `compileOnly`。
     compileOnly(libs.spring.boot.starter.webmvc)
     compileOnly(libs.spring.boot.starter.validation)
     compileOnly(libs.spring.boot.starter.aspectj)

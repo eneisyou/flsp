@@ -49,7 +49,7 @@ public class VisitorEventPublisher {
     @Async
     // 【注解】@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)（来自 Spring Framework）：
     //   挂载到外层数据库事务的提交后回调阶段；提交才触发，回滚直接丢弃。
-    // 【规则级别】[工程规范] 一切跨系统的异步事件发送、通知推送等外部副作用，均应在 `AFTER_COMMIT` 后执行。
+    // 【规则级别】《工程规范》 一切跨系统的异步事件发送、通知推送等外部副作用，均应在 `AFTER_COMMIT` 后执行。
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onVisitorMessageSubmitted(VisitorMessageSubmittedEvent event) {
         Map<String, Object> payload = new LinkedHashMap<>();

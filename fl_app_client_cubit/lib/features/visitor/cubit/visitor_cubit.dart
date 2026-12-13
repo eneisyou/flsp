@@ -42,7 +42,7 @@ import 'package:injectable/injectable.dart';
 import '../../../domain/usecases/submit_visitor_inquiry_use_case.dart';
 import '../../../domain/usecases/toggle_project_like_use_case.dart';
 
-// 【规则级别】[框架强制] 严禁手动编辑下面这行引入的自动生成文件；增删状态字段后需运行 `dart run build_runner build`。
+// 【规则级别】《框架强制》 严禁手动编辑下面这行引入的自动生成文件；增删状态字段后需运行 `dart run build_runner build`。
 part 'visitor_cubit.freezed.dart';
 
 // 【分区】访客模块不可变状态定义

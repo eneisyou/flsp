@@ -27,16 +27,16 @@ import lombok.NoArgsConstructor;
 //   `@Data` 自动生成的 `toString`/`equals`/`hashCode` 会触发意外查库、死循环栈溢出或破坏 `HashSet` 一致性。
 @Data
 // 【注解】@Builder（来自 Lombok）：在编译期生成静态建造者类 `PageQueryBuilder`，支持链式写法 `PageQuery.builder().page(2).keyword("java").build()`。
-// 【规则级别】[工程规范] 当一个对象有多个可选参数、或者在单元测试中需要按需构造对象时，`@Builder` 比长长的构造参数列表更易读。
+// 【规则级别】《工程规范》 当一个对象有多个可选参数、或者在单元测试中需要按需构造对象时，`@Builder` 比长长的构造参数列表更易读。
 @Builder
 // 【注解】@NoArgsConstructor（来自 Lombok）：编译期自动生成无参构造器 `public PageQuery()`。
 // 【作用与原理】一旦类上贴了 `@Builder`，Lombok 会生成全参构造器并导致 Java 编译器不再自动赠送默认无参构造器；
 //   但 Spring MVC、Jackson、Thymeleaf 在反序列化或表单赋值时常需要无参构造器，因此这里必须显式补上。
-// 【规则级别】[框架强制] 使用 `@Builder` 且需要支持框架反射实例化时，必须同时补写 `@NoArgsConstructor`。
+// 【规则级别】《框架强制》 使用 `@Builder` 且需要支持框架反射实例化时，必须同时补写 `@NoArgsConstructor`。
 @NoArgsConstructor
 // 【注解】@AllArgsConstructor（来自 Lombok）：编译期自动生成全参构造器 `public PageQuery(int page, int size, String keyword)`。
 // 【作用与原理】当我们显式写了 `@NoArgsConstructor` 后，`@Builder` 内部生成的 `build()` 方法需要调用全参构造器，所以必须配对补上。
-// 【规则级别】[框架强制] `@Builder` 与 `@NoArgsConstructor` 同用时的必填配对注解。
+// 【规则级别】《框架强制》 `@Builder` 与 `@NoArgsConstructor` 同用时的必填配对注解。
 @AllArgsConstructor
 public class PageQuery {
 
@@ -50,7 +50,7 @@ public class PageQuery {
     //   紧接着就会触发下方 `@Min(1)` 校验报错！这一点已由 `ApiResponseTest#shouldProvideDefaultPageQueryValues` 专门测试守卫。
     @Builder.Default
     // 【注解】@Min(value = 1)（来自 Jakarta Bean Validation）：校验页码不能小于 1。
-    // 【规则级别】[工程规范] 对外接口采用符合人类习惯的“从第 1 页开始计数”，传给 Spring Data `PageRequest` 时再减 1。
+    // 【规则级别】《工程规范》 对外接口采用符合人类习惯的“从第 1 页开始计数”，传给 Spring Data `PageRequest` 时再减 1。
     @Min(value = 1, message = "页码不能小于 1")
     private int page = 1;
 
@@ -60,7 +60,7 @@ public class PageQuery {
     @Min(value = 1, message = "每页条数不能小于 1")
     // 【注解】@Max(value = 100)（来自 Jakarta Bean Validation）：限制单次查询最多返回 100 条记录。
     // 【避坑提醒】如果不做上限限制，恶意请求只要传 `?size=9999999` 就能一次性把数据库缓存和 JVM 内存撑爆（典型的分页内存溢出风险）。
-    // 【规则级别】[工程规范] 生产环境所有分页接口都必须对 `size` 设置硬上限。
+    // 【规则级别】《工程规范》 生产环境所有分页接口都必须对 `size` 设置硬上限。
     @Max(value = 100, message = "每页条数不能超过 100")
     private int size = 20;
 

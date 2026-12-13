@@ -11,7 +11,7 @@ import org.springframework.aot.hint.RuntimeHintsRegistrar;
 ///   但在打包 GraalVM 原生二进制文件（Native Image）时，编译器默认假设“只有被 Java 代码静态引用到的类才需要保留”，
 ///   运行期按路径读取的数据库变更脚本和网页模板会被全部丢弃。
 ///   本类专门向 Spring AOT 引擎报备这些资源路径通配符，确保打包后的原生程序依然能正常找到所有脚本和网页模板。
-/// - 【规则级别】`[框架强制]` 凡是计划编译成 GraalVM 原生可执行文件、且在运行期读取类路径资源的 Spring Boot 4 项目，
+/// - 【规则级别】《框架强制》 凡是计划编译成 GraalVM 原生可执行文件、且在运行期读取类路径资源的 Spring Boot 4 项目，
 ///   都必须通过 [RuntimeHintsRegistrar] 显式声明资源白名单。
 /// - 【调用链路】
 ///   - 挂载位置：[me.eneisyou.sp_lib_config.autoconfigure.WebCommonAutoConfiguration] 上通过 `@ImportRuntimeHints(SpLibConfigRuntimeHints.class)` 注册；
@@ -26,7 +26,7 @@ public class SpLibConfigRuntimeHints implements RuntimeHintsRegistrar {
 
     // 【注解】@Override（Java 标准编译期检查注解）：确认当前方法准确实现了 `RuntimeHintsRegistrar#registerHints`。
     // 【作用与原理】如果将来升级 Spring 版本导致接口方法签名变化，编译器会立刻报错提醒，避免悄悄失效。
-    // 【规则级别】[工程规范] 实现接口方法或覆写父类方法时一律标注 `@Override`。
+    // 【规则级别】《工程规范》 实现接口方法或覆写父类方法时一律标注 `@Override`。
     @Override
     public void registerHints(RuntimeHints hints, ClassLoader classLoader) {
         // 保护简历双服务（sp_svc_resume_jpa / mybatis）与访客双服务（sp_svc_visitor_jpa / mybatis）的 Liquibase 数据库变更脚本

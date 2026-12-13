@@ -40,7 +40,7 @@ import 'package:injectable/injectable.dart';
 import '../../../domain/usecases/filter_skills_by_category_use_case.dart';
 import '../../../domain/usecases/load_resume_overview_use_case.dart';
 
-// 【规则级别】[框架强制] 引入 Freezed 生成文件，绝不能手工修改 `resume_bloc.freezed.dart`。
+// 【规则级别】《框架强制》 引入 Freezed 生成文件，绝不能手工修改 `resume_bloc.freezed.dart`。
 part 'resume_bloc.freezed.dart';
 
 // 【分区】一、输入事件密封联合类

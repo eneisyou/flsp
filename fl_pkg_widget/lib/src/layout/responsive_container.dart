@@ -81,7 +81,7 @@ class ResponsiveContainer extends StatelessWidget {
 /// 1. `GridView` 会强制所有格子使用固定宽高比（`childAspectRatio`），遇到中文多行文字在不同屏幕宽度下换行时很容易触发垂直溢出；
 /// 2. `shrinkWrap: true` 会迫使 `GridView` 一次性测量所有子项，既失去懒加载收益，也容易和外层滚动视图争夺滚轮事件；
 /// 3. `LayoutBuilder + Wrap` 先精确算出每列宽度 `(maxWidth - spacing * (cols - 1)) / cols`，再把高度留给每张卡片按内容自由撑开，彻底告别溢出与嵌套滚动冲突。
-/// 【规则级别】[架构取舍] 适合数据量不大、每张卡片文字行数不固定的统计卡片和技能卡片区域。
+/// 【规则级别】《架构取舍》 适合数据量不大、每张卡片文字行数不固定的统计卡片和技能卡片区域。
 class ResponsiveGrid extends StatelessWidget {
   const ResponsiveGrid({
     super.key,

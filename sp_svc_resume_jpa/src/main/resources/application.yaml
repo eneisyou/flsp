@@ -59,7 +59,7 @@ spring:
   # ----------------------------------------------------------------------------
   jpa:
     hibernate:
-      # 【规则级别】[工程规范] 生产环境绝不允许 Hibernate 自动修改表结构；设为 `validate` 仅在启动时核对实体与真实表是否一致。
+      # 【规则级别】《工程规范》 生产环境绝不允许 Hibernate 自动修改表结构；设为 `validate` 仅在启动时核对实体与真实表是否一致。
       ddl-auto: validate
     # 【避坑提醒】必须关闭 Open Session In View（`open-in-view: false`），让数据库连接在 Service 事务返回时立即归还连接池，避免视图或序列化阶段长期占着连接把连接池耗尽。
     open-in-view: false

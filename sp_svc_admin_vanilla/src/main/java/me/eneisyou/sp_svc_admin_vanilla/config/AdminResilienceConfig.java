@@ -16,7 +16,7 @@ import org.springframework.resilience.annotation.EnableResilientMethods;
 /// - 【对比学习】
 ///   管理后台属于低频内部系统，只需要轻量级只读重试（方案 A，直接用 Spring 7 原生 `@EnableResilientMethods`），
 ///   与面向外部高并发的 `sp_svc_twin_r4j`（引入 Resilience4j 完整熔断器 + 限流器方案 B）形成清晰的复杂度取舍对比。
-/// - 【规则级别】`[框架强制]` 在 Spring Framework 7 中，如果只给业务方法贴 `@Retryable` 却不在配置类上开启 `@EnableResilientMethods`，重试拦截器不会注册，注解会被静默忽略。
+/// - 【规则级别】《框架强制》 在 Spring Framework 7 中，如果只给业务方法贴 `@Retryable` 却不在配置类上开启 `@EnableResilientMethods`，重试拦截器不会注册，注解会被静默忽略。
 // 【注解】@Configuration（来自 Spring Framework）：声明本类为独立配置类，把重试总开关与主启动类解耦，方便测试按需加载。
 @Configuration
 // 【注解】@EnableResilientMethods（来自 Spring Framework 7）：开启 Spring 原生容错方法代理，扫描容器内带 @Retryable / @ConcurrencyLimit 的 Bean 并为其生成拦截代理。

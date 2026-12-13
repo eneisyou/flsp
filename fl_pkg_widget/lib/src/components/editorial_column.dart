@@ -347,7 +347,7 @@ class _EditorialHairlineRowState extends State<EditorialHairlineRow> {
 /// 【对比学习】相比带有悬停动画和鼠标感知的 `GlassCard`，本组件是无状态的 `StatelessWidget`，
 /// 省去了 `MouseRegion`、`_hovered` 状态、`AnimatedContainer` 和 `AnimatedScale` 的节点层级，
 /// 适合不需要鼠标悬停微动效的区域以降低构建开销。
-/// 【规则级别】[架构取舍] 静态容器优先选 `FlspGlassSurface`，需要悬停反馈再选 `GlassCard`。
+/// 【规则级别】《架构取舍》 静态容器优先选 `FlspGlassSurface`，需要悬停反馈再选 `GlassCard`。
 class FlspGlassSurface extends StatelessWidget {
   const FlspGlassSurface({
     super.key,

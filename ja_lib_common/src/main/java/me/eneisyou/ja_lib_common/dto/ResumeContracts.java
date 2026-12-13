@@ -13,7 +13,7 @@ import java.util.List;
 ///   （个人名片、成长履历、单项技能、技能分类统计、简历全局报表、项目作品、首屏简历汇总包、访客留言、项目点赞统计、AI 数字分身回复）。
 ///   因为这些类型全部放在公共库里，无论后端服务之间通过 Spring 7 `@HttpExchange` 互相调用，
 ///   还是 Flutter 前端通过 Dio 请求后端 REST 接口，大家使用的 JSON 字段名和数据类型都能始终保持完全一致。
-/// - 【规则级别】`[架构取舍]` 把同属一套业务域的 10 个轻量 `record` 集中放在一个不可实例化的外层工具类中，
+/// - 【规则级别】《架构取舍》 把同属一套业务域的 10 个轻量 `record` 集中放在一个不可实例化的外层工具类中，
 ///   可以避免项目里多出 10 个只有十几行的零碎小文件，前后端联调时打开这一个文件就能核对全部字段名。
 /// - 【调用链路】
 ///   - 后端数据提供方：`sp_svc_resume_jpa`（8081）、`sp_svc_resume_mybatis`（8181）、
@@ -37,7 +37,7 @@ import java.util.List;
 public final class ResumeContracts {
 
     // 【作用与原理】将默认构造器设为私有，防止其他代码误写 `new ResumeContracts()` 创建无意义的空工具类实例。
-    // 【规则级别】[工程规范] 只用来装静态方法或嵌套类型的工具容器类都应私有化构造器。
+    // 【规则级别】《工程规范》 只用来装静态方法或嵌套类型的工具容器类都应私有化构造器。
     private ResumeContracts() {
     }
 
@@ -55,7 +55,7 @@ public final class ResumeContracts {
             //   蛇形键名 `"full_name"` 明确对应起来。
             // 【作用与原理】Jackson 3 会读取 Java record 主构造器参数上的 `@JsonProperty`，序列化时输出 `"full_name"`，
             //   反序列化时也能准确识别 `"full_name"`，不需要依赖容易引发全局副作用的全局命名策略。
-            // 【规则级别】[工程规范] 与前端 Dart `da_pkg_common/.../resume_models.dart` 里的 `@JsonKey(name: 'full_name')` 一一对应。
+            // 【规则级别】《工程规范》 与前端 Dart `da_pkg_common/.../resume_models.dart` 里的 `@JsonKey(name: 'full_name')` 一一对应。
             @JsonProperty("full_name") String fullName,
             // 个人一句话职业定位标题
             String headline,

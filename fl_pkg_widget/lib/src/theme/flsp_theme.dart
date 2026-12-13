@@ -30,7 +30,7 @@ import 'package:material_ui/material_ui.dart';
 /// 3. 在 Widget 单元测试里可以直接通过 `MaterialApp(theme: ...)` 传入测试主题，不依赖全局可变状态。
 // 【注解】@immutable（来自 `package:meta` / Flutter foundation）：要求静态分析器检查本类及子类的全部字段都是 `final` 只读，
 //   保证 `FlspThemeTokens.cinematic` 可以作为编译期 `const` 单例被整棵组件树安全复用，不会中途被误改。
-// 【规则级别】[框架强制] 所有 `ThemeExtension` 实现类都应保持完全不可变。
+// 【规则级别】《框架强制》 所有 `ThemeExtension` 实现类都应保持完全不可变。
 @immutable
 class FlspThemeTokens extends ThemeExtension<FlspThemeTokens> {
   /// 创建一个不可变的配色主题配置实例，支持在编译期用 `const` 声明。
@@ -227,7 +227,7 @@ class FlspThemeTokens extends ThemeExtension<FlspThemeTokens> {
   );
 
   // 【注解】@override（Dart 内置注解）：覆写 `ThemeExtension.copyWith`，让局部页面可以通过 `tokens.copyWith(...)` 复制并微调部分主题参数。
-  // 【规则级别】[框架强制] 继承 `ThemeExtension` 时必须实现 `copyWith` 方法。
+  // 【规则级别】《框架强制》 继承 `ThemeExtension` 时必须实现 `copyWith` 方法。
   @override
   FlspThemeTokens copyWith({
     Color? obsidian,
@@ -279,7 +279,7 @@ class FlspThemeTokens extends ThemeExtension<FlspThemeTokens> {
 
   // 【注解】@override（Dart 内置注解）：覆写 `ThemeExtension.lerp`，在主题过渡动画进度 `t` 从 0.0 到 1.0 变化时，
   //   逐一计算每个颜色、渐变、圆角和模糊半径的中间插值结果。
-  // 【规则级别】[框架强制] 继承 `ThemeExtension` 时必须实现 `lerp` 方法。
+  // 【规则级别】《框架强制》 继承 `ThemeExtension` 时必须实现 `lerp` 方法。
   @override
   FlspThemeTokens lerp(ThemeExtension<FlspThemeTokens>? other, double t) {
     if (other is! FlspThemeTokens) return this;
@@ -347,7 +347,7 @@ extension FlspThemeContextX on BuildContext {
   // 【Widget】MediaQuery.sizeOf（Flutter 官方细粒度视口尺寸读取）：只订阅屏幕宽高的变化。
   // 【避坑提醒】不要写成旧版的 `MediaQuery.of(this).size`，因为 `MediaQuery.of` 会同时监听软键盘高度、文字缩放和亮度变化，
   // 一旦手机弹出输入法键盘就会触发整个页面重绘；而 `sizeOf(this)` 依托 `InheritedModel` 只在窗口宽高变化时通知重建。
-  // 【规则级别】[工程规范] 读取屏幕尺寸时统一使用 `MediaQuery.sizeOf(this)`。
+  // 【规则级别】《工程规范》 读取屏幕尺寸时统一使用 `MediaQuery.sizeOf(this)`。
   bool get isMobileViewport => MediaQuery.sizeOf(this).width < 768;
 
   /// 判断当前视口是否处于平板宽度（`768px <= width < 1120px`），此时顶部导航栏会开启横向滚动避免按钮挤出屏幕。

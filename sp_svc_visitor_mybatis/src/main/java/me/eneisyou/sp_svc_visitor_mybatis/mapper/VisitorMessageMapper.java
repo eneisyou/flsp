@@ -28,10 +28,10 @@ import java.util.Optional;
 ///   而本接口的 [#approveById(Long)] 直接执行一条 `UPDATE t_visitor_message SET approved = TRUE WHERE id = #{id}`，
 ///   [#deleteById(Long)] 直接通过受影响行数判断记录是否存在，SQL 路径更直白可控。
 /// - 【避坑提醒】
-///   【规则级别】`[工程规范]` 所有 SQL 参数一律必须使用 `#{...}` 预编译占位符（底层转为 JDBC `PreparedStatement` 的 `?`），
+///   【规则级别】《工程规范》 所有 SQL 参数一律必须使用 `#{...}` 预编译占位符（底层转为 JDBC `PreparedStatement` 的 `?`），
 ///   严禁使用直接拼接字符串的 `${...}`，彻底杜绝 SQL 注入漏洞。
 // 【注解】@Mapper（MyBatis）：标记本接口由 MyBatis Spring Boot 4 自动生成代理 Bean 并注册进 Spring 容器。
-// 【规则级别】[工程规范] 相比在主启动类写大范围 @MapperScan，直接在每个映射器接口贴 @Mapper 更清晰，也更适配 Spring Boot 4 AOT 编译。
+// 【规则级别】《工程规范》 相比在主启动类写大范围 @MapperScan，直接在每个映射器接口贴 @Mapper 更清晰，也更适配 Spring Boot 4 AOT 编译。
 @Mapper
 public interface VisitorMessageMapper {
 

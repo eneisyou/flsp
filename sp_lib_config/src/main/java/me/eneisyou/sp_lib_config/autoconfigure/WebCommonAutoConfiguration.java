@@ -34,7 +34,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 // 【依赖来源】`SpLibConfigProperties` 类定义在 `sp_lib_config/.../properties/SpLibConfigProperties.java`；
 //   正是靠这里贴的 `@EnableConfigurationProperties`，Spring Boot 才会把 YAML/环境变量读进它的实例并注册为 Bean，
 //   进而才能自动注入到下方 `spLibConfigCorsConfigurer(SpLibConfigProperties properties)` 方法的参数里。
-// 【规则级别】[框架强制] 公共自动配置库不能指望下游微服务自己去扫描配置类，必须由自己主动启用。
+// 【规则级别】《框架强制》 公共自动配置库不能指望下游微服务自己去扫描配置类，必须由自己主动启用。
 @EnableConfigurationProperties(SpLibConfigProperties.class)
 // 【注解】@ImportRuntimeHints(SpLibConfigRuntimeHints.class)（来自 Spring Framework AOT）：
 //   把静态资源白名单注册器挂载到当前配置类的生命周期中，在 AOT 编译或打原生镜像时自动执行 `registerHints(...)`。

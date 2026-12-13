@@ -52,7 +52,7 @@ public class ResumeCacheManager {
     /// 【作用与原理】当个人档案、项目或技能成功写入数据库后调用，立即清空 `resumeBundle` 缓存区中的所有条目，
     /// 让下一次读取重新查询数据库拿到最新数据。
     // 【注解】@CacheEvict（Spring Cache 注解）：`allEntries = true` 表示在方法正常返回后清空 `resumeBundle` 区域内的全部缓存项。
-    // 【规则级别】[工程规范] 采用“先写数据库成功、再删缓存”的旁路缓存模式，避免写事务失败时误删有效缓存。
+    // 【规则级别】《工程规范》 采用“先写数据库成功、再删缓存”的旁路缓存模式，避免写事务失败时误删有效缓存。
     @CacheEvict(value = CACHE_RESUME_BUNDLE, allEntries = true)
     public void evictResumeBundle() {
         // 方法体留空即可，Spring Cache 拦截器会在方法成功返回后自动执行缓存清理

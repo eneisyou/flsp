@@ -17,14 +17,14 @@
 // 【作用与原理】定义整个多模块工程的逻辑名称（全仓唯一保留仓库名 `"flsp"` 的配置文件）。
 //   业务 Java 包名（`me.eneisyou.<module>`）、Spring 配置前缀以及容器镜像名都与仓库名解耦，
 //   在长期坚持 Monorepo 多模块开发的同时，也确保通用模块需要对外单独发布或跨项目复用时完全不用改名。
-// 【规则级别】[工程规范] 如果不显式写明，Gradle 默认拿文件夹名当工程名；CI 临时目录名变动时会破坏构建缓存。
+// 【规则级别】《工程规范》 如果不显式写明，Gradle 默认拿文件夹名当工程名；CI 临时目录名变动时会破坏构建缓存。
 rootProject.name = "flsp"
 
 // ==============================================================================
 // 【分区】阶段一：Gradle 插件下载仓库配置（pluginManagement）
 // ------------------------------------------------------------------------------
 // 【作用与原理】配置 Gradle 插件（如 Spring Boot、GraalVM Native 以及未来自研私有插件）的来源。
-// 【规则级别】[框架强制] `pluginManagement` 必须写在 `settings.gradle.kts` 顶部（仅次于 `rootProject.name`）。
+// 【规则级别】《框架强制》 `pluginManagement` 必须写在 `settings.gradle.kts` 顶部（仅次于 `rootProject.name`）。
 //
 // 【对比学习】自研私有 Gradle 插件（`sp_plg_xxx` / `ja_plg_xxx`）如何接入 GitHub Packages (Maven)？
 // 1. 哪些模块适合单独发布到 GitHub Packages (Maven) 供跨项目复用？
@@ -97,7 +97,7 @@ pluginManagement {
 // 【作用与原理】在这里统一声明所有后端子模块允许使用的 Maven 仓库；
 //   `FAIL_ON_PROJECT_REPOS` 强制禁止任意子模块在自己的 `build.gradle.kts` 里私自加 `repositories {}`，
 //   保证依赖来源清晰可控、符合企业供应链安全要求。
-// 【规则级别】[工程规范] 多模块仓库一律在根目录集中声明依赖源。
+// 【规则级别】《工程规范》 多模块仓库一律在根目录集中声明依赖源。
 //
 // 【对比学习】Monorepo 内部源码直连 vs 从 GitHub Packages 引入已发布私有库的标准写法对照：
 // - 本仓库长期坚持 Monorepo + 多模块协同开发（适配统一 GitHub Actions CI/CD 流水线）：
@@ -164,7 +164,7 @@ dependencyResolutionManagement {
 // ------------------------------------------------------------------------------
 // 【作用与原理】命名按「技术栈前缀 + 角色前缀 + 业务与路线名」统一规范（ja_=纯Java，sp_=Spring，lib_=公共库，svc_=微服务）。
 //   不套 `backend/` 中间目录，既让 Gradle 命令极短（如 `:sp_svc_resume_jpa:bootRun`），又让模块名和目录名完全一致。
-// 【规则级别】[框架强制] 只有写进 `include(...)` 的目录才会被 Gradle 识别为子工程并应用根目录 `build.gradle.kts` 的规则。
+// 【规则级别】《框架强制》 只有写进 `include(...)` 的目录才会被 Gradle 识别为子工程并应用根目录 `build.gradle.kts` 的规则。
 // ==============================================================================
 include(
     "ja_lib_common",          // 纯 Java 25 公共数据模型与异常库（不依赖 Spring，与前端 da_pkg_common 对称）

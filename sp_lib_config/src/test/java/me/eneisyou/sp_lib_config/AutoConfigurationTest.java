@@ -22,9 +22,12 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.aot.hint.RuntimeHints;
 import org.springframework.aot.hint.predicate.RuntimeHintsPredicates;
+import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
+import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -134,6 +137,47 @@ class AutoConfigurationTest {
                     assertThat(ctx.getBean(DomainEventPublisher.class)).isInstanceOf(AliyunEventBridgeHttpEventPublisher.class);
                     assertThat(ctx.getBean(DomainEventPublisher.class).providerName()).isEqualTo("aliyun-eventbridge");
                 });
+    }
+
+    // 【注解】@Test（来自 JUnit 5）：验证 CD Stage 3 通过 `SPRING_APPLICATION_JSON` 注入带点号的事件类型键时，
+    //   Spring Boot 4 能够把完整键名 `me.eneisyou.resume.updated` / `me.eneisyou.visitor.invite.created` 无损绑定到 `localTargets`。
+    @Test
+    // 【注解】@DisplayName（来自 JUnit 5）：说明本用例验证 `SPRING_APPLICATION_JSON` 注入带点号事件键的离线直推绑定。
+    @DisplayName("SPRING_APPLICATION_JSON 应把带点号的本地直推事件键完整绑定到 localTargets")
+    void shouldBindDottedLocalTargetKeysFromSpringApplicationJson() {
+        String json = """
+                {
+                  "me": {
+                    "eneisyou": {
+                      "sp-lib-config": {
+                        "messaging": {
+                          "local-targets": {
+                            "me.eneisyou.resume.updated": "http://host.docker.internal:8083/internal/events/resume-updated",
+                            "me.eneisyou.visitor.invite.created": "http://host.docker.internal:8082/internal/events/visitor-invite"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+                """;
+        try (ConfigurableApplicationContext ctx = new SpringApplicationBuilder(CloudMessagingAutoConfiguration.class)
+                .web(WebApplicationType.NONE)
+                .properties("spring.application.json=" + json, "me.eneisyou.sp-lib-config.messaging.push-token=e2e-token")
+                .run()) {
+            SpLibConfigProperties props = ctx.getBean(SpLibConfigProperties.class);
+            assertThat(props.messaging().provider()).isEqualTo("local");
+            assertThat(props.messaging().pushToken()).isEqualTo("e2e-token");
+            assertThat(props.messaging().localTargets())
+                    .containsEntry(
+                            CloudEventEnvelope.TYPE_RESUME_UPDATED,
+                            "http://host.docker.internal:8083/internal/events/resume-updated"
+                    )
+                    .containsEntry(
+                            CloudEventEnvelope.TYPE_VISITOR_INVITE_CREATED,
+                            "http://host.docker.internal:8082/internal/events/visitor-invite"
+                    );
+        }
     }
 
     // =========================================================================

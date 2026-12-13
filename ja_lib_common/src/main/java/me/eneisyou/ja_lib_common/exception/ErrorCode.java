@@ -50,7 +50,7 @@ public enum ErrorCode {
     // 当业务代码没有传入自定义错误文案时使用的默认中文提示
     private final String defaultMessage;
 
-    // 【规则级别】[框架强制] Java 语法规定枚举的构造器天然是私有的，禁止外部通过 `new ErrorCode(...)` 额外创建新实例。
+    // 【规则级别】《框架强制》 Java 语法规定枚举的构造器天然是私有的，禁止外部通过 `new ErrorCode(...)` 额外创建新实例。
     ErrorCode(int code, String defaultMessage) {
         this.code = code;
         this.defaultMessage = defaultMessage;

@@ -50,7 +50,7 @@ class GlassCard extends StatefulWidget {
   /// 【避坑提醒】`BackdropFilter` 每一帧都要对卡片正后方已经绘制好的像素做 GPU 卷积采样，
   /// 在浏览器 CanvasKit / Skwasm 渲染器下如果几十张列表卡片同时开启会造成明显掉帧。
   /// 因此列表卡片默认保持 `false`（仅用半透明深青底色），只有少数重点浮层或常驻顶栏才建议设为 `true`。
-  /// 【规则级别】[架构取舍] 默认关闭实时背景模糊以保住 Web 端 60fps 流畅度。
+  /// 【规则级别】《架构取舍》 默认关闭实时背景模糊以保住 Web 端 60fps 流畅度。
   final bool enableBlur;
 
   /// 是否响应桌面端鼠标悬停放大与暖橙边框发光；移动端或纯静态块可以传 `false`。

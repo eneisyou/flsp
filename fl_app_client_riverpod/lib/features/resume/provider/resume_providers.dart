@@ -33,7 +33,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import '../../../domain/usecases/load_resume_overview_use_case.dart';
 import '../../../providers/data_providers.dart';
 
-// 【规则级别】[框架强制] 引入 `riverpod_generator` 自动生成的 Provider 定义与基类（`_$ResumeSnapshotNotifier` 等）。
+// 【规则级别】《框架强制》 引入 `riverpod_generator` 自动生成的 Provider 定义与基类（`_$ResumeSnapshotNotifier` 等）。
 part 'resume_providers.g.dart';
 
 // 【分区】一、首屏简历总览异步状态控制器
@@ -95,7 +95,7 @@ class SelectedSkillCategoryNotifier extends _$SelectedSkillCategoryNotifier {
 // 【注解】@riverpod（来自 `package:riverpod_annotation`）：采用默认的按需自动释放策略，没有页面监听时自动回收计算缓存。
 @riverpod
 List<SkillDto> filteredSkills(Ref ref) {
-  // 【规则级别】[框架强制] Riverpod 3 中统一用 `AsyncValue.value` 读取最近一次成功值（未就绪时为 `null`），不再使用旧版 `valueOrNull`。
+  // 【规则级别】《框架强制》 Riverpod 3 中统一用 `AsyncValue.value` 读取最近一次成功值（未就绪时为 `null`），不再使用旧版 `valueOrNull`。
   final snapshot = ref.watch(resumeSnapshotProvider);
   final selectedCategory = ref.watch(selectedSkillCategoryProvider);
   final allSkills = snapshot.value?.bundle.skills ?? DemoResumeData.skills;

@@ -17,7 +17,7 @@
 #   * 前端引擎：调用根目录 `pubspec.yaml` Dart Pub Workspaces 的格式化、代码生成、静态分析、覆盖率测试与 Web 构建；
 #   * IaC 引擎：调用 `infra/gcp` 与 `infra/aliyun` 的零凭据 `terraform fmt -check` + `terraform validate`；
 #   * 下游衔接：PR 绿灯合并进 `main` 后，由同目录的 `.github/workflows/cd.yaml` 自动接棒执行镜像构建、全栈 E2E 与双云发布。
-# - 【规则级别】[工程规范] 本流水线仅申请 `contents: read` 最小只读权限，绝不接触任何容器推送令牌或云厂商密钥。
+# - 【规则级别】《工程规范》 本流水线仅申请 `contents: read` 最小只读权限，绝不接触任何容器推送令牌或云厂商密钥。
 # - 【可视化流程图】YAML 无多行块注释，本流水线 PlantUML 流程图独立存放于 `doc/design/uml/flsp_cicd_pipeline.puml`（打开按 Alt+D 预览）。
 # ==============================================================================
 
@@ -344,7 +344,7 @@ jobs:
   #   2. `terraform init -backend=false` + `terraform validate`（对应离线编译器检查）：
   #      跳过远程 State 认证，仅拉取 Provider Schema 并离线核查变量名拼写、资源属性字段、
   #      类型匹配与依赖循环（如防止把相互依赖的微服务写进同一个 `for_each` 造成死循环）。
-  # 【规则级别】[工程规范] 真正变更线上云资源的 `terraform plan / apply` 绝不放在自动 CI 中盲跑，
+  # 【规则级别】《工程规范》 真正变更线上云资源的 `terraform plan / apply` 绝不放在自动 CI 中盲跑，
   #   必须由工程师肉眼核对 Plan Diff 确认无误删风险后再受控执行。
   # ----------------------------------------------------------------------------
   terraform-validate:

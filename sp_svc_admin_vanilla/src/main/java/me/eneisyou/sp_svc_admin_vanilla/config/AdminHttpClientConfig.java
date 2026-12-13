@@ -25,7 +25,7 @@ import org.springframework.web.service.invoker.HttpServiceProxyFactory;
 ///   必须显式传入 [JdkClientHttpRequestFactory]（底层使用 JDK 内置的 `java.net.http.HttpClient`），
 ///   不要退回旧版 `SimpleClientHttpRequestFactory`（底层基于 `HttpURLConnection`），
 ///   因为传统 `HttpURLConnection` 不支持 `PATCH` 动词，调用 `VisitorAdminClient#approveMessage` 时会直接报错。
-/// - 【规则级别】`[框架强制]` 使用 `@PatchExchange` 且不引入第三方 HTTP 客户端库时，必须配备支持 HTTP PATCH 的现代 `ClientHttpRequestFactory`。
+/// - 【规则级别】《框架强制》 使用 `@PatchExchange` 且不引入第三方 HTTP 客户端库时，必须配备支持 HTTP PATCH 的现代 `ClientHttpRequestFactory`。
 // 【注解】@Configuration（来自 Spring Framework）：声明这是一个 Spring 配置类，容器启动时会执行其中的 @Bean 方法并把返回的代理实例注册为单例 Bean。
 @Configuration
 public class AdminHttpClientConfig {

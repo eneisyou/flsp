@@ -47,7 +47,7 @@ public class AdminSecurityConfig {
     // =========================================================================
 
     /// 【作用与原理】装配 Spring Security 7 请求安全过滤链，按「精确白名单在前、角色限制在中、最小权限兜底在后」的顺序匹配路径。
-    /// 【规则级别】`[框架强制]` `authorizeHttpRequests` 从上到下按首次命中规则生效，更具体的公开路径必须写在 `/admin/**` 与 `anyRequest()` 之前。
+    /// 【规则级别】《框架强制》 `authorizeHttpRequests` 从上到下按首次命中规则生效，更具体的公开路径必须写在 `/admin/**` 与 `anyRequest()` 之前。
     // 【注解】@Bean（来自 Spring Framework）：注册自定义 SecurityFilterChain Bean，取代 Spring Boot 默认生成的随机密码 Basic Auth 登录。
     @Bean
     public SecurityFilterChain adminSecurityFilterChain(HttpSecurity http) throws Exception {

@@ -515,6 +515,9 @@ jobs:
           OWNER_LOWER="${GITHUB_REPOSITORY_OWNER,,}"
           TAG="${{ needs.plan-release.outputs.image_tag }}"
           NET_NAME="flsp-e2e-net"
+          # 仅作用于本阶段 Runner 临时测试容器的离线直推暗号；容器随 trap cleanup 自动销毁，
+          # 绝不打进 OCI 镜像，也绝不干扰 Stage 5 云端 Cloud Run / FC 3.0 由 Terraform 托管的真实生产配置！
+          E2E_PUSH_TOKEN="e2e-local-push-secret"
           BG_PIDS=()
 
           cleanup() {
@@ -588,6 +591,7 @@ jobs:
                 -e REDIS_ENABLED=true \
                 -e HEALTH_REDIS_ENABLED=false \
                 -e MESSAGING_PROVIDER=local \
+                -e "EVENT_PUSH_TOKEN=${E2E_PUSH_TOKEN}" \
                 "${db_env[@]}" \
                 "$@" \
                 "$use_img"
@@ -603,6 +607,7 @@ jobs:
                 export REDIS_ENABLED=true
                 export HEALTH_REDIS_ENABLED=false
                 export MESSAGING_PROVIDER=local
+                export EVENT_PUSH_TOKEN="${E2E_PUSH_TOKEN}"
                 if [ -n "$schema" ]; then
                   export SPRING_DATASOURCE_URL="jdbc:postgresql://127.0.0.1:5432/eneisyou_db?currentSchema=${schema}"
                   export SPRING_DATASOURCE_USERNAME=eneisyou
@@ -633,9 +638,39 @@ jobs:
             exit 1
           }
 
+          # 辅助函数：校验跨容器 CloudEvents 本地 HTTP 直推闭环已真实送达下游并完成鉴权与处理
+          verify_local_event_received() {
+            local mod="$1"
+            local img_name="$2"
+            local expected_pattern="$3"
+            for i in $(seq 1 10); do
+              local logs=""
+              if docker inspect "e2e-${img_name}" >/dev/null 2>&1; then
+                logs=$(docker logs "e2e-${img_name}" 2>&1 || true)
+              else
+                logs=$(cat "/tmp/e2e-${mod}.log" 2>/dev/null || true)
+              fi
+              if echo "$logs" | grep -q "$expected_pattern"; then
+                echo "跨容器异步事件闭环验真通过：${img_name} 已收到并处理 [${expected_pattern}]（耗时 ${i}s）"
+                return 0
+              fi
+              sleep 1
+            done
+            echo "::error::跨容器异步事件闭环校验失败：${img_name} 日志中未检测到 [${expected_pattern}]！"
+            if docker inspect "e2e-${img_name}" >/dev/null 2>&1; then
+              docker logs "e2e-${img_name}" 2>&1 || true
+            else
+              cat "/tmp/e2e-${mod}.log" 2>/dev/null || true
+            fi
+            exit 1
+          }
+
           # 3. 启动主发布栈 Stack A（8081 / 8082 / 8083 / 8084）
-          start_service sp_svc_resume_jpa sp-svc-resume-jpa 8081 resume
-          start_service sp_svc_visitor_jpa sp-svc-visitor-jpa 8082 visitor
+          #    通过 SPRING_APPLICATION_JSON 为本地适配器开启离线 HTTP 直推地址（仅限本临时联调容器，绝不影响线上镜像与云端配置）
+          start_service sp_svc_resume_jpa sp-svc-resume-jpa 8081 resume \
+            -e 'SPRING_APPLICATION_JSON={"me":{"eneisyou":{"sp-lib-config":{"messaging":{"local-targets":{"me.eneisyou.resume.updated":"http://host.docker.internal:8083/internal/events/resume-updated"}}}}}}'
+          start_service sp_svc_visitor_jpa sp-svc-visitor-jpa 8082 visitor \
+            -e 'SPRING_APPLICATION_JSON={"me":{"eneisyou":{"sp-lib-config":{"messaging":{"local-targets":{"me.eneisyou.visitor.invite.created":"http://host.docker.internal:8082/internal/events/visitor-invite"}}}}}}'
           wait_health sp-svc-resume-jpa 8081
           wait_health sp-svc-visitor-jpa 8082
 
@@ -654,6 +689,10 @@ jobs:
           RESUME_API_URL="http://127.0.0.1:8081" \
           VISITOR_API_URL="http://127.0.0.1:8082" \
           ./gradlew :sp_svc_admin_vendor:integrationTest --no-daemon
+
+          # 4.1 验真 Stack A 跨容器异步 CloudEvents 直推闭环（简历变更 → AI 分身清缓存；访客留言提交 → 访客 Push 端点）
+          verify_local_event_received sp_svc_twin_r4j sp-svc-twin-r4j "收到简历更新 CloudEvent"
+          verify_local_event_received sp_svc_visitor_jpa sp-svc-visitor-jpa "已成功接收并处理访客邀约 CloudEvent"
 
           # 5. 运行 Flutter 官方跨端 integration_test（Headless Chrome 直连 Stack A 8081/8082/8083，零 Node.js）
           echo ">>> 运行 Flutter 官方 integration_test（${{ needs.plan-release.outputs.flutter_e2e_app }}）..."
@@ -688,8 +727,10 @@ jobs:
           # 6. 若对照栈 Stack B 有任意微服务发生变更，追加验证 Stack B（MyBatis + VT + Vanilla Admin）
           if [ "${{ needs.plan-release.outputs.run_stack_b_e2e }}" = "true" ]; then
             echo ">>> 检测到对照栈 Stack B 变更，拉起 Stack B (8181/8182/8183/8184) 并执行 Playwright 验收..."
-            start_service sp_svc_resume_mybatis sp-svc-resume-mybatis 8181 resume
-            start_service sp_svc_visitor_mybatis sp-svc-visitor-mybatis 8182 visitor
+            start_service sp_svc_resume_mybatis sp-svc-resume-mybatis 8181 resume \
+              -e 'SPRING_APPLICATION_JSON={"me":{"eneisyou":{"sp-lib-config":{"messaging":{"local-targets":{"me.eneisyou.resume.updated":"http://host.docker.internal:8183/internal/events/resume-updated"}}}}}}'
+            start_service sp_svc_visitor_mybatis sp-svc-visitor-mybatis 8182 visitor \
+              -e 'SPRING_APPLICATION_JSON={"me":{"eneisyou":{"sp-lib-config":{"messaging":{"local-targets":{"me.eneisyou.visitor.invite.created":"http://host.docker.internal:8182/internal/events/visitor-invite"}}}}}}'
             wait_health sp-svc-resume-mybatis 8181
             wait_health sp-svc-visitor-mybatis 8182
 
@@ -706,6 +747,10 @@ jobs:
             RESUME_API_URL="http://127.0.0.1:8181" \
             VISITOR_API_URL="http://127.0.0.1:8182" \
             ./gradlew :sp_svc_admin_vanilla:integrationTest --no-daemon
+
+            # 6.1 验真 Stack B 跨容器异步 CloudEvents 直推闭环
+            verify_local_event_received sp_svc_twin_vt sp-svc-twin-vt "收到简历更新 CloudEvent"
+            verify_local_event_received sp_svc_visitor_mybatis sp-svc-visitor-mybatis "已成功接收并处理访客邀约 CloudEvent"
           fi
 
   # ============================================================================

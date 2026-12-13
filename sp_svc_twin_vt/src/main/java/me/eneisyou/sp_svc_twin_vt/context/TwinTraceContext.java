@@ -26,7 +26,7 @@ public final class TwinTraceContext {
     // =========================================================================
 
     /// 【作用与原理】声明全局唯一的不可变作用域值槽位，用来在单次虚拟线程请求作用域内存放当前请求的链路追踪号。
-    /// 【规则级别】`[工程规范]` Java 25 官方推荐把 [ScopedValue] 实例声明为 `public static final` 常量，
+    /// 【规则级别】《工程规范》 Java 25 官方推荐把 [ScopedValue] 实例声明为 `public static final` 常量，
     /// 让入口写入方和下游读取方共享同一个不可变键引用。
     public static final ScopedValue<String> TRACE_ID = ScopedValue.newInstance();
 

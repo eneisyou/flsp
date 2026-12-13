@@ -29,7 +29,7 @@ import java.util.UUID;
 ///   - 事件构造方：简历双服务（`ResumeEventPublisher`）与访客双服务（`VisitorEventPublisher`）调用静态工厂 [#of] 创建信封；
 ///   - 事件发送端口：交给同包 [DomainEventPublisher#publish(CloudEventEnvelope)]；具体走本地日志/直推、谷歌云 Pub/Sub 还是阿里云 EventBridge，由 `sp_lib_config` 按配置自动装配决定；
 ///   - 事件接收解码方：`sp_lib_config/.../messaging/CloudEventPushDecoder` 将云端 HTTP Push 回调统一还原回本 `record`，交给下游控制器处理。
-/// - 【规则级别】`[工程规范]` 在多云或云原生事件驱动架构中，使用厂商中立的 CNCF CloudEvents 1.0 标准作为统一事件信封，可彻底避免业务模型被单一云厂商锁死。
+/// - 【规则级别】《工程规范》 在多云或云原生事件驱动架构中，使用厂商中立的 CNCF CloudEvents 1.0 标准作为统一事件信封，可彻底避免业务模型被单一云厂商锁死。
 // 【注解】@JsonInclude(JsonInclude.Include.NON_NULL)（Jackson 序列化注解）：序列化为 JSON 时自动省略值为 null 的可选字段（如 subject、traceid），让发往云端总线的消息体更紧凑。
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record CloudEventEnvelope(

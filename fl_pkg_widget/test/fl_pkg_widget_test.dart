@@ -49,7 +49,7 @@ void main() {
       'supports forward and exact reverse wheel scrolling with Lerp damping',
       () {
         final controller = NarrativeScrollController();
-        // 【规则级别】[工程规范] 用 `addTearDown` 确保测试无论通过还是失败都会释放控制器，避免句柄泄漏。
+        // 【规则级别】《工程规范》 用 `addTearDown` 确保测试无论通过还是失败都会释放控制器，避免句柄泄漏。
         addTearDown(controller.dispose);
 
         expect(controller.masterProgress, 0.0);

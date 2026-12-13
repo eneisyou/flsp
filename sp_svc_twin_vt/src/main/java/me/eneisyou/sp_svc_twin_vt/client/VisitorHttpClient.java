@@ -13,7 +13,7 @@ import org.springframework.web.service.annotation.PostExchange;
 /// - 【作用与原理】
 ///   当数字分身识别到面试官的约谈或面试意向时，负责把组装好的 [TwinVisitorInviteRequest] 以 HTTP POST JSON
 ///   形式发送到下游访客微服务保存，并返回创建后的留言对象。
-/// - 【规则级别】`[架构取舍]` 写入留言属于非幂等写操作，因此本接口刻意不加自动重试注解，防止网络超时但下游已保存成功时重试出重复记录；
+/// - 【规则级别】《架构取舍》 写入留言属于非幂等写操作，因此本接口刻意不加自动重试注解，防止网络超时但下游已保存成功时重试出重复记录；
 ///   调用失败时由上层 `TwinChatService` 直接转为温和的邮箱直连指引。
 /// - 【依赖来源】
 ///   本文件只定义接口，运行时的动态代理对象由 [me.eneisyou.sp_svc_twin_vt.config.TwinHttpClientConfig#visitorHttpClient]

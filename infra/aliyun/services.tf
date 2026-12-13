@@ -211,7 +211,7 @@ resource "alicloud_fcv3_function" "core_functions" {
   }
 
   lifecycle {
-    // 【规则级别】[工程规范] 忽略由 cd.yaml 滚动发布的容器镜像地址，确保 Terraform 与 CD 绝不互相覆盖！
+    // 【规则级别】《工程规范》 忽略由 cd.yaml 滚动发布的容器镜像地址，确保 Terraform 与 CD 绝不互相覆盖！
     ignore_changes = [
       custom_container_config[0].image,
     ]

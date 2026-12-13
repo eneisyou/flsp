@@ -14,7 +14,7 @@
 //   本模块与同级的 `sp_svc_resume_jpa`（默认端口 8081）对外提供完全一致的 `/api/v1/resume/*` 接口格式，
 //   唯一的核心区别在于本模块把 `spring-boot-starter-data-jpa` 替换成了 `mybatis-spring-boot-starter`，
 //   便于直接对照 JPA ORM 自动生成 SQL 与 MyBatis 手写 SQL（含手写 `WHERE version = #{version}` 乐观锁）的差异。
-// - 【规则级别】[工程规范] 本模块禁止引入任何 `spring-boot-starter-data-jpa` 或 Hibernate 依赖，确保双方案对照纯粹。
+// - 【规则级别】《工程规范》 本模块禁止引入任何 `spring-boot-starter-data-jpa` 或 Hibernate 依赖，确保双方案对照纯粹。
 // ==============================================================================
 
 dependencies {

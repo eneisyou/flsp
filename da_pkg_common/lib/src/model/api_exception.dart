@@ -23,13 +23,13 @@ import 'package:meta/meta.dart';
 /// 在 Dart 官方规范里，`Error` 代表写代码造成的程序缺陷（比如数组越界、空指针崩溃），不应该被业务代码吞掉；
 /// 而 `Exception` 代表运行期间可预料到的外部异常（比如网络断开、服务器超时、提交频率超限），
 /// 业务代码应当明确捕获它并给出友好的页面提示或切换到本地演示数据。
-/// 【规则级别】[工程规范]
+/// 【规则级别】《工程规范》
 // 【注解】@immutable（来自 `package:meta`）：要求 Dart 静态分析器检查本类及所有子类的实例字段都必须是 `final` 不可变。
 //   之所以给异常类加上不可变保护，是为了防止异常抛出后在中途被意外修改内容，同时也允许用 `const ApiException(...)` 创建编译期常量。
 @immutable
 // 【作用与原理】`final class` 是 Dart 3 新增的类修饰符，意思是彻底禁止其他文件继承（extends）或实现（implements）本类。
 //   把异常类型封死之后，调用方写 `on ApiException` 捕获到的就一定是标准格式，不会被随意派生出奇怪子类破坏判断逻辑。
-// 【规则级别】[工程规范]
+// 【规则级别】《工程规范》
 final class ApiException implements Exception {
   /// 创建一个不可变的接口异常实例；所有字段都是只读的，因此支持 `const` 常量构造。
   const ApiException({

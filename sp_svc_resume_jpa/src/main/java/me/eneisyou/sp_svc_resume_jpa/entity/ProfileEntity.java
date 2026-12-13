@@ -35,7 +35,7 @@ import java.time.Instant;
 // 【注解】@Setter（来自 Lombok）：编译期自动生成 setter 方法（如 `setHeadline(...)`），让 `ResumeJpaService` 在事务内直接修改受管实体字段，触发 Hibernate 脏检查自动发出 `UPDATE`。
 @Setter
 // 【注解】@EqualsAndHashCode(onlyExplicitlyIncluded = true)（来自 Lombok）：强制只用下方明确标注 `@EqualsAndHashCode.Include` 的主键 `id` 参与相等性与哈希计算，防止修改普通字段破坏集合定位。
-// 【规则级别】[工程规范] JPA 实体类应只基于主键或不可变业务键定义 `equals`/`hashCode`，严禁使用 `@Data`。
+// 【规则级别】《工程规范》 JPA 实体类应只基于主键或不可变业务键定义 `equals`/`hashCode`，严禁使用 `@Data`。
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
 // 【注解】@ToString（来自 Lombok）：编译期生成便于日志和调试阅读的字符串方法；未来若新增懒加载关联字段，可配合 `@ToString.Exclude` 安全排除。
 @ToString

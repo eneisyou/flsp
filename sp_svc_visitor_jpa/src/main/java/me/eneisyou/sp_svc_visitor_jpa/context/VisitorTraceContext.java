@@ -29,7 +29,7 @@ import java.util.UUID;
 public final class VisitorTraceContext {
 
     /// 【作用与原理】全局唯一的只读作用域值槽位，用于在单次请求作用域内存放当前链路追踪编号。
-    /// 【规则级别】`[工程规范]` `ScopedValue` 对象本身不保存具体数据，只是读取和设置当前作用域值的强类型钥匙，
+    /// 【规则级别】《工程规范》 `ScopedValue` 对象本身不保存具体数据，只是读取和设置当前作用域值的强类型钥匙，
     /// 应按照 JDK 官方推荐声明为 `public static final` 常量。
     public static final ScopedValue<String> TRACE_ID = ScopedValue.newInstance();
 

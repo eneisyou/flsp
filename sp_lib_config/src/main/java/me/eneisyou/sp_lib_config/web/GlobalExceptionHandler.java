@@ -38,7 +38,7 @@ import java.util.stream.Collectors;
 //   因为本仓库里既有返回 JSON 的 REST 微服务（简历、访客、AI 分身），也有返回 Thymeleaf HTML 网页的管理后台
 //   （`sp_svc_admin_vendor` 和 `sp_svc_admin_vanilla` 用的是普通 `@Controller`）。
 //   如果不做这个限定，管理后台渲染 HTML 页面时一旦出错，也会被本类强行改成返回一串 JSON 文本，破坏后台网页错误提示体验！
-// 【规则级别】[框架强制] 在同一套公共库同时服务 REST 接口和 SSR 网页后台的架构中，必须按控制器注解做作用域隔离。
+// 【规则级别】《框架强制》 在同一套公共库同时服务 REST 接口和 SSR 网页后台的架构中，必须按控制器注解做作用域隔离。
 @RestControllerAdvice(annotations = RestController.class)
 public class GlobalExceptionHandler {
 
@@ -96,7 +96,7 @@ public class GlobalExceptionHandler {
     /// 【作用与原理】拦截客户端发来损坏的 JSON 文本、字段类型不匹配，或必填基本类型字段收到 `null` 时抛出的解析异常。
     /// 【避坑提醒】Spring Boot 4 默认升级到了 Jackson 3，对 JSON 字段类型和基本类型（如 `int`、`boolean`）的检查更加严格；
     /// 必须显式拦截本异常并返回 HTTP 400，明确告诉客户端“请求数据格式不对”，而不能放任它掉进下面的 500 系统异常里误报服务器故障。
-    /// 【规则级别】`[工程规范]` 明确区分 400（调用方参数错）和 500（服务端程序错），监控告警才不会误报。
+    /// 【规则级别】《工程规范》 明确区分 400（调用方参数错）和 500（服务端程序错），监控告警才不会误报。
     // 【注解】@ExceptionHandler(HttpMessageNotReadableException.class)（来自 Spring MVC）：专门拦截请求体 JSON 反序列化失败异常。
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ApiResponse<Void>> handleUnreadableMessage(
@@ -115,7 +115,7 @@ public class GlobalExceptionHandler {
     /// 【作用与原理】兜底拦截前面未覆盖的所有未知异常（例如数据库临时断连、空指针等）。
     /// 【避坑提醒】服务端日志必须把完整异常对象 `ex` 打印出来方便开发人员定位根因，
     /// 但返回给外部客户端的响应体只能给脱敏后的通用提示“服务繁忙，请稍后再试”，绝不能把 SQL 语句、类名或内网地址泄露出去！
-    /// 【规则级别】`[工程规范]` 服务端留痕、对外脱敏是生产接口的基本安全底线。
+    /// 【规则级别】《工程规范》 服务端留痕、对外脱敏是生产接口的基本安全底线。
     // 【注解】@ExceptionHandler(Exception.class)（来自 Spring MVC）：最低优先级兜底，接住所有未被前面方法处理的异常。
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> handleUnexpectedException(

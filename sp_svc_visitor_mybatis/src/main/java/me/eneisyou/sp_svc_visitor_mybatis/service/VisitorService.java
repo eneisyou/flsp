@@ -110,7 +110,7 @@ public class VisitorService {
     private final int maxSubmissionsPerMinute;
 
     // 【作用与原理】单实例内存滑动窗口限流桶：键为客户端标识，值为该客户端最近 1 分钟历次成功提交的时间戳队列。
-    // 【规则级别】[架构取舍] 当前为单机内存实现，零外部依赖即可离线运行；多实例水平扩展时可平滑替换为 Redis Lua 脚本限流器。
+    // 【规则级别】《架构取舍》 当前为单机内存实现，零外部依赖即可离线运行；多实例水平扩展时可平滑替换为 Redis Lua 脚本限流器。
     private final ConcurrentHashMap<String, Deque<Instant>> rateLimitBuckets = new ConcurrentHashMap<>();
 
     public VisitorService(

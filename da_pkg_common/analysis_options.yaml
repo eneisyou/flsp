@@ -13,14 +13,14 @@
 
 # 【作用与原理】直接继承 Dart 官方推荐的代码规范，自动帮我们检查未使用的 import、可加 const 的构造器、
 # 冗余参数、空安全隐患以及注释语法错误，既严谨又不会制造过多无意义的告警噪音。
-# 【规则级别】[工程规范]
+# 【规则级别】《工程规范》
 include: package:lints/recommended.yaml
 
 analyzer:
   # 【作用与原理】告诉静态分析器跳过编译期自动生成的 *.g.dart 和 *.freezed.dart 文件。
   # 因为这些文件是由 json_serializable 和 freezed 机器生成的，内部可能包含较长的类型转换或特殊排版，
   # 排除它们既可以避免误报干扰开发，也能明显加快 `dart analyze` 的扫描速度。
-  # 【规则级别】[工程规范] 使用 build_runner 生成代码的 Dart 包都应该加上这两行排除规则。
+  # 【规则级别】《工程规范》 使用 build_runner 生成代码的 Dart 包都应该加上这两行排除规则。
   exclude:
     - "**/*.g.dart"
     - "**/*.freezed.dart"

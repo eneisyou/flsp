@@ -35,12 +35,12 @@ import java.time.Instant;
 // 【注解】@Builder（Lombok 建造者注解）：生成链式 builder()，让业务层按字段名清晰地组装留言对象，避免全参构造器参数传错位置。
 @Builder
 // 【注解】@NoArgsConstructor（Lombok）：显式生成无参构造器，供 MyBatis 结果集映射时先反射创建空实例，再按列名逐个调用 setter 填值。
-// 【规则级别】[框架强制] 配合 @Builder 使用时，MyBatis 实体必须保留无参构造器。
+// 【规则级别】《框架强制》 配合 @Builder 使用时，MyBatis 实体必须保留无参构造器。
 @NoArgsConstructor
 // 【注解】@AllArgsConstructor（Lombok）：显式生成全参构造器，支撑 @Builder 内部的 build() 调用，也方便测试构造样本对象。
 @AllArgsConstructor
 // 【注解】@ToString(exclude = "contact")（Lombok）：覆盖 @Data 默认生成的 toString()，把隐私联系方式 contact 从字符串输出中剔除。
-// 【规则级别】[工程规范] 包含用户邮箱、电话等敏感联系方式的实体必须从 toString() 中排除隐私字段，防止误写入服务器日志。
+// 【规则级别】《工程规范》 包含用户邮箱、电话等敏感联系方式的实体必须从 toString() 中排除隐私字段，防止误写入服务器日志。
 @ToString(exclude = "contact")
 public class VisitorMessageEntity {
 

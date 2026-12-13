@@ -10,7 +10,7 @@
 #   而本包依赖 Flutter 渲染引擎，因此改用 `package:flutter_lints/flutter.yaml`，额外覆盖
 #   `use_key_in_widget_constructors`、`prefer_const_constructors`、`sized_box_for_whitespace`
 #   和 `use_build_context_synchronously` 等界面专属规则。
-# - 【规则级别】[工程规范] 提交合并代码前，整个包必须通过静态分析且保持零告警。
+# - 【规则级别】《工程规范》 提交合并代码前，整个包必须通过静态分析且保持零告警。
 # ==============================================================================
 
 # 【作用与原理】引入 Flutter 官方推荐的 6.0+ 静态检查规则集，自动督促 `const` 组件复用与组件生命周期安全。
@@ -18,7 +18,7 @@ include: package:flutter_lints/flutter.yaml
 
 analyzer:
   # 【作用与原理】排除编译缓存与各操作系统的原生宿主工程目录，避免分析器扫描临时生成物和平台胶水代码，缩短静态检查耗时。
-  # 【规则级别】[工程规范] Flutter 跨端组件包的常见排除配置。
+  # 【规则级别】《工程规范》 Flutter 跨端组件包的常见排除配置。
   exclude:
     - build/**
     - android/**

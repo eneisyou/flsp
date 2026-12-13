@@ -15,7 +15,7 @@ import jakarta.validation.constraints.Size;
 ///   在 Java 8/11 时代，要写出同样的不可变请求对象通常需要给普通类贴上 Lombok `@Value`；
 ///   在 Java 25 中直接使用原生 `record`，编译器会自动生成不可变字段、全参构造器、无 `get` 前缀的读取方法（如 `fullName()`）
 ///   以及 `equals/hashCode/toString`，无需额外编译插件，也更契合 Jackson 3 与 GraalVM 原生构建。
-/// - 【规则级别】`[工程规范]` 请求入参长度限制应与 Liquibase 表结构列宽保持一致，尽早在控制器入口拦截超长输入。
+/// - 【规则级别】《工程规范》 请求入参长度限制应与 Liquibase 表结构列宽保持一致，尽早在控制器入口拦截超长输入。
 public record UpsertProfileRequest(
         // 【注解】@NotBlank（Jakarta Bean Validation）：确保姓名不能为 null、空字符串或纯空格，非法输入会在进入业务方法前被拦截并返回 400。
         // 【注解】@Size(max = 64)（Jakarta Bean Validation）：限制姓名最多 64 个字符，与表 `t_profile.full_name VARCHAR(64)` 保持一致。

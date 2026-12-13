@@ -19,7 +19,7 @@
 // 【作用与原理】下面这行指令告诉 Dart 静态分析器，不要对写在 Freezed 工厂构造器参数上的 `@JsonKey` 报错。
 //   因为 `@JsonKey` 原本设计是贴在类字段上的，但 Freezed 会在编译期把这些参数注解原样搬到
 //   `resume_models.freezed.dart` 里生成的真实字段上，再交给 `json_serializable` 处理。
-// 【规则级别】[框架强制] 在 Freezed 工厂构造器参数里写 `@JsonKey` 时，官方要求在文件顶部加上这一行忽略指令。
+// 【规则级别】《框架强制》 在 Freezed 工厂构造器参数里写 `@JsonKey` 时，官方要求在文件顶部加上这一行忽略指令。
 // ignore_for_file: invalid_annotation_target
 
 import 'package:freezed_annotation/freezed_annotation.dart';
@@ -29,7 +29,7 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 //   1. `part 'resume_models.freezed.dart';` 由 `freezed` 生成，负责产出不可变实现类（如 `_ProfileDto`）、
 //      `copyWith(...)`、按值比较的 `==` 和 `hashCode` 以及可读的 `toString()`；
 //   2. `part 'resume_models.g.dart';` 由 `json_serializable` 生成，负责产出零反射的 `fromJson` 和 `toJson`。
-// 【规则级别】[框架强制] 严禁手动修改这两个自动生成的文件；以后增删字段只需在 `da_pkg_common/` 目录运行 `dart run build_runner build`。
+// 【规则级别】《框架强制》 严禁手动修改这两个自动生成的文件；以后增删字段只需在 `da_pkg_common/` 目录运行 `dart run build_runner build`。
 part 'resume_models.freezed.dart';
 part 'resume_models.g.dart';
 
@@ -38,7 +38,7 @@ part 'resume_models.g.dart';
 /// 个人名片与 3D 形象路径模型，字段结构与后端 `ResumeContracts.ProfileDto` 及表 `t_profile` 一一对应。
 // 【注解】@freezed（来自 `package:freezed_annotation`）：告诉 Freezed 3 代码生成器自动为当前抽象类生成
 //   不可变实现类 `_ProfileDto`、按字段值比较的 `==`/`hashCode`、`copyWith` 以及 JSON 转换辅助代码。
-// 【规则级别】[框架强制] Freezed 3 规定单个构造器的数据类必须写成 `abstract class 类名 with _$类名`。
+// 【规则级别】《框架强制》 Freezed 3 规定单个构造器的数据类必须写成 `abstract class 类名 with _$类名`。
 @freezed
 abstract class ProfileDto with _$ProfileDto {
   // 【作用与原理】`const factory` 把构造调用转交给生成文件里的 `_ProfileDto`，这样 `DemoResumeData.profile`

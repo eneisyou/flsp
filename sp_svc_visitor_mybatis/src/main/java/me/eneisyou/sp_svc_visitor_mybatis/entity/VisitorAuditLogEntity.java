@@ -25,7 +25,7 @@ import java.time.Instant;
 // 【注解】@Builder（Lombok 建造者注解）：让 VisitorAuditManager 用清晰的链式写法组装动作、结果、来源与追踪编号，防止多个字符串参数传反顺序。
 @Builder
 // 【注解】@NoArgsConstructor（Lombok）：显式保留无参构造器，供 MyBatis 查询审计表后通过反射实例化对象并填充字段。
-// 【规则级别】[框架强制] 搭配 @Builder 时必须显式提供无参构造器，否则 MyBatis 结果集映射会抛出对象构造异常。
+// 【规则级别】《框架强制》 搭配 @Builder 时必须显式提供无参构造器，否则 MyBatis 结果集映射会抛出对象构造异常。
 @NoArgsConstructor
 // 【注解】@AllArgsConstructor（Lombok）：显式提供全参构造器供 @Builder 内部调用，与 @NoArgsConstructor 组成纯 MyBatis 实体的标准写法。
 @AllArgsConstructor

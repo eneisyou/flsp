@@ -16,16 +16,16 @@
 # ==============================================================================
 
 # 【作用与原理】根目录本身不是对外被引用的 Dart 库，用下划线 `_` 占位避免与任何子包重名。
-# 【规则级别】[框架强制] Dart Pub Workspaces 官方约定根占位包名为 `_`。
+# 【规则级别】《框架强制》 Dart Pub Workspaces 官方约定根占位包名为 `_`。
 name: _
 
 # 【作用与原理】明确禁止把根目录误发布到公开的 pub.dev 仓库。
-# 【规则级别】[工程规范] 私有工作区根配置必须写 `publish_to: none`。
+# 【规则级别】《工程规范》 私有工作区根配置必须写 `publish_to: none`。
 publish_to: none
 
 # 【作用与原理】统一约定整个前端工作区的最低 Dart SDK 版本为 3.14.0，以便使用 Dart 3 的 sealed 类、
 #   switch 模式匹配、Pub Workspaces 以及解耦版 Flutter `material_ui` 生态。
-# 【规则级别】[框架强制] 下方 5 个子包各自的 `environment.sdk` 范围必须与这里兼容。
+# 【规则级别】《框架强制》 下方 5 个子包各自的 `environment.sdk` 范围必须与这里兼容。
 environment:
   sdk: ^3.14.0
 

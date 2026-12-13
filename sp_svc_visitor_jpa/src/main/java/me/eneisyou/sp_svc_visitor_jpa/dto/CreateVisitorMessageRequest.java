@@ -24,7 +24,7 @@ import jakarta.validation.constraints.Size;
 public record CreateVisitorMessageRequest(
         // 【注解】@JsonAlias("visitor_name")（来自 Jackson）：在反序列化 JSON 时，除了默认的驼峰字段名 `visitorName` 外，
         //   也能识别 Flutter 前端发送的蛇形字段名 `visitor_name`。
-        // 【规则级别】[工程规范] 对外 REST 入参兼容蛇形与驼峰命名，减少前端与内部微服务之间的字段名转换成本。
+        // 【规则级别】《工程规范》 对外 REST 入参兼容蛇形与驼峰命名，减少前端与内部微服务之间的字段名转换成本。
         @JsonAlias("visitor_name")
         // 【注解】@NotBlank（来自 Jakarta Validation）：要求访客姓名不能为 null，且去掉首尾空格后长度必须大于 0。
         // 【作用与原理】由控制器形参上的 `@Valid` 触发校验，不通过时会抛出参数校验异常并由全局异常处理器转为 400 JSON。

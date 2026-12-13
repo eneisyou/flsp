@@ -6,7 +6,7 @@
 #   本文件声明了 `fl_pkg_widget` 包的名称、Dart/Flutter 版本要求以及外部依赖。
 #   包内集中存放黑·青·橙配色主题、响应式布局、磨砂玻璃卡片、入场动画、悬浮胶囊导航栏、
 #   四阶段滚动控制器、双引擎 3D 人物舞台以及全部共享展示视图。
-# - 【规则级别】[工程规范] 本包严禁引入 Bloc、Riverpod、go_router、Dio 或 get_it 等
+# - 【规则级别】《工程规范》 本包严禁引入 Bloc、Riverpod、go_router、Dio 或 get_it 等
 #   状态管理、路由与网络库，确保每个界面组件都只负责「接收只读数据 -> 画出界面 -> 通过回调函数汇报操作」。
 # - 【调用链路】
 #   * 向上归属仓库根目录 `pubspec.yaml`（借助 `resolution: workspace` 加入 Dart 工作区统一解析依赖）；
@@ -17,7 +17,7 @@
 name: fl_pkg_widget
 description: Shared Flutter UI design system, Black-Cyan-Orange theme tokens, floating navbar, and 3D AvatarStage for flsp.
 version: 0.1.0
-# 【规则级别】[工程规范] 私有内部组件包不会发布到公开的 pub.dev；本仓库长期采用 Monorepo 内部直连，若外部项目需引用本包，可通过 Git URL + 固定 Tag（配合 path 子目录）引入。
+# 【规则级别】《工程规范》 私有内部组件包不会发布到公开的 pub.dev；本仓库长期采用 Monorepo 内部直连，若外部项目需引用本包，可通过 Git URL + 固定 Tag（配合 path 子目录）引入。
 publish_to: none
 
 environment:
@@ -53,7 +53,7 @@ dependencies:
   #   git:
   #     url: https://github.com/eneisyou/da_pkg_common.git
   #     # 私有仓库本地开发也可改用 SSH 地址：git@github.com:eneisyou/da_pkg_common.git
-  #     ref: v0.1.0 # 【规则级别】[工程规范] 必须锁定不可变的 Git Tag，等价于 Maven 固定版本号。
+  #     ref: v0.1.0 # 【规则级别】《工程规范》 必须锁定不可变的 Git Tag，等价于 Maven 固定版本号。
 
 dev_dependencies:
   flutter_test:

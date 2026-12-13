@@ -12,7 +12,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 /// - 【对比学习】
 ///   本服务与同级的 `sp_svc_resume_jpa`（默认端口 8081）对外提供完全一致的 REST 路径、JSON 字段、参数校验、
 ///   缓存策略、CloudEvents 异步事件通知和平台线程池，唯一核心差异是移除了 Spring Data JPA 与 Hibernate，全部 4 张表改由纯 MyBatis 4.0.1 手写 SQL 操作。
-/// - 【规则级别】`[工程规范]` 与 JPA 版一致，`@EnableCaching` 拆放在独立的 `config/ResumeCacheConfig` 中，
+/// - 【规则级别】《工程规范》 与 JPA 版一致，`@EnableCaching` 拆放在独立的 `config/ResumeCacheConfig` 中，
 ///   不要直接贴在本启动类上，避免局部 Web 切片测试因容器缺少 `CacheManager` 而无法启动。
 // 【注解】@SpringBootApplication（来自 Spring Boot）：三合一启动注解，同时开启配置类声明、自动配置加载
 //   （包含 `MybatisAutoConfiguration` 与 `sp_lib_config` 提供的全局异常处理和 `@AuditLog` 切面），

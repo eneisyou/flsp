@@ -25,7 +25,7 @@ import '../model/resume_models.dart';
 /// `final` 防止外部继承或实现它。
 /// 【对比学习】这等价于 Java 里经典的 `public final class DemoResumeData { private DemoResumeData() {} }`，
 /// 但 Dart 不需要额外手写一个空的私有构造器。
-/// 【规则级别】[工程规范]
+/// 【规则级别】《工程规范》
 abstract final class DemoResumeData {
   // 【分区】个人名片本地常量
   /// 个人基本资料常量；借助 `ProfileDto` 的 `const factory`，它在编译期就定型，运行时不会重复申请堆内存。

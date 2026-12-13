@@ -6,7 +6,7 @@
 //   集中定义阿里云国内部署的全部参数，结构与 `infra/gcp/variables.tf` 100% 对称：
 //   * 默认全部收费固定底座开关为 `false`（FC 3.0 闲置缩容到 0 不收计算费，极低成本即可跑通）；
 //   * 需要全托管高可用时把 `enable_managed_postgres` / `enable_managed_redis` 改为 `true` 即可一键建库并注入连接信息。
-// - 【规则级别】[工程规范] 阿里云访问密钥（`ALICLOUD_ACCESS_KEY` / `ALICLOUD_SECRET_KEY`）请通过终端环境变量或
+// - 【规则级别】《工程规范》 阿里云访问密钥（`ALICLOUD_ACCESS_KEY` / `ALICLOUD_SECRET_KEY`）请通过终端环境变量或
 //   `aliyun configure` 提供，绝不要写进本文件或提交到 Git。
 // ==============================================================================
 
