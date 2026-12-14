@@ -1,30 +1,34 @@
+// 声明本记录类所属包路径，位于纯 Spring Data JPA 访客业务模块的事件（event）包下
 package me.eneisyou.sp_svc_visitor_jpa.event;
 
-/// 【文件定位】访客留言提交成功应用内领域事件对象（sp_svc_visitor_jpa/.../event/VisitorMessageSubmittedEvent.java）
+/// 【文件定位】访客留言提交成功进程内领域事件对象（`sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/event/VisitorMessageSubmittedEvent.java`）
 ///
-/// - 所属层级：访客互动域模块（纯 JPA 对照组） -> 进程内事务事件模型层（Java 25 不可变 `record`）。
+/// - 所属层级：访客互动域模块（JPA 线，静态装入 `sp_app_flsp_jpa`） -> 进程内事务事件模型层（Java 25 不可变 `record`）。
 /// - 【作用与原理】
-///   用来在「数据库主写事务」与「事务提交后的虚拟线程异步 CloudEvents 发布」之间传递已保存留言的关键摘要字段。
-///   因为监听方法 [VisitorEventPublisher#onVisitorMessageSubmitted] 运行在独立的异步虚拟线程中，
-///   无法再直接读取原 HTTP 请求线程里的 `ScopedValue`，因此显式携带 `traceId`，保证跨线程、跨云日志不断链。
+///   在 `VisitorService#submitMessage`（同步 JPA 写库主事务）与 `VisitorEventPublisher#onVisitorMessageSubmitted`
+///   （事务提交后切入 Java 25 虚拟线程异步发送双云 CloudEvents）之间安全传递已落库留言摘要：
+///   1. 不可变 `record` 天然适合跨线程共享；
+///   2. 显式携带主请求线程读取出的 `traceId`，弥补 `ScopedValue` 无法自动跨越 `@Async` 线程边界的特性；
+///   3. 刻意不携带访客隐私联系方式 `contact`，防止隐私信息进入外部消息总线。
 /// - 【数据流向】
-///   `VisitorService#submitMessage` 写库后交给 `ApplicationEventPublisher#publishEvent`
-///   → 等待外层数据库事务提交（`AFTER_COMMIT`）
-///   → [VisitorEventPublisher] 转换为标准 `CloudEventEnvelope` 并经由 `DomainEventPublisher` 发往本地、谷歌云 Pub/Sub 或阿里云 EventBridge。
-/// - 【避坑提醒】
-///   刻意不携带访客联系方式 `contact`，避免隐私信息进入云端事件总线或运维日志。
+///   `sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/service/VisitorService.java` 构造并发布本 `record`
+///   -> Spring 事务同步管理器暂存至 JPA 事务 COMMIT 成功 ->
+///   `sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/event/VisitorEventPublisher.java` 转为 `CloudEventEnvelope` 投递。
+/// - 【对比学习】
+///   与对照组 `sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/event/VisitorMessageSubmittedEvent.java` 字段结构 100% 一致。
 public record VisitorMessageSubmittedEvent(
-        // 【作用与原理】数据库自增插入后返回的留言主键编号，方便运维日志与下游回查原始记录。
+        // 【参数】数据库自增插入后由 JPA `save()` 返回的留言主键 ID（来源于 `VisitorMessageEntity.id`，对应列 `visitor.t_visitor_message.id`）
         Long messageId,
-        // 【作用与原理】去除首尾空白后的访客姓名。
+        // 【参数】去除首尾空白后的访客姓名（来源于 `VisitorMessageEntity.visitorName`）
         String visitorName,
-        // 【作用与原理】访客所在公司名称；未填写时为 null。
+        // 【参数】访客所属公司名称，选填可为 `null`（来源于 `VisitorMessageEntity.company`）
         String company,
-        // 【作用与原理】规范化为大写后的业务类型（GUESTBOOK 或 INTERVIEW_INVITE）。
+        // 【参数】规整为大写后的业务类型，如 `"GUESTBOOK"` 或 `"INTERVIEW_INVITE"`（来源于 `VisitorMessageEntity.messageType`）
         String messageType,
-        // 【作用与原理】访客提交的留言或面试邀约正文内容。
+        // 【参数】访客提交的留言或面试邀约正文（来源于 `VisitorMessageEntity.content`，异步推送时在 `VisitorEventPublisher` 截取前 80 字预览）
         String content,
-        // 【作用与原理】主请求线程从 Java 25 ScopedValue 读取的追踪编号，确保跨异步虚拟线程不断链。
+        // 【参数】在主请求线程中从 `VisitorTraceContext#currentTraceId()` 读取的全链路追踪编号，显式带入 `@Async` 虚拟线程与 CloudEvent 信封
         String traceId
 ) {
+    // Java record 自动生成不可变字段、全参规范构造器与字段访问器，无需额外方法体
 }

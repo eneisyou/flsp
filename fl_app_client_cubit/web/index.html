@@ -1,55 +1,84 @@
 <!-- ==========================================================================
   【文件定位】Flutter Web 单页应用宿主 HTML 入口（fl_app_client_cubit/web/index.html）
   ----------------------------------------------------------------------------
-  - 所属层级：前端浏览器宿主层（web/index.html），负责承载 Flutter Web 渲染画布。
+  - 所属层级：前端浏览器宿主层（web/index.html），作为 Flutter Web 渲染画布的承载网页，
+    在构建时会被复制到 `build/web/index.html` 并由静态站点或本地开发服务器直接返回给浏览器。
   - 【作用与原理】
-    本文件声明页面标题与搜索描述、挂载 PWA 清单文件、在 Flutter 引擎尚未启动完成的前几百毫秒里
-    预先铺上和 3D 舞台一致的黑·青·橙线性渐变背景以防止冷启动白屏闪烁，并异步加载 `flutter_bootstrap.js`。
+    1. 声明 HTML5 文档类型、中文语言属性、UTF-8 编码、移动端视口安全区适配以及浏览器标签页标题；
+    2. 挂载 PWA 清单文件 `web/manifest.json`、浏览器标签图标 `web/favicon.png` 与 iOS 桌面图标；
+    3. 在 Flutter Web 引擎脚本尚未下载初始化完成的冷启动窗口期内，先用内联 CSS 铺上与
+       `fl_pkg_widget/lib/src/theme/flsp_theme.dart` 中 `FlspThemeTokens.cinematic.stageGradient`
+       完全一致的黑·青·橙渐变背景，消除首屏白屏闪烁；
+    4. 异步加载 Flutter 构建器生成的 `flutter_bootstrap.js`，启动 `fl_app_client_cubit/lib/main.dart`。
   - 【调用链路】
-    * 构建阶段：执行 `flutter build web --base-href /subpath/` 时，构建工具会自动替换 `$FLUTTER_BASE_HREF`；
-    * 运行阶段：浏览器先渲染渐变背景，再由 `flutter_bootstrap.js` 启动 `lib/main.dart` 中的 `main()`，
-      随后由 `usePathUrlStrategy()` 与 `GoRouter` 接管 `/` 和 `/projects/:slug` 路径。
+    * 构建阶段：执行 `flutter build web --base-href /subpath/` 时，Flutter 工具链会自动把下方
+      `$FLUTTER_BASE_HREF` 替换为实际部署基础路径；
+    * 运行阶段：浏览器先解析 `<head>` 并渲染背景渐变 -> 加载并执行 `flutter_bootstrap.js`
+      -> 启动 `fl_app_client_cubit/lib/main.dart` 中的 `main()` -> `usePathUrlStrategy()` 与
+      `fl_app_client_cubit/lib/router/app_router.dart` 中的 `GoRouter` 接管 `/` 与 `/projects/:slug`。
   - 【避坑提醒】
-    必须给 `html, body` 设置 `overflow: hidden` 关闭浏览器原生滚动条，否则桌面鼠标滚轮和触控滑动会与
-    Flutter 内部的 3D 滚轮控制器争抢滚动事件。
+    必须给 `html, body` 设置 `overflow: hidden` 关闭浏览器原生滚动条，否则桌面鼠标滚轮和移动端触控
+    滑动事件会被页面外层抢走，干扰 `fl_pkg_widget/lib/src/stage/narrative_scroll_controller.dart`
+    驱动的 3D 序列帧滚动体验。
 =========================================================================== -->
+<!-- 声明当前文档遵循标准 HTML5 规范，触发浏览器标准模式渲染。 -->
 <!DOCTYPE html>
+<!-- 指定根元素语言为简体中文，帮助浏览器字体回退、屏幕阅读器与搜索引擎正确识别页面语种。 -->
 <html lang="zh-CN">
 <head>
-  <!-- 【规则级别】《框架强制》 Flutter Web 构建占位符，确保部署到子路径时静态资源与路由基准路径正确解析。 -->
+  <!-- 【规则级别】《框架强制》Flutter Web 构建占位符；打包时由 `--base-href` 参数自动替换，
+       决定静态资源与 `usePathUrlStrategy()` 前端路由的基准路径。 -->
   <base href="$FLUTTER_BASE_HREF">
 
+  <!-- 指定网页字符集为 UTF-8，确保中文标题、描述与页面内字符正常解码。 -->
   <meta charset="UTF-8">
+  <!-- 告知旧版 IE/Edge 内核始终使用最新可用渲染模式，避免退回兼容视图。 -->
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <!-- 【规则级别】《工程规范》 使用 `viewport-fit=cover` 适配全面屏与刘海屏安全区，配合 Flutter `SafeArea` 一起生效。 -->
+  <!-- 【规则级别】《工程规范》设置视口宽度等于设备逻辑宽度并启用 `viewport-fit=cover`，
+       使全面屏/刘海屏边缘能被渐变背景填满，再由 Flutter 内部 `SafeArea` 避开系统安全区。 -->
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <!-- 页面摘要说明，供搜索引擎结果卡片与社交分享预览读取，标明本应用为纯 Cubit 对照客户端。 -->
   <meta name="description" content="flsp · 3D Portfolio (Cubit) — 纯方法驱动 Cubit 状态管理对照应用，运行于 Flutter Web 与 Java 25 / Spring Boot 4 模块化单体之上。">
 
-  <!-- 【分区】移动端主屏与 PWA 图标元数据 -->
+  <!-- 【分区】移动端添加到主屏幕与浏览器标签图标元数据 -->
+  <!-- 允许 Android Chrome 将本页面以全屏 Web App 形态固定到桌面主屏。 -->
   <meta name="mobile-web-app-capable" content="yes">
+  <!-- 配置 iOS Safari 全屏模式下的顶部状态栏为深色风格，与深黑青背景协调。 -->
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <!-- 配置 iOS 添加到主屏幕后显示的简短应用名称。 -->
   <meta name="apple-mobile-web-app-title" content="flsp · Cubit">
+  <!-- 指定 iOS 主屏幕书签图标，指向同目录下的 `web/icons/Icon-192.png`。 -->
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <!-- 指定桌面浏览器标签页图标，指向同目录下的 `web/favicon.png`。 -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
+  <!-- 浏览器标签页初始标题；Flutter 挂载后与 `MaterialApp.router.title` 保持一致。 -->
   <title>flsp · 3D Portfolio (Cubit)</title>
-  <!-- 挂载 Web App Manifest 清单，向浏览器提供当前 Cubit 对照应用的名称、主题色与图标资源。 -->
+  <!-- 挂载同目录 `web/manifest.json` 清单文件，向浏览器提供 PWA 名称、启动路径、主题色与图标列表。 -->
   <link rel="manifest" href="manifest.json">
+  <!-- 内联关键首屏样式，确保无需等待外部样式表即可在引擎启动前铺满渐变背景并锁死原生滚动条。 -->
   <style>
+    /* 同时重置 html 与 body 根容器的盒模型与背景，确保 Flutter 画布 100% 占满浏览器可视视口。 */
     html, body {
+      /* 清除浏览器默认外边距，避免画布四周出现白边。 */
       margin: 0;
+      /* 清除浏览器默认内边距，保证渲染画布紧贴窗口边缘。 */
       padding: 0;
+      /* 横向铺满整个浏览器视口宽度。 */
       width: 100%;
+      /* 纵向铺满整个浏览器视口高度。 */
       height: 100%;
-      /* 【规则级别】《框架强制》 禁用浏览器原生滚动条，把鼠标滚轮和触控滑动事件完整交给 Flutter 3D 视口处理。 */
+      /* 【规则级别】《框架强制》禁用浏览器原生滚动条，把滚轮与触控手势完整交给 Flutter 3D 视口处理。 */
       overflow: hidden;
-      /* 【作用与原理】提前铺上与 `FlspThemeTokens.cinematic.stageGradient` 一致的黑·青·橙背景渐变，消除引擎冷启动白屏。 */
+      /* 【作用与原理】预先绘制与 `FlspThemeTokens.cinematic.stageGradient` 相同色标的 135° 黑·青·橙
+         线性渐变，消除 Flutter CanvasKit / Skwasm 引擎加载期间的白屏闪烁。 */
       background: linear-gradient(135deg, #0A1115 0%, #113C46 42%, #1E7A82 68%, #D97736 100%);
     }
   </style>
 </head>
 <body>
-  <!-- 【作用与原理】Flutter 现代异步引导脚本，会自动检测当前浏览器能力并择优加载 Skwasm 或 CanvasKit 渲染引擎。 -->
+  <!-- 【作用与原理】Flutter 现代异步引导脚本（由 `flutter build web` 或 `flutter run` 自动生成）；
+       会在浏览器端探测 WebAssembly / WebGL 支持情况，自动选择 Skwasm 或 CanvasKit 引擎启动应用。 -->
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

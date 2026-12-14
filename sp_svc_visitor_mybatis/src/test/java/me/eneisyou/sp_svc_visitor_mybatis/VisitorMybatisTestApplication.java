@@ -1,10 +1,24 @@
+// 声明本测试引导类所属根包，使其组件扫描范围覆盖整个 me.eneisyou.sp_svc_visitor_mybatis 业务模块
 package me.eneisyou.sp_svc_visitor_mybatis;
 
+// 引入 Spring Boot 应用启动组合注解（包含 @SpringBootConfiguration、@EnableAutoConfiguration、@ComponentScan）
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
-/// 【文件定位】纯 MyBatis 访客业务模块独立测试启动类（sp_svc_visitor_mybatis/src/test/java/.../VisitorMybatisTestApplication.java）
+/// 【文件定位】纯 MyBatis 访客模块独立测试引导类（`sp_svc_visitor_mybatis/src/test/java/me/eneisyou/sp_svc_visitor_mybatis/VisitorMybatisTestApplication.java`）
 ///
-/// - 所属层级：测试专用启动引导类（仅在 `src/test/java` 生效，生产环境由 `sp_app_flsp` 统一装配）。
+/// - 所属层级：测试专用引导锚点（仅存在于 `src/test/java`，绝不打入本模块生产 JAR）。
+/// - 【作用与原理】
+///   `sp_svc_visitor_mybatis` 是纯 `java-library` 业务实现库，生产源码 `src/main/java` 不含启动类；
+///   当本模块独立运行单元测试（`VisitorControllerTest`、`VisitorServiceTest`）和真库集成测试
+///   （`VisitorMybatisSystemIntegrationTest`）时，`@SpringBootTest` 自动定位到同包的本类作为 `@SpringBootConfiguration` 锚点，
+///   从而完成组件扫描（Controller、Service、Manager、Config、Event 及 3 个 `@Mapper`）与 `sp_lib_config` 自动装配。
+/// - 【生产装配去向】
+///   生产镜像由 `sp_app_flsp_mybatis/src/main/java/me/eneisyou/sp_app_flsp_mybatis/FlspMybatisApplication.java`
+///   统一装配 MyBatis 线的全部 4 个业务域模块。
+// 【注解】@SpringBootApplication（来自 Spring Boot）：
+//   1. 作用与效果：提供 `@SpringBootConfiguration` 配置锚点并开启自动配置与本包组件扫描。
+//   2. 等效替代：同时标注 `@SpringBootConfiguration` + `@EnableAutoConfiguration` + `@ComponentScan`；组合注解写法最简洁。
 @SpringBootApplication
 public class VisitorMybatisTestApplication {
+    // 测试引导类仅用于给 @SpringBootTest 提供配置锚点，不需要编写 main 方法
 }

@@ -1,29 +1,38 @@
+// 声明本接口所属包路径，位于纯 Spring Data JPA 访客业务模块的数据访问（Repository）包下
 package me.eneisyou.sp_svc_visitor_jpa.repository;
 
+// 引入访客留言 JPA 实体类（同模块 entity/VisitorMessageEntity.java）
 import me.eneisyou.sp_svc_visitor_jpa.entity.VisitorMessageEntity;
+// 引入 Spring Data JPA 通用仓储父接口，内置 save / findById / existsById / deleteById / count
 import org.springframework.data.jpa.repository.JpaRepository;
 
+// 引入 JDK List 集合，承载留言列表查询结果
 import java.util.List;
 
-/// 【文件定位】访客留言与面试邀约 JPA 仓储接口（sp_svc_visitor_jpa/.../repository/VisitorMessageRepository.java）
+/// 【文件定位】访客留言与面试邀约 Spring Data JPA 仓储接口
+///            （`sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/repository/VisitorMessageRepository.java`）
 ///
-/// - 所属层级：访客互动域模块（纯 JPA 对照组） -> 数据访问层（映射表 `visitor.t_visitor_message`）。
+/// - 所属层级：访客互动域模块（JPA 线，静态装入 `sp_app_flsp_jpa`） -> 数据访问（Repository）层（操作表 `visitor.t_visitor_message`）。
 /// - 【作用与原理】
-///   继承 [JpaRepository]，向 `VisitorService` 提供前台已审核公开留言列表查询、
-///   管理后台全量留言列表查询以及标准的保存、按主键查找、存在性判断与删除能力。
-///   我们不需要手写实现类，也不必在接口上加 `@Repository`：应用启动时 Spring Data JPA 会自动扫描接口，
-///   在运行期生成代理 Bean 放进 Spring 容器，并将下方派生查询方法名自动解析成对应的 JPQL 和 SQL 语句。
+///   继承 `JpaRepository<VisitorMessageEntity, Long>`，无需手写实现类或额外标注 `@Repository`：
+///   应用启动时 Spring Data JPA 自动生成动态代理 Bean 注册到容器，并把下方方法名自动翻译为对应的 JPQL 与 SQL。
 /// - 【调用链路】
-///   由 `VisitorService` 注入调用，底层经由 Hibernate 执行 SQL 并与 PostgreSQL（或测试环境 H2）交互。
+///   `sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/service/VisitorService.java` 注入调用 ->
+///   Hibernate `EntityManager` -> `visitor.t_visitor_message` 表。
 /// - 【对比学习】
-///   在对照组 `sp_svc_visitor_mybatis/.../VisitorMessageMapper.java` 中，同样的两个列表查询需要开发者手写清晰可见的 SQL；
-///   Spring Data JPA 的优势在于简单单表 CRUD 几乎不用写 SQL 样板代码，而 MyBatis 的优势在于发往数据库的每一条 SQL 都完全直观可控。
+///   对照组 `sp_svc_visitor_mybatis/.../mapper/VisitorMessageMapper.java` 需显式手写每条 `@Select`/`@Insert`/`@Update`/`@Delete`；
+///   Spring Data JPA 在标准单表 CRUD 上零 SQL 样板代码。
 public interface VisitorMessageRepository extends JpaRepository<VisitorMessageEntity, Long> {
 
-    /// 【作用与原理】查询全部已审核通过（`approved = true`）的公开留言，按创建时间倒序排列（时间相同时按主键倒序保证顺序确定）。
-    /// 该查询的过滤列与排序列刚好对应 Liquibase 001 脚本中的联合索引 `idx_visitor_message_approved_created`。
+    /// 【作用与原理】查询全部已审核通过（`approved = true`）的公开留言，按创建时间倒序、主键倒序排列；
+    /// 过滤列与排序列精准命中 `001-init-visitor-schema.yaml` 创建的联合索引 `idx_visitor_message_approved_created`。
+    ///
+    /// @return 按时间倒序排列的已审核 [VisitorMessageEntity] 列表
     List<VisitorMessageEntity> findAllByApprovedTrueOrderByCreatedAtDescIdDesc();
 
-    /// 【作用与原理】查询全部访客留言与面试邀约（含未审核和已审核两种状态），按最新提交时间倒序排列，供 `sp_svc_admin` 管理后台审核面板展示。
+    /// 【作用与原理】查询包含未审核项在内的全量访客留言与面试邀约，按最新提交时间倒序排列，
+    /// 供同进程管理后台 `sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/service/AdminGatewayService.java` 审核面板展示。
+    ///
+    /// @return 按时间倒序排列的全量 [VisitorMessageEntity] 列表
     List<VisitorMessageEntity> findAllByOrderByCreatedAtDescIdDesc();
 }

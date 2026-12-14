@@ -1,69 +1,77 @@
 package me.eneisyou.ja_lib_common.model;
 
+// 导入 Jakarta Bean Validation 数值范围校验注解（来自 ja_lib_common/build.gradle.kts 通过 api 引入的 jakarta-validation-api）
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+// 导入 Lombok 编译期代码生成注解（由 gradle/build-logic/.../me.eneisyou.put-tool.gradle.kts 统一引入）
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-/// 【文件定位】通用分页与关键词查询参数对象（ja_lib_common/.../model/PageQuery.java）
+/// 【文件定位】通用分页与关键词查询入参对象（ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/model/PageQuery.java）
 ///
-/// - 所属层级：后端纯 Java 公共库 -> 通用查询入参模型层。
+/// - 所属层级：后端纯 Java 公共契约库 -> 通用查询入参模型层（零 Spring 依赖）。
 /// - 【作用与原理】
-///   用来统一接收分页列表接口的 3 个高频查询参数（页码 `page`、每页条数 `size`、搜索词 `keyword`），
-///   并在接口入口处通过校验注解直接拦住非法页码或恶意超大分页请求。
-/// - 【对比学习】为什么这个类用传统 `class` + Lombok，而不是像 [ApiResponse] 那样写成 Java 25 `record`？
-///   当 Spring MVC 把网址查询参数（如 `?page=2&size=20`）或 Thymeleaf 网页表单字段填进 Java 对象时，
-///   传统做法常需要先用无参构造器建出一个带默认值的空对象，再按客户端实际传来的字段逐个调用 Setter 赋值；
-///   把本类（可变查询/表单对象）和 [ApiResponse]（不可变接口返回对象）放在一起对比，能直观分清什么场景用 `record`、什么场景仍可用 Lombok。
-/// - 【数据流向】
-///   HTTP 查询参数 `?page=1&size=20&keyword=java` → Spring MVC 填入 `PageQuery` 实例 →
-///   Controller 入口贴上 `@Valid` 后由 Hibernate Validator 按 `@Min`/`@Max` 检查 →
-///   校验失败则抛出 `MethodArgumentNotValidException`，由 `sp_lib_config/.../web/GlobalExceptionHandler` 统一返回 HTTP 400。
-// 【注解】@Data（来自 Lombok）：组合注解，编译期一次性生成全部字段的 getter、setter、`toString`、`equals`、`hashCode`
-//   和必需参数构造器，适合没有数据库关联关系的普通查询对象或表单对象。
-// 【避坑提醒】绝对不要把 `@Data` 贴在 JPA `@Entity` 数据库实体类上！因为 JPA 实体往往存在懒加载字段或双向关联，
-//   `@Data` 自动生成的 `toString`/`equals`/`hashCode` 会触发意外查库、死循环栈溢出或破坏 `HashSet` 一致性。
+///   用于统一接收分页查询接口的 3 个高频查询参数（页码 `page`、每页条数 `size`、搜索关键词 `keyword`），
+///   并在入口参数上通过 Jakarta Validation 注解直接拦截非法页码与恶意超大分页请求。
+/// - 【多对多关联文件】
+///   - 校验执行引擎：各业务域模块引入的 `spring-boot-starter-validation`（Hibernate Validator）在 Controller 入口遇到 `@Valid` 时执行本类注解规则；
+///   - 校验失败拦截方：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/web/GlobalExceptionHandler.java（将校验异常转为 HTTP 400 JSON）；
+///   - 默认值回归测试：ja_lib_common/src/test/java/me/eneisyou/ja_lib_common/ApiResponseTest.java 中的 shouldProvideDefaultPageQueryValues()。
+/// - 【对比学习】为什么本类使用传统 `class` + Lombok，而不是像 [ApiResponse] 那样写成 Java 25 `record`？
+///   在 Spring MVC 绑定 URL 查询参数（如 `?page=2&size=20`）或 Thymeleaf 表单回显时，可变对象可先由无参构造器创建带默认值的实例，
+///   再由框架按实际传入参数逐个调用 setter 覆盖；保留本类可与不可变 `record`（[ApiResponse]）形成直观的场景对照。
+// 【注解】@Data（来自 Lombok）：
+//   - 效果：编译期自动生成全部字段的 getter、setter、toString()、equals()/hashCode() 以及必要参数构造器。
+//   - 等效写法：完全等效于同时贴 @Getter + @Setter + @ToString + @EqualsAndHashCode + @RequiredArgsConstructor。
+//   - 为什么本项目只在本类这类无数据库关联的纯入参对象上贴 @Data，而严禁贴在 JPA @Entity 上：
+//     JPA 实体存在代理懒加载与双向关联，@Data 生成的 equals/hashCode/toString 容易触发 N+1 查库或递归栈溢出。
 @Data
-// 【注解】@Builder（来自 Lombok）：在编译期生成静态建造者类 `PageQueryBuilder`，支持链式写法 `PageQuery.builder().page(2).keyword("java").build()`。
-// 【规则级别】《工程规范》 当一个对象有多个可选参数、或者在单元测试中需要按需构造对象时，`@Builder` 比长长的构造参数列表更易读。
+// 【注解】@Builder（来自 Lombok）：
+//   - 效果：编译期生成静态内部类 PageQueryBuilder 及 PageQuery.builder() 方法，支持链式按需赋值（如 PageQuery.builder().page(2).build()）。
+//   - 等效写法：等效于手写传统建造者模式（Builder Pattern）内部类，适合多可选参数的对象构造与测试准备。
 @Builder
-// 【注解】@NoArgsConstructor（来自 Lombok）：编译期自动生成无参构造器 `public PageQuery()`。
-// 【作用与原理】一旦类上贴了 `@Builder`，Lombok 会生成全参构造器并导致 Java 编译器不再自动赠送默认无参构造器；
-//   但 Spring MVC、Jackson、Thymeleaf 在反序列化或表单赋值时常需要无参构造器，因此这里必须显式补上。
-// 【规则级别】《框架强制》 使用 `@Builder` 且需要支持框架反射实例化时，必须同时补写 `@NoArgsConstructor`。
+// 【注解】@NoArgsConstructor（来自 Lombok）：
+//   - 效果：编译期生成无参构造器 public PageQuery()，供 Spring MVC / Jackson / Thymeleaf 反射实例化默认对象。
+//   - 为什么必填：贴了 @Builder 后 Lombok 会自动生成全参构造器，导致 javac 不再自动赠送默认无参构造器，必须显式补上。
+// 【规则级别】《框架强制》
 @NoArgsConstructor
-// 【注解】@AllArgsConstructor（来自 Lombok）：编译期自动生成全参构造器 `public PageQuery(int page, int size, String keyword)`。
-// 【作用与原理】当我们显式写了 `@NoArgsConstructor` 后，`@Builder` 内部生成的 `build()` 方法需要调用全参构造器，所以必须配对补上。
-// 【规则级别】《框架强制》 `@Builder` 与 `@NoArgsConstructor` 同用时的必填配对注解。
+// 【注解】@AllArgsConstructor（来自 Lombok）：
+//   - 效果：编译期生成全参构造器 public PageQuery(int page, int size, String keyword)。
+//   - 为什么必填：一旦手动加了 @NoArgsConstructor，@Builder 内部生成的 build() 方法依赖全参构造器，必须成对补齐。
+// 【规则级别】《框架强制》
 @AllArgsConstructor
 public class PageQuery {
 
     // =========================================================================
-    // 【分区】分页边界与搜索关键词字段（带防恶意超大分页保护）
+    // 【分区】分页边界与可选搜索关键词字段
     // =========================================================================
 
-    // 【注解】@Builder.Default（来自 Lombok）：告诉 `@Builder` 生成的代码，当调用方执行 `PageQuery.builder().build()`
-    //   且没有显式调用 `.page(...)` 时，保留字段上写好的默认初始值 `1`。
-    // 【避坑提醒】如果不加 `@Builder.Default`，Lombok 的 Builder 会忽略字段上的 `= 1`，把 `int page` 初始化为 Java 零值 `0`，
-    //   紧接着就会触发下方 `@Min(1)` 校验报错！这一点已由 `ApiResponseTest#shouldProvideDefaultPageQueryValues` 专门测试守卫。
+    // 【注解】@Builder.Default（来自 Lombok）：
+    //   - 效果：让 PageQuery.builder().build() 在未调用 .page(...) 时保留下方初始值 1；
+    //   - 不写的后果：Lombok Builder 会忽略字段上的 `= 1`，把基本类型 int page 初始化为 0，随后立刻触发 @Min(1) 校验失败。
+    //   - 回归验证位置：ja_lib_common/src/test/java/me/eneisyou/ja_lib_common/ApiResponseTest.java
     @Builder.Default
-    // 【注解】@Min(value = 1)（来自 Jakarta Bean Validation）：校验页码不能小于 1。
-    // 【规则级别】《工程规范》 对外接口采用符合人类习惯的“从第 1 页开始计数”，传给 Spring Data `PageRequest` 时再减 1。
+    // 【注解】@Min(value = 1)（Jakarta Bean Validation 校验注解）：
+    //   - 效果：被 @Valid 触发校验时，要求 page >= 1，否则抛出校验失败异常并带回 message 文案。
+    //   - 等效写法：对基本类型 int 而言，与 Hibernate 专有 @Range(min = 1) 下界效果等效，但 @Min 属于标准 Jakarta 规范、零厂商锁定。
+    // 【规则级别】《工程规范》 对外接口页码从 1 开始计数，传给 Spring Data PageRequest 时再做减 1 转换。
     @Min(value = 1, message = "页码不能小于 1")
     private int page = 1;
 
-    // 【注解】@Builder.Default（来自 Lombok）：确保调用 `PageQuery.builder().build()` 且不传 `size` 时保留默认值 `20`，避免退化成 `0`。
+    // 【注解】@Builder.Default（来自 Lombok）：确保 PageQuery.builder().build() 未显式设 size 时保留默认每页 20 条，避免退化为 0。
     @Builder.Default
-    // 【注解】@Min(value = 1)（来自 Jakarta Bean Validation）：校验每页条数至少为 1，防止传入 0 或负数导致分页 SQL 计算异常。
+    // 【注解】@Min(value = 1)（Jakarta Bean Validation）：限制每页查询条数至少为 1，防止传入 0 或负数导致分页 SQL 异常。
     @Min(value = 1, message = "每页条数不能小于 1")
-    // 【注解】@Max(value = 100)（来自 Jakarta Bean Validation）：限制单次查询最多返回 100 条记录。
-    // 【避坑提醒】如果不做上限限制，恶意请求只要传 `?size=9999999` 就能一次性把数据库缓存和 JVM 内存撑爆（典型的分页内存溢出风险）。
-    // 【规则级别】《工程规范》 生产环境所有分页接口都必须对 `size` 设置硬上限。
+    // 【注解】@Max(value = 100)（Jakarta Bean Validation）：限制单次分页最多返回 100 条。
+    //   - 目的与风险防范：防止外部构造 `?size=9999999` 一次性把整表数据读入 JVM 内存引发内存溢出（OOM）。
+    //   - 等效写法：@Min(1) + @Max(100) 组合完全等效于 @DecimalMin("1") + @DecimalMax("100") 或 Hibernate 专有 @Range(min = 1, max = 100)，
+    //     优先选用标准整数注解 @Min/@Max 语义最直白。
+    // 【规则级别】《工程规范》
     @Max(value = 100, message = "每页条数不能超过 100")
     private int size = 20;
 
-    /// 【作用与原理】可选的模糊搜索关键词；当客户端未传该参数时为 `null`，表示不按关键词过滤。
+    /// 【作用与原理】可选模糊搜索关键词；当调用方不传时为 `null`，表示不做关键词过滤。
     private String keyword;
 }

@@ -1,56 +1,72 @@
 # ==============================================================================
-# 【文件定位】纯 Spring Data JPA 版简历业务域模块测试专属配置（sp_svc_resume_jpa/src/test/resources/application-test.yaml）
+# 【文件定位】纯 JPA 简历模块离线单元测试与切片测试专用配置（sp_svc_resume_jpa/src/test/resources/application-test.yaml）
 # ------------------------------------------------------------------------------
-# - 所属层级：测试环境配置层（由测试类上的 `@ActiveProfiles("test")` 激活）。
+# - 所属层级：测试资源目录（由测试类上的 `@ActiveProfiles("test")` 激活，在同目录 `application.yaml` 基础上追加/覆盖配置）。
+# - 【谁激活了本文件】
+#   - `sp_svc_resume_jpa/src/test/java/me/eneisyou/sp_svc_resume_jpa/ResumeJpaControllerTest.java`
+#   - `sp_svc_resume_jpa/src/test/java/me/eneisyou/sp_svc_resume_jpa/ResumeJpaServiceTest.java`
+#   - `sp_svc_resume_jpa/src/test/java/me/eneisyou/sp_svc_resume_jpa/ResumeJpaRepositorySliceTest.java`
 # - 【作用与原理】
-#   覆盖主配置 `application.yaml` 中的外部 PostgreSQL 连接，切换为进程内 H2 内存数据库（开启 PostgreSQL 语法兼容模式），
-#   让 Service 测试、MockMvc 接口测试和 `@DataJpaTest` 切片测试在没有安装 Docker 的机器上也能秒级运行。
+#   提供无需 Docker 容器的 H2 内存数据库（开启 PostgreSQL 兼容模式与小写表名列名），
+#   使 PUT 阶段在无容器环境下即可快速完整验证 Service、MockMvc 和 `@DataJpaTest` 三类测试。
 # - 【避坑提醒】
-#   1. H2 连接串中拼入 `${random.uuid}`，确保 `@SpringBootTest` 与 `@DataJpaTest` 各自拥有完全独立的内存库，
-#      避免多个 Spring 测试上下文撞到同一个 H2 库导致 `databasechangelog` 建表冲突；
-#   2. `spring.jpa.hibernate.ddl-auto` 设为 `none` 而不是 `create-drop` 或 `validate`：
-#      测试表结构和初始数据完全交给 Liquibase 按 `001/002/003` 脚本创建，避免 Hibernate 重复建表干扰迁移脚本，
-#      同时也避开 H2 与 PostgreSQL 在部分字段类型元信息（如 `TEXT` 与 `CLOB`/`CHARACTER VARYING`）上的校验差异；
-#      真正的 `ddl-auto: validate` 严格校验留给 `ResumeJpaSystemIntegrationTest` 在真实 PostgreSQL 17 容器中验证。
+#   1. H2 连接串中拼入 `${random.uuid}`，确保 `@SpringBootTest` 与 `@DataJpaTest` 启动不同测试上下文时各自独占独立内存库，
+#      防止共用同一 H2 实例导致 Liquibase `databasechangelog` 建表冲突；
+#   2. `spring.jpa.hibernate.ddl-auto` 覆写为 `none`（覆盖 `application.yaml` 的 `validate`）：
+#      测试表结构和初始数据完全交给 Liquibase 按 001/002/003 脚本创建，既避免 Hibernate 重复建表，
+#      也避开 H2 与 PostgreSQL 在部分类型元数据（如 `TEXT` 与 `CHARACTER VARYING`）上的校验差异；
+#      严格的 `ddl-auto: validate` 校验交由 `ResumeJpaSystemIntegrationTest.java` 在真实 PostgreSQL 17 容器中验证。
 # ==============================================================================
 
 spring:
   # ----------------------------------------------------------------------------
-  # 【分区】隔离 H2 内存数据源（开启 PostgreSQL 兼容模式与小写表名列名）
+  # 【分区】一、隔离 H2 内存数据源（开启 PostgreSQL 兼容模式与小写标识符）
   # ----------------------------------------------------------------------------
   datasource:
+    # 内存库连接串：随机库名防多上下文碰撞；MODE=PostgreSQL 兼容 PG 语法；DATABASE_TO_LOWER=TRUE 对齐 PG 小写标识符；
+    # DEFAULT_NULL_ORDERING=HIGH 对齐 PostgreSQL 的 NULL 排序规则
     url: jdbc:h2:mem:resume_test_${random.uuid};MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH
+    # H2 JDBC 驱动类（由 sp_svc_resume_jpa/build.gradle.kts 的 testRuntimeOnly(libs.h2) 引入）
     driver-class-name: org.h2.Driver
+    # H2 默认测试用户名
     username: sa
+    # H2 默认空密码
     password: ""
 
   # ----------------------------------------------------------------------------
-  # 【分区】测试库 Liquibase 迁移配置（显式指定小写日志表名，对齐 PostgreSQL 习惯）
+  # 【分区】二、测试库 Liquibase 迁移配置（显式指定小写记录表名对齐 PostgreSQL 习惯）
   # ----------------------------------------------------------------------------
   liquibase:
+    # 指向简历域迁移总清单（sp_svc_resume_jpa/src/main/resources/db/changelog/resume/db.changelog-resume.yaml）
     change-log: classpath:db/changelog/resume/db.changelog-resume.yaml
+    # 启用 dev 上下文自动导入 002-seed-dev-resume-data.yaml 演示数据供测试断言
     contexts: dev
+    # 显式小写迁移记录表名，配合 H2 DATABASE_TO_LOWER=TRUE
     database-change-log-table: databasechangelog
+    # 显式小写迁移锁表名
     database-change-log-lock-table: databasechangeloglock
 
   # ----------------------------------------------------------------------------
-  # 【分区】纯 JPA 测试选项与进程内简单缓存
+  # 【分区】三、纯 JPA 测试选项与进程内简单缓存
   # ----------------------------------------------------------------------------
   jpa:
     hibernate:
-      # 【作用与原理】由 Liquibase 全权建表并追加 version 列，测试环境下 Hibernate 不再执行建表或改表动作。
+      # 离线 H2 单测完全交给 Liquibase 建表与加列，禁止 Hibernate 自行建表或改表
       ddl-auto: none
+    # 与生产保持一致关闭 OSIV，尽早暴露潜在懒加载越界问题
     open-in-view: false
 
   cache:
-    # 【作用与原理】测试环境使用进程内 `ConcurrentMapCacheManager`，无需启动 Redis 即可验证 `@Cacheable` 和 `@CacheEvict`。
+    # 使用 Spring 内置进程内 ConcurrentMapCacheManager，无需 Redis 容器即可验证 @Cacheable / @CacheEvict
     type: simple
 
 # ------------------------------------------------------------------------------
-# 【分区】测试期间保持本地零依赖 CloudEvents 模式，确保离线稳定运行
+# 【分区】四、sp_lib_config 公共事件发布器配置（离线零外部依赖模式）
 # ------------------------------------------------------------------------------
 me:
   eneisyou:
     sp-lib-config:
       messaging:
+        # 由 sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/properties/SpLibConfigProperties.java 读取；
+        # 设为 local 仅打本地日志，确保离线单元测试零外部网络依赖
         provider: local

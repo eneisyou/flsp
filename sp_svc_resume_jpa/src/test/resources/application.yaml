@@ -1,23 +1,38 @@
 # ==============================================================================
-# 【文件定位】纯 JPA 简历模块独立集成测试基础配置（sp_svc_resume_jpa/src/test/resources/application.yaml）
+# 【文件定位】纯 JPA 简历模块独立测试基础配置（sp_svc_resume_jpa/src/test/resources/application.yaml）
 # ------------------------------------------------------------------------------
-# - 【作用与原理】仅在运行本模块独立 Testcontainers PostgreSQL 17 集成测试（无 test Profile）时生效；
-#   生产运行统一使用 `sp_app_flsp/src/main/resources/application.yaml`，彻底避免多模块 `application.yaml` 冲突。
+# - 所属层级：测试资源目录（仅存于 src/test/resources，绝不打入本模块生产 JAR）。
+# - 【作用与原理】
+#   1. 运行独立真实数据库容器集成测试 `src/integrationTest/java/me/eneisyou/sp_svc_resume_jpa/ResumeJpaSystemIntegrationTest.java`
+#      （未激活 `test` Profile）时，由 Spring Boot 加载本文件，开启 `ddl-auto: validate` 严格表结构校验，
+#      数据源连接串由 `@ServiceConnection` 从 Testcontainers PostgreSQL 17 容器动态注入；
+#   2. 运行 `src/test` 下贴有 `@ActiveProfiles("test")` 的离线测试时，先加载本文件再由同目录 `application-test.yaml`
+#      补充 H2 内存数据源并将 `ddl-auto` 覆写为 `none`；
+#   3. 生产与全栈单体运行由 `sp_app_flsp_jpa/src/main/resources/application.yaml` 统一配置，不读取本文件。
 # ==============================================================================
+
 spring:
   application:
+    # 独立测试上下文中的应用标识，仅用于测试日志输出
     name: sp-svc-resume-jpa-test
   liquibase:
+    # 指向本模块独立的简历域 Liquibase 清单（sp_svc_resume_jpa/src/main/resources/db/changelog/resume/db.changelog-resume.yaml）
     change-log: classpath:db/changelog/resume/db.changelog-resume.yaml
+    # 启用 dev 上下文，使 002-seed-dev-resume-data.yaml 在集成测试库中自动写入示例数据
     contexts: dev
   jpa:
     hibernate:
+      # 真实 PostgreSQL 17 集成测试开启严格 validate 校验：核对 4 个 @Entity 类与 Liquibase 建出的表/列/类型完全一致
       ddl-auto: validate
+    # 关闭 Open Session In View（OSIV）：禁止在 Controller 视图渲染阶段继续占用数据库连接或触发隐式懒加载
     open-in-view: false
   cache:
+    # 独立测试不依赖 Redis 容器，使用 Spring 内置进程内 ConcurrentMapCache 承载 ResumeCacheManager
     type: simple
 
+# Spring Boot Actuator 健康检查开关
 management:
   health:
     redis:
+      # 独立模块测试未启动 Redis，关闭 Redis 健康探针防止探活报错
       enabled: false

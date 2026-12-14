@@ -3,51 +3,64 @@
   ----------------------------------------------------------------------------
   - 所属层级：Web 浏览器承载入口（web/）。
   - 【作用与原理】
-    当浏览器打开纯 Riverpod 对照应用时，先加载本 HTML 文件，设置页面标题、移动端视口与 PWA 清单，
-    并提前给 `html, body` 铺上与 3D 舞台一致的黑·青·橙渐变背景、关闭浏览器原生滚动条，
-    最后异步加载 `flutter_bootstrap.js` 启动 Flutter 渲染引擎，消除首屏刚打开时的白屏闪烁。
+    浏览器打开纯 Riverpod 对照应用时首先下载本 HTML 文件：设置页面标题、移动端安全区视口与 PWA 清单，
+    提前给 `html, body` 铺上与 `fl_pkg_widget/lib/src/theme/flsp_theme.dart` 完全一致的黑·青·橙渐变底色，
+    禁用浏览器原生滚动条避免和 Flutter 3D 滚轮主轴冲突，再异步加载 `flutter_bootstrap.js` 启动渲染引擎，
+    从而消除引擎下载初始化期间的白屏闪烁。
   - 【调用链路】
-    * 构建阶段：执行 `flutter build web --base-href /subpath/` 时自动替换 `$FLUTTER_BASE_HREF`；
-    * 运行阶段：`flutter_bootstrap.js` 启动 `lib/main.dart` 的 `main()`，再由 `usePathUrlStrategy()`
-      接管地址栏中的 `/` 与 `/projects/:slug` 路径。
+    * 构建阶段：执行 `flutter build web --base-href /.../` 时，Flutter 工具链自动替换 `$FLUTTER_BASE_HREF`；
+    * 启动阶段：`flutter_bootstrap.js` 加载编译产物并执行 `fl_app_client_riverpod/lib/main.dart` 的 `main()`，
+      随后由 `usePathUrlStrategy()` 与 `fl_app_client_riverpod/lib/router/app_router.dart` 接管 `/` 和 `/projects/:slug` 路径。
 =========================================================================== -->
+<!-- 声明标准 HTML5 文档类型，确保现代浏览器以标准渲染模式解析页面。 -->
 <!DOCTYPE html>
+<!-- 指定页面主语言为简体中文，协助浏览器字体选择、翻译提示与无障碍读屏工具识别。 -->
 <html lang="zh-CN">
 <head>
-  <!-- 【规则级别】《框架强制》 Flutter Web 构建占位符，部署到子路径时会自动替换为真实基准路径，保证资源和路由不失效。 -->
+  <!-- 【规则级别】《框架强制》 Flutter Web 构建占位符：部署到根路径或子路径时会被 `flutter build web` 自动替换为真实基准路径，保证相对资源与路由不失效。 -->
   <base href="$FLUTTER_BASE_HREF">
 
+  <!-- 声明文档字符编码为 UTF-8，确保中文标题与描述正常显示。 -->
   <meta charset="UTF-8">
+  <!-- 指示旧版微软浏览器使用最高可用标准渲染引擎。 -->
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <!-- 【规则级别】《工程规范》 声明移动端视口缩放和 `viewport-fit=cover`，配合 Flutter SafeArea 适配刘海屏安全区。 -->
+  <!-- 【规则级别】《工程规范》 锁定移动端初始 1:1 缩放并启用 `viewport-fit=cover`，让页面铺满刘海屏并交由 Flutter `SafeArea` 做安全区避让。 -->
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <!-- 搜索引擎与浏览器分享卡片读取的站点摘要说明。 -->
   <meta name="description" content="flsp · 3D Portfolio (Riverpod) — 纯 Riverpod 3 与 @riverpod 代码生成对照应用，内置编译期安全依赖注入与衍生组合状态。">
 
-  <!-- 【分区】移动端添加到主屏幕（PWA）与图标配置 -->
+  <!-- 【分区】移动端添加到主屏幕（PWA）与浏览器图标配置 -->
+  <!-- 允许 Android / 现代移动端浏览器以独立全屏应用模式打开。 -->
   <meta name="mobile-web-app-capable" content="yes">
+  <!-- iOS 添加到主屏幕后将顶部状态栏样式设为深色以匹配暗黑背景。 -->
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <!-- iOS 主屏幕快捷方式图标下方展示的简短应用名称。 -->
   <meta name="apple-mobile-web-app-title" content="flsp · Riverpod">
+  <!-- iOS 添加到主屏幕时使用的 192x192 PNG 图标文件（位于 `fl_app_client_riverpod/web/icons/Icon-192.png`）。 -->
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <!-- 浏览器标签页左上角显示的网站图标（位于 `fl_app_client_riverpod/web/favicon.png`）。 -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
+  <!-- 浏览器标签页默认标题（Flutter 挂载完成后也会由 `MaterialApp.router.title` 同步保持一致）。 -->
   <title>flsp · 3D Portfolio (Riverpod)</title>
-  <!-- 引入同目录 PWA 应用清单，声明应用名称、深色主题色和各尺寸图标 -->
+  <!-- 引入同目录 `web/manifest.json` PWA 应用清单，声明应用名称、深色主题色和各尺寸图标。 -->
   <link rel="manifest" href="manifest.json">
   <style>
+    /* 让根文档和画布宿主严格占满浏览器整个可视窗口，不留默认白边。 */
     html, body {
       margin: 0;
       padding: 0;
       width: 100%;
       height: 100%;
-      /* 【规则级别】《架构取舍》 关闭浏览器原生滚动条，把鼠标滚轮与触控滑动完整交给 Flutter 的 3D 叙事视口处理。 */
+      /* 【规则级别】《架构取舍》 关闭浏览器原生滚动条，把鼠标滚轮与触控滑动完整交给 Flutter 的 `ScrollytellingViewport` 与 `NarrativeScrollController` 处理。 */
       overflow: hidden;
-      /* 【作用与原理】提前铺上与 fl_pkg_widget 舞台完全相同的黑·青·橙渐变，避免引擎加载前几百毫秒出现白屏。 */
+      /* 【作用与原理】提前铺上与 `fl_pkg_widget/lib/src/theme/flsp_theme.dart` 中 `FlspThemeTokens.stageGradient` 一致的黑·青·橙渐变，消除引擎启动前几百毫秒的白屏闪烁。 */
       background: linear-gradient(135deg, #0A1115 0%, #113C46 42%, #1E7A82 68%, #D97736 100%);
     }
   </style>
 </head>
 <body>
-  <!-- 【作用与原理】Flutter 现代异步引导脚本，自动判断当前浏览器能力并选择 Skwasm 或 CanvasKit 渲染引擎。 -->
+  <!-- 【作用与原理】Flutter 现代异步引导脚本（构建时由 `flutter build web` 自动生成），根据浏览器是否支持 WebAssembly GC 自动选用 Skwasm 或 CanvasKit 渲染器启动 `lib/main.dart`。 -->
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>

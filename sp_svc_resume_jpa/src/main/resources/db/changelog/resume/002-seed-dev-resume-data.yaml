@@ -1,15 +1,42 @@
 # ==============================================================================
-# 【文件定位】Liquibase 变更集 002：简历域开发环境示例数据（仅 context=dev 生效）
+# 【文件定位】Liquibase 变更集 002：简历域开发/测试环境示例种子数据（仅 context=dev 生效）
+#            （sp_svc_resume_jpa/src/main/resources/db/changelog/resume/002-seed-dev-resume-data.yaml）
+# ------------------------------------------------------------------------------
+# - 所属层级：后端简历业务模块（JPA 线）-> 数据库初始示例数据迁移脚本层。
+# - 【作用与原理】
+#   向 `resume.t_profile`（1 条）、`resume.t_experience`（3 条）、`resume.t_skill`（4 条）和
+#   `resume.t_project`（3 条）灌入初始示例数据，供离线单元测试（`ResumeJpaControllerTest` / `ResumeJpaServiceTest`）、
+#   持久层切片测试（`ResumeJpaRepositorySliceTest`）、真库集成测试（`ResumeJpaSystemIntegrationTest`）
+#   以及本地开发预览直接断言和展示。
+# - 【环境隔离机制】
+#   本变更集声明 `context: dev`：
+#   - 开发与测试环境配置 `spring.liquibase.contexts: dev`，自动导入示例数据；
+#   - 生产环境通过 `LIQUIBASE_CONTEXTS=prod`（见 `sp_app_flsp_jpa/src/main/resources/application.yaml`）
+#     自动跳过本变更集，避免向真实生产库写入演示数据。
+# - 【被引入自】`sp_svc_resume_jpa/src/main/resources/db/changelog/resume/db.changelog-resume.yaml`。
 # ==============================================================================
+
+# Liquibase YAML 根节点
 databaseChangeLog:
+  # 固定逻辑文件路径，保证与 MyBatis 对照组保持同一迁移历史标识
   - logicalFilePath: db/changelog/resume/002-seed-dev-resume-data.yaml
+  # 变更集 002：插入简历域开发/测试示例数据
   - changeSet:
+      # 变更集唯一标识
       id: 002-seed-dev-resume-data
+      # 变更集作者标识
       author: eneisyou
+      # 变更集级别逻辑文件路径
       logicalFilePath: db/changelog/resume/002-seed-dev-resume-data.yaml
+      # 仅当运行期 spring.liquibase.contexts 包含 dev 时执行
       context: dev
+      # 变更集业务说明
       comment: 仅在 dev 环境写入 resume Schema 示例数据（生产传 LIQUIBASE_CONTEXTS=prod 自动跳过）
+      # 正向数据插入动作列表（4 张表共 11 行示例记录）
       changes:
+        # ----------------------------------------------------------------------
+        # 1. 插入 1 条个人档案记录（resume.t_profile）
+        # ----------------------------------------------------------------------
         - insert:
             schemaName: resume
             tableName: t_profile
@@ -22,6 +49,10 @@ databaseChangeLog:
               - column: { name: github_url, value: "https://github.com/eneisyou/flsp" }
               - column: { name: avatar_model_url, value: "assets/models/avatar.glb" }
               - column: { name: open_to_work, valueBoolean: true }
+        # ----------------------------------------------------------------------
+        # 2. 插入 3 条履历时间线记录（resume.t_experience，display_order = 1..3）
+        #    highlights_csv 以竖线 `|` 分隔，对外返回前由 ResumeJpaService#toExperienceDto 拆为数组
+        # ----------------------------------------------------------------------
         - insert:
             schemaName: resume
             tableName: t_experience
@@ -55,6 +86,9 @@ databaseChangeLog:
               - column: { name: highlights_csv, value: "构建 flsp 双栈 Monorepo 模块化单体与单容器 Serverless 交付流水线|探索 Spring AI 2.0 Tool Calling 与个人数字分身工程实践" }
               - column: { name: camera_preset, value: "closeup_upward" }
               - column: { name: display_order, valueNumeric: 3 }
+        # ----------------------------------------------------------------------
+        # 3. 插入 4 条核心技能记录（resume.t_skill，涵盖 3 个分组供 JPQL GROUP BY 投影验证）
+        # ----------------------------------------------------------------------
         - insert:
             schemaName: resume
             tableName: t_skill
@@ -91,6 +125,10 @@ databaseChangeLog:
               - column: { name: proficiency, valueNumeric: 85 }
               - column: { name: summary, value: "Cloud Run / FC 3.0、托管 PostgreSQL / Redis、Pub/Sub & EventBridge、Tool Calling" }
               - column: { name: display_order, valueNumeric: 4 }
+        # ----------------------------------------------------------------------
+        # 4. 插入 3 条精选项目作品记录（resume.t_project，2 条精选高亮、1 条普通展示）
+        #    tech_stack_csv 以英文逗号 `,` 分隔，对外返回前由 ResumeJpaService#toProjectDto 拆为数组
+        # ----------------------------------------------------------------------
         - insert:
             schemaName: resume
             tableName: t_project
@@ -134,6 +172,7 @@ databaseChangeLog:
               - column: { name: repo_url, value: "https://github.com/eneisyou/flsp" }
               - column: { name: highlight, valueBoolean: false }
               - column: { name: display_order, valueNumeric: 3 }
+      # 逆向回滚动作：清空 4 张表中的演示记录
       rollback:
         - delete: { schemaName: resume, tableName: t_project }
         - delete: { schemaName: resume, tableName: t_skill }

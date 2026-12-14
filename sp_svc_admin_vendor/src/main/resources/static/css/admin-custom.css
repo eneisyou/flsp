@@ -1,51 +1,57 @@
 /* ============================================================================
- * 【文件定位】现代 SSR 后台轻量补充样式表（static/css/admin-custom.css）
+ * 【文件定位】Vendor 路线管理后台轻量补充样式表（sp_svc_admin_vendor/src/main/resources/static/css/admin-custom.css）
  * ----------------------------------------------------------------------------
- * - 所属层级：前端静态样式层（补充编译版 Tailwind CSS v4 的少量全局样式）。
+ * - 所属层级：前端静态样式层（紧随编译版 static/css/vendor/tailwind.css 之后加载）。
  * - 【作用与原理】
- *   仅编写不适合拼成超长原子类字符串的少量全局视觉规则，包括：
- *   1. 与前台 Flutter 界面呼应的左上青光 + 右下橙光双径向渐变深空背景；
- *   2. Alpine.js 初始化前的 [x-cloak] 防闪烁隐藏规则；
- *   3. HTMX 局部替换（hx-swap）时的渐隐过渡动画与请求进行中的禁用态反馈。
- * - 【调用链路】
- *   1. 在 templates/common/head.html 中紧随 vendor/tailwind.css 之后加载；
- *   2. 与 templates/projects/project-row.html、templates/visitors/visitor-row.html 中的 Alpine x-cloak 与 HTMX swap 配合生效。
- * - 【对比学习】
- *   与 sp_svc_admin_vanilla 手写多份模块化原生 CSS 不同，本模块绝大部分布局与组件样式已由 Tailwind 原子类承担，
- *   自定义 CSS 保持在极简规模。
+ *   只沉淀不适合写成超长 Tailwind 原子类字符串的 5 条全局辅助规则：
+ *   1. 深空双径向渐变页面底色（.admin-ambient-bg）与品牌发光圆点（.brand-glow-dot）；
+ *   2. Alpine.js 解析前隐藏条件元素的 [x-cloak] 防闪烁规则；
+ *   3. HTMX 局部换页/移除行时的淡出动画（tr.htmx-swapping）与请求进行中防重复点击样式（.htmx-request）。
+ * - 【多对多关联文件】
+ *   * 样式引入处：sp_svc_admin_vendor/src/main/resources/templates/common/head.html
+ *   * 匿名访问放行：sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/config/AdminSecurityConfig.java（/css/** permitAll）
+ *   * 使用本样式的模板：common/layout.html、common/navbar.html、auth/login.html、projects/project-row.html、visitors/visitor-row.html
+ *   * 对照组方案：sp_svc_admin_vanilla/src/main/resources/static/css/{base,layout,components}.css（纯手写三层原生 CSS）
  * ============================================================================ */
 
-/* 【分区】一、深空背景与品牌发光圆点 */
+/* 【分区】一、全站深空双径向渐变背景与品牌发光圆点 */
 
-/* 深空流光双径向渐变底色，与 Tailwind @theme 的深色青橙色板保持一致 */
+/* 作用：为 common/layout.html 与 auth/login.html 的 <body> 提供左上青光 + 右下橙光 + 深空底色渐变，与前台 Flutter 视觉统一 */
 .admin-ambient-bg {
     background:
+        /* 左上角淡青色径向光晕（对应主题色 #06b6d4） */
         radial-gradient(circle at 12% 10%, rgba(6, 182, 212, 0.14), transparent 36%),
+        /* 右下角淡橙色径向光晕（对应主题色 #f97316） */
         radial-gradient(circle at 88% 85%, rgba(249, 115, 22, 0.12), transparent 36%),
+        /* 兜底纯色画布基底（对应 @theme --color-canvas） */
         #080b12;
 }
 
-/* 顶部导航栏与登录卡片左上角的品牌发光圆点 */
+/* 作用：渲染 common/navbar.html 与 auth/login.html 左上角品牌标识旁的青橙渐变发光圆点 */
 .brand-glow-dot {
+    /* 135 度斜向青橙品牌渐变 */
     background: linear-gradient(135deg, #06b6d4, #f97316);
+    /* 12px 青色外发光阴影 */
     box-shadow: 0 0 12px rgba(6, 182, 212, 0.85);
 }
 
-/* 【分区】二、Alpine.js 防闪烁与 HTMX 局部替换过渡效果 */
+/* 【分区】二、Alpine.js 防闪烁与 HTMX 局部替换交互状态反馈 */
 
-/* 【避坑提醒】浏览器解析 HTML 早于 defer 脚本 alpine.min.js 执行，若不加 [x-cloak] 规则，
-   带 x-show="confirming" 的确认删除按钮组会在页面首帧短暂闪现一下再消失。 */
+/* 作用：隐藏所有尚未被 defer 加载的 alpine.min.js 接管的 x-cloak 元素（如 project-row.html 和 visitor-row.html 中的「确认删除 / 取消」按钮组）；
+   Alpine 初始化完成后会自动移除 DOM 上的 x-cloak 属性，防止页面首帧短暂闪出确认按钮 */
 [x-cloak] {
     display: none !important;
 }
 
-/* HTMX 执行局部替换或移除表格行时的平滑淡出动画（配合模板上的 hx-swap="outerHTML swap:200ms"） */
+/* 作用：配合模板上的 hx-swap="outerHTML swap:200ms"；HTMX 收到 200 空体后先给目标 <tr> 加上 .htmx-swapping 停留 200ms 执行淡出动画，再从 DOM 移除 */
 tr.htmx-swapping {
+    /* 淡出至完全透明 */
     opacity: 0;
+    /* 与模板中 swap:200ms 对齐的 200ms 缓出过渡 */
     transition: opacity 200ms ease-out;
 }
 
-/* HTMX 异步请求尚未返回时降低按钮透明度并禁止重复点击 */
+/* 作用：HTMX 发起异步请求期间自动给触发元素挂上 .htmx-request 类，此处将其半透明并禁用鼠标事件，防止管理员连续双击重复提交删除或审核 */
 .htmx-request {
     opacity: 0.7;
     pointer-events: none;

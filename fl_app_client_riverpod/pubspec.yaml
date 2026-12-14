@@ -1,56 +1,67 @@
 # ==============================================================================
 # 【文件定位】纯 Riverpod 代码生成对照前端应用依赖清单（fl_app_client_riverpod/pubspec.yaml）
 # ------------------------------------------------------------------------------
-# - 所属层级：前端应用包（fl_app_client_riverpod），是三套前端状态管理对照应用中的 Riverpod 路线。
+# - 所属层级：前端控制变量应用包（`fl_app_client_riverpod`），是三套状态管理对照应用中的 Riverpod 3 路线。
 # - 【作用与原理】
-#   声明本应用运行和代码生成所需的全部依赖包，并加入仓库根目录的 Dart Pub Workspaces，
-#   直接复用共享数据层 `da_pkg_common` 和共享 3D 界面组件包 `fl_pkg_widget`。
+#   本文件由 Dart / Flutter 包管理器 `pub` 读取，声明应用标识、Dart SDK 版本约束、Monorepo 工作区接入方式、
+#   运行期核心库以及代码生成与测试期开发依赖，直接复用兄弟包 `da_pkg_common` 与 `fl_pkg_widget`。
 # - 【对比学习】
-#   与 `fl_app_client_bloc`、`fl_app_client_cubit` 不同，本应用不依赖 `get_it` 和 `injectable`，
-#   而是完全使用 `flutter_riverpod` + `riverpod_annotation` + `riverpod_generator` 同时完成
-#   依赖管理与响应式状态管理：三大仓储与五大业务用例全部由 `@Riverpod(keepAlive: true)` 统一提供。
+#   与 `fl_app_client_bloc/pubspec.yaml` 和 `fl_app_client_cubit/pubspec.yaml` 不同，本应用不引入 `get_it` 与 `injectable`，
+#   而是完全依靠 `flutter_riverpod` + `riverpod_annotation` + `riverpod_generator` 同时完成依赖注入与响应式状态管理：
+#   环境地址、HTTP 客户端、三大仓储与五大业务用例全部在 `fl_app_client_riverpod/lib/providers/data_providers.dart`
+#   中以 `@Riverpod(keepAlive: true)` 统一声明。
 # - 【调用链路】
-#   * 向上归属：根目录 `pubspec.yaml` 的 `workspace:` 列表统一解析和锁定所有子包版本；
-#   * 向下引入：`da_pkg_common`（数据模型、HTTP 客户端与仓储）和 `fl_pkg_widget`（3D 舞台与纯展示视图）。
+#   * 向上归属：仓库根目录 `pubspec.yaml` 的 `workspace:` 清单（共享根 `pubspec.lock`）；
+#   * 向下依赖：`da_pkg_common/pubspec.yaml`（纯 Dart 数据契约、Dio 客户端与三域仓储）和
+#     `fl_pkg_widget/pubspec.yaml`（黑·青·橙主题、3D 舞台与 6 个共享展示视图）；
+#   * 流水线消费：`.github/workflows/put.yaml`（格式/静态分析/单测/预编译）、
+#     `.github/workflows/sit.yaml`（对接双单体跑官方 Chrome E2E）与 `.github/workflows/uat.yaml`（构建静态站点部署）。
 # ==============================================================================
 
+# 本应用包的全局唯一标识名，供包内测试以 `package:fl_app_client_riverpod/...` 导入源码，并与根目录 `pubspec.yaml` 对齐。
 name: fl_app_client_riverpod
+# 本应用的简要描述，供 `pub` 工具与 IDE 插件展示应用定位。
 description: "flsp 3D scrollytelling portfolio implemented with Riverpod 3, @riverpod code generation, and native reactive DI."
-# 【规则级别】《工程规范》 明确禁止发布到公网 pub.dev，防止内部多包工程被误执行发布命令。
+# 【规则级别】《工程规范》 设为 `"none"` 明确禁止意外执行 `dart pub publish` 把内部前端应用发到公网 pub.dev。
 publish_to: "none"
+# 应用语义化版本号与构建号（`1.0.0` 为展示版本，`+1` 为构建序号）。
 version: 1.0.0+1
 
+# 运行环境约束，与仓库根目录 `pubspec.yaml` 保持一致。
 environment:
-  # 【规则级别】《框架强制》 与根目录工作区保持一致的 Dart SDK 要求，支持 Pub Workspaces 和 Dart 3 语法。
+  # 【规则级别】《框架强制》 要求 Dart 3.14.x，以支持 Pub Workspaces、Dart 3 类修饰符与最新代码生成器。
   sdk: ^3.14.0
 
-# 【作用与原理】加入根目录 pubspec.yaml 的 Dart Pub Workspaces，在长期 Monorepo 下与其他 4 个前端子包共用一份 pubspec.lock，
-# 并在本地直接链接兄弟包 `da_pkg_common` 和 `fl_pkg_widget`。
-# 【避坑提醒】脱离本 Monorepo 根目录工作区单独使用时，需删掉 `resolution: workspace` 并改用下方注释所示的 Git Tag 远程依赖模板。
+# 【作用与原理】声明本应用加入仓库根目录 `pubspec.yaml` 的 Dart Pub Workspaces，与其他 4 个前端包共用根目录的 `pubspec.lock`，
+# 并在本地直接链接兄弟包 `da_pkg_common` 与 `fl_pkg_widget`。
+# 【避坑提醒】若脱离本 Monorepo 根目录工作区单独拷贝运行，需删掉本行并把下方依赖改为注释中的 Git Tag 远程依赖模板。
 resolution: workspace
 
-# 【分区】运行时依赖区（会被打包进浏览器 Web 产物中）
+# 【分区】运行时依赖区（会被编译打包进浏览器 Flutter Web 产物中）
 dependencies:
+  # Flutter 框架核心 SDK（来自本地安装的 Flutter SDK，提供 Widget、渲染管线与动画基础设施）。
   flutter:
     sdk: flutter
-  # 提供 `usePathUrlStrategy()`，去掉浏览器地址栏默认的 `/#/` 井号前缀，支持直接打开 `/projects/:slug`
+  # Flutter Web 插件支持库，供 `fl_app_client_riverpod/lib/main.dart` 调用 `usePathUrlStrategy()`，
+  # 去掉浏览器地址栏默认的 `/#/` 井号前缀，使 `/` 与 `/projects/:slug` 以原生网页路径展示。
   flutter_web_plugins:
     sdk: flutter
-  # Flutter 解耦版 Material 3 组件库
+  # 拆分版 Material 3 组件库，提供 `MaterialApp.router`、`SnackBar`、`SizedBox` 与主题基础设施。
   material_ui: ^1.1.0
-  # 通用矢量图标字体包
+  # iOS 风格通用矢量图标字体包（Flutter 应用标准配套图标依赖）。
   cupertino_icons: ^1.0.8
-  # Riverpod 3 核心库，提供 `ProviderScope`、`ConsumerWidget`、依赖追踪与响应式状态刷新
+  # Riverpod 3 运行时核心库，提供 `ProviderScope`、`ConsumerWidget`、`ConsumerStatefulWidget`、`WidgetRef` 与 `AsyncValue`。
   flutter_riverpod: ^3.0.0
-  # 提供 `@riverpod` 与 `@Riverpod(keepAlive: true)` 注解，配合 `riverpod_generator` 生成编译期安全的 Provider
+  # Riverpod 代码生成注解库，提供 `@riverpod` 与 `@Riverpod(keepAlive: true)`，供 `data_providers.dart` 及三域 Provider 声明节点。
   riverpod_annotation: ^4.0.0
-  # 官方声明式路由库，支持浏览器前进后退、`ShellRoute` 外壳保活以及路径参数解析
+  # Flutter 官方声明式路由库，供 `fl_app_client_riverpod/lib/router/app_router.dart` 配置 `ShellRoute` 与 `/projects/:slug` 路径参数解析。
   go_router: ^15.1.1
-  # 提供 `@freezed` 与 `@Default` 注解，用来生成不可变状态快照类（也转发 `@immutable` 供用例结果类使用）
+  # Freezed 3 运行时注解库，提供 `@freezed`、`@Default` 供不可变状态类使用，同时转发 `@immutable` 供用例结果对象使用。
   freezed_annotation: ^3.0.0
 
-  # 本地同仓兄弟包：通过根目录工作区直接引用共享数据层与共享 3D 展示界面组件库
+  # 本地同仓纯 Dart 共享数据层兄弟包（指向 `da_pkg_common/pubspec.yaml`），提供 DTO、HTTP 客户端与三域仓储。
   da_pkg_common: ^0.1.0
+  # 本地同仓共享 UI 设计系统兄弟包（指向 `fl_pkg_widget/pubspec.yaml`），提供电影主题、3D 舞台与全部纯展示视图。
   fl_pkg_widget: ^0.1.0
 
   # ----------------------------------------------------------------------------
@@ -66,25 +77,26 @@ dependencies:
   #     ref: v0.1.0
   # ----------------------------------------------------------------------------
 
-# 【分区】开发、代码生成与测试依赖区（不会打包进上线产物）
+# 【分区】开发、代码生成与测试依赖区（仅在开发、代码生成和测试期使用，不会打进生产 Web 产物）
 dev_dependencies:
+  # Flutter 官方无头单元测试与 Widget 测试框架，供 `test/usecases_test.dart`、`test/riverpod_suite_test.dart` 与 `test/widget_test.dart` 使用。
   flutter_test:
     sdk: flutter
-  # Flutter 官方跨端集成测试框架（同一套用例支持 Web Chrome、iOS 与 Android 真机/模拟器）
+  # Flutter 官方跨端端到端集成测试框架，供 `integration_test/app_e2e_test.dart` 与 `test_driver/integration_test.dart` 驱动真浏览器验收。
   integration_test:
     sdk: flutter
-  # Flutter 官方推荐的静态代码规范检查规则集
+  # Flutter 官方静态代码规范规则集，配合根 `analysis_options.yaml` 与本包 `analysis_options.yaml` 生效。
   flutter_lints: ^6.0.0
-  # 无需代码生成的空安全测试替身库，用于在单元测试中模拟仓储返回值
+  # 免代码生成的空安全 Mock 库，供测试文件打桩模拟 `ResumeRepository`、`VisitorRepository` 与 `TwinRepository`。
   mocktail: ^1.0.4
-  # 编译期代码生成调度命令，执行 `dart run build_runner build` 时统一运行所有生成器
+  # Dart 编译期代码生成调度器：执行 `dart run build_runner build --delete-conflicting-outputs` 时统一调度下方的 `freezed` 与 `riverpod_generator`。
   build_runner: any
-  # 读取 `@freezed` 注解，自动生成 `*.freezed.dart` 不可变状态实现代码
+  # 读取 `@freezed` 与 `@Default` 注解，生成 `visitor_provider.freezed.dart` 与 `twin_chat_provider.freezed.dart`。
   freezed: any
-  # 读取 `@riverpod` / `@Riverpod` 注解，自动生成 `*.g.dart` Provider 与 Notifier 基类
+  # 读取 `@riverpod` / `@Riverpod` 注解，生成 `data_providers.g.dart`、`resume_providers.g.dart`、`visitor_provider.g.dart` 与 `twin_chat_provider.g.dart`。
   riverpod_generator: ^4.0.0
 
-# 【分区】Flutter 资源配置区
+# 【分区】Flutter 资产与图标字体构建配置区
 flutter:
-  # 开启 Material Icons 图标字体支持；构建 Web 产物时会自动裁剪未用到的图标以减小体积
+  # 开启 Material Icons 图标字体支持；执行 `flutter build web` 时会自动执行 Tree-Shaking 裁剪未用到的图标字形以减小包体积。
   uses-material-design: true

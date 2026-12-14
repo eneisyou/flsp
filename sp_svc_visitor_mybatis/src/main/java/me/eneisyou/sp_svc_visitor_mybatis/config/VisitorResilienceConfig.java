@@ -1,34 +1,48 @@
+// 声明本类所属包路径，位于纯 MyBatis 访客业务模块的基础设施配置包下
 package me.eneisyou.sp_svc_visitor_mybatis.config;
 
+// 引入 Spring 配置类声明注解
 import org.springframework.context.annotation.Configuration;
+// 引入 Spring Framework 7 内置韧性方法开关注解，激活 @ConcurrencyLimit 与 @Retryable
 import org.springframework.resilience.annotation.EnableResilientMethods;
+// 引入 Spring 异步方法执行开关注解，激活 @Async
 import org.springframework.scheduling.annotation.EnableAsync;
 
-/// 【文件定位】虚拟线程异步执行与 Spring Framework 7 并发保护配置类（sp_svc_visitor_mybatis/.../config/VisitorResilienceConfig.java）
+/// 【文件定位】虚拟线程异步执行与 Spring Framework 7 并发保护配置类（`sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/config/VisitorResilienceConfig.java`）
 ///
-/// - 所属层级：访客互动域模块（纯 MyBatis 默认主线） -> 基础设施开关配置层。
+/// - 所属层级：访客互动域模块（MyBatis 线，静态装入 `sp_app_flsp_mybatis`） -> 基础设施开关配置层（`config`）。
 /// - 【作用与原理】
-///   把两项框架级横切代理开关从主启动类独立出来集中声明：
-///   1. 通过 [EnableAsync] 激活 `VisitorEventPublisher#onVisitorMessageSubmitted` 上的 `@Async`，
-///      配合 `application.yaml` 中的 `spring.threads.virtual.enabled=true`，让事务提交后的通知在 Java 25 虚拟线程中异步执行；
-///   2. 通过 [EnableResilientMethods] 激活 Spring Framework 7 内置的并发保护切面（无需额外引入 Resilience4j 等第三方库），
-///      让 `VisitorService#submitMessage` 上的 `@ConcurrencyLimit(20)` 真正对高并发写请求限流护库。
+///   把两项全局横切代理开关从启动类独立到专用配置类中集中声明：
+///   1. 通过 [EnableAsync] 激活 `sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/event/VisitorEventPublisher.java`
+///      的 `onVisitorMessageSubmitted` 上的 `@Async` 注解；配合 `spring.threads.virtual.enabled: true`
+///      （见 `sp_app_flsp_mybatis/src/main/resources/application.yaml` 与 `sp_svc_visitor_mybatis/src/test/resources/application.yaml`），
+///      Spring Boot 4 会自动把默认异步任务执行器切换为 Java 25 虚拟线程执行器；
+///   2. 通过 [EnableResilientMethods] 激活 Spring Framework 7 原生韧性方法拦截器（无需额外引入 Resilience4j），
+///      让 `sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/service/VisitorService.java`
+///      的 `submitMessage` 方法上的 `@ConcurrencyLimit(20)` 真正限制高并发写库流量。
 /// - 【依赖来源】
-///   本类位于启动类子包 `config` 下，启动时由 `@SpringBootApplication` 自动扫描并注册进 Spring 容器；
-///   两个开关分别由 Spring Framework 内置的异步处理后置处理器与韧性方法后置处理器负责落地生效。
+///   生产环境由 `sp_app_flsp_mybatis/src/main/java/me/eneisyou/sp_app_flsp_mybatis/FlspMybatisApplication.java`（独立测试由
+///   `sp_svc_visitor_mybatis/src/test/java/me/eneisyou/sp_svc_visitor_mybatis/VisitorMybatisTestApplication.java`）自动扫描加载。
 /// - 【对比学习】
-///   与 `sp_svc_visitor_jpa` 中的同名配置类保持完全对称，确保两套持久层对照组在线程模型与并发保护条件上完全一致。
+///   与 `sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/config/VisitorResilienceConfig.java` 写法完全一致。
 /// - 【避坑提醒】
-///   开启 Java 25 虚拟线程后，Tomcat 可轻松接住数万级并发 HTTP 请求，但底层 PostgreSQL 与 HikariCP 连接池容量依然有限；
-///   如果忘记在这里启用 `@EnableResilientMethods`，业务方法上的 `@ConcurrencyLimit(20)` 会变成无效摆设，高并发写流量会直接挤爆数据库连接池。
-// 【注解】@Configuration（Spring Framework）：声明本类为 Spring 配置类，集中管理异步与并发保护开关，让主启动类保持干净。
-// 【规则级别】《工程规范》 将全局横切特性开关放进独立配置类，有助于控制测试上下文加载范围。
+///   启用 Java 25 虚拟线程后，Web 容器可以极低内存接住大量并发连接，但底层 PostgreSQL 与 HikariCP 连接池仍是有限资源；
+///   若漏写 `@EnableResilientMethods`，业务方法上的 `@ConcurrencyLimit(20)` 不会编译报错但完全不生效，高并发写入会耗尽数据库连接池。
+// 【注解】@Configuration（来自 Spring Framework）：
+//   1. 作用与效果：声明本类为 Spring 基础设施配置类，集中承载全局开关而不污染引导类。
+//   2. 等效替代：若本类无内部互调 `@Bean` 方法，等效于 `@Configuration(proxyBeanMethods = false)`；标准 `@Configuration` 便于后续按需追加自定义 `AsyncConfigurer`。
+// 【规则级别】《工程规范》 将全局代理开关注解独立到专用配置类，避免在切片测试中误加载无关基础设施。
 @Configuration
-// 【注解】@EnableAsync（Spring Framework）：开启 @Async 异步方法动态代理，让事务提交后的事件通知在后台线程异步运行，不拖慢 HTTP 接口响应。
-// 【作用与原理】因为 application.yaml 开启了 spring.threads.virtual.enabled=true，Spring Boot 4 会自动把默认异步执行器切换为 Java 25 虚拟线程。
+// 【注解】@EnableAsync（来自 Spring Framework）：
+//   1. 作用与效果：注册 `AsyncAnnotationBeanPostProcessor`，为带 `@Async` 的 Bean 生成异步代理，使事务提交后的 CloudEvents 推送运行在后台虚拟线程而不阻塞 HTTP 响应。
+//   2. 等效替代：手工注入 `AsyncTaskExecutor` 或 `Executor` 在业务方法里写 `executor.execute(...)`；声明式 `@Async` 与 `@TransactionalEventListener` 组合更清晰简洁。
 @EnableAsync
-// 【注解】@EnableResilientMethods（Spring Framework 7 原生注解）：开启内置韧性方法拦截器，使 @ConcurrencyLimit 与 @Retryable 注解真正生效。
-// 【规则级别】《框架强制》 仅在方法上标注 @ConcurrencyLimit 不会自动生效，必须在配置类上开启 @EnableResilientMethods 才会注册对应的拦截代理。
+// 【注解】@EnableResilientMethods（来自 Spring Framework 7）：
+//   1. 作用与效果：注册 Spring 7 原生韧性方法后置处理器，激活容器内所有 `@ConcurrencyLimit` 与 `@Retryable` 注解。
+//   2. 等效替代：引入第三方 Resilience4j（`io.github.resilience4j`）并配置 Bulkhead / Retry 切面（见 `sp_svc_twin_r4j`）；
+//      在只需基础并发限流的场景下，Spring 7 原生注解零第三方依赖且更贴合 AOT 编译。
+// 【规则级别】《框架强制》 仅在方法上写 `@ConcurrencyLimit` 不会自动生效，必须配合 `@EnableResilientMethods`。
 @EnableResilientMethods
 public class VisitorResilienceConfig {
+    // 本类专门承载异步与韧性方法代理开关，无需额外字段或方法
 }

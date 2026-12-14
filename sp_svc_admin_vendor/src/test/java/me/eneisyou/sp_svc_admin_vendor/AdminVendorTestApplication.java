@@ -1,13 +1,26 @@
 package me.eneisyou.sp_svc_admin_vendor;
 
+// 导入 Spring Boot 组合启动注解，为本管理后台模块的独立自动化测试提供上下文扫描根
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
-/// 【文件定位】`sp_svc_admin_vendor` 独立测试引导类（sp_svc_admin_vendor/src/test/.../AdminVendorTestApplication.java）
+/// 【文件定位】`sp_svc_admin_vendor` 独立测试专用启动引导类（sp_svc_admin_vendor/src/test/java/me/eneisyou/sp_svc_admin_vendor/AdminVendorTestApplication.java）
 ///
-/// - 所属层级：模块独立自动化测试引导层（仅位于 `src/test/java`，不打包进生产 JAR）。
+/// - 所属层级：后端管理后台 SSR 域（Vendor 路线）-> 测试引导层（仅位于 `src/test/java`，绝不打入生产 JAR）。
 /// - 【作用与原理】
-///   在模块化单体架构下，正式启动入口收口至总装模块 `sp_app_flsp`；本引导类仅在模块级 `test` 与 `integrationTest`
-///   运行期提供 `@SpringBootApplication` 扫描根路径，让安全切片测试与 Playwright 浏览器验收测试继续独立秒级运行。
+///   `sp_svc_admin_vendor` 是纯 `java-library` 业务域实现库，正式生产环境由静态模块化单体入口
+///   `sp_app_flsp_mybatis/src/main/java/me/eneisyou/sp_app_flsp_mybatis/FlspMybatisApplication.java` 统一装配启动；
+///   为了让本模块可以独立运行零浏览器安全测试（`src/test`）和真实 Chromium Playwright 测试（`src/integrationTest`），
+///   在测试源码集根包下提供本启动类，并显式指定 `scanBasePackages` 同时扫描本模块与公共基座 `sp_lib_config`。
+/// - 【多对多关联文件】
+///   * 复用本启动类的测试类：
+///     - `sp_svc_admin_vendor/src/test/java/me/eneisyou/sp_svc_admin_vendor/AdminVendorSecurityTest.java`
+///     - `sp_svc_admin_vendor/src/integrationTest/java/me/eneisyou/sp_svc_admin_vendor/AdminVendorPlaywrightIT.java`（通过 `me.eneisyou.sit-test` 继承 `testSourceSetOutput` 复用）
+///   * 配套测试基础配置：`sp_svc_admin_vendor/src/test/resources/application.yaml`
+// 【注解】@SpringBootApplication(scanBasePackages = ...)（来自 Spring Boot）：
+//   作用与效果：组合注解（等价于 @SpringBootConfiguration + @EnableAutoConfiguration + @ComponentScan），
+//   显式把扫描范围设为 me.eneisyou.sp_svc_admin_vendor（本模块全部配置、控制器与服务）与 me.eneisyou.sp_lib_config（公共基座组件），
+//   确保测试环境下安全过滤链、Thymeleaf、Spring 7 重试代理与公共异常处理边界均按真实方式装配。
 @SpringBootApplication(scanBasePackages = {"me.eneisyou.sp_svc_admin_vendor", "me.eneisyou.sp_lib_config"})
 public class AdminVendorTestApplication {
+    // 仅作为 @SpringBootTest 启动测试上下文的配置根使用，无需编写 main() 方法
 }

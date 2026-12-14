@@ -1,22 +1,31 @@
 # ==============================================================================
 # 【文件定位】fl_app_client_bloc 静态分析配置（fl_app_client_bloc/analysis_options.yaml）
 # ------------------------------------------------------------------------------
-# - 所属层级：前端应用静态检查配置层。
+# - 所属层级：前端工程静态检查配置（供 `dart analyze`、`flutter analyze` 与 IDE 分析服务自动加载）。
 # - 【作用与原理】
-#   继承仓库根目录共享的 Dart 与 Flutter 静态分析规则，同时把构建输出目录、浏览器静态页面目录
-#   以及 `build_runner` 自动生成的代码文件排除在检查范围之外，避免对生成产物产生干扰告警。
+#   继承仓库根目录 `analysis_options.yaml` 的统一 Dart/Flutter 规范，同时排除构建产物、Web 静态目录
+#   及 `build_runner` 生成的三类代码文件（`*.freezed.dart`、`*.g.dart`、`*.config.dart`），
+#   保证静态分析聚焦手写业务源码且不产生生成物误报。
 # - 【调用链路】
-#   * 上游规则源：继承根目录 `../analysis_options.yaml`；
-#   * 生效范围：检查 `fl_app_client_bloc/lib/**` 与 `fl_app_client_bloc/test/**` 下的全部手写源码。
+#   * 上游规则源：根目录 `analysis_options.yaml`；
+#   * 执行入口：本地离线检查与 `.github/workflows/put.yaml` 执行 `dart analyze` 时读取本文件；
+#   * 生效范围：检查 `fl_app_client_bloc/lib/**`、`test/**`、`integration_test/**` 与 `test_driver/**` 全部手写源码。
 # ==============================================================================
 
+# 继承仓库根目录 `analysis_options.yaml` 中定义的全局 Dart 静态分析与 Lint 规范。
 include: ../analysis_options.yaml
 
+# Dart 静态分析器（Analyzer）扫描范围控制区块。
 analyzer:
-  # 【规则级别】《工程规范》 跳过构建产物、浏览器静态目录与自动生成文件，只严格检查手写源码。
+  # 【规则级别】《工程规范》 跳过编译输出、浏览器静态目录与 `build_runner` 自动生成文件，只对手写 Dart 代码执行检查。
   exclude:
+    # 排除编译与测试产物输出目录。
     - build/**
+    # 排除浏览器宿主 HTML 与 PWA 静态资源目录。
     - web/**
+    # 排除 `freezed` 生成的密封事件与不可变状态实现文件（`*_bloc.freezed.dart`）。
     - "**/*.freezed.dart"
+    # 排除通用代码生成器产出的 `*.g.dart` 文件（保持三套客户端排除清单一致）。
     - "**/*.g.dart"
+    # 排除 `injectable_generator` 生成的依赖注入接线文件（`lib/di/injection.config.dart`）。
     - "**/*.config.dart"

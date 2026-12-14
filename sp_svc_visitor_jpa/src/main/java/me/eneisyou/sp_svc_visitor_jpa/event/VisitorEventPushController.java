@@ -1,64 +1,97 @@
+// 声明本类所属包路径，位于纯 Spring Data JPA 访客业务模块的事件（event）包下
 package me.eneisyou.sp_svc_visitor_jpa.event;
 
+// 引入 Lombok 必需参数构造器注解，自动生成构造器注入公共解码器与守卫
 import lombok.RequiredArgsConstructor;
+// 引入 Lombok 日志门面生成注解
 import lombok.extern.slf4j.Slf4j;
+// 引入标准 CloudEvents 1.0 事件信封（定义于 ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/event/CloudEventEnvelope.java）
 import me.eneisyou.ja_lib_common.event.CloudEventEnvelope;
+// 引入全局统一 HTTP JSON 响应外层包装对象（定义于 ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/model/ApiResponse.java）
 import me.eneisyou.ja_lib_common.model.ApiResponse;
+// 引入双云 HTTP Push 载荷解码器（定义于 sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/CloudEventPushDecoder.java）
 import me.eneisyou.sp_lib_config.messaging.CloudEventPushDecoder;
+// 引入 HTTP Push 令牌鉴权与 eventId 幂等去重守卫（定义于 sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/EventPushGuard.java）
 import me.eneisyou.sp_lib_config.messaging.EventPushGuard;
+// 引入 Spring MVC HTTP POST 路由映射注解
 import org.springframework.web.bind.annotation.PostMapping;
+// 引入 Spring MVC 原始请求正文读取注解
 import org.springframework.web.bind.annotation.RequestBody;
+// 引入 Spring MVC 请求头参数读取注解
 import org.springframework.web.bind.annotation.RequestHeader;
+// 引入 Spring MVC 控制器统一路径前缀注解
 import org.springframework.web.bind.annotation.RequestMapping;
+// 引入 Spring MVC 查询参数读取注解
 import org.springframework.web.bind.annotation.RequestParam;
+// 引入 Spring MVC REST 控制器组合注解
 import org.springframework.web.bind.annotation.RestController;
 
+// 引入 JDK Map 接口，承载 ACK 状态响应载荷
 import java.util.Map;
 
-/// 【文件定位】Serverless 访客邀约事件 HTTP Push 接收端点（sp_svc_visitor_jpa/.../event/VisitorEventPushController.java）
+/// 【文件定位】Serverless 访客邀约事件 HTTP Push 回调接收控制器
+///            （`sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/event/VisitorEventPushController.java`）
 ///
-/// - 所属层级：访客互动域模块（纯 JPA 对照组） -> Serverless 入站事件消费层（event/）。
+/// - 所属层级：访客互动域模块（JPA 线，静态装入 `sp_app_flsp_jpa`） -> Serverless 入站事件消费层（`event`）。
 /// - 【作用与原理】
-///   在谷歌云 Cloud Run 与阿里云函数计算 FC 3.0（Custom Container）缩容到 0 的 Serverless 运行模式下，传统后台常驻 TCP 消费者无法在 0 实例时拉取消息；
-///   因此改为暴露标准内部 HTTP Push 端点 `POST /internal/events/visitor-invite`：
-///   1. 谷歌云 Pub/Sub Push 订阅或阿里云 EventBridge HTTP Target 收到事件后主动 POST 本接口，毫秒级唤醒缩容到 0 的原生容器；
-///   2. 先经 [EventPushGuard#verifyToken] 拦截伪造公网请求（未通过返回 HTTP 401）；
-///   3. 再经 [CloudEventPushDecoder#decode] 透明解码 GCP Base64、阿里云 EventBridge 或本地 CloudEvents 信封；
-///   4. 通过 [EventPushGuard#tryAcquireIdempotency] 按 `event.id()` 幂等防重（应对云端 At-Least-Once 至少一次投递）；
-///   5. 返回 HTTP `200 OK` 即向云端平台 ACK 确认消费成功；若内部发生未预期系统异常（HTTP 500），云端平台会自动指数退避重试并转入云端死信队列（DLQ）。
+///   在阿里云 FC 3.0 与 GCP Cloud Run 支持缩容至 0 的 Serverless 运行模式下，暴露内部 HTTP Push 回调接口
+///   `POST /internal/events/visitor-invite` 替代传统常驻 TCP 消费者：
+///   1. 云端事件总线（`infra/aliyun/messaging.tf` 阿里云 EventBridge HTTP Target 或 `infra/gcp/messaging.tf` GCP Pub/Sub Push）
+///      收到访客邀约事件后主动 POST 本端点并按需唤醒容器；
+///   2. 经 [EventPushGuard#verifyToken] 校验请求头 `X-Event-Token` 或查询串 `?token=...`（非法返回 HTTP 401；
+///      本路径已在 `sp_lib_config/.../autoconfigure/MonolithApiSecurityAutoConfiguration.java` 中免除表单登录鉴权）；
+///   3. 经 [CloudEventPushDecoder#decode] 兼容解码 GCP Base64 信封、阿里云 EventBridge 信封或裸 CloudEvent JSON；
+///   4. 经 [EventPushGuard#tryAcquireIdempotency] 按 `event.id()` 幂等去重，返回 HTTP 200 即向云端发送 ACK，
+///      发生 5xx 系统异常则触发云端指数退避重试及死信队列（DLQ）。
 /// - 【依赖来源】
-///   `pushDecoder` 与 `pushGuard` 均由公共自动配置库 `sp_lib_config/.../CloudMessagingAutoConfiguration` 自动装配注入。
-// 【注解】@Slf4j（来自 Lombok）：生成日志记录器 `log`，打印云端推送过来的事件详情与幂等去重结果。
+///   `pushDecoder` 与 `pushGuard` 均由 `sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/CloudMessagingAutoConfiguration.java` 自动装配注入。
+// 【注解】@Slf4j（来自 Lombok）：生成日志记录器 `log`，打印云端事件消费与幂等去重轨迹。
 @Slf4j
-// 【注解】@RestController（来自 Spring MVC）：声明内部 JSON HTTP Push 接收控制器，返回值与异常统一走 `ApiResponse`。
+// 【注解】@RestController（来自 Spring WebMVC）：等价于 `@Controller + @ResponseBody`，所有方法返回值直接序列化为 JSON。
 @RestController
-// 【注解】@RequestMapping("/internal/events")（来自 Spring MVC）：把内部云端事件回调路径与对外公开 `/api/v1/**` 接口严格隔离，方便在网关和 CORS 策略里独立管控。
+// 【注解】@RequestMapping("/internal/events")（来自 Spring WebMVC）：将内部事件回调路径与对外 `/api/v1/**` 严格隔离，便于网关与安全策略独立管控。
 @RequestMapping("/internal/events")
-// 【注解】@RequiredArgsConstructor（来自 Lombok）：自动注入公共解码器与鉴权幂等守卫。
+// 【注解】@RequiredArgsConstructor（来自 Lombok）：生成 2 参数构造器，由 Spring 自动注入解码器与守卫 Bean。
 @RequiredArgsConstructor
 public class VisitorEventPushController {
 
+    // 双云 HTTP Push 载荷解码器（定义于 `sp_lib_config/.../messaging/CloudEventPushDecoder.java`），由 `CloudMessagingAutoConfiguration` 注册
     private final CloudEventPushDecoder pushDecoder;
+
+    // 推送令牌鉴权与幂等去重守卫（定义于 `sp_lib_config/.../messaging/EventPushGuard.java`），由 `CloudMessagingAutoConfiguration` 注册
     private final EventPushGuard pushGuard;
 
     // =========================================================================
-    // 【分区】访客留言与邀约 HTTP Push 回调接口（兼容 GCP Pub/Sub Push 与阿里云 EventBridge）
+    // 【分区】访客留言与面试邀约 HTTP Push 回调接口（兼容阿里云 EventBridge 与 GCP Pub/Sub）
     // =========================================================================
 
-    /// 【作用与原理】接收来自 GCP Pub/Sub Push、阿里云 EventBridge HTTP Target 或本地直推的访客邀约事件并执行幂等通知处理。
-    // 【注解】@PostMapping("/visitor-invite")（来自 Spring MVC）：映射云端事件推送的目标路径，返回 HTTP 200 代表向云端确认 ACK。
+    /// 【作用与原理】接收云端事件总线推送到 `POST /internal/events/visitor-invite` 的原始 JSON，顺序执行令牌鉴权、
+    /// 多云协议解码、按 `event.id()` 幂等防重并返回 HTTP 200 ACK。
+    ///
+    /// @param headerToken HTTP 请求头 `X-Event-Token` 中的推送密钥（阿里云 EventBridge HTTP Target 或本地直推使用；可为 `null`）
+    /// @param queryToken URL 查询参数 `?token=...` 中的推送密钥（GCP Pub/Sub Push 订阅 URL 使用；可为 `null`）
+    /// @param rawPayload 云端事件总线推送的原始 JSON 正文字符串
+    /// @return 包含处理状态（`PROCESSED` / `DUPLICATE_IGNORED`）、`event_id` 与 `event_type` 的统一响应，并携带原始 `traceId`
+    // 【注解】@PostMapping("/visitor-invite")（来自 Spring WebMVC）：映射 `POST /internal/events/visitor-invite`；
+    //   等效于 `@RequestMapping(path = "/visitor-invite", method = RequestMethod.POST)`。
     @PostMapping("/visitor-invite")
     public ApiResponse<Map<String, Object>> handleVisitorInvitePush(
-            // 【注解】@RequestHeader（来自 Spring MVC）：读取阿里云 EventBridge 自定义请求头或本地直推携带的 `X-Event-Token`。
+            // 请求头 `X-Event-Token` 携带的推送鉴权密钥（常量 `EventPushGuard.TOKEN_HEADER` 定义于 `sp_lib_config/.../EventPushGuard.java`，类型为可空 JDK String）
+            // 【注解】@RequestHeader（来自 Spring WebMVC）：提取指定请求头，`required = false` 兼容仅用 `?token=` 传参的 GCP Push。
             @RequestHeader(value = EventPushGuard.TOKEN_HEADER, required = false) String headerToken,
-            // 【注解】@RequestParam（来自 Spring MVC）：兼容 GCP Pub/Sub Push URL 查询参数 `?token=...` 鉴权方式。
+            // 查询参数 `?token=...` 携带的推送鉴权密钥（类型为可空 JDK String）
+            // 【注解】@RequestParam（来自 Spring WebMVC）：提取 URL 查询参数 `token`，`required = false` 兼容仅用请求头传参的阿里云 EventBridge。
             @RequestParam(value = "token", required = false) String queryToken,
-            // 【注解】@RequestBody（来自 Spring MVC）：读取原始 JSON 请求体文本交给多云解码器自动识别协议格式。
+            // 原始 HTTP 请求正文 JSON 字符串，交由 `CloudEventPushDecoder` 按多云格式动态解析
+            // 【注解】@RequestBody（来自 Spring WebMVC）：原样读取完整 HTTP 请求正文文本。
             @RequestBody String rawPayload
     ) {
+        // 1. 校验推送密钥（读取自 `SpLibConfigProperties.messaging.pushToken`），非法时直接抛 HTTP 401 BusinessException
         pushGuard.verifyToken(headerToken, queryToken);
+        // 2. 自动兼容解码 GCP Base64、阿里云 EventBridge 或标准裸 CloudEvent JSON
         CloudEventEnvelope event = pushDecoder.decode(rawPayload);
 
+        // 3. 按全局唯一 `event.id()` 执行幂等抢占：应对云端至少一次投递产生的重放消息，跳过重复业务并直接返回 200 ACK
         if (!pushGuard.tryAcquireIdempotency(event.id())) {
             log.info("[VisitorPush][JPA] 检测到重复投递事件，幂等跳过直接 ACK id={} type={}", event.id(), event.type());
             return ApiResponse.ok(Map.of(
@@ -68,6 +101,7 @@ public class VisitorEventPushController {
             ), event.traceId());
         }
 
+        // 4. 首次消费成功：输出完整事件溯源日志并返回 HTTP 200 告知云端平台 ACK
         log.info("[VisitorPush][JPA] 已成功接收并处理访客邀约 CloudEvent id={} source={} type={} traceId={} data={}",
                 event.id(), event.source(), event.type(), event.traceId(), event.data());
         return ApiResponse.ok(Map.of(

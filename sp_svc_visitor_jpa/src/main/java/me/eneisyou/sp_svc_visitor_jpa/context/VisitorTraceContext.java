@@ -1,54 +1,61 @@
+// 声明本工具类所属包路径，位于纯 Spring Data JPA 访客业务模块的请求上下文包下
 package me.eneisyou.sp_svc_visitor_jpa.context;
 
+// 引入 JDK UUID 生成器，用于在请求缺少 X-Trace-Id 请求头时生成短随机追踪编号
 import java.util.UUID;
 
-/// 【文件定位】基于 Java 25 [ScopedValue] 的请求追踪编号上下文工具类（sp_svc_visitor_jpa/.../context/VisitorTraceContext.java）
+/// 【文件定位】Java 25 [ScopedValue] 全链路追踪上下文工具类（`sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/context/VisitorTraceContext.java`）
 ///
-/// - 所属层级：访客互动域模块（纯 JPA 对照组） -> 请求上下文层。
+/// - 所属层级：访客互动域模块（JPA 线，静态装入 `sp_app_flsp_jpa`） -> 请求上下文工具层。
 /// - 【作用与原理】
-///   在一次 HTTP 提交留言请求进入 `VisitorController#submitMessage` 时，将本次请求的只读追踪编号 `traceId`
-///   放入 `ScopedValue` 作用域中；在作用域内部调用的 `VisitorService` 可以直接通过 [#currentTraceId()]
-///   读取到同一个 `traceId`，既传给 `VisitorAuditManager` 写入数据库审计表，又装进 `VisitorMessageSubmittedEvent`
-///   带往异步虚拟线程，无需在所有业务方法的参数列表里层层手动传递追踪编号。
+///   基于 Java 25 正式特性 `ScopedValue`（JEP 506），在 `VisitorController#submitMessage` 入口开启只读作用域绑定 `traceId`，
+///   作用域内的下游方法（`VisitorService`、`VisitorAuditManager` 以及事件对象构造）可直接调用 [#currentTraceId()] 获取当前追踪编号，
+///   不必在每一层业务方法参数中层层手动传递 `traceId`。
 /// - 【数据流向】
-///   HTTP 请求头 `X-Trace-Id`（若缺失则生成 `vis-xxxxxxxx`）
-///   -> `VisitorController#submitMessage` 调用 `ScopedValue.where(TRACE_ID, traceId).call(...)`
-///   -> `VisitorService#submitMessage` 调用 [#currentTraceId()] 读取
-///   -> 一路传入 `VisitorAuditManager#recordAudit` 写入 `t_visitor_audit_log.trace_id`，
-///      另一路装入 `VisitorMessageSubmittedEvent` 交给 `VisitorEventPublisher` 在异步虚拟线程打印日志，
-///      同时作为 `ApiResponse.trace_id` 返回给前端。
-/// - 【对比学习】为什么在 Java 25 虚拟线程场景下，优先使用 `ScopedValue`（JEP 506 正式特性）而不是传统 `ThreadLocal`？
-///   1. 自动清理不泄漏：传统 `ThreadLocal` 必须在 `finally` 块里手动调用 `remove()`，一旦漏写就会在线程复用时
-///      把上一位访客的追踪编号串给下一位访客；`ScopedValue` 的生命周期严格限定在 `where(...).call(...)` 代码块内，
-///      走出代码块立即自动清空回收。
-///   2. 虚拟线程下内存更省：如果系统同时存在数万条虚拟线程，每条线程都维护可变的 `ThreadLocal` 哈希表会明显增加内存开销；
-///      `ScopedValue` 天然只读不可改，父子任务之间可以安全共享而不必拷贝。
+///   HTTP 请求头 `X-Trace-Id`（缺失则生成 `vis-xxxxxxxx`）
+///   -> `sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/controller/VisitorController.java` 开启 `ScopedValue.where(TRACE_ID, traceId)`
+///   -> `sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/service/VisitorService.java` 读取并分别传给
+///      `VisitorAuditManager#recordAudit`（写入 `visitor.t_visitor_audit_log.trace_id`）和 `VisitorMessageSubmittedEvent`（带入 `@Async` 虚拟线程），
+///      同时随 `ApiResponse.ok(saved, traceId)` 返回给前端。
+/// - 【对比学习】相比传统 `ThreadLocal`，`ScopedValue` 在虚拟线程下具备两大优势：
+///   1. 退出 `where(...).call(...)` 代码块即自动释放，无需手写 `finally { remove(); }`，杜绝线程池串号和内存泄漏；
+///   2. 绑定值不可变，支持海量虚拟线程低开销共享。
 /// - 【避坑提醒】
-///   `ScopedValue` 不会自动跨 Spring 的 `@Async` 独立虚拟线程传播，因此 `VisitorService` 在发布领域事件前，
-///   必须先在当前请求线程内调用 [#currentTraceId()] 取出字符串并作为字段写入 `VisitorMessageSubmittedEvent`。
+///   `ScopedValue` 不会自动跨越 Spring `@Async` 异步虚拟线程边界，必须在主请求线程先调用 [#currentTraceId()] 取出 `String`
+///   装入 `VisitorMessageSubmittedEvent` 再交给异步监听器。
 public final class VisitorTraceContext {
 
-    /// 【作用与原理】全局唯一的只读作用域值槽位，用于在单次请求作用域内存放当前链路追踪编号。
-    /// 【规则级别】《工程规范》 `ScopedValue` 对象本身不保存具体数据，只是读取和设置当前作用域值的强类型钥匙，
-    /// 应按照 JDK 官方推荐声明为 `public static final` 常量。
+    /// 【作用与原理】全局唯一的 [ScopedValue] 访问键，用于在单次请求作用域内存放当前链路追踪编号。
+    /// 【规则级别】《工程规范》 `ScopedValue` 对象仅作为强类型访问键，不保存具体业务值，必须声明为 `public static final` 常量。
     public static final ScopedValue<String> TRACE_ID = ScopedValue.newInstance();
 
-    // 【作用与原理】私有化无参构造器，防止外部代码误用 new 实例化这个纯静态工具类。
+    // 私有化无参构造器，阻止外部实例化纯静态工具类
     private VisitorTraceContext() {
     }
 
-    /// 【作用与原理】安全读取当前执行作用域内的链路追踪编号；如果在非 HTTP 请求场景（例如直接调用业务层的单元测试）
-    /// 中尚未进入 `ScopedValue` 作用域，则自动回退到默认值 `"local-test"`，避免调用 `get()` 抛出 `NoSuchElementException`。
+    /// 【作用与原理】安全读取当前作用域内的追踪编号；在直接调用 Service 的单元测试等未绑定作用域场景下，
+    /// 通过 `orElse("local-test")` 返回默认占位值，避免 `get()` 抛出 `NoSuchElementException`。
+    ///
+    /// @return 当前作用域绑定的 `traceId`，未绑定时返回 `"local-test"`
     public static String currentTraceId() {
+        // 读取当前线程作用域内的 TRACE_ID，未绑定时回退为 "local-test"
         return TRACE_ID.orElse("local-test");
     }
 
-    /// 【作用与原理】解析本次请求最终使用的链路追踪编号：如果上游网关或前端通过 `X-Trace-Id` 请求头传入了非空值，
-    /// 就去除首尾空白后原样沿用，方便跨服务串联排查日志；如果未传或全为空白，则当场生成带 `vis-` 前缀的 8 位短随机编号。
-    public static String resolveOrGenerate(String headerTraceId) {
+    /// 【作用与原理】优先沿用上游网关或前端在请求头 `X-Trace-Id` 中传入的非空白追踪编号；
+    /// 未传或纯空白时生成带 `"vis-"` 前缀的 8 位短随机编号。
+    ///
+    /// @param headerTraceId 来自 `VisitorController#submitMessage` 中 `httpRequest.getHeader("X-Trace-Id")` 的原始请求头值（可为 `null`）
+    /// @return 去除首尾空白后的追踪编号（上游透传值或 `"vis-xxxxxxxx"`）
+    public static String resolveOrGenerate(
+            // HTTP 请求头 `X-Trace-Id` 的原始字符串值（类型为可空 JDK String，来自 `VisitorController.java`）
+            String headerTraceId
+    ) {
+        // 请求头有效时去空格沿用，保持跨端/跨网关链路连续
         if (headerTraceId != null && !headerTraceId.isBlank()) {
             return headerTraceId.trim();
         }
+        // 请求头缺失或空白时生成 "vis-" + 8 位随机 UUID 前缀
         return "vis-" + UUID.randomUUID().toString().substring(0, 8);
     }
 }

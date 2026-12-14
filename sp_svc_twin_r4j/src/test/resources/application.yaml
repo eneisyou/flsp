@@ -1,52 +1,103 @@
 # ==============================================================================
-# 【文件定位】sp_svc_twin_r4j 独立测试基础配置（sp_svc_twin_r4j/src/test/resources/application.yaml）
+# 【文件定位】sp_svc_twin_r4j 独立测试基础配置文件（sp_svc_twin_r4j/src/test/resources/application.yaml）
+# ------------------------------------------------------------------------------
+# - 所属层级：后端 AI 数字分身域（Resilience4j 路线）-> 测试资源层（仅用于 src/test 与 src/integrationTest，不打包进生产 JAR）。
+# - 【作用与原理】
+#   独立运行本模块的 @SpringBootTest 容器测试时，Spring Boot 自动加载本文件作为基础配置：
+#   1. 显式关闭虚拟线程（enabled: false），在独立模块测试中模拟经典平台线程执行模型，与 sp_svc_twin_vt 形成对照
+#      （注意：生产总装 sp_app_flsp_jpa/src/main/resources/application.yaml 通过 SPRING_THREADS_VIRTUAL_ENABLED 环境变量控制，默认 true）；
+#   2. 声明完整的 Resilience4j 四件套参数以及严格嵌套顺序（order 数值越小越靠外层：1 断路器 → 2 重试、3 限流 → 4 信号量舱壁）；
+#   3. 默认关闭外部 Redis 持久化与健康探针，保证 src/test 零 Docker 离线运行；
+#      在 src/integrationTest/.../TwinR4jRedisIntegrationTest.java 中再覆写 redis-enabled=true 并注入 Testcontainers 随机端口。
+# - 【多对多关联文件】
+#   * 生产环境对应配置：sp_app_flsp_jpa/src/main/resources/application.yaml
+#   * 加载本文件的测试类：
+#     - sp_svc_twin_r4j/src/test/java/me/eneisyou/sp_svc_twin_r4j/TwinR4jResilienceIntegrationTest.java
+#     - sp_svc_twin_r4j/src/integrationTest/java/me/eneisyou/sp_svc_twin_r4j/TwinR4jRedisIntegrationTest.java
+#   * 读取配置项的业务源码：
+#     - sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/service/TwinKnowledgeService.java（resumeService 断路器 + 重试）
+#     - sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/service/TwinChatService.java（twinChat 限流 + 信号量舱壁）
+#     - sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/manager/TwinSessionManager.java（me.eneisyou.sp-svc-twin.redis-enabled）
 # ==============================================================================
+
 spring:
   application:
+    # 作用：指定独立测试上下文的应用名称，便于在测试日志中区分本模块与总装单体 sp-app-flsp-jpa
     name: sp-svc-twin-r4j-test
   threads:
     virtual:
+      # 作用：在独立模块测试中显式关闭虚拟线程，以平台线程模型对照验证 sp_svc_twin_r4j 的 Resilience4j 四件套保护行为
       enabled: false
 
+# 作用：Resilience4j 2.4.0 完整容错四件套配置（读取方：resilience4j-spring-boot4 自动配置）；
+# 【避坑提醒】Spring AOP 中 order 数值越小优先级越高（越靠外层）：
+#   - resumeService：CircuitBreaker(1) 包裹 Retry(2)，确保内层先完成 3 次重试，全败后异常才抛给外层断路器计入失败率并走降级；
+#   - twinChat：RateLimiter(3) 包裹 Bulkhead(4)，确保内层舱壁满载抛出的 BulkheadFullException 冒泡到外层 @RateLimiter 的 fallbackMethod 统一降级。
 resilience4j:
   circuitbreaker:
+    # 作用：固定断路器切面为最外层（order = 1），早于下方 retry-aspect-order = 2 执行
     circuit-breaker-aspect-order: 1
     instances:
+      # 绑定 service/TwinKnowledgeService.java#loadResumeBundle 上的 @CircuitBreaker(name = "resumeService")
       resumeService:
+        # 作用：按调用次数统计滑动窗口（COUNT_BASED），测试结果确定可复现
         sliding-window-type: COUNT_BASED
+        # 作用：滑动窗口记录最近 6 次外层调用
         sliding-window-size: 6
+        # 作用：至少达到 3 次外层调用后才触发失败率评估与熔断跳闸（TwinR4jResilienceIntegrationTest 连调 3 次验证 OPEN）
         minimum-number-of-calls: 3
+        # 作用：失败率达到或超过 50% 即跳闸为 OPEN
         failure-rate-threshold: 50
+        # 作用：OPEN 熔断状态保持 15 秒后转为 HALF_OPEN 探测恢复
         wait-duration-in-open-state: 15s
+        # 作用：HALF_OPEN 探测期允许放行 2 次试探调用
         permitted-number-of-calls-in-half-open-state: 2
   retry:
+    # 作用：固定重试切面位于断路器内侧（order = 2），避免断路器降级在第 1 次失败就吞掉异常导致重试失效
     retry-aspect-order: 2
     instances:
+      # 绑定 service/TwinKnowledgeService.java#loadResumeBundle 上的 @Retry(name = "resumeService")
       resumeService:
+        # 作用：包含首次调用在内最多尝试 3 次（首次 1 次 + 重试 2 次，等价于 sp_svc_twin_vt 的 Spring 7 @Retryable(maxRetries = 2)）
         max-attempts: 3
+        # 作用：首次重试等待 150ms（TwinR4jResilienceIntegrationTest 通过 properties 覆写为 10ms 以加速单测）
         wait-duration: 150ms
+        # 作用：启用指数退避，防止下游故障时密集重试放大冲击
         enable-exponential-backoff: true
+        # 作用：每次重试等待时长按 2.0 倍增长（150ms -> 300ms）
         exponential-backoff-multiplier: 2.0
   ratelimiter:
+    # 作用：固定限流切面位于并发舱壁外侧（order = 3），既拦截周期突发请求，又统一接住内层 BulkheadFullException 执行降级
     rate-limiter-aspect-order: 3
     instances:
+      # 绑定 service/TwinChatService.java#chat 上的 @RateLimiter(name = "twinChat")
       twinChat:
+        # 作用：每个刷新周期最多放行 20 次对话请求（TwinR4jResilienceIntegrationTest 覆写为 2 次以验证限流触发）
         limit-for-period: 20
+        # 作用：每 10 秒重置一次限流配额桶
         limit-refresh-period: 10s
+        # 作用：当前周期配额耗尽时最多等待 200ms，超时仍无配额则抛出 RequestNotPermitted 走 rateLimitedChatFallback
         timeout-duration: 200ms
   bulkhead:
+    # 作用：固定信号量并发舱壁切面位于限流内侧（order = 4）
     bulkhead-aspect-order: 4
     instances:
+      # 绑定 service/TwinChatService.java#chat 上的 @Bulkhead(name = "twinChat", type = SEMAPHORE)
       twinChat:
+        # 作用：同一时刻最多允许 16 个并发调用同时进入对话逻辑（与 sp_svc_twin_vt 的 @ConcurrencyLimit(16) 上限一致）
         max-concurrent-calls: 16
+        # 作用：并发许可已满时最多阻塞等待 100ms，超时抛出 BulkheadFullException 冒泡至外层 @RateLimiter 降级
         max-wait-duration: 100ms
 
 me:
   eneisyou:
     sp-svc-twin:
+      # 作用：离线单测默认关闭外部 Redis，让 manager/TwinSessionManager.java 走进程内 ConcurrentHashMap；
+      # 真容器测试 TwinR4jRedisIntegrationTest 通过 @SpringBootTest(properties = "me.eneisyou.sp-svc-twin.redis-enabled=true") 覆写为 true
       redis-enabled: false
 
 management:
   health:
     redis:
+      # 作用：关闭 Actuator Redis 健康探针，避免零 Docker 离线测试上下文尝试 PING 不存在的本机 Redis
       enabled: false

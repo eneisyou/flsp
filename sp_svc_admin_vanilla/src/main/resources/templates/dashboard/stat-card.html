@@ -1,20 +1,29 @@
 <!--/*
   ==============================================================================
-  【文件定位】仪表盘单张 KPI 指标卡片片段（sp_svc_admin_vanilla/src/main/resources/templates/dashboard/stat-card.html）
+  【文件定位】仪表盘单张 KPI 指标卡片片段
+    （sp_svc_admin_vanilla/src/main/resources/templates/dashboard/stat-card.html）
   ------------------------------------------------------------------------------
-  - 所属层级：Thymeleaf 服务端渲染视图层 -> 仪表盘业务域参数化片段。
+  - 所属层级：Thymeleaf 服务端渲染视图层 -> 仪表盘业务域参数化组件片段。
   - 【作用与原理】
-    定义可复用的带参模板片段 th:fragment="card(label, value, accent)"，接收指标标题、指标数值与强调色（cyan / orange），
-    避免在 dashboard/index.html 里把同一套卡片结构复制粘贴四遍。
+    定义带参模板片段 th:fragment="card(label, value, accent)"，把卡片的标题、数值与强调色抽成统一组件，
+    避免在 templates/dashboard/index.html 中重复拷贝 4 份相同 HTML 结构。
+  - 【片段形参说明】
+    * label：卡片顶部的指标说明标题字符串（由 dashboard/index.html 传入，如 '精选项目总数'）；
+    * value：卡片主数值（由 AdminDashboardController#dashboard 写入 Model 后经 dashboard/index.html 传入）；
+    * accent：数值强调色标记（'cyan' 使用默认科技青，'orange' 追加 .accent-orange 切换流光橙提醒待审核项）。
   - 【调用链路】
-    被 templates/dashboard/index.html 在 .grid-4 容器内通过 th:replace="~{dashboard/stat-card :: card(...)}" 连续复用 4 次。
+    * 被 templates/dashboard/index.html 在 .grid-4 网格内通过 th:replace="~{dashboard/stat-card :: card(...)}" 调用 4 次；
+    * 样式类 .card / .stat-label / .stat-value / .accent-orange 全部定义在 static/css/components.css。
   ==============================================================================
 */-->
 <!DOCTYPE html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
 <body>
+<!--/* 定义参数化 KPI 卡片片段 card(label, value, accent)，渲染时直接替换调用方的占位 <div> */-->
 <div th:fragment="card(label, value, accent)" class="card">
+    <!--/* 卡片顶部指标标题 */-->
     <div class="stat-label" th:text="${label}">指标名称</div>
+    <!--/* 卡片核心指标数值：当形参 accent 等于 'orange' 时追加 .accent-orange 修饰类高亮显示 */-->
     <div class="stat-value"
          th:classappend="${accent == 'orange'} ? ' accent-orange'"
          th:text="${value}">0</div>

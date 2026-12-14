@@ -1,63 +1,78 @@
 package me.eneisyou.sp_svc_twin_vt.context;
 
+// 导入 JDK 标准 UUID 工具类，用于在请求未携带 X-Trace-Id 请求头时生成短随机追踪编号
 import java.util.UUID;
 
-/// 【文件定位】Java 25 正式特性
-/// [ScopedValue] 全链路追踪上下文（sp_svc_twin_vt/.../context/TwinTraceContext.java）
+/// 【文件定位】Java 25 正式特性 [ScopedValue] 请求追踪号上下文工具类（sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/context/TwinTraceContext.java）
 ///
-/// - 所属层级：后端通用上下文工具层（context/）。
+/// - 所属层级：后端 AI 数字分身域（虚拟线程路线）-> 线程作用域上下文工具层（`context/`）。
 /// - 【作用与原理】
-///   当 HTTP 请求进入 `TwinController` 时，把本次对话的只读请求追踪号 `traceId` 放进当前虚拟线程的
-///   [ScopedValue] 作用域中；
-///   随后整条调用链（`TwinChatService` → `TwinKnowledgeService` →
-///   `TwinSessionManager`）都可以直接调用
-///   [#currentTraceId()] 读取同一个追踪号，无需在每个业务方法上层层多传一个 `traceId` 形参。
-/// - 【对比学习】为什么在 Java 25 虚拟线程时代要用正式转正的 `ScopedValue`（JEP 506）替代老式 `ThreadLocal`？
-///   - **自动清理、彻底杜绝内存泄漏和串号**：`ThreadLocal` 是可变容器，用完必须在 `finally` 里手工调用
-///     `remove()`，
-///     在线程池复用场景下一旦漏写就会内存泄漏，甚至把 A 用户的追踪信息串给 B 用户；而 `ScopedValue` 的生命周期严格限定在
-///     `ScopedValue.where(...).call(...)` 代码块之内，代码块退出瞬间 JVM 自动销毁，不可能忘记清理；
-///   - **天然适合高并发虚拟线程**：百万级虚拟线程如果各自维护一份可写 `ThreadLocal` 哈希表开销很大，
-///     而 `ScopedValue` 天生只读不可变，内存占用极低，还能零拷贝地安全传递给结构化并发子任务。
-/// - 【调用链路】
-///   写入入口：[me.eneisyou.sp_svc_twin_vt.controller.TwinController#chat] 解析
-///   `X-Trace-Id` 请求头后写入作用域 →
-///   读取消费：[me.eneisyou.sp_svc_twin_vt.service.TwinChatService#chat]、[me.eneisyou.sp_svc_twin_vt.service.TwinKnowledgeService]
-///   与
-///   [me.eneisyou.sp_svc_twin_vt.manager.TwinSessionManager#recordTurn] 直接读取并写入日志与
-///   Redis 会话快照。
+///   当 HTTP 请求进入 `TwinController#chat` 时，控制器调用 `ScopedValue.where(TwinTraceContext.TRACE_ID, traceId).call(...)`
+///   把本次对话的只读请求追踪号 `traceId` 绑定到当前虚拟线程的动态作用域中；
+///   随后整条调用链（`TwinChatService` → `TwinKnowledgeService` → `TwinSessionManager`）都能直接调用 [#currentTraceId()] 读取同一个追踪号，
+///   不必在每个业务方法的参数列表里层层重复传递 `traceId`。
+/// - 【对比学习】为什么在 Java 25 虚拟线程架构中使用正式定稿的 [ScopedValue]（JEP 506，位于 `java.lang` 包，无需预览参数）替代传统 `ThreadLocal`？
+///   1. **作用域结束自动释放，杜绝内存泄漏与串号**：`ThreadLocal` 是可变槽位，必须在 `try/finally` 中手动调用 `remove()`，
+///      在线程池复用线程时一旦漏清就会导致内存泄漏，或让下一个请求读到上一个用户的追踪号；
+///      而 [ScopedValue] 的绑定生命周期严格限定在 `ScopedValue.where(...).call(...)` 代码块内，代码块退出（含抛异常退出）时 JVM 自动解绑；
+///   2. **只读不可变，更契合海量虚拟线程**：传统 `ThreadLocal` 需要为每个线程维护可变哈希表，在大量虚拟线程并发时内存开销较大；
+///      [ScopedValue] 绑定后不可变，内存开销更低，且可配合结构化并发安全共享给子任务。
+///   3. 本项目对照组 `sp_svc_twin_r4j` 未引入本类，其 `TwinSessionSnapshot` 也不含 `lastTraceId` 字段，以便两套模块形成清晰对照。
+/// - 【多对多关联文件】
+///   * 写入绑定方：
+///     - `sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/controller/TwinController.java`（`chat()` 入口解析 `X-Trace-Id` 并绑定作用域）
+///     - `sp_svc_twin_vt/src/test/java/me/eneisyou/sp_svc_twin_vt/TwinVtChatServiceTest.java`（单元测试显式绑定 `TRACE_ID`）
+///   * 读取消费方：
+///     - `sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/service/TwinChatService.java`（写入对话调试日志与降级告警）
+///     - `sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/service/TwinKnowledgeService.java`（写入熔断降级与清缓存日志）
+///     - `sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/manager/TwinSessionManager.java`（写入 Redis 会话快照的 `lastTraceId` 字段与异常告警）
+///   * 姐妹模块对照实现：`sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/context/VisitorTraceContext.java`
+// 作用：声明为 final 工具类，禁止被继承扩展，所有能力均通过静态常量与静态方法对外提供。
 public final class TwinTraceContext {
 
     // =========================================================================
-    // 【分区】全局 ScopedValue 槽位与防实例化构造器
+    // 【分区】全局 ScopedValue 绑定键常量与私有构造器
     // =========================================================================
 
-    /// 【作用与原理】声明全局唯一的不可变作用域值槽位，用来在单次虚拟线程请求作用域内存放当前请求的链路追踪号。
-    /// 【规则级别】《工程规范》 Java 25 官方推荐把 [ScopedValue] 实例声明为 `public static final` 常量，
-    /// 让入口写入方和下游读取方共享同一个不可变键引用。
+    /// 【作用与原理】声明全局唯一的不可变 [ScopedValue] 键实例，用于在单次虚拟线程请求作用域内承载字符串形式的链路追踪号。
+    /// 【规则级别】《工程规范》 Java 25 官方要求将 [ScopedValue] 键声明为 `public static final` 常量，
+    ///   保证入口绑定方（`TwinController`）与所有下游读取方引用的是同一个不可变键对象。
+    // 作用：调用 JDK 25 标准工厂方法创建新的 ScopedValue 实例（java.lang.ScopedValue 无需显式 import）。
     public static final ScopedValue<String> TRACE_ID = ScopedValue.newInstance();
 
-    // 私有化工具类构造器，禁止外部误创建对象，统一通过静态常量与静态方法访问
+    // 作用：私有化无参构造器，防止外部代码误执行 new TwinTraceContext() 创建无意义实例。
     private TwinTraceContext() {
     }
 
     // =========================================================================
-    // 【分区】安全读取与请求头解析方法
+    // 【分区】安全读取与请求头解析静态方法
     // =========================================================================
 
-    /// 【作用与原理】安全读取当前虚拟线程作用域中的 `traceId`；
-    /// 如果在未经过控制器的纯单元测试或后台线程里调用（作用域未设置值），则返回默认值 `"local-test"`，
-    /// 绝不会抛出 `NoSuchElementException` 打断正常业务。
+    /// 【作用与原理】从当前线程的 [ScopedValue] 作用域中安全读取本次请求的 `traceId`；
+    /// 当代码在未经过 `TwinController` 的纯单元测试、后台事件监听线程（如 `@EventListener`）中执行而未绑定作用域时，
+    /// 通过 `orElse("local-test")` 返回兜底值，避免 `TRACE_ID.get()` 抛出 `NoSuchElementException`。
+    ///
+    /// @return 当前请求绑定的链路追踪号；未绑定时返回固定默认字符串 `"local-test"`
     public static String currentTraceId() {
+        // 读取当前线程作用域内的绑定值；若当前不在 ScopedValue.where(TRACE_ID, ...) 作用域中，则安全回退为 "local-test"
         return TRACE_ID.orElse("local-test");
     }
 
-    /// 【作用与原理】优先沿用上游网关或前端传来的 `X-Trace-Id` 请求头，把跨服务日志串联起来；
-    /// 如果调用方没有传这个请求头，则自动生成一个 `twin-xxxxxxxx` 格式的短随机追踪号。
-    public static String resolveOrGenerate(String headerTraceId) {
+    /// 【作用与原理】决定本次请求使用的追踪号：如果上游反向代理、网关或调用方已在 HTTP 请求头 `X-Trace-Id` 中传入非空值，
+    /// 则去除首尾空格后直接沿用（串联全链路日志）；否则自动生成一个以 `twin-` 开头加 8 位随机十六进制字符的短追踪号。
+    ///
+    /// @param headerTraceId 来自 `sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/controller/TwinController.java` 中
+    ///                      `httpRequest.getHeader("X-Trace-Id")` 读取的原始 HTTP 请求头值，允许为 `null` 或空白字符串
+    /// @return 去除首尾空格后的上游追踪号，或新生成的 `twin-xxxxxxxx` 格式短追踪号
+    public static String resolveOrGenerate(
+            // 参数含义：从 HTTP 请求头 X-Trace-Id 读取的外部链路追踪号，允许为空（由 controller/TwinController.java#chat 传入）
+            String headerTraceId
+    ) {
+        // 若调用方显式传入了非空白追踪号，则去掉首尾空白字符并直接沿用，保证与前端或网关日志一致
         if (headerTraceId != null && !headerTraceId.isBlank()) {
             return headerTraceId.trim();
         }
+        // 未传入时生成随机 UUID 并截取前 8 位拼接 "twin-" 前缀，便于日志中快速识别数字分身域请求
         return "twin-" + UUID.randomUUID().toString().substring(0, 8);
     }
 }

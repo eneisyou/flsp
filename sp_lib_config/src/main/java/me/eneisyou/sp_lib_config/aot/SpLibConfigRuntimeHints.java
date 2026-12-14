@@ -1,41 +1,52 @@
 package me.eneisyou.sp_lib_config.aot;
 
+// 导入 Spring Framework AOT 运行时提示注册容器与注册器接口
 import org.springframework.aot.hint.RuntimeHints;
 import org.springframework.aot.hint.RuntimeHintsRegistrar;
 
-/// 【文件定位】GraalVM 原生镜像静态资源白名单注册器（sp_lib_config/.../aot/SpLibConfigRuntimeHints.java）
+/// 【文件定位】GraalVM 原生镜像静态资源白名单注册器（sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/aot/SpLibConfigRuntimeHints.java）
 ///
-/// - 所属层级：后端基础设施公共库 -> Spring AOT / GraalVM 原生编译适配层。
+/// - 所属层级：后端基础设施公共库 -> Spring AOT / GraalVM Native Image 资源适配层。
 /// - 【作用与原理】
-///   当我们在本地或生产环境用普通 JVM 运行双模块化单体（`sp_app_flsp_mybatis` / `sp_app_flsp_jpa`）时，程序可以随时按目录路径扫描
-///   `src/main/resources` 里的 YAML 和 HTML 文件；
-///   但在打包 GraalVM 原生二进制文件（Native Image）时，编译器默认假设“只有被 Java 代码静态引用到的类才需要保留”，
-///   运行期按路径读取的数据库变更脚本和网页模板会被全部丢弃。
-///   本类专门向 Spring AOT 引擎报备这些资源路径通配符，确保打包后的原生程序依然能正常找到所有脚本和网页模板。
-/// - 【规则级别】《框架强制》 凡是计划编译成 GraalVM 原生可执行文件、且在运行期读取类路径资源的 Spring Boot 4 项目，
-///   都必须通过 [RuntimeHintsRegistrar] 显式声明资源白名单。
-/// - 【调用链路】
-///   - 挂载位置：[me.eneisyou.sp_lib_config.autoconfigure.WebCommonAutoConfiguration] 上通过 `@ImportRuntimeHints(SpLibConfigRuntimeHints.class)` 注册；
-///   - 触发时机：执行 Gradle `processAot` / `nativeCompile` 或构建 `docker/Dockerfile.native` 时，
-///     Spring AOT 引擎自动调用本类的 [#registerHints]，并写出 `META-INF/native-image/.../resource-config.json`；
-///   - 保护范围：双总装应用内来自简历业务模块、访客业务模块的全部 Liquibase YAML 数据库脚本，
-///     以及来自管理后台业务模块的全部 Thymeleaf 网页模板。
+///   普通 JVM 启动时可随时按类路径读取 `src/main/resources/` 下的 YAML 和 HTML 文件；
+///   但在编译 GraalVM Native Image（执行 `nativeCompile` 或构建 `docker/Dockerfile.native`）时，编译器基于封闭世界假设，
+///   只会保留 Java 字节码静态可达的类，不会自动打包运行期按路径字符串加载的数据库迁移脚本和 Thymeleaf 网页模板。
+///   本类向 Spring AOT 引擎显式登记这些资源路径模式，确保打包出的原生可执行二进制内依然完整包含所有脚本与模板。
+/// - 【多对多关联文件】
+///   - 注册挂载入口：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/WebCommonAutoConfiguration.java
+///     （类上方 `@ImportRuntimeHints(SpLibConfigRuntimeHints.class)`）
+///   - 触发执行任务：
+///     - `./gradlew :sp_app_flsp_mybatis:processAot :sp_app_flsp_jpa:processAot`（见 .github/workflows/put.yaml）
+///     - `./gradlew :sp_app_flsp_*:bootBuildImage -PnativeImage=true` 或 `docker/Dockerfile.native`
+///   - 保护的资源文件目录：
+///     - `sp_app_flsp_{mybatis,jpa}/src/main/resources/db/changelog/` 与 `sp_svc_{resume,visitor}_*/src/main/resources/db/changelog/`
+///     - `sp_svc_admin_{vendor,vanilla}/src/main/resources/templates/`
+///   - 单元测试验证：sp_lib_config/src/test/java/me/eneisyou/sp_lib_config/AutoConfigurationTest.java 中的 shouldRegisterLiquibaseAndThymeleafRuntimeHints()
+/// - 【规则级别】《框架强制》 凡需兼容 GraalVM 原生编译且动态加载类路径资源的模块，必须通过 [RuntimeHintsRegistrar] 声明白名单。
 public class SpLibConfigRuntimeHints implements RuntimeHintsRegistrar {
 
     // =========================================================================
-    // 【分区】静态资源通配符注册方法
+    // 【分区】静态资源通配符注册回调
     // =========================================================================
 
-    // 【注解】@Override（Java 标准编译期检查注解）：确认当前方法准确实现了 `RuntimeHintsRegistrar#registerHints`。
-    // 【作用与原理】如果将来升级 Spring 版本导致接口方法签名变化，编译器会立刻报错提醒，避免悄悄失效。
-    // 【规则级别】《工程规范》 实现接口方法或覆写父类方法时一律标注 `@Override`。
+    // 【注解】@Override（JDK 标准编译期校验注解，保留期为 SOURCE）：
+    //   - 效果：让 javac 核对本方法准确实现了接口 RuntimeHintsRegistrar#registerHints(RuntimeHints, ClassLoader)；
+    //   - 作用：一旦未来升级 Spring 版本导致接口签名变化，编译阶段立即报错提示，避免悄悄退化为无关普通方法。
+    //   - 无等效注解；属于 Java 实现接口方法的强制工程规范。
     @Override
-    public void registerHints(RuntimeHints hints, ClassLoader classLoader) {
-        // 保护双总装模块（sp_app_flsp_mybatis / sp_app_flsp_jpa）以及简历、访客业务模块下的全部 Liquibase 数据库变更脚本
+    public void registerHints(
+            // 【参数】Spring AOT 引擎在 `processAot` / `nativeCompile` 期间传入的运行时提示注册容器，用于登记需要保留的类路径资源通配符
+            RuntimeHints hints,
+            // 【参数】当前 AOT 编译阶段使用的类加载器（由 Spring Framework 回调传入，本方法只注册静态路径模式，无需按类加载器扫描）
+            ClassLoader classLoader
+    ) {
+        // 注册 db/changelog/ 一级目录（如总清册 db/changelog/db.changelog-master.yaml）进入原生镜像资源清单
         hints.resources().registerPattern("db/changelog/*");
+        // 递归注册 db/changelog/ 全部多级子目录（如 db/changelog/resume/*.yaml、db/changelog/visitor/*.yaml）
         hints.resources().registerPattern("db/changelog/**/*");
-        // 保护管理后台业务模块（sp_svc_admin_vendor / vanilla）在 templates/ 下各个业务目录里的 HTML 模板
+        // 注册 templates/ 一级目录 HTML 文件
         hints.resources().registerPattern("templates/*");
+        // 递归注册 templates/ 下各业务子目录（common/、auth/、dashboard/、projects/、visitors/）中的全部 Thymeleaf 模板与碎片
         hints.resources().registerPattern("templates/**/*");
     }
 }

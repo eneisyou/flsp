@@ -1,31 +1,41 @@
 // ==============================================================================
 // 【文件定位】谷歌云 Terraform 参数填写示例模板（infra/gcp/terraform.tfvars.example）
 // ------------------------------------------------------------------------------
+// - 所属层级：基础设施即代码层（IaC）-> 本地真实参数文件参考模板（所有变量均定义于 `infra/gcp/variables.tf`）。
 // - 【使用方式】
-//   1. 在 `infra/gcp/` 目录执行 `cp terraform.tfvars.example terraform.tfvars`；
-//   2. 把下面带 `<...>` 的占位符替换成你自己的真实配置；
-//   3. 真实文件 `terraform.tfvars` 已被根目录 `.gitignore` 自动忽略，绝不会被误提交到 Git 泄露密钥！
+//   1. 在 `infra/gcp/` 目录复制生成本地参数文件：`cp terraform.tfvars.example terraform.tfvars`；
+//   2. 将下方带 `<...>` 的占位符替换为你的真实 GCP 项目 ID、GitHub 仓库名、管理后台强密码与数据库信息；
+//   3. 根目录 `.gitignore` 已显式排除 `*.tfvars`（仅放行本 `.example` 模板），确保真实口令不会被提交到 Git。
 // ==============================================================================
 
-// 1. 必填：你的谷歌云项目 ID 与 GitHub 仓库全名（owner/repo）
+// 【分区 1】基础必填参数（对应 `infra/gcp/variables.tf` 分区一与分区二）
+// 谷歌云目标项目 ID（用于创建所有 GCP 资源并注入单体容器 `GCP_PROJECT_ID`）。
 project_id        = "<your-gcp-project-id>"
+// 允许通过 OIDC 无静态密钥部署到本项目的 GitHub 仓库全名（格式 `<owner>/<repo>`）。
 github_repository = "<your-github-username>/flsp"
+// 部署地域（默认东京 `asia-northeast1`，对东亚与日本访问延迟最低）。
 region            = "asia-northeast1"
+// 环境标签（用于资源命名区分及 GCP 账单标签 `environment`）。
 env               = "prod"
 
-// 2. MyBatis 路线模块化单体 Cloud Run 服务名称（默认 sp-app-flsp-mybatis，无流量自动缩容到 0）
+// 【分区 2】模块化单体 Cloud Run 服务名（对应 `infra/gcp/services.tf` 与 `.github/workflows/uat.yaml`）
+// 与 GAR 镜像名和 GitHub Variable `GCP_CLOUD_RUN_SERVICE` 保持同名，默认无流量自动缩容到 0。
 monolith_service_name = "sp-app-flsp-mybatis"
 
-// 3. 线上跨域白名单与管理后台密码（生产务必改为强密码）
+// 【分区 3】线上跨域白名单与 Thymeleaf 管理后台账号（注入容器 `CORS_ALLOWED_ORIGINS` / `ADMIN_*`）
+// 多个允许跨域的前端域名用英文逗号分隔。
 cors_allowed_origins = "https://eneisyou.me,https://*.eneisyou.me"
+// 管理后台登录用户名（由 `sp_app_flsp_mybatis/src/main/resources/application.yaml` 读取）。
 admin_username       = "admin"
+// 管理后台登录密码（上线前务必替换为高强度随机密码）。
 admin_password       = "<replace-with-strong-admin-password>"
 
-// 4. 数据库与 Redis 策略（默认双 false = 零云库月费，可填 Neon PG / Upstash Redis；改为 true 则自动建 Cloud SQL + Memorystore）
+// 【分区 4】PostgreSQL 17 与 Redis 7 托管开关（对应 `infra/gcp/network_and_data.tf`）
+// 双 `false` 时不创建按小时计费的 VPC/Cloud SQL/Memorystore；改为 `true` 则由 Terraform 自动全托管编排。
 enable_managed_postgres = false
 enable_managed_redis    = false
 
-// 当 enable_managed_postgres = false 时，填外部免费 PostgreSQL（如 Neon）连接信息：
+// 当 `enable_managed_postgres = false` 时填写外部 PostgreSQL（如 Neon / Supabase）连接参数：
 external_postgres_host     = ""
 external_postgres_port     = 5432
 external_postgres_db       = "eneisyou_db"
@@ -33,12 +43,13 @@ external_postgres_sslmode  = "require"
 external_postgres_username = ""
 external_postgres_password = ""
 
-// 当 enable_managed_redis = false 时，填外部免费 Redis（如 Upstash）连接信息；留空则自动降级内存模式：
+// 当 `enable_managed_redis = false` 时填写外部 Redis（如 Upstash）连接参数；主机留空时单体自动降级内存缓存模式：
 external_redis_host        = ""
 external_redis_port        = 6379
 external_redis_username    = "default"
 external_redis_password    = ""
 external_redis_ssl_enabled = true
 
-// 5. 是否启用 Cloud CDN 后端桶与 URL Map（默认 false；绑定自定义域名展示时改为 true）
+// 【分区 5】前端 Cloud CDN 后端桶与 URL Map 开关（对应 `infra/gcp/frontend_cdn.tf`）
+// 默认 `false` 仅建 3 个 GCS 源站桶；绑定自定义域名并开启边缘缓存刷新时改为 `true`。
 enable_gcp_cloud_cdn = false

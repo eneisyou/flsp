@@ -1,56 +1,62 @@
+// 声明本记录类所属包路径，位于纯 Spring Data JPA 简历业务模块的请求传输对象（DTO）包下
 package me.eneisyou.sp_svc_resume_jpa.dto;
 
+// 引入 Jakarta Bean Validation 邮箱格式校验注解
 import jakarta.validation.constraints.Email;
+// 引入 Jakarta Bean Validation 非空白字符串校验注解（拒绝 null、空串和纯空格）
 import jakarta.validation.constraints.NotBlank;
+// 引入 Jakarta Bean Validation 字符串长度上限校验注解
 import jakarta.validation.constraints.Size;
 
-/// 【文件定位】更新个人档案的 HTTP 请求参数对象（sp_svc_resume_jpa/.../dto/UpsertProfileRequest.java）
+/// 【文件定位】更新个人档案的 HTTP 请求入参对象（`sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/dto/UpsertProfileRequest.java`）
 ///
-/// - 所属层级：接口入参模型层（DTO）。
+/// - 所属层级：简历业务域模块（JPA 线，静态装入 `sp_app_flsp_jpa`） -> Web 请求模型（DTO）层。
+/// - 【作用与原理】
+///   定义 `PUT /api/v1/resume/profile` 允许外部修改的全部个人档案字段，并通过 Jakarta Bean Validation 注解
+///   在进入 Service 前拦截非法长度或非法邮箱格式，同时隔离客户端输入与数据库主键 `id`、`updatedAt`。
 /// - 【数据流向】
-///   前端或管理后台发送 `PUT /api/v1/resume/profile` JSON 请求体 ->
-///   Spring MVC 通过 Jackson 3 反序列化为本 `record` 实例 ->
-///   `ResumeController#updateProfile` 上的 `@Valid` 触发 Jakarta Bean Validation 逐字段校验 ->
-///   若任一字段不合法，立刻抛出参数校验异常并由 `sp_lib_config` 的 `GlobalExceptionHandler` 转为 HTTP 400 统一 JSON 返回；
-///   校验通过后交给 `ResumeJpaService#updateProfile` 写入 `ProfileEntity`。
-/// - 【对比学习】为什么在 Java 25 中优先用 `record` 定义请求 DTO，而不是旧版 Lombok `@Value`？
-///   Java 25 原生 `record` 自动生成 `private final` 字段、全参构造器、同名读取方法（如 `fullName()`）、
-///   `equals`/`hashCode`/`toString`，不依赖 Lombok 编译期字节码改写，且对 Jackson 3 和 GraalVM 原生构建支持更直接。
-///
-///   ```java
-///   // 旧版 Java 8/11 时代使用 Lombok @Value 的等价写法：
-///   @Value
-///   public class UpsertProfileRequest {
-///       @NotBlank(message = "姓名不能为空") @Size(max = 64) String fullName;
-///       @NotBlank(message = "个人定位不能为空") @Size(max = 200) String headline;
-///       @NotBlank(message = "个人简介不能为空") String bio;
-///       @Size(max = 80) String location;
-///       @Email(message = "邮箱格式不正确") @Size(max = 120) String email;
-///       @Size(max = 255) String githubUrl;
-///       @Size(max = 255) String avatarModelUrl;
-///       boolean openToWork;
-///   }
-///   // 区别在于 Lombok @Value 生成 getFullName() 风格的 getter，而 Java record 生成更简洁的 fullName()。
-///   ```
+///   1. 外部 HTTP 请求：`PUT /api/v1/resume/profile` JSON 请求体 -> Jackson 3 反序列化为本 `record` ->
+///      `sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/controller/ResumeController.java` 的 `updateProfile` 上 `@Valid` 校验
+///      （校验失败由 `sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/web/GlobalExceptionHandler.java` 返回 HTTP 400） ->
+///      传入 `sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/service/ResumeJpaService.java`；
+///   2. 同进程直调：`sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/service/AdminGatewayService.java`
+///      经 `ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/ResumeModuleApi.java` 传入 `UpdateProfileCommand` ->
+///      `ResumeJpaService#updateProfile(UpdateProfileCommand)` 转为本 `record` 后复用同一套写入流程；
+///   3. 持久化落地：`ResumeJpaService` 将字段复制到受管 `ProfileEntity` -> `ProfileRepository#save` 写入表 `resume.t_profile`
+///      （表结构见 `sp_svc_resume_jpa/src/main/resources/db/changelog/resume/001-init-resume-schema.yaml`）。
+/// - 【对比学习】
+///   - 与 Java 8/11 对比：旧版需要普通类 + Lombok `@Value`（生成 `getFullName()` 风格访问器）；Java 25 原生 `record`
+///     直接由编译器生成 `private final` 字段、全参构造器与同名访问器（如 `fullName()`），无需 Lombok 介入且天然契合 Jackson 3 与 GraalVM AOT。
+///   - 与 MyBatis 对照组对比：与 `sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/dto/UpsertProfileRequest.java`
+///     字段名、长度上限与校验错误提示 100% 一致。
+/// - 【规则级别】《工程规范》 所有 `@Size(max = ...)` 上限与 `001-init-resume-schema.yaml` 列宽严格对齐，尽早在接口层返回 400。
 public record UpsertProfileRequest(
-        // 【注解】@NotBlank（来自 Jakarta Bean Validation）：拒绝 null、空字符串和纯空格文本，比只判空的 `@NotNull` 更严格。
-        // 【注解】@Size(max = 64)（来自 Jakarta Bean Validation）：限制姓名不超过 64 个字符，与 Liquibase 001 脚本中 `t_profile.full_name VARCHAR(64)` 长度一致，避免写数据库时才报超长错误。
+        // 【参数】站主公开显示姓名；对应 JSON 字段 `fullName`，写入表列 `resume.t_profile.full_name`（VARCHAR(64) NOT NULL）
+        // 【注解】@NotBlank（来自 Jakarta Bean Validation）：拒绝 null、空串与纯空白，失败由 `GlobalExceptionHandler` 返回 HTTP 400；比仅判空的 `@NotNull` 更严格。
+        // 【注解】@Size(max = 64)（来自 Jakarta Bean Validation）：限制最大 64 字符，对齐 `t_profile.full_name VARCHAR(64)`；等效于 Hibernate 专有 `@Length(max = 64)`。
         @NotBlank(message = "姓名不能为空") @Size(max = 64) String fullName,
-        // 【注解】@NotBlank（来自 Jakarta Bean Validation）：要求个人职业定位必须包含有效文字，避免首页名片标题为空白。
-        // 【注解】@Size(max = 200)（来自 Jakarta Bean Validation）：限制长度不超过 200 个字符，与 `t_profile.headline VARCHAR(200)` 保持一致。
+        // 【参数】一句话个人职业定位标题；对应 JSON 字段 `headline`，写入表列 `resume.t_profile.headline`（VARCHAR(200) NOT NULL）
+        // 【注解】@NotBlank：确保个人定位包含有效文字，避免首页名片副标题为空。
+        // 【注解】@Size(max = 200)：限制最大 200 字符，对齐 `t_profile.headline VARCHAR(200)`。
         @NotBlank(message = "个人定位不能为空") @Size(max = 200) String headline,
-        // 【注解】@NotBlank（来自 Jakarta Bean Validation）：要求个人简介正文不能为空白；数据库对应无固定上限的 `TEXT` 列，因此无需加 `@Size`。
+        // 【参数】个人详细介绍长文本正文；对应 JSON 字段 `bio`，写入表列 `resume.t_profile.bio`（TEXT NOT NULL，无固定长度上限）
+        // 【注解】@NotBlank：确保个人简介正文不能为空白。
         @NotBlank(message = "个人简介不能为空") String bio,
-        // 【注解】@Size(max = 80)（来自 Jakarta Bean Validation）：所在城市或办公方式允许留空，但填写时不能超过 80 个字符，对齐 `t_profile.location VARCHAR(80)`。
+        // 【参数】所在城市及办公模式（如 "Tokyo / Remote"），选填项；对应 JSON 字段 `location`，写入表列 `resume.t_profile.location`（VARCHAR(80)）
+        // 【注解】@Size(max = 80)：传入非 null 时校验不超过 80 字符，对齐 `t_profile.location VARCHAR(80)`。
         @Size(max = 80) String location,
-        // 【注解】@Email（来自 Jakarta Bean Validation）：允许留空，一旦填写就必须符合标准电子邮箱格式，否则返回 HTTP 400 中文错误提示。
-        // 【注解】@Size(max = 120)（来自 Jakarta Bean Validation）：限制邮箱长度不超过 120 个字符，对齐 `t_profile.email VARCHAR(120)`。
+        // 【参数】公开联系电子邮箱，选填项；对应 JSON 字段 `email`，写入表列 `resume.t_profile.email`（VARCHAR(120)）
+        // 【注解】@Email（来自 Jakarta Bean Validation）：传入非 null 非空时校验邮箱格式，非法时返回 HTTP 400；等效于自定义 `@Pattern` 邮箱正则，标准注解更安全。
+        // 【注解】@Size(max = 120)：限制最大 120 字符，对齐 `t_profile.email VARCHAR(120)`。
         @Email(message = "邮箱格式不正确") @Size(max = 120) String email,
-        // 【注解】@Size(max = 255)（来自 Jakarta Bean Validation）：限制 GitHub 主页地址不超过 255 个字符，对齐 `t_profile.github_url VARCHAR(255)`。
+        // 【参数】GitHub 开源主页地址，选填项；对应 JSON 字段 `githubUrl`，写入表列 `resume.t_profile.github_url`（VARCHAR(255)）
+        // 【注解】@Size(max = 255)：限制最大 255 字符，对齐 `t_profile.github_url VARCHAR(255)`。
         @Size(max = 255) String githubUrl,
-        // 【注解】@Size(max = 255)（来自 Jakarta Bean Validation）：限制前端 3D 舞台加载的 `.glb` 模型路径长度不超过 255 个字符，对齐 `t_profile.avatar_model_url VARCHAR(255)`。
+        // 【参数】前端 3D 舞台加载的人物形象模型路径，选填项；对应 JSON 字段 `avatarModelUrl`，写入表列 `resume.t_profile.avatar_model_url`（VARCHAR(255)）
+        // 【注解】@Size(max = 255)：限制最大 255 字符，对齐 `t_profile.avatar_model_url VARCHAR(255)`。
         @Size(max = 255) String avatarModelUrl,
-        // 【作用与原理】是否开放求职交流的状态开关；使用基本类型 `boolean` 可避免空值判断，调用方未传该字段时默认解析为 `false`。
+        // 【参数】是否开放求职与面试沟通开关；基本类型 `boolean` 不会为 null，客户端缺省未传时按 `false` 反序列化，写入 `resume.t_profile.open_to_work`
         boolean openToWork
 ) {
+    // Java record 自动生成全参规范构造器与字段访问器，无需额外方法体
 }

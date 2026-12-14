@@ -1,26 +1,46 @@
 # ==============================================================================
-# 【文件定位】简历业务域 Liquibase 迁移清单（db/changelog/resume/db.changelog-resume.yaml）
+# 【文件定位】简历业务域 Liquibase 迁移总清单（sp_svc_resume_jpa/src/main/resources/db/changelog/resume/db.changelog-resume.yaml）
 # ------------------------------------------------------------------------------
-# - 所属层级：简历业务模块（JPA / MyBatis 对照共用）-> 模块独立数据库迁移入口。
+# - 所属层级：后端简历业务模块（JPA 线，静态装入 sp_app_flsp_jpa）-> 数据库版本迁移入口。
 # - 【作用与原理】
-#   1. 首先幂等执行 `CREATE SCHEMA IF NOT EXISTS resume`，无论在独立模块测试、Testcontainers
-#      还是全新云托管 PostgreSQL 上都能自动初始化 `resume` 命名空间，免去手工连库建 Schema；
-#   2. 随后按固定顺序加载 001 建表、002 dev 种子数据与 003 乐观锁加列脚本；
-#   3. 在单体总装模块 `sp_app_flsp` 中由总入口 `db/changelog/db.changelog-master.yaml` 引入本清单。
+#   1. 先通过变更集 000-ensure-resume-schema 幂等执行 `CREATE SCHEMA IF NOT EXISTS resume`，
+#      确保在 H2 离线单测、`@DataJpaTest` 切片测试、Testcontainers PostgreSQL 17 或全新云托管 PostgreSQL 上，
+#      无需手工建 Schema 即可顺利创建后续表结构；
+#   2. 再按严格顺序 include 引入 001（建 4 张表与索引）、002（dev 示例数据）与 003（t_project 乐观锁 version 加列）；
+#   3. 与 `sp_svc_resume_mybatis/src/main/resources/db/changelog/resume/db.changelog-resume.yaml`
+#      保持完全一致的 `logicalFilePath` 和变更集 ID，确保两套持久化实现共享同一份表结构与迁移历史。
+# - 【谁读取了本文件】
+#   - 生产总装入口：`sp_app_flsp_jpa/src/main/resources/db/changelog/db.changelog-master.yaml` 通过 include 引入；
+#   - 独立集成测试：`sp_svc_resume_jpa/src/test/resources/application.yaml` 的 `spring.liquibase.change-log`；
+#   - 离线单元测试与切片测试：`sp_svc_resume_jpa/src/test/resources/application-test.yaml` 的 `spring.liquibase.change-log`。
 # ==============================================================================
+
+# Liquibase YAML 变更日志根节点
 databaseChangeLog:
+  # 固定逻辑文件路径（写入 databasechangelog.filename 列），防止打包形态或目录差异触发重复迁移冲突
   - logicalFilePath: db/changelog/resume/db.changelog-resume.yaml
+  # 第 0 号前置变更集：确保 resume Schema 命名空间已创建
   - changeSet:
+      # 变更集唯一 ID（与 author + logicalFilePath 组成迁移记录主键）
       id: 000-ensure-resume-schema
+      # 变更集作者标识
       author: eneisyou
+      # 变更集级别逻辑文件路径
       logicalFilePath: db/changelog/resume/db.changelog-resume.yaml
+      # 变更集说明文本
       comment: 幂等确保 resume 命名空间（Schema）存在，兼容 H2、Testcontainers 与全新云托管 PostgreSQL
+      # 具体变更动作列表
       changes:
+        # 使用原生 SQL 变更动作
         - sql:
+            # 幂等创建 resume Schema：若已由 docker/postgres/init-schemas.sql 或历史部署建好，则静默跳过不报错
             sql: CREATE SCHEMA IF NOT EXISTS resume;
+  # 按顺序引入 001：创建 resume.t_profile / t_experience / t_skill / t_project 四张表与排序索引
   - include:
       file: db/changelog/resume/001-init-resume-schema.yaml
+  # 按顺序引入 002：仅在 context=dev 时插入开发与测试示例数据（生产传 LIQUIBASE_CONTEXTS=prod 自动跳过）
   - include:
       file: db/changelog/resume/002-seed-dev-resume-data.yaml
+  # 按顺序引入 003：增量给 resume.t_project 新增乐观锁 version 列（供 JPA @Version 自动校验）
   - include:
       file: db/changelog/resume/003-add-project-version-column.yaml

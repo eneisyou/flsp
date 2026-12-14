@@ -1,32 +1,40 @@
 <!--/*
   ==============================================================================
-  【文件定位】管理后台控制台总览首页模板（sp_svc_admin_vanilla/src/main/resources/templates/dashboard/index.html）
+  【文件定位】管理后台控制台总览首页模板
+    （sp_svc_admin_vanilla/src/main/resources/templates/dashboard/index.html）
   ------------------------------------------------------------------------------
-  - 所属层级：Thymeleaf 服务端渲染视图层 -> 仪表盘业务域。
+  - 所属层级：Thymeleaf 服务端渲染视图层 -> 仪表盘业务域主页面。
   - 【作用与原理】
-    继承全站母版 common/layout.html，顶部展示同进程简历模块（ResumeModuleApi）和访客模块（VisitorModuleApi）的实时健康状态徽章，
-    中部通过 th:replace 复用 4 张 dashboard/stat-card.html 指标卡片展示核心数据统计，
-    底部引入 dashboard/profile-form.html 卡片供管理员直接在总览页快捷修改个人档案。
+    通过 layout:decorate="~{common/layout}" 继承全站公共母版，整体由三个视觉区块组成：
+    1. 页眉区：展示总览标题与两个同进程业务模块（ResumeModuleApi / VisitorModuleApi）的实时就绪/降级状态徽章；
+    2. 指标网格区（.grid-4）：连续 4 次复用 templates/dashboard/stat-card.html 展示项目、经历/技能、待审核留言与累计获赞；
+    3. 快捷编辑区：复用 templates/dashboard/profile-form.html 直接在总览页修改个人档案。
   - 【调用链路】
-    浏览器 GET /admin -> AdminDashboardController#dashboard 经 AdminGatewayService 同进程聚合两路数据并填充 Model ->
-    返回视图名 "dashboard/index" -> Thymeleaf 按 layout:decorate="~{common/layout}" 与三处 th:replace 组装完整 HTML。
+    * 数据生产：GET /admin -> controller/AdminDashboardController.java（dashboard）经 service/AdminGatewayService.java
+      （含 Spring 7 @Retryable 代理）聚合 ResumeModuleApi（sp_svc_resume_jpa）与 VisitorModuleApi（sp_svc_visitor_jpa）数据写入 Model；
+    * 模板组装：返回 "dashboard/index" -> 套入 templates/common/layout.html 的 layout:fragment="content" 插槽并展开所有片段；
+    * 自动化验证：AdminVanillaSecurityTest#shouldAllowAdminAccessToDashboard 断言页面包含 "模块化单体控制台总览"。
   ==============================================================================
 */-->
 <!DOCTYPE html>
+<!--/* 声明继承公共母版 templates/common/layout.html（自动带入顶部导航、消息横幅容器与原生 <dialog> 弹窗） */-->
 <html lang="zh-CN"
       xmlns:th="http://www.thymeleaf.org"
       xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
       layout:decorate="~{common/layout}">
 <head>
+    <!--/* 会经母版的 layout:title-pattern 拼装为「控制台总览 · flsp Admin (Vanilla)」 */-->
     <title>控制台总览</title>
 </head>
 <body>
+<!--/* 填充 common/layout.html 中的主内容插槽 */-->
 <div layout:fragment="content">
     <div class="page-header">
         <div>
             <h1 class="page-title">模块化单体控制台总览</h1>
             <p class="page-subtitle">同进程聚合简历模块（ResumeModuleApi）与访客模块（VisitorModuleApi）运行状态</p>
         </div>
+        <!--/* 根据 AdminDashboardController#dashboard 写入的布尔状态 resumeOnline / visitorOnline 动态切换绿/橙徽章 */-->
         <div class="inline-actions">
             <span class="badge" th:classappend="${resumeOnline} ? ' badge-success' : ' badge-orange'"
                   th:text="${resumeOnline} ? '简历模块就绪' : '简历模块降级'">Resume</span>
@@ -35,13 +43,19 @@
         </div>
     </div>
 
+    <!--/* 4 列自适应 KPI 指标网格，统一调用 templates/dashboard/stat-card.html 的 card(label, value, accent) 片段 */-->
     <div class="grid-4">
+        <!--/* 精选项目总数（Model 键 projectCount） */-->
         <div th:replace="~{dashboard/stat-card :: card('精选项目总数', ${projectCount}, 'cyan')}"></div>
+        <!--/* 工作经历数与技能条目数合并展示（Model 键 experienceCount / skillCount） */-->
         <div th:replace="~{dashboard/stat-card :: card('经历 / 技能条目', ${experienceCount} + ' / ' + ${skillCount}, 'cyan')}"></div>
+        <!--/* 待审核留言数 / 总留言数，使用 orange 强调提醒站主及时审核（Model 键 pendingCount / messageCount） */-->
         <div th:replace="~{dashboard/stat-card :: card('待审核访客留言', ${pendingCount} + ' / ' + ${messageCount}, 'orange')}"></div>
+        <!--/* 全站作品累计点赞总数（Model 键 totalLikes） */-->
         <div th:replace="~{dashboard/stat-card :: card('作品累计获赞', ${totalLikes}, 'cyan')}"></div>
     </div>
 
+    <!--/* 嵌入个人档案快捷编辑表单卡片（templates/dashboard/profile-form.html） */-->
     <section th:replace="~{dashboard/profile-form :: form}"></section>
 </div>
 </body>

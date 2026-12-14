@@ -1,23 +1,32 @@
+// 声明当前类所属的 Java 包路径，归属纯原生 SSR 管理后台模块的 Web 控制层
 package me.eneisyou.sp_svc_admin_vanilla.controller;
 
+// 导入 Spring MVC @Controller 注解，声明本类为服务端模板视图控制器
 import org.springframework.stereotype.Controller;
+// 导入 @GetMapping 注解，用于将 HTTP GET 请求映射到具体的控制器方法
 import org.springframework.web.bind.annotation.GetMapping;
 
-/// 【文件定位】站点根路径跳转与独立登录页渲染控制器（sp_svc_admin_vanilla/.../controller/LoginController.java）
+/// 【文件定位】站点根路径跳转与独立登录页渲染控制器（`sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/controller/LoginController.java`）
 ///
-/// - 所属层级：后端 Web 控制层（controller/） -> 认证业务域。
+/// - 所属层级：后端 Web 控制层（`controller/`）→ 认证业务域。
 /// - 【作用与原理】
-///   负责两件简单而明确的入口路由工作：
-///   1. 访问根路径 `/` 时直接 302 重定向到 `/admin`，让已登录管理员直达总览页、未登录访客由安全链引导至登录页；
-///   2. 响应 `GET /admin/login`，渲染独立登录页面 `templates/auth/login.html`。
+///   承担两项简洁的入口路由职责：
+///   1. 访客访问单体根路径 `/` 时直接返回 HTTP 302 重定向到 `/admin`，让已登录管理员直达总览页、未登录访客经安全过滤链自动跳往登录页；
+///   2. 响应 `GET /admin/login`，渲染独立登录模板 `sp_svc_admin_vanilla/src/main/resources/templates/auth/login.html`（不套用后台顶部导航母版）。
 /// - 【调用链路】
-///   - 未登录访问 `GET /` 或 `GET /admin` → Spring Security 7 拦截并 302 跳转至 `/admin/login`；
-///   - `GET /admin/login` 命中本类 [#loginPage()] → Thymeleaf 渲染 `auth/login.html`（引入 `common/head.html`）；
-///   - 用户提交登录表单 `POST /admin/login` → 直接由 [me.eneisyou.sp_svc_admin_vanilla.config.AdminSecurityConfig] 配置的表单登录过滤器接管校验，本类无需手写 POST 处理方法。
+///   - 未登录访问 `GET /` → [#rootRedirect()] 返回 `redirect:/admin` → 被 [me.eneisyou.sp_svc_admin_vanilla.config.AdminSecurityConfig]
+///     的 `@Order(2)` 安全过滤链拦截并 302 重定向至 `/admin/login`；
+///   - `GET /admin/login` 命中 [#loginPage()] → Thymeleaf 解析并渲染 `templates/auth/login.html`（其中引入 `templates/common/head.html`）；
+///   - 管理员在登录页提交 `POST /admin/login` → 直接由 Spring Security 7 内置的 `UsernamePasswordAuthenticationFilter`
+///     校验账号与 BCrypt 密码哈希（配置在 `AdminSecurityConfig#adminSecurityFilterChain`），本控制器无需手写 `POST` 处理方法。
 /// - 【避坑提醒】
-///   使用 `@Controller` 而非 `@RestController`，既让返回值按 Thymeleaf 视图名和 `redirect:` 语法解析，
-///   也确保避开 `sp_lib_config` 中 `GlobalExceptionHandler` 只针对 `@RestController` 的 JSON 异常接管。
-// 【注解】@Controller（来自 Spring MVC）：声明本类为服务端渲染页面控制器，支持返回 Thymeleaf 逻辑视图名和 "redirect:" 重定向指令。
+///   本类必须标注 `@Controller` 而非 `@RestController`：一方面让返回字符串按 Thymeleaf 逻辑视图名或 `redirect:` 指令解析，
+///   另一方面确保避开 `sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/web/GlobalExceptionHandler.java`
+///   （仅匹配 `@RestController`）的 JSON 异常接管。
+// 【注解】@Controller（来自 Spring MVC）：
+//   - 实际效果：将本类注册为 Spring MVC Web 控制器，方法返回 String 时交由 ViewResolver 解析为 Thymeleaf 模板或 RedirectView。
+//   - 等效写法：不可改用 @RestController（它等于 @Controller + @ResponseBody，会把 "auth/login" 当纯文本直接输出而不是渲染页面）。
+//   - 选择原因：服务端渲染登录页与 302 跳转必须走视图解析机制。
 @Controller
 public class LoginController {
 
@@ -25,17 +34,31 @@ public class LoginController {
     // 【分区】根路径入口跳转与自定义登录页面路由
     // =========================================================================
 
-    /// 【作用与原理】当用户直接打开单体根地址（例如 `http://localhost:8080/`）时，发出 HTTP 302 重定向到 `/admin`。
-    // 【注解】@GetMapping("/")（来自 Spring MVC）：映射站点根路径 HTTP GET 请求。
+    /// 【作用与原理】当浏览器直接访问单体根地址（例如 `http://localhost:8080/` 或阿里云 FC 域名根路径）时，
+    /// 返回 Spring MVC 重定向指令，发出 HTTP 302 引导至管理控制台首页 `/admin`。
+    ///
+    /// @return Spring MVC 重定向逻辑视图名 `"redirect:/admin"`。
+    // 【注解】@GetMapping("/")（来自 Spring MVC）：
+    //   - 实际效果：将站点根路径的 HTTP GET 请求映射到当前方法。
+    //   - 等效写法：@RequestMapping(value = "/", method = RequestMethod.GET)。
+    //   - 选择原因：@GetMapping 语义单一、可读性更高，是 Spring MVC 现代标准写法。
     @GetMapping("/")
     public String rootRedirect() {
+        // 由 Spring MVC RedirectView 发出 HTTP 302 重定向到 /admin（未登录时由安全链继续引导至 /admin/login）
         return "redirect:/admin";
     }
 
-    /// 【作用与原理】渲染认证业务域下的独立登录模板 `templates/auth/login.html`（不继承后台顶部导航母版）。
-    // 【注解】@GetMapping("/admin/login")（来自 Spring MVC）：映射登录页展示请求，该路径已在 AdminSecurityConfig 白名单中匿名放行。
+    /// 【作用与原理】响应 `GET /admin/login`，返回逻辑视图名 `"auth/login"`，
+    /// 由 Thymeleaf 视图解析器渲染 `sp_svc_admin_vanilla/src/main/resources/templates/auth/login.html`。
+    ///
+    /// @return Thymeleaf 逻辑视图名 `"auth/login"`。
+    // 【注解】@GetMapping("/admin/login")（来自 Spring MVC）：
+    //   - 实际效果：映射登录页展示请求；该路径已在 AdminSecurityConfig#adminSecurityFilterChain 中声明 permitAll() 匿名放行。
+    //   - 等效写法：@RequestMapping(value = "/admin/login", method = RequestMethod.GET)，也可通过 WebMvcConfigurer#addViewControllers 注册无控制器直通视图。
+    //   - 选择原因：保留显式控制器方法便于阅读路由清单，并在需要时随时扩展登录页 Model 数据。
     @GetMapping("/admin/login")
     public String loginPage() {
+        // 映射到 classpath:/templates/auth/login.html 独立登录页面模板
         return "auth/login";
     }
 }

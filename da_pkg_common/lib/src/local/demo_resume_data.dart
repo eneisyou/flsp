@@ -1,34 +1,41 @@
 // =============================================================================
 // 【文件定位】前端本地离线演示数据源（da_pkg_common/lib/src/local/demo_resume_data.dart）
 // -----------------------------------------------------------------------------
-// - 所属层级：前端 Data 层 -> 本地数据源（local/），与访问云端/本机后端的远程请求目录 `client/` 形成对照。
+// - 所属层级：前端 Data 层 -> 本地数据源（local/），与远程 HTTP 客户端目录 `client/` 形成对照。
 // - 【作用与原理】
-//   为了让个人简历展示站在「纯静态托管到 CDN，后端模块化单体还没启动或网络断开」的情况下依然能完整演示，
-//   这里提前准备了一套内容完整、与后端开发环境初始化数据（`002-seed-dev-resume-data.yaml`）完全一致的本地静态常量。
-//   当访客打开网页但连不上后端时，4 阶段 3D 滚轮动画、履历时间线、技能图表、项目详情、访客留言墙和点赞功能全部可以正常体验。
+//   当静态编译后的 Flutter Web 托管在 CDN 或本地预览，而后端模块化单体尚未启动或网络断开时，
+//   由本文件提供一套结构完整、与后端开发环境初始化脚本完全对齐的只读离线演示常量，
+//   保证 4 阶段 3D 滚轮叙事、履历时间线、技能矩阵、项目详情、访客留言墙和点赞统计全部可正常浏览交互。
 // - 【对比学习】
-//   在普通商业 Flutter App 里，`local/` 目录里通常放的是读写本地 SQLite、SharedPreferences 或 Hive 缓存的类；
-//   在本简历展示站中，它承担的是只读离线演示数据源的角色。
-// - 【调用链路】
-//   * 内容对齐的后端脚本：`sp_svc_resume_jpa` / `sp_svc_resume_mybatis` 里的 `002-seed-dev-resume-data.yaml`
-//     以及 `sp_svc_visitor_jpa` / `sp_svc_visitor_mybatis` 里的 `002-seed-dev-visitor-data.yaml`；
-//   * 前端实际消费方：由 `ResumeRepository`、`VisitorRepository`、`TwinRepository` 在远程请求失败时读取，
-//     不会让页面或状态管理层直接绕过仓储层去硬引用这里的数据（单元测试除外）。
+//   商业客户端的 `local/` 通常封装本地 SQLite / SharedPreferences / Hive 持久化读写；
+//   本展示站将其作为只读离线演示兜底源，使纯静态前端具备零白屏展示能力。
+// - 【多对多关联文件】
+//   * 数据内容对齐的后端种子脚本：
+//     - sp_svc_resume_mybatis/src/main/resources/db/changelog/resume/002-seed-dev-resume-data.yaml
+//     - sp_svc_resume_jpa/src/main/resources/db/changelog/resume/002-seed-dev-resume-data.yaml
+//     - sp_svc_visitor_mybatis/src/main/resources/db/changelog/visitor/002-seed-dev-visitor-data.yaml
+//     - sp_svc_visitor_jpa/src/main/resources/db/changelog/visitor/002-seed-dev-visitor-data.yaml
+//   * 前端消费方（均经由仓储层按需读取，不建议页面绕过仓储直连）：
+//     - da_pkg_common/lib/src/repository/resume_repository.dart（读取 bundle 与 analytics）
+//     - da_pkg_common/lib/src/repository/visitor_repository.dart（读取 initialProjectStats 与 visitorMessages）
+//     - da_pkg_common/lib/src/repository/twin_repository.dart（读取 profile 生成离线关键词回复）
+//     - da_pkg_common/test/da_pkg_common_test.dart 与 3 套客户端单测（验证离线回退与基线完整性）。
 // =============================================================================
 
+// 导入同包不可变业务 DTO 模型（ProfileDto、ExperienceDto、SkillDto、ProjectDto、VisitorMessageDto 等）
 import '../model/resume_models.dart';
 
 /// 本地离线演示数据常量容器。
 ///
-/// 【作用与原理】为什么这里写 `abstract final class` 而不是普通的 `class`？
-/// 这是 Dart 3 推荐的纯静态常量容器写法：`abstract` 防止外部写出 `DemoResumeData()` 实例化空对象，
-/// `final` 防止外部继承或实现它。
-/// 【对比学习】这等价于 Java 里经典的 `public final class DemoResumeData { private DemoResumeData() {} }`，
-/// 但 Dart 不需要额外手写一个空的私有构造器。
+/// 【作用与原理】为什么写成 `abstract final class` 而不是普通 `class`？
+/// 这是 Dart 3 标准的纯静态常量命名空间声明：`abstract` 阻止外部调用 `DemoResumeData()` 实例化空对象，
+/// `final` 阻止外部类继承（extends）或实现（implements）它。
+/// 【对比学习】等效于 Java 的 `public final class DemoResumeData { private DemoResumeData() {} }`，
+/// 但 Dart 无需额外编写私有空构造方法。
 /// 【规则级别】《工程规范》
 abstract final class DemoResumeData {
-  // 【分区】个人名片本地常量
-  /// 个人基本资料常量；借助 `ProfileDto` 的 `const factory`，它在编译期就定型，运行时不会重复申请堆内存。
+  // 【分区】一、个人名片本地常量（对齐后端 resume.t_profile 初始种子）
+  /// 个人基本资料编译期常量；依托 [ProfileDto] 的 `const factory`，运行期不产生额外堆对象分配。
   static const ProfileDto profile = ProfileDto(
     id: 1,
     fullName: 'Eneisyou',
@@ -41,8 +48,8 @@ abstract final class DemoResumeData {
     openToWork: true,
   );
 
-  // 【分区】成长履历时间线本地常量（供 Stage 2 居中履历时间线与 3D 舞台特写视角使用）
-  /// 三段代表性成长经历；每条记录的 `cameraPreset` 会告诉左侧 3D 舞台切换到对应的特写观察角度。
+  // 【分区】二、成长履历时间线本地常量（供 Stage 2 履历时间线与 3D 舞台特写机位切换）
+  /// 三段代表性成长经历；每条记录的 `cameraPreset` 用于通知 `AvatarStage` 切换对应特写视角。
   static const List<ExperienceDto> experiences = <ExperienceDto>[
     ExperienceDto(
       id: 1,
@@ -82,8 +89,8 @@ abstract final class DemoResumeData {
     ),
   ];
 
-  // 【分区】技能矩阵本地常量（字段与后端 `t_skill` 表查询结果一一对应）
-  /// 展示在「02 技能矩阵」专栏的 4 条核心技能，涵盖后端框架、数据库中间件、Flutter 与云原生 AI。
+  // 【分区】三、技能矩阵本地常量（对齐后端 resume.t_skill 初始种子）
+  /// 展示在「02 技能矩阵」专栏的 4 条核心技能，按 `displayOrder` 从小到大排序。
   static const List<SkillDto> skills = <SkillDto>[
     SkillDto(
       id: 1,
@@ -119,8 +126,8 @@ abstract final class DemoResumeData {
     ),
   ];
 
-  // 【分区】精选项目作品集本地常量（每个 `slug` 都对应右侧详情页路由 `/projects/:slug`）
-  /// 展示在「01 精选项目」专栏的 3 个核心作品，点击任意一项都会在不重建 3D 舞台的前提下打开详情页。
+  // 【分区】四、精选项目作品集本地常量（每个 slug 对应右侧局域路由 `/projects/:slug`）
+  /// 展示在「01 精选项目」专栏的 3 个核心项目，点击后在右侧专栏内打开详情且不重建左侧 3D 舞台。
   static const List<ProjectDto> projects = <ProjectDto>[
     ProjectDto(
       id: 1,
@@ -191,8 +198,8 @@ abstract final class DemoResumeData {
     ),
   ];
 
-  // 【分区】首屏聚合包与统计报表本地常量
-  /// 直接把上面的 4 个编译期常量拼成首屏聚合数据包，保证运行时不产生额外拷贝。
+  // 【分区】五、首屏聚合包与统计报表本地常量
+  /// 将上方 4 个编译期常量拼成首屏聚合快照，供 `ResumeRepository.loadResumeSnapshot` 离线兜底零拷贝返回。
   static const ResumeBundleDto bundle = ResumeBundleDto(
     profile: profile,
     experiences: experiences,
@@ -200,7 +207,7 @@ abstract final class DemoResumeData {
     projects: projects,
   );
 
-  /// 本地统计报表常量，字段与后端 `GET /api/v1/resume/analytics` 返回的分组统计 JSON 一一对应，数值与上方 `skills`、`projects` 严格吻合。
+  /// 本地统计报表常量，字段与后端 `GET /api/v1/resume/analytics` 返回的分组统计 JSON 对齐，数值与上方 [skills]/[projects] 严格一致。
   static const ResumeAnalyticsDto analytics = ResumeAnalyticsDto(
     totalSkills: 4,
     totalProjects: 3,
@@ -227,10 +234,10 @@ abstract final class DemoResumeData {
     ],
   );
 
-  // 【分区】访客互动本地常量（点赞统计基数与默认留言墙）
-  /// 本地初始项目点赞与浏览统计映射表，用项目 `slug` 作为键方便按项目快速查找。
-  /// 【作用与原理】这里用 `static final` 而不是 `const`，是为了在 `VisitorRepository.loadInitialData()` 中
-  /// 方便地浅拷贝出一份新 Map 并用远程真实数据覆盖其中已存在的项目统计。
+  // 【分区】六、访客互动本地常量（项目点赞基数与初始留言墙）
+  /// 本地初始项目点赞与浏览统计映射表（键为项目 `slug`）。
+  /// 【作用与原理】使用 `static final` 并在 `VisitorRepository.loadInitialData` 中展开拷贝为新 Map，
+  /// 确保远端合并真实统计时不修改本静态基线，避免测试或多次刷新间状态串扰。
   static final Map<String, ProjectLikeStatsDto> initialProjectStats =
       <String, ProjectLikeStatsDto>{
         'flsp-monorepo': const ProjectLikeStatsDto(
@@ -250,8 +257,8 @@ abstract final class DemoResumeData {
         ),
       };
 
-  /// 本地初始访客留言墙数据。
-  /// 【作用与原理】因为 `DateTime.utc(...)` 不是 Dart 编译期常量构造器，不能写在 `const` 列表里，所以外层使用 `static final`。
+  /// 本地初始公开访客留言墙数据（对齐后端 `002-seed-dev-visitor-data.yaml`）。
+  /// 【作用与原理】`DateTime.utc(...)` 不是 Dart `const` 构造器，因此列表外层使用 `static final`。
   static final List<VisitorMessageDto> visitorMessages = <VisitorMessageDto>[
     VisitorMessageDto(
       id: 1,

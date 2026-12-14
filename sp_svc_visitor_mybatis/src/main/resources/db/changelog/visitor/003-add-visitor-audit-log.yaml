@@ -1,31 +1,59 @@
 # ==============================================================================
-# 【文件定位】Liquibase 变更集 003：新增独立子事务审计表 visitor.t_visitor_audit_log
+# 【文件定位】Liquibase 增量变更集 003：新增独立子事务审计流水表 visitor.t_visitor_audit_log
+#            （sp_svc_visitor_mybatis/src/main/resources/db/changelog/visitor/003-add-visitor-audit-log.yaml）
+# ------------------------------------------------------------------------------
+# - 所属层级：后端访客互动模块（MyBatis 线）-> 数据库增量结构演进脚本层。
+# - 【作用与原理】
+#   通过独立增量变更集创建 `visitor.t_visitor_audit_log` 及联合索引 `idx_visitor_audit_log_trace_created`，
+#   专用于存储 `manager/VisitorAuditManager.java` 在 `Propagation.REQUIRES_NEW` 独立子事务中提交的
+#   受理（`ACCEPTED`）与限流拦截（`REJECTED_RATE_LIMIT`）审计记录。
+#   表结构刻意不设 `contact` 列，从物理结构上杜绝隐私联系方式进入审计表。
+# - 【被引入自】`sp_svc_visitor_mybatis/src/main/resources/db/changelog/visitor/db.changelog-visitor.yaml`。
 # ==============================================================================
+
+# Liquibase YAML 根节点
 databaseChangeLog:
+  # 固定逻辑文件路径
   - logicalFilePath: db/changelog/visitor/003-add-visitor-audit-log.yaml
+  # 变更集 003：创建独立子事务审计流水表与追踪索引
   - changeSet:
+      # 变更集唯一标识
       id: 003-add-visitor-audit-log
+      # 变更集作者标识
       author: eneisyou
+      # 变更集级别逻辑文件路径
       logicalFilePath: db/changelog/visitor/003-add-visitor-audit-log.yaml
+      # 变更集说明
       comment: 创建 visitor Schema 下的独立子事务审计流水表 t_visitor_audit_log 及追踪索引
+      # 前置幂等守卫：若表已存在则直接标记已执行（MARK_RAN）
       preConditions:
         - onFail: MARK_RAN
         - not:
             tableExists:
               schemaName: visitor
               tableName: t_visitor_audit_log
+      # 正向建表与建索引动作
       changes:
+        # 创建审计流水表 visitor.t_visitor_audit_log（映射 entity/VisitorAuditLogEntity.java）
         - createTable:
             schemaName: visitor
             tableName: t_visitor_audit_log
             columns:
+              # 自增主键，插入后由 MyBatis 回填
               - column: { name: id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              # 业务动作标识（如 "SUBMIT_MESSAGE"），非空，最大 64 字符
               - column: { name: action, type: VARCHAR(64), constraints: { nullable: false } }
+              # 处理结果状态（如 "ACCEPTED" / "REJECTED_RATE_LIMIT"），非空，最大 32 字符
               - column: { name: outcome, type: VARCHAR(32), constraints: { nullable: false } }
+              # 请求来源客户端标识，可空，最大 120 字符
               - column: { name: client_key, type: VARCHAR(120) }
+              # 全链路追踪编号（来自 Java 25 ScopedValue），可空，最大 64 字符
               - column: { name: trace_id, type: VARCHAR(64) }
+              # 脱敏后的中文说明摘要，可空，最大 500 字符（对齐 VisitorAuditManager#truncate(..., 500)）
               - column: { name: detail, type: VARCHAR(500) }
+              # 审计记录写入 UTC 时间戳，非空，默认数据库当前时间
               - column: { name: created_at, type: TIMESTAMP, defaultValueComputed: CURRENT_TIMESTAMP, constraints: { nullable: false } }
+        # 为 (trace_id, created_at) 创建联合索引，加速 VisitorAuditLogMapper#findByTraceIdOrderByCreatedAtDescIdDesc
         - createIndex:
             schemaName: visitor
             indexName: idx_visitor_audit_log_trace_created
@@ -33,5 +61,6 @@ databaseChangeLog:
             columns:
               - column: { name: trace_id }
               - column: { name: created_at }
+      # 逆向回滚动作：删除审计流水表
       rollback:
         - dropTable: { schemaName: visitor, tableName: t_visitor_audit_log }

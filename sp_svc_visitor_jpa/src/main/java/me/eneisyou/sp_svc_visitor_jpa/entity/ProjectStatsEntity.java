@@ -1,75 +1,83 @@
+// 声明本类所属包路径，位于纯 Spring Data JPA 访客业务模块的持久化实体（Entity）包下
 package me.eneisyou.sp_svc_visitor_jpa.entity;
 
+// 引入 JPA 列映射注解
 import jakarta.persistence.Column;
+// 引入 JPA 实体标记注解
 import jakarta.persistence.Entity;
+// 引入 JPA 主键生成策略注解
 import jakarta.persistence.GeneratedValue;
+// 引入 JPA 主键生成策略枚举
 import jakarta.persistence.GenerationType;
+// 引入 JPA 主键字段标记注解
 import jakarta.persistence.Id;
+// 引入 JPA 物理表与 Schema 映射注解
 import jakarta.persistence.Table;
+// 引入 Lombok 相等性与哈希方法生成注解
 import lombok.EqualsAndHashCode;
+// 引入 Lombok getter 代码生成注解
 import lombok.Getter;
+// 引入 Lombok setter 代码生成注解
 import lombok.Setter;
+// 引入 Lombok toString 代码生成注解
 import lombok.ToString;
 
+// 引入 JDK UTC 时间戳类型 Instant，对应数据库 updated_at 列
 import java.time.Instant;
 
-/// 【文件定位】项目作品点赞与浏览计数 JPA 实体类（sp_svc_visitor_jpa/.../entity/ProjectStatsEntity.java）
+/// 【文件定位】项目作品点赞与浏览计数 Spring Data JPA 持久化实体类
+///            （`sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/entity/ProjectStatsEntity.java`）
 ///
-/// - 所属层级：访客互动域模块（纯 JPA 对照组） -> 数据持久层（映射 PostgreSQL 表 `visitor.t_project_stats`）。
+/// - 所属层级：访客互动域模块（JPA 线，静态装入 `sp_app_flsp_jpa`） -> 数据库持久化实体层（映射表 `visitor.t_project_stats`）。
 /// - 【作用与原理】
-///   负责记录每个作品的累计点赞数和浏览数，并与简历服务中的项目文本内容拆开存放：
-///   简历项目正文属于极少修改、适合长久缓存的读多写少数据，而点赞和浏览计数随时都在高频写入。
-///   将统计表独立存放在访客服务下并只靠 `projectSlug` 逻辑关联，能够避免访客高频点赞反复清空简历服务的页面缓存。
+///   存储每个作品的高频可变点赞数与浏览数，与 `resume.t_project` 的低频静态项目正文分 Schema 隔离，
+///   仅凭 `projectSlug` 做逻辑关联（严禁跨 Schema SQL JOIN），防止高频点赞反复击穿简历域的 Redis 首屏缓存。
 /// - 【调用链路】
-///   由 `ProjectStatsRepository` 读写，再由 `VisitorService#listProjectStats`、
-///   `VisitorService#incrementLike` 与 `VisitorService#incrementView` 转为 `ProjectLikeStatsDto` 返回给前端。
+///   [me.eneisyou.sp_svc_visitor_jpa.repository.ProjectStatsRepository] 负责榜单查询、首次建行与原子 JPQL 更新 ->
+///   `sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/service/VisitorService.java` 转为只读
+///   `ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/dto/ResumeContracts.java` 中的 `ProjectLikeStatsDto`。
 /// - 【避坑提醒】
-///   1. JPA 实体类严禁使用 Lombok `@Data`：`@Data` 会把所有字段纳入 `equals/hashCode`，
-///      而本实体的 `likeCount`、`viewCount` 和 `updatedAt` 会高频变化，放入集合后修改字段会导致哈希值变化而再也查不到对象。
-///      因此这里改用 `@Getter`、`@Setter`、`@EqualsAndHashCode(onlyExplicitlyIncluded = true)` 只按主键 `id` 判等；
-///   2. 对已有作品的点赞和浏览加一不要走「查出实体 -> `setLikeCount(old + 1)` -> `save`」，
-///      而应调用 `ProjectStatsRepository` 中的数据库级原子 `UPDATE`，防止高并发下计数覆盖丢失。
-// 【注解】@Getter（来自 Lombok）：在编译期为所有字段生成标准读取方法，保持 JPA 实体代码简洁。
+///   1. JPA 实体严禁使用 `@Data`：本实体的 `likeCount`/`viewCount`/`updatedAt` 高频变化，必须拆写 `@Getter`/`@Setter`/`@ToString`
+///      与 `@EqualsAndHashCode(onlyExplicitlyIncluded = true)` 并仅按主键 `id` 判等；
+///   2. 已有作品的点赞/浏览加一必须调用 `ProjectStatsRepository` 的 `@Modifying(clearAutomatically = true)` 原子 JPQL，
+///      严禁先查出实体在 Java 内存加 1 再 `save` 导致并发丢失更新。
+// 【注解】@Getter（来自 Lombok）：自动生成全部 5 个字段的 getter；等效于手写 getter 方法。
 @Getter
-// 【注解】@Setter（来自 Lombok）：在编译期为所有可变字段生成修改方法，供首次初始化统计行以及 Hibernate 反射装配对象使用。
+// 【注解】@Setter（来自 Lombok）：自动生成全部 5 个字段的 setter，供首次初始化建行与 Hibernate 反射装配使用。
 @Setter
-// 【注解】@EqualsAndHashCode(onlyExplicitlyIncluded = true)（来自 Lombok）：强制只将标有 `@EqualsAndHashCode.Include` 的主键 `id`
-//   纳入相等性与哈希计算，确保即使计数列高频变化，实体在内存集合中的哈希身份依然稳定。
-// 【规则级别】《工程规范》 所有 JPA 实体必须拆开使用精细可控的 Lombok 注解，禁止直接贴 `@Data`。
+// 【注解】@EqualsAndHashCode(onlyExplicitlyIncluded = true)（来自 Lombok）：限定仅以主键 `id` 计算相等性与哈希值；等效于手工重写 `equals`/`hashCode`。
+// 【规则级别】《工程规范》 所有 JPA 实体严禁使用 `@Data`，必须仅按主键或不可变业务键判等。
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
-// 【注解】@ToString（来自 Lombok）：自动生成可读字符串便于日志排查；本实体不含访客隐私信息，因此可以安全输出全部字段。
+// 【注解】@ToString（来自 Lombok）：生成可读字符串便于日志排错（本实体不含隐私字段，全字段输出安全）。
 @ToString
-// 【注解】@Entity（来自 Jakarta Persistence）：声明本类是由 Hibernate 托管的 JPA 持久化实体。
-// 【作用与原理】配合生产环境 `application.yaml` 的 `ddl-auto: validate`，应用启动时会核对本类字段映射与 Liquibase 所建物理表是否一致。
+// 【注解】@Entity（来自 Jakarta Persistence）：声明本类受 Hibernate 托管，在真实库启动时接受 `ddl-auto: validate` 校验。
 @Entity
-// 【注解】@Table(name = "t_project_stats", schema = "visitor")（来自 Jakarta Persistence）：显式指定表名与所属 Schema，支持单体单数据源下的多 Schema 隔离。
+// 【注解】@Table(name = "t_project_stats", schema = "visitor")（来自 Jakarta Persistence）：显式指定物理表名和 `visitor` Schema，维持模块化单体 Schema 隔离。
 @Table(name = "t_project_stats", schema = "visitor")
 public class ProjectStatsEntity {
 
-    // 【注解】@Id（来自 Jakarta Persistence）：声明 `id` 为 `t_project_stats` 表的主键列。
+    // 【注解】@Id（来自 Jakarta Persistence）：声明 `id` 为表 `visitor.t_project_stats` 的主键列。
     @Id
-    // 【注解】@GeneratedValue(strategy = GenerationType.IDENTITY)（来自 Jakarta Persistence）：采用数据库自增列生成主键值，
-    //   与 Liquibase 建表脚本中的 `autoIncrement: true` 严格匹配，首次插入新作品统计行时由 PostgreSQL 或 H2 自动分配编号。
+    // 【注解】@GeneratedValue(strategy = GenerationType.IDENTITY)（来自 Jakarta Persistence）：交由 PostgreSQL/H2 自增列生成并回填主键，
+    //   与 `001-init-visitor-schema.yaml` 的 `autoIncrement: true` 严格匹配；等效替代为 `SEQUENCE`（需另建序列）。
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    // 【注解】@EqualsAndHashCode.Include（来自 Lombok）：配合类上的 `onlyExplicitlyIncluded = true`，指定只有主键 `id` 参与相等性比较。
+    // 【注解】@EqualsAndHashCode.Include（来自 Lombok）：将主键 `id` 设为 `equals`/`hashCode` 唯一依据。
     @EqualsAndHashCode.Include
     private Long id;
 
-    // 【注解】@Column（来自 Jakarta Persistence）：映射到 `project_slug` 列，设置非空、唯一约束且最大长度 80 个字符。
-    // 【作用与原理】作为与简历服务松耦合关联的唯一业务键，保证每个作品只有一行统计记录，并防止并发首次初始化时插入重复行。
+    // 【注解】@Column（来自 Jakarta Persistence）：映射到非空且带数据库唯一约束的 `project_slug` 列（VARCHAR(80)），防止并发首次建行插出重复记录。
     @Column(name = "project_slug", nullable = false, unique = true, length = 80)
     private String projectSlug;
 
-    // 【注解】@Column（来自 Jakarta Persistence）：映射到非空列 `like_count`，初始值为 `0L`。
-    // 【作用与原理】采用基本类型 `long` 避免空指针与装箱开销；已有记录的递增直接由仓储层的原子 SQL 完成。
+    // 【注解】@Column（来自 Jakarta Persistence）：映射到非空列 `like_count`，使用基本类型 `long` 初始值 `0L` 避免空指针与装箱开销。
     @Column(name = "like_count", nullable = false)
     private long likeCount = 0L;
 
-    // 【注解】@Column（来自 Jakarta Persistence）：映射到非空列 `view_count`，初始值为 `0L`，与点赞数同表存放方便前端一次查询带回。
+    // 【注解】@Column（来自 Jakarta Persistence）：映射到非空列 `view_count`，初始值 `0L`。
     @Column(name = "view_count", nullable = false)
     private long viewCount = 0L;
 
-    // 【注解】@Column（来自 Jakarta Persistence）：映射到 `updated_at` 时间戳列，记录最近一次点赞或浏览的 UTC 零时区时间。
+    // 【注解】@Column（来自 Jakarta Persistence）：映射到时间戳列 `updated_at`，默认填入当前 UTC 零时区时刻。
     @Column(name = "updated_at")
     private Instant updatedAt = Instant.now();
 }

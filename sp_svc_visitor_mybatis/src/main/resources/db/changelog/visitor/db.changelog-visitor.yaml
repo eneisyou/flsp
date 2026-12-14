@@ -1,25 +1,44 @@
 # ==============================================================================
-# 【文件定位】访客业务域 Liquibase 迁移清单（db/changelog/visitor/db.changelog-visitor.yaml）
+# 【文件定位】访客业务域 Liquibase 迁移总清单（sp_svc_visitor_mybatis/src/main/resources/db/changelog/visitor/db.changelog-visitor.yaml）
 # ------------------------------------------------------------------------------
-# - 所属层级：访客互动业务模块（JPA / MyBatis 对照共用）-> 模块独立数据库迁移入口。
+# - 所属层级：后端访客互动模块（MyBatis 线，静态装入 sp_app_flsp_mybatis）-> 数据库版本迁移入口。
 # - 【作用与原理】
-#   1. 首先幂等执行 `CREATE SCHEMA IF NOT EXISTS visitor`，自动兼容独立模块测试、Testcontainers 与全新云托管 PostgreSQL；
-#   2. 随后按固定顺序执行 001 核心表、002 dev 示例数据与 003 独立审计表脚本；
-#   3. 在单体总装模块 `sp_app_flsp` 中由总入口 `db/changelog/db.changelog-master.yaml` 引入本清单。
+#   1. 先通过变更集 000-ensure-visitor-schema 幂等执行 `CREATE SCHEMA IF NOT EXISTS visitor`，
+#      确保在 H2 离线单测、Testcontainers PostgreSQL 17 或全新云托管 PostgreSQL 上均能自动初始化 `visitor` 命名空间；
+#   2. 再按时间顺序 include 引入 001（建核心留言表与作品统计表及索引）、002（dev 示例数据）和 003（独立审计流水表）；
+#   3. 与 `sp_svc_visitor_jpa/src/main/resources/db/changelog/visitor/db.changelog-visitor.yaml`
+#      保持完全相同的 `logicalFilePath` 与变更集 ID，确保两套持久化实现共享同一表结构与迁移历史。
+# - 【谁读取了本文件】
+#   - 生产总装入口：`sp_app_flsp_mybatis/src/main/resources/db/changelog/db.changelog-master.yaml` 通过 include 引入；
+#   - 独立集成测试：`sp_svc_visitor_mybatis/src/test/resources/application.yaml` 的 `spring.liquibase.change-log`；
+#   - 离线单元测试：`sp_svc_visitor_mybatis/src/test/resources/application-test.yaml` 的 `spring.liquibase.change-log`。
 # ==============================================================================
+
+# Liquibase YAML 变更日志根节点
 databaseChangeLog:
+  # 固定逻辑文件路径（写入 databasechangelog.filename），防止打包方式或路径差异引发重复执行冲突
   - logicalFilePath: db/changelog/visitor/db.changelog-visitor.yaml
+  # 第 0 号前置变更集：幂等确保 visitor Schema 存在
   - changeSet:
+      # 变更集唯一 ID
       id: 000-ensure-visitor-schema
+      # 变更集作者标识
       author: eneisyou
+      # 变更集级别逻辑文件路径
       logicalFilePath: db/changelog/visitor/db.changelog-visitor.yaml
+      # 变更集业务说明
       comment: 幂等确保 visitor 命名空间（Schema）存在，兼容 H2、Testcontainers 与全新云托管 PostgreSQL
+      # 具体变更动作
       changes:
         - sql:
+            # 若已由 docker/postgres/init-schemas.sql 或上次部署建好，静默跳过不报错
             sql: CREATE SCHEMA IF NOT EXISTS visitor;
+  # 按顺序引入 001：创建 visitor.t_visitor_message、visitor.t_project_stats 两张表与联合索引
   - include:
       file: db/changelog/visitor/001-init-visitor-schema.yaml
+  # 按顺序引入 002：仅在 context=dev 时写入演示留言与作品点赞/浏览种子数据（生产传 LIQUIBASE_CONTEXTS=prod 自动跳过）
   - include:
       file: db/changelog/visitor/002-seed-dev-visitor-data.yaml
+  # 按顺序引入 003：增量创建 REQUIRES_NEW 独立子事务审计流水表 visitor.t_visitor_audit_log
   - include:
       file: db/changelog/visitor/003-add-visitor-audit-log.yaml

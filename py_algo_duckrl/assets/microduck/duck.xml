@@ -1,7 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- ==========================================================================
+  【文件定位】MicroDuck 15-DoF 机器人本体 MuJoCo MJCF 模型（py_algo_duckrl/assets/microduck/duck.xml）
+  ════════════════════════════════════════════════════════════════════════════
+  - 所属层级：强化学习物理资产层（被同目录 `py_algo_duckrl/assets/microduck/scene.xml` 通过
+    `<include file="duck.xml"/>` 引入，供 MuJoCo C 物理引擎编译加载）。
+  - 【生成来源与契约约束】
+    本文件以 `py_lib_common/src/py_lib_common/microduck_spec.py` 中的 `MicroDuckSpec` 为单一事实来源，
+    由 `py_model_blend/src/py_model_blend/microduck/mjcf.py` 自动编译产出：
+    1. 包含 16 节刚体（`trunk` + 左腿 5 节 + 颈头嘴 5 节 + 右腿 5 节），整机总质量 `0.850 kg`；
+    2. 严格按 `MICRODUCK_JOINT_NAMES` 顺序声明 15 个旋转铰链关节与 15 个 `<position>` 伺服执行器；
+    3. 所有视觉层 `<geom class="visual">` 显式设 `mass="0"` 且不参与碰撞，质量仅挂载在 `<geom class="collision">`；
+    4. 内置 6 项机载传感器（IMU 四项 + 双脚触地压力两项）与 22 维 `qpos` + 15 维 `ctrl` 的 `home` 站立关键帧。
+  - 【更新提醒】
+    本地执行 `uv run py-model-blend microduck` 会以 `MicroDuckSpec` 重新生成无注释压缩版 XML 并同步刷新
+    同目录 `py_algo_duckrl/assets/microduck/manifest.json` 的 SHA-256 指纹；当前仓库提交版附带教学注释便于阅读学习。
+=========================================================================== -->
 <mujoco model="microduck_15dof">
+  <!-- 编译器全局设置：角度单位采用弧度制、自动启用 range 限位、外部网格默认在同目录 meshes/ 下查找 -->
   <compiler angle="radian" autolimits="true" meshdir="meshes"/>
+  <!-- 物理求解器选项：500 Hz 积分步长（0.002 s）、50 次约束迭代、implicitfast 隐式快速积分器保证足地接触稳定 -->
   <option timestep="0.002" iterations="50" integrator="implicitfast"/>
+  <!-- 默认物理与几何类：分离外观视觉层（零质量、关闭碰撞）与物理碰撞层（承载真实质量与摩擦锥） -->
   <default>
     <joint type="hinge" limited="true" damping="0.02" armature="0.001"/>
     <default class="visual">
@@ -11,12 +30,16 @@
       <geom contype="1" conaffinity="1" group="3" friction="1.0 0.005 0.0001" condim="3"/>
     </default>
   </default>
+  <!-- 机器人刚体运动树：根躯干 trunk 位于 z=0.215 m，挂接 6-DoF 浮动基座与三大运动链分支 -->
   <worldbody>
     <body name="trunk" pos="0 0 0.215">
+      <!-- 6 自由度浮动基座关节（占 qpos[0:7] 与 qvel[0:6]），允许机器人在空间自由移动和旋转 -->
       <freejoint name="root_freejoint"/>
+      <!-- 躯干中心 IMU 传感器基准挂载点，供下方 gyro / accelerometer / framequat / velocimeter 绑定 -->
       <site name="imu" pos="0 0 0" size="0.006"/>
       <geom name="trunk_visual" class="visual" type="box" size="0.055 0.052 0.042" pos="0 0 0" rgba="0.96 0.74 0.16 1"/>
       <geom name="trunk_collision" class="collision" type="box" size="0.055 0.052 0.042" pos="0 0 0" mass="0.34" rgba="0.96 0.74 0.16 1"/>
+      <!-- 分支 1：左腿运动链（5 DoF，对应关节下标 0..4，沿 +Y 左侧安装） -->
       <body name="left_hip_yaw_link" pos="0 0.045 -0.04">
         <joint name="left_hip_yaw" type="hinge" axis="0 0 1" range="-0.45 0.45" damping="0.02" armature="0.001"/>
         <geom name="left_hip_yaw_link_visual" class="visual" type="sphere" size="0.014" pos="0 0 0" rgba="0.16 0.2 0.24 1"/>
@@ -37,12 +60,14 @@
                 <joint name="left_ankle" type="hinge" axis="0 1 0" range="-0.85 0.85" damping="0.02" armature="0.001"/>
                 <geom name="left_foot_visual" class="visual" type="box" size="0.042 0.026 0.008" pos="0.012 0 -0.008" rgba="0.92 0.42 0.14 1"/>
                 <geom name="left_foot_collision" class="collision" type="box" size="0.042 0.026 0.008" pos="0.012 0 -0.008" mass="0.035" rgba="0.92 0.42 0.14 1"/>
+                <!-- 左脚底压力检测区域，供传感器 left_foot_touch 识别步态触地 -->
                 <site name="left_foot_site" pos="0.012 0 -0.014" size="0.036 0.022 0.004" type="box" rgba="0.1 0.8 0.9 0.25"/>
               </body>
             </body>
           </body>
         </body>
       </body>
+      <!-- 分支 2：颈部、头部与鸭嘴表情运动链（5 DoF，对应关节下标 5..9） -->
       <body name="neck_link" pos="0.025 0 0.045">
         <joint name="neck_pitch" type="hinge" axis="0 1 0" range="-0.6 0.6" damping="0.02" armature="0.001"/>
         <geom name="neck_link_visual" class="visual" type="box" size="0.014 0.014 0.02" pos="0 0 0.02" rgba="0.16 0.2 0.24 1"/>
@@ -68,6 +93,7 @@
           </body>
         </body>
       </body>
+      <!-- 分支 3：右腿运动链（5 DoF，对应关节下标 10..14，沿 -Y 右侧与左腿镜像对称安装） -->
       <body name="right_hip_yaw_link" pos="0 -0.045 -0.04">
         <joint name="right_hip_yaw" type="hinge" axis="0 0 1" range="-0.45 0.45" damping="0.02" armature="0.001"/>
         <geom name="right_hip_yaw_link_visual" class="visual" type="sphere" size="0.014" pos="0 0 0" rgba="0.16 0.2 0.24 1"/>
@@ -88,6 +114,7 @@
                 <joint name="right_ankle" type="hinge" axis="0 1 0" range="-0.85 0.85" damping="0.02" armature="0.001"/>
                 <geom name="right_foot_visual" class="visual" type="box" size="0.042 0.026 0.008" pos="0.012 0 -0.008" rgba="0.92 0.42 0.14 1"/>
                 <geom name="right_foot_collision" class="collision" type="box" size="0.042 0.026 0.008" pos="0.012 0 -0.008" mass="0.035" rgba="0.92 0.42 0.14 1"/>
+                <!-- 右脚底压力检测区域，供传感器 right_foot_touch 识别步态触地 -->
                 <site name="right_foot_site" pos="0.012 0 -0.014" size="0.036 0.022 0.004" type="box" rgba="0.1 0.8 0.9 0.25"/>
               </body>
             </body>
@@ -96,6 +123,7 @@
       </body>
     </body>
   </worldbody>
+  <!-- 15 个位置伺服执行器：顺序严格与 MICRODUCK_JOINT_NAMES 一致，直接映射策略输出向量 data.ctrl[0..14] -->
   <actuator>
     <position name="act_left_hip_yaw" joint="left_hip_yaw" kp="6" kv="0.25" ctrlrange="-0.45 0.45" forcerange="-0.55 0.55"/>
     <position name="act_left_hip_roll" joint="left_hip_roll" kp="7" kv="0.28" ctrlrange="-0.45 0.45" forcerange="-0.55 0.55"/>
@@ -113,6 +141,7 @@
     <position name="act_right_knee" joint="right_knee" kp="8" kv="0.3" ctrlrange="-1.55 0.1" forcerange="-0.55 0.55"/>
     <position name="act_right_ankle" joint="right_ankle" kp="6" kv="0.25" ctrlrange="-0.85 0.85" forcerange="-0.55 0.55"/>
   </actuator>
+  <!-- 机载传感器：躯干 IMU（陀螺仪、加速度计、四元数、线速度计）与左右脚底接触力传感器 -->
   <sensor>
     <gyro name="imu_gyro" site="imu"/>
     <accelerometer name="imu_acc" site="imu"/>
@@ -121,6 +150,7 @@
     <touch name="left_foot_touch" site="left_foot_site"/>
     <touch name="right_foot_touch" site="right_foot_site"/>
   </sensor>
+  <!-- 默认微屈膝站立复位关键帧（qpos 共 22 维：7 维根位姿 + 15 维默认关节角；ctrl 共 15 维对齐默认角） -->
   <keyframe>
     <key name="home" qpos="0 0 0.215 1 0 0 0 0 0 0.3 -0.6 0.3 0 0 0 0 0.05 0 0 0.3 -0.6 0.3" ctrl="0 0 0.3 -0.6 0.3 0 0 0 0 0.05 0 0 0.3 -0.6 0.3"/>
   </keyframe>

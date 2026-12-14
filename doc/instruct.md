@@ -30,7 +30,7 @@
 | | **`【成果物范本】`** | 清晰标明后面紧跟的是基于 `flsp` 真实业务的**标准日系工程交付物范本**，与前后原理解释清楚区隔。 | 要件一覧、テーブル定義書、画面項目定義書、決定表、テスト仕様書、障害管理票、RTM 追踪矩阵等 |
 | | **`【レビュー観点】`** | 站在日本现场 PL / 上級 SE / 客户视角，列出评审会（デザインレビュー / テストレビュー）最常挑刺的检查清单与阶段准出条件（Exit Criteria）。 | 每篇 `doc/design/*.md` 末尾评审把关与准出章节 |
 
-### 1.2 全仓统一注释语法约定
+### 1.2 全仓统一注释语法与深度标准
 
 全项目**彻底弃用老旧的 `/** ... */` 块注释**，并按不同语言的语法特点统一如下：
 
@@ -41,6 +41,14 @@
 | **内嵌 PlantUML 图** | `/*` + `@startuml` ... `@enduml` + `*/` | 在 Java / Dart / Kotlin / Terraform 源码里内嵌架构图或时序图时，统一用**无行前缀的普通块注释 `/* ... */`**（不要在图内每行前加 `//` 或 `*`），保证 VS Code `PlantUMLServer`（端口 `18080`）按 `Alt+D` / `Option+D` 直接渲染零报错。 |
 | **Python 注释与文档** | `#` 与 `"""..."""` | **Python 3.13**（`py_lib_common`、`py_model_blend`、`py_algo_duckrl`）遵循 PEP 8 / PEP 257，文件头和行内用 `#`，类/函数文档用 `"""..."""`（同样沿用 11 个 `【标签】` 与 `《规则级别》`；根目录 `pyproject.toml` 已忽略 `RUF001~003` 以支持中文全角标点）。 |
 | **其他语法受限文件** | `#` / `/* ... */` / `<!--/* ... */-->` | **YAML**（`.yaml`/`.yml`）、**`.properties`** 与 **Dockerfile** 因语言规范仅支持 `#`；**CSS** 用 `/* ... */`；**Thymeleaf** 局部碎片用服务端剥离注释 `<!--/* ... */-->`。 |
+
+#### 1.2.1 源码与配置注释的 5 条核心质量标准
+
+1. **以真实代码逻辑为唯一事实来源**：每次修改注释前先完整读懂所属模块及其上下游调用关系，遇到过时、与现行代码不符的旧注释必须先纠正再补充，严禁使用脚本做机械替换。
+2. **逐行作用与函数全参数注释**：关键业务语句、配置项以及每一个函数/方法/构造器/记录类的**全部参数**都必须解释清楚「代表什么含义、来自哪个上游文件或调用方、起什么作用」，避免句子残缺或模棱两可。
+3. **注解与装饰器三段式说明**：凡出现 Java / Dart 注解或 Python 装饰器，说明三点：① 写上后在编译期或运行期获得的实际效果；② 是否存在等效替代写法以及为何等效或不等效；③ 本项目采用当前写法的原因。
+4. **多对多可跳转路径**：跨文件引用统一采用「仓库根目录相对路径 + 类/方法/配置键」（不写易失效的硬编码行号），清晰覆盖多对多上游来源与下游消费方。
+5. **无隐喻大白话表述**：使用通俗、直白、句子成分完整的中文说明（保留日企现场与框架标准专有名词），不依赖比喻或类比，避免初学者误解底层机制。
 
 ### 1.3 日本 IT 业界最佳实践瀑布开发实战教材
 
@@ -123,8 +131,20 @@
 ### 2.3 端口分配与单入口访问规则
 
 - **后端统一单入口**：两个总装单体（`sp_app_flsp_mybatis` 与 `sp_app_flsp_jpa`）的 `application.yaml` 默认都监听 `${PORT:8080}`——同一进程内同时提供全部 REST 接口（`/api/v1/resume/**`、`/api/v1/visitor/**`、`/api/v1/twin/**`）、云事件回调（`/internal/events/**`）、Swagger UI（`/swagger-ui.html`）以及 Thymeleaf 管理后台（`/admin/**`）。
-  - 如果想在本机同时拉起两套单体左右对比，直接给第二套传环境变量 `PORT=8081` 即可，互不打架；上线云端时自动听从 Cloud Run / FC 3.0 注入的 `PORT`。
+  - 如果想在本机同时拉起两套单体左右对比，直接给第二套传环境变量 `PORT=8081` 即可，互不冲突；上线云端时自动读取 Cloud Run / FC 3.0 注入的 `PORT`。
 - **前端统一单入口**：3 套 Flutter Web 应用统一只认一个编译期参数 **`--dart-define=API_BASE_URL`**（本地开发默认 `http://localhost:8080`，生产构建时由 `uat.yaml` 分别注入 GCP Cloud Run 或阿里云 FC 3.0 的入口地址；同时保留 `RESUME_API_BASE_URL` / `VISITOR_API_BASE_URL` / `TWIN_API_BASE_URL` 供分域独立调试向下兼容）。
+
+### 2.4 跨模块多对多依赖与协作关系总览
+
+| 上游来源 / 契约层 | 直接依赖或调用它的下游模块（多对多） | 协作机制与边界说明 |
+| :--- | :--- | :--- |
+| **`ja_lib_common`**（纯 Java 契约） | `sp_lib_config`、全部 8 个 `sp_svc_*`、全部 2 个 `sp_app_flsp_*` | 提供跨模块直调接口 `ResumeModuleApi` / `VisitorModuleApi`、不可变 DTO、`ApiResponse`、`ResumeUpdatedLocalEvent` 与 `CloudEventEnvelope`（零 Spring 依赖）。 |
+| **`sp_lib_config`**（自动装配基座） | 全部 8 个 `sp_svc_*`、全部 2 个 `sp_app_flsp_*` | 通过 `AutoConfiguration.imports` 按条件自动注入全局异常处理、CORS、`@AuditLog` 切面、三档 CloudEvents 适配器、入站令牌守卫与 `@Order(1)` API 安全链。 |
+| **`sp_svc_resume_{mybatis,jpa}`** | 同路线 `sp_svc_twin_{vt,r4j}`、`sp_svc_admin_{vendor,vanilla}`、`sp_app_flsp_{mybatis,jpa}` | 实现 `ResumeModuleApi` 供同进程零网络直调；写库后清 Redis 缓存并发布进程内 `ResumeUpdatedLocalEvent` 通知数字分身刷新本地知识快照。 |
+| **`sp_svc_visitor_{mybatis,jpa}`** | 同路线 `sp_svc_twin_{vt,r4j}`、`sp_svc_admin_{vendor,vanilla}`、`sp_app_flsp_{mybatis,jpa}` | 实现 `VisitorModuleApi` 供同进程直调；写库事务提交后（`AFTER_COMMIT`）经 `DomainEventPublisher` 推送访客邀约事件，并暴露 `/internal/events/visitor-invite` 幂等回调端点。 |
+| **`da_pkg_common` + `fl_pkg_widget`** | `fl_app_client_riverpod`、`fl_app_client_bloc`、`fl_app_client_cubit` | `da_pkg_common` 负责远程 HTTP 与离线演示数据降级；`fl_pkg_widget` 负责全部纯展示界面与 3D 舞台；三套客户端各自仅切换状态管理与 DI 实现。 |
+| **`py_lib_common`** | `py_model_blend`、`py_algo_duckrl` | 统一提供 15-DoF MicroDuck 关节顺序、限位、观测切片、3D 四元数数学与跨环境目录解析；`py_model_blend` 产出的 96 帧 `.webp` 供前端 `FrameSequenceAvatarStage` 消费，产出的 `duck.xml`/`scene.xml` 供 `py_algo_duckrl` 仿真与训练。 |
+| **`infra/{gcp,aliyun}` + `.github/workflows/{put,sit,uat}.yaml`** | `sp_app_flsp_mybatis`（GCP）、`sp_app_flsp_jpa`（阿里云）、3 套 Flutter Web 前端 | Terraform 声明式创建双云托管底座并输出变量清单；`sit.yaml` 构建并推送验真单体镜像（`:tree-<12>`）；`uat.yaml` 零构建同步至双云并执行 UAT-0 探活与失败自动回退。 |
 
 ---
 
@@ -182,9 +202,15 @@
 | **资源 · 数据库迁移** | `resources/db/changelog/` | 各业务域的 Liquibase YAML 建表与种子脚本（同域 JPA/MyBatis 共享完全一致的 `logicalFilePath`，由启动入口 `db.changelog-master.yaml` 统一汇总执行）。 | `sp_svc_resume_*`、`sp_svc_visitor_*` |
 | **资源 · SSR 模板与静态文件** | `resources/templates/{common,auth,dashboard,projects,visitors}/` + `resources/static/{css,js}/` | 按业务拆分的 Thymeleaf 页面与碎片；`vendor` 版用 Tailwind v4 独立 CLI 编译 + 本地 HTMX/Alpine.js（零 WebJars），`vanilla` 版用纯原生 CSS/ES JS。 | `sp_svc_admin_vendor`、`sp_svc_admin_vanilla` |
 
-### 3.2 Flutter 前端标准分层设计与单向数据流
+### 3.2 Flutter 前端标准分层设计（MVVM + 单向数据流 UDF）
 
-前端遵循 Flutter 官方推荐的 **MVVM + 单向数据流（Unidirectional Data Flow）**，把代码清晰分成 **UI 层（View + ViewModel）**、**Domain 业务用例层** 和 **Data 数据层** 三大块：
+Flutter 官方架构指南（`docs.flutter.dev/app-architecture`）把前端代码清楚地划分为 **UI 层**、**Domain 业务用例层** 和 **Data 数据层** 三大块。对应到大家熟悉的 **MVVM** 分层同样非常直白：
+
+- **V（View，视图层）**：只负责画界面和把用户的点击、输入回调出去，由共享包 `fl_pkg_widget` 里的纯展示视图与每个应用里极薄的 `pages/portfolio_shell_page.dart` 组成；
+- **VM（ViewModel，状态管理层）**：保存当前页面处于“加载中 / 已就绪 / 提交中 / 离线演示”哪种状态，并决定收到用户操作后如何产出新状态，对应 `fl_app_client_bloc` 的 **Bloc**、`fl_app_client_cubit` 的 **Cubit** 以及 `fl_app_client_riverpod` 的 **Riverpod Notifier**；
+- **M（Model，模型与数据层）**：代表“纯业务规则 + 不可变数据结构 + 数据读写调度”，对应各应用里的 **`domain/usecases/`（Domain 层）** 和纯 Dart 共享包 **`da_pkg_common`（Data 层：`model/` + `repository/` + `client/` + `local/`）**。
+
+#### 前端单向数据流（Unidirectional Data Flow）箭头流程图
 
 ```text
 【上半程：用户操作向上发出意图，逐层执行业务规则与取数】
@@ -213,8 +239,28 @@
   ──▶ 状态层产出全新不可变 State ──▶ BlocBuilder/Selector/Consumer 或 ref.watch/select 通知 View 自动重绘
 ```
 
-- **为什么 `da_pkg_common` 里要拆 4 个目录？** `model/` 只描述数据结构、`client/` 只管发 HTTP 和翻译报错、`local/` 只存离线演示常量、`repository/` 站在两者上面做“优先连网、断网无缝切本地”的调度，上层完全不用写满屏 `try/catch`。
-- **为什么 5 个 `domain/usecases/` 放在 3 个前端应用各自内部，不塞进 `da_pkg_common`？** 因为 `da_pkg_common` 是纯 Dart 数据共享包，如果把应用层的依赖注入注解（`@injectable` / `@Riverpod`）塞进去，就会污染所有消费方。三套应用各自保留 100% 相同的 5 个用例，只切换注入方式，刚好做成最直观的对照教材！
+#### 为什么 Data 层（`da_pkg_common`）拆 4 个目录？为什么 `domain/usecases/` 放在 3 个应用各自内部？
+
+- **`da_pkg_common/lib/src/` 的 4 个目录各司其职**：
+  1. `model/`（数据模型）：用 Freezed 3 定义不可变数据类（字段与后端 `ja_lib_common` 返回 JSON 精确对应），只描述数据结构，不含网络请求或业务流程；
+  2. `client/`（远程请求层）：`FlspApiClient` 封装 Dio，负责向本机或云端单体后端发 HTTP 请求、设超时、解包 `ApiResponse` JSON 并把网络报错翻译成中文 `ApiException`；
+  3. `local/`（本地数据源）：`DemoResumeData` 存放离线演示常量数据，与远程 `client/` 形成清晰的“远程 `client/` ↔ 本地 `local/`”对照；
+  4. `repository/`（数据仓储层）：站在 `client/` 和 `local/` 之上统一调度——先并发请求远程后端，网络不可达时自动无缝切换本地演示数据并携带离线提示语，让上层业务用例和界面层彻底告别满屏 `try/catch`。
+- **为什么 5 个 `domain/usecases/` 放在 3 个前端应用各自内部，不塞进 `da_pkg_common`？**
+  `da_pkg_common` 是零应用耦合的纯 Dart 数据共享包；如果把具体 App 的依赖注入注解（`@injectable` 或 `@Riverpod`）塞进底层数据共享包，会污染所有消费方。三套应用各自保留 100% 对称的 5 个业务用例，仅切换依赖注入写法，正好形成最直观的对照学习教材。
+
+#### 前端标准分层目录全清单
+
+| 所属大层 | 具体目录位置 | 职责说明 | 本项目分布 |
+| :--- | :--- | :--- | :--- |
+| **UI 层 · 入口与装配** | `fl_app_client_*/lib/main.dart`<br>`di/`（Bloc/Cubit）或 `providers/`（Riverpod） | 应用启动入口、开启无 `#` 路径路由（`usePathUrlStrategy()`）与依赖注入装配：Bloc 与 Cubit 用 `get_it` + `injectable` 注册单例和工厂；Riverpod 直接用 `@Riverpod` 完成原生 DI。 | 全部 3 个前端客户端 |
+| **UI 层 · 路由层** | `fl_app_client_*/lib/router/` | `go_router` 路由表与 `ShellRoute` 持久化外壳：在 `/` 与 `/projects/:slug` 间切换时只替换右侧 72% 面板内容，左侧 28% 3D 舞台原地保活。 | 全部 3 个前端客户端 |
+| **UI 层 · 状态管理 VM** | `fl_app_client_*/lib/features/{resume,visitor,twin}/{bloc,cubit,provider}/` | 按业务域划分的页面状态机，持有 Freezed 不可变 State，接收视图事件/方法调用并委托 Domain 用例更新状态。 | 全部 3 个前端客户端 |
+| **UI 层 · 薄连接页** | `fl_app_client_*/lib/pages/` | 把各客户端自身的状态订阅组件（`BlocBuilder`/`BlocConsumer`/`BlocSelector` 或 `ConsumerWidget`）接到共享纯展示壳子 `PortfolioShellView`。 | 全部 3 个前端客户端 |
+| **UI 层 · 共享纯展示组件** | `fl_pkg_widget/lib/src/{theme,animation,layout,navbar,components,stage,views,testing}/` | 零状态管理依赖的共享界面层：黑·青·橙主题、显式/隐式动效、容器级响应式布局、悬浮胶囊顶栏、单轴 3D 滚轮控制器与舞台、6 个业务纯展示视图、以及跨端测试键 `FlspTestKeys`。 | `fl_pkg_widget` |
+| **Domain 层 · 业务用例** | `fl_app_client_*/lib/domain/usecases/` | 5 个完全对称的纯 Dart 业务用例：简历加载排序、技能分类筛选统计、访客表单校验提交、项目乐观点赞回滚、AI 数字分身对话编排。 | 全部 3 个前端客户端 |
+| **Data 层 · 纯 Dart 数据底座** | `da_pkg_common/lib/src/{model,client,local,repository}/` | 零 Flutter 依赖的共享数据层：Freezed 不可变 DTO、Dio 统一单体请求客户端、本地离线 3D 演示数据、以及优先连网/断网降级的数据仓储。 | `da_pkg_common` |
+| **自动化测试与 E2E** | `*/test/`、`fl_app_client_*/integration_test/`、`fl_app_client_*/test_driver/` | 单元测试、Widget 交互测试、Bloc/Cubit/Riverpod 状态机测试，以及基于官方 `integration_test` 驱动真实 Chrome 的端到端测试。 | 全部 5 个前端包 |
 
 ### 3.3 Python 3D 资产工厂与双足强化学习分层
 
@@ -230,6 +276,14 @@ py_lib_common（纯 Python 底座：15-DoF MicroDuck 规格 + 3D 四元数数学
          ├── sim/       ：MuJoCo 物理体检（check-model）、非对称 Actor-Critic VecEnv、50Hz 步态与表情奖励、回放
          └── training/  ：rsl_rl PPO 训练、ONNX / 脱敏假模型 / ESP32 weights.bin 三合一导出、Colab CLI 一键上云
 ```
+
+#### Python 标准分层目录全清单
+
+| 所属子项目 | 目录位置 | 职责说明 | 对应依赖分组与运行环境 |
+| :--- | :--- | :--- | :--- |
+| **`py_lib_common`** | `src/py_lib_common/` | 15-DoF MicroDuck 机器人唯一规格定义（`microduck_spec.py`）、`(w,x,y,z)` 四元数与重力投影（`math3d.py`）、跨环境目录自动探测（`paths.py`）、SHA-256 资产校验清单（`manifest.py`）与结构化日志（`logging_utils.py`）。 | 基础核心依赖（全环境通用） |
+| **`py_model_blend`** | `src/py_model_blend/{core,avatar,microduck}/` + `cli.py` | 封装 Blender `bpy` 场景重置与 Cycles Metal GPU 渲染配置（`core/`）、个人 3D 胸像清理/布光/96 帧 `.webp` 渲染流水线（`avatar/`）、MicroDuck 网格加工与原生 MuJoCo MJCF 导出（`microduck/`），统一通过 `py-model-blend` CLI 调用。 | `--extra blender`（本机 Apple Silicon macOS） |
+| **`py_algo_duckrl`** | `src/py_algo_duckrl/{sim,training}/` + `cli.py` + `assets/microduck/` | 封装 MuJoCo 物理模型体检与轨迹回放、非对称 Actor-Critic `VecEnv` 与 9 项步态/表情奖励（`sim/`），以及 `rsl_rl` PPO 训练循环、ONNX / 脱敏假模型 / ESP32 `weights.bin` 三合一导出与 Google Colab GPU 一键打包提交（`training/`）。 | `--group ci`（CPU 体检） / `--extra train`（PPO 训练与导出） / Colab CLI |
 
 ---
 
@@ -260,8 +314,9 @@ py_lib_common（纯 Python 底座：15-DoF MicroDuck 规格 + 3D 四元数数学
 | **Gradle 9 约定插件工程**<br>（`gradle/build-logic/` 5 张卡） | 把原本 400 多行臃肿的根构建脚本拆成 5 张标准功能卡（`put-tool` / `put-lint` / `sit-test` / `sit-build` / `uat-tool`），版本目录统一读 [`gradle/libs.versions.toml`](../gradle/libs.versions.toml)；根目录 [`gradle.properties`](../gradle.properties) 只留纯 Gradle 9 引擎调优参数。 | 插件清单：[`gradle/build-logic/build.gradle.kts`](../gradle/build-logic/build.gradle.kts)<br>5 张卡：[`put-tool`](../gradle/build-logic/src/main/kotlin/me.eneisyou.put-tool.gradle.kts) · [`put-lint`](../gradle/build-logic/src/main/kotlin/me.eneisyou.put-lint.gradle.kts) · [`sit-test`](../gradle/build-logic/src/main/kotlin/me.eneisyou.sit-test.gradle.kts) · [`sit-build`](../gradle/build-logic/src/main/kotlin/me.eneisyou.sit-build.gradle.kts) · [`uat-tool`](../gradle/build-logic/src/main/kotlin/me.eneisyou.uat-tool.gradle.kts) |
 | **双云 Serverless 异步事件**<br>（六边形端口 + CloudEvents 1.0） | 进程内同步调用全走 Java 接口直调；仅访客邀约慢异步事件（`me.eneisyou.visitor.invite.created`）保留云事件总线。同一份镜像零改代码，靠环境变量 `MESSAGING_PROVIDER` 在 `local` / `gcp-pubsub` / `aliyun-eventbridge` 间切换，入站走 `/internal/events/visitor-invite`（`EventPushGuard` 令牌验真 + `eventId` 幂等防重）。 | 端口：[`DomainEventPublisher.java`](../ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/event/DomainEventPublisher.java)<br>装配：[`CloudMessagingAutoConfiguration.java`](../sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/CloudMessagingAutoConfiguration.java)<br>适配器：[`LocalDomainEventPublisher.java`](../sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/LocalDomainEventPublisher.java) / [`GcpPubSubRestEventPublisher.java`](../sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/GcpPubSubRestEventPublisher.java) / [`AliyunEventBridgeHttpEventPublisher.java`](../sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/AliyunEventBridgeHttpEventPublisher.java)<br>入站解码：[`CloudEventPushDecoder.java`](../sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/CloudEventPushDecoder.java) |
 | **双分支 × 三对称流水线**<br>（`dev → PR main`，`dev` 长期复用） | • **`put.yaml`**（`dev` push/PR）：**0 Docker 容器**极速纯 PUT（20 模块静态检查 + 单测 + 覆盖率 + 双单体 AOT + 前端预编译 + Terraform 语法）→ 盖 **`PUT Gate`**；<br>• **`sit.yaml`**（`dev → main` PR）：**完整 SIT**（ITa + ITb + 双并行真容器 E2E：`mybatis` 配 `vendor`/`bloc`/`riverpod`，`jpa` 配 `vanilla`/`cubit`/`riverpod`）→ 全绿后**仅推 2 个单体镜像**（`:tree-<12>` & `:sha-<7>`，绝不推测试辅助镜像、绝不动 `:latest`）至 GHCR → 盖 **`SIT Gate`**；<br>• **`uat.yaml`**（PR Merge 合入 `main`，**零构建**）：原子预检 `:tree-<12>`（缺则立刻报错退出）→ 补挂 `:sha-<main7>` → 双云 1:1 部署 + UAT-0 探活 → 失败自动秒切旧版/占位镜像并**仅在正常发版失败时清理双云与 GHCR 坏镜像**（`workflow_dispatch` 手动回滚/前进绝不删任何已上传镜像）→ 全绿后推进 `:latest` 并盖 **`UAT Gate`**；版本 Release 由站主在 GitHub 网页纯手工发布。 | PUT 门禁：[`.github/workflows/put.yaml`](../.github/workflows/put.yaml)<br>SIT 集成与推镜像：[`.github/workflows/sit.yaml`](../.github/workflows/sit.yaml)<br>UAT 晋升发布与自动回退：[`.github/workflows/uat.yaml`](../.github/workflows/uat.yaml) |
-| **双云 Terraform IaC 编排**<br>（GCP Cloud Run ↔ 阿里云 FC 3.0） | `infra/gcp/` 与 `infra/aliyun/` 独立 State 互不阻塞，负责“盖房子”（GAR/ACR、单容器 `sp-app-flsp-mybatis` / `sp-app-flsp-jpa`、托管 PostgreSQL/Redis 开关、Pub/Sub / EventBridge、GCS/OSS + CDN、OIDC/IAM，含 GCP 仓库级 `repoAdmin` 支持清理坏镜像）；靠 `lifecycle { ignore_changes }` 与 `uat.yaml` 零冲突协作，`outputs.tf` 一键吐出 GitHub Variables 清单。 | 谷歌云：[`infra/gcp/services.tf`](../infra/gcp/services.tf) / [`network_and_data.tf`](../infra/gcp/network_and_data.tf) / [`messaging.tf`](../infra/gcp/messaging.tf) / [`frontend_cdn.tf`](../infra/gcp/frontend_cdn.tf) / [`outputs.tf`](../infra/gcp/outputs.tf)<br>阿里云：[`infra/aliyun/services.tf`](../infra/aliyun/services.tf) / [`network_and_data.tf`](../infra/aliyun/network_and_data.tf) / [`messaging.tf`](../infra/aliyun/messaging.tf) / [`frontend_cdn.tf`](../infra/aliyun/frontend_cdn.tf) / [`outputs.tf`](../infra/aliyun/outputs.tf) |
-| **后端与前端测试金字塔**<br>（UT ↔ ITa/ITb ↔ 真容器 E2E） | • **后端**：`src/test` 零 Docker 秒级单测；`src/integrationTest`（Testcontainers 真 PG 17 / Redis 7 + 零 Node.js Playwright Chromium）分单域 ITa 与双单体全栈 ITb；`docker-compose.yaml`（`flsp-net` + `docker/postgres/init-schemas.sql`）仅用于 SIT 真容器 E2E 与按需本地预览，生产绝不自建数据库容器。<br>• **前端**：`FlspTestKeys` 与页面文案解耦；`put.yaml` 校验格式化、`build_runner` 防漂移、`dart analyze`、单元测试与 Web 预编译；`sit.yaml` 跑官方 `integration_test` 真 Chrome 在线 E2E（严禁离线假绿）。 | 后端双单体全栈 ITb：[`MybatisMonolithFullStackIT.java`](../sp_app_flsp_mybatis/src/integrationTest/java/me/eneisyou/sp_app_flsp_mybatis/MybatisMonolithFullStackIT.java) / [`JpaMonolithFullStackIT.java`](../sp_app_flsp_jpa/src/integrationTest/java/me/eneisyou/sp_app_flsp_jpa/JpaMonolithFullStackIT.java)<br>Playwright IT：[`AdminVendorPlaywrightIT.java`](../sp_svc_admin_vendor/src/integrationTest/java/me/eneisyou/sp_svc_admin_vendor/AdminVendorPlaywrightIT.java) / [`AdminVanillaPlaywrightIT.java`](../sp_svc_admin_vanilla/src/integrationTest/java/me/eneisyou/sp_svc_admin_vanilla/AdminVanillaPlaywrightIT.java)<br>本地与 SIT 容器编排：[`docker-compose.yaml`](../docker-compose.yaml) / [`init-schemas.sql`](../docker/postgres/init-schemas.sql)<br>前端测试键与 E2E：[`flsp_test_keys.dart`](../fl_pkg_widget/lib/src/testing/flsp_test_keys.dart) / [`app_e2e_test.dart`](../fl_app_client_riverpod/integration_test/app_e2e_test.dart) |
+| **双云 Terraform IaC 编排**<br>（GCP Cloud Run ↔ 阿里云 FC 3.0） | `infra/gcp/` 与 `infra/aliyun/` 独立 State 互不阻塞，声明式创建 GAR/ACR、单容器 `sp-app-flsp-mybatis` / `sp-app-flsp-jpa`、托管 PostgreSQL/Redis 开关、Pub/Sub / EventBridge、GCS/OSS + CDN 与 OIDC/IAM（含 GCP 仓库级 `repoAdmin` 支持正常发版失败清理坏镜像）；靠 `lifecycle { ignore_changes }` 与 `uat.yaml` 零冲突协作，`outputs.tf` 一键输出 GitHub Variables 清单。 | 谷歌云：[`infra/gcp/services.tf`](../infra/gcp/services.tf) / [`network_and_data.tf`](../infra/gcp/network_and_data.tf) / [`messaging.tf`](../infra/gcp/messaging.tf) / [`frontend_cdn.tf`](../infra/gcp/frontend_cdn.tf) / [`outputs.tf`](../infra/gcp/outputs.tf)<br>阿里云：[`infra/aliyun/services.tf`](../infra/aliyun/services.tf) / [`network_and_data.tf`](../infra/aliyun/network_and_data.tf) / [`messaging.tf`](../infra/aliyun/messaging.tf) / [`frontend_cdn.tf`](../infra/aliyun/frontend_cdn.tf) / [`outputs.tf`](../infra/aliyun/outputs.tf) |
+| **Flutter Web 双云源站与 3 档 CDN 缓存**<br>（GCS/OSS 源站 ↔ Cloud/Aliyun CDN） | 静态构建产物由 `uat.yaml` 按三档 `Cache-Control`（通用资源 `max-age=60, s-maxage=31536000`、`canvaskit`/`icons` 30 天缓存、入口 `index.html`/`flutter_bootstrap.js`/`version.json` 禁用缓存）、显式 `application/wasm` MIME 与零中断顺序同步到 GCS / OSS（阿里云使用 `ossutil v2` 环境变量鉴权），再刷新双云 CDN；`usePathUrlStrategy()` 所需的 SPA 404 回退到 `index.html` 已由双云 Terraform 配好。 | 同步脚本：[`.github/workflows/uat.yaml`](../.github/workflows/uat.yaml)（`deploy-frontend-gcp` / `deploy-frontend-aliyun`）<br>源站与 SPA 回退 IaC：[`infra/gcp/frontend_cdn.tf`](../infra/gcp/frontend_cdn.tf) / [`infra/aliyun/frontend_cdn.tf`](../infra/aliyun/frontend_cdn.tf) |
+| **后端与前端测试金字塔**<br>（UT ↔ ITa/ITb ↔ 真容器 E2E） | • **后端**：`src/test` 零 Docker 秒级单测；`src/integrationTest`（Testcontainers 真 PG 17 / Redis 7 + 零 Node.js Playwright Chromium）分单域 ITa 与双单体全栈 ITb；`docker-compose.yaml`（`flsp-net` + `docker/postgres/init-schemas.sql`）仅用于 SIT 真容器 E2E 与按需本地预览，生产绝不自建数据库容器。<br>• **前端**：`FlspTestKeys`（`ValueKey<String>`）与页面文案解耦；`put.yaml` 校验格式化、`build_runner` 防漂移、`dart analyze`、单元测试与 Web 预编译；`sit.yaml` 跑官方 `integration_test` 真 Chrome 在线 E2E（严格断言禁止离线假绿）。 | 后端双单体全栈 ITb：[`MybatisMonolithFullStackIT.java`](../sp_app_flsp_mybatis/src/integrationTest/java/me/eneisyou/sp_app_flsp_mybatis/MybatisMonolithFullStackIT.java) / [`JpaMonolithFullStackIT.java`](../sp_app_flsp_jpa/src/integrationTest/java/me/eneisyou/sp_app_flsp_jpa/JpaMonolithFullStackIT.java)<br>Playwright IT：[`AdminVendorPlaywrightIT.java`](../sp_svc_admin_vendor/src/integrationTest/java/me/eneisyou/sp_svc_admin_vendor/AdminVendorPlaywrightIT.java) / [`AdminVanillaPlaywrightIT.java`](../sp_svc_admin_vanilla/src/integrationTest/java/me/eneisyou/sp_svc_admin_vanilla/AdminVanillaPlaywrightIT.java)<br>本地与 SIT 容器编排：[`docker-compose.yaml`](../docker-compose.yaml) / [`init-schemas.sql`](../docker/postgres/init-schemas.sql)<br>前端测试键与 E2E：[`flsp_test_keys.dart`](../fl_pkg_widget/lib/src/testing/flsp_test_keys.dart) / [`app_e2e_test.dart`](../fl_app_client_riverpod/integration_test/app_e2e_test.dart) |
 
 ---
 
@@ -379,7 +434,7 @@ py_lib_common（纯 Python 底座：15-DoF MicroDuck 规格 + 3D 四元数数学
 | `@PatchMapping` | 2 | 处理 HTTP PATCH 局部状态修改请求（如后台审核通过访客留言） | [`VisitorController.java`](../sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/controller/VisitorController.java) |
 | `@Async` | 2 | 把发通知等耗时副操作放到后台线程异步执行，不拖慢主接口响应 | [`VisitorEventPublisher.java`](../sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/event/VisitorEventPublisher.java) |
 | `@TransactionalEventListener` | 2 | 等外层数据库事务真正提交成功（`AFTER_COMMIT`）后再执行事件回调，杜绝假消息 | [`VisitorEventPublisher.java`](../sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/event/VisitorEventPublisher.java) |
-| `@RequestHeader` | 2 | 从 HTTP 请求头读取校验信息（如双云事件回调校验令牌 `X-Event-Push-Token`） | [`VisitorEventPushController.java`](../sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/event/VisitorEventPushController.java) |
+| `@RequestHeader` | 2 | 从 HTTP 请求头读取校验信息（如双云事件回调校验令牌 `X-Event-Token`） | [`VisitorEventPushController.java`](../sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/event/VisitorEventPushController.java) |
 | `@LocalServerPort` | 2 | 在集成测试中注入 Spring Boot 随机监听的本地端口号供 Playwright 访问 | [`AdminVendorPlaywrightIT.java`](../sp_svc_admin_vendor/src/integrationTest/java/me/eneisyou/sp_svc_admin_vendor/AdminVendorPlaywrightIT.java) |
 | `@BeforeAll` | 2 | JUnit 5 在整个测试类开跑前只执行一次初始化（如启动 Playwright Chromium 浏览器） | [`AdminVendorPlaywrightIT.java`](../sp_svc_admin_vendor/src/integrationTest/java/me/eneisyou/sp_svc_admin_vendor/AdminVendorPlaywrightIT.java) |
 | `@AfterAll` | 2 | JUnit 5 在整个测试类结束后执行一次资源清理（如关闭 Chromium 进程） | [`AdminVendorPlaywrightIT.java`](../sp_svc_admin_vendor/src/integrationTest/java/me/eneisyou/sp_svc_admin_vendor/AdminVendorPlaywrightIT.java) |
@@ -582,9 +637,9 @@ dart analyze da_pkg_common fl_pkg_widget fl_app_client_bloc fl_app_client_cubit 
 uv sync --all-packages --extra blender --extra train                                # 本机 macOS 全量安装
 uv tool install google-colab-cli                                                    # 安装 Google Colab CLI
 
-uv run ruff format --check py_lib_common py_model_blend py_algo_duckrl              # 格式门禁
-uv run ruff check py_lib_common py_model_blend py_algo_duckrl                       # 静态检查
-uv run pytest -m "not bpy and not train and not gpu"                                # 与 put.yaml 同款轻量单测（含真实 CPU MuJoCo）
+uv run --no-sync ruff format --check py_lib_common py_model_blend py_algo_duckrl    # 格式门禁（--no-sync 支持完全离线校验）
+uv run --no-sync ruff check py_lib_common py_model_blend py_algo_duckrl             # 静态检查
+uv run --no-sync pytest -m "not bpy and not train and not gpu"                      # 与 put.yaml 同款轻量单测（含真实 CPU MuJoCo）
 uv run pytest                                                                       # 本机全量测试（含 bpy 渲染 + PPO 冒烟）
 
 uv run py-model-blend avatar --frames 96 --samples 32                               # 渲染个人 3D 肖像 96 帧 .webp（就绪后加 --input-glb）

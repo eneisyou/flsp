@@ -1,45 +1,70 @@
+// 声明本类所属包路径，位于纯 MyBatis 简历业务模块的持久化实体（Entity）包下
 package me.eneisyou.sp_svc_resume_mybatis.entity;
 
+// 引入 Lombok 全参构造器生成注解，配合 @Builder 使用
 import lombok.AllArgsConstructor;
+// 引入 Lombok 建造者模式代码生成注解，方便按字段名组装实体
 import lombok.Builder;
+// 引入 Lombok 数据类组合注解，自动生成 getter / setter / equals / hashCode / toString
 import lombok.Data;
+// 引入 Lombok 无参构造器生成注解，供 MyBatis 结果集映射反射实例化
 import lombok.NoArgsConstructor;
 
-/// 【文件定位】技能条目 MyBatis 实体类（sp_svc_resume_mybatis/.../entity/SkillEntity.java）
+/// 【文件定位】技能条目 MyBatis 持久化实体类（`sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/entity/SkillEntity.java`）
 ///
-/// - 所属层级：简历业务域模块（纯 MyBatis 默认主线） -> 数据库持久化实体层（对应表 `resume.t_skill`）。
+/// - 所属层级：简历业务域模块（MyBatis 线，静态装入 `sp_app_flsp_mybatis`） -> 数据库持久化实体层（映射表 `resume.t_skill`）。
 /// - 【作用与原理】
-///   映射 `t_skill` 表的每一行记录，供 `SkillMapper` 执行查询、插入、动态更新以及 `GROUP BY` 分类统计。
+///   映射 `resume.t_skill` 表的每一行技能记录（表结构定义见 `sp_svc_resume_mybatis/src/main/resources/db/changelog/resume/001-init-resume-schema.yaml`），
+///   供 `SkillMapper` 执行有序全量查询、动态条件筛选、新增主键回填与 `<script><set>` 动态更新。
 /// - 【调用链路】
-///   由 [me.eneisyou.sp_svc_resume_mybatis.mapper.SkillMapper] 读写数据库，
-///   再由 `ResumeMybatisService` 转换成对外只读的 `ResumeContracts.SkillDto`。
+///   1. 数据访问：由 [me.eneisyou.sp_svc_resume_mybatis.mapper.SkillMapper] 读写数据库；
+///   2. 业务组装与转换：由 `sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/service/ResumeMybatisService.java`
+///      从 `UpsertSkillRequest` 构建本类入库，并在对外返回前通过 `toSkillDto` 转为只读的
+///      `ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/dto/ResumeContracts.java` 中的 `SkillDto`。
 /// - 【对比学习】
-///   1. 与 JPA 实体相比：这里没有代理增强或双向懒加载关联，使用 Lombok `@Data` 安全简洁；
-///   2. 与请求 DTO（Java `record`）相比：MyBatis 插入新记录时需要调用 `setId(Long)` 原地回填自增主键，因此必须使用可变普通类。
-// 【注解】@Data（Lombok 组合注解）：自动生成全部字段的 getter、setter、`equals`、`hashCode` 和 `toString`。
+///   - 与 `sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/entity/SkillEntity.java` 对比：
+///     纯 MyBatis 实体不依赖 JPA 注解且无代理子类，可直接组合 `@Data` + `@Builder`；
+///   - 与 `UpsertSkillRequest`（Java `record`）对比：
+///     `SkillMapper#insert` 需要在插入后调用 `setId(Long)` 原地回填自增主键，因此本类必须是可变普通类。
+// 【注解】@Data（来自 Lombok）：
+//   1. 作用与效果：编译期自动生成全部 6 个字段的 getter、setter、`equals`、`hashCode` 与 `toString`。
+//   2. 等效替代：`@Getter + @Setter + @ToString + @EqualsAndHashCode + @RequiredArgsConstructor` 或手工编写全部方法。
 @Data
-// 【注解】@Builder（Lombok 建造者注解）：支持在新增和更新技能时按字段名链式组装 `SkillEntity`。
+// 【注解】@Builder（来自 Lombok）：
+//   1. 作用与效果：生成 `SkillEntity.builder()` 链式建造者，供 `ResumeMybatisService#createSkill` 和 `updateSkill` 按字段名组装实例。
+//   2. 等效替代：手工编写 Builder 类或无参构造后连续调用 setter。
 @Builder
-// 【注解】@NoArgsConstructor（Lombok 无参构造器注解）：确保 MyBatis 在映射查询结果时能先反射创建空实例再逐列赋值。
+// 【注解】@NoArgsConstructor（来自 Lombok）：
+//   1. 作用与效果：生成无参构造器 `public SkillEntity()`，供 MyBatis 解析 JDBC `ResultSet` 时先反射创建空实例再逐列赋值。
+//   2. 等效替代：手工写出 `public SkillEntity() {}`。
 @NoArgsConstructor
-// 【注解】@AllArgsConstructor（Lombok 全参构造器注解）：配合 `@Builder` 内部 `build()` 方法按全字段创建实例。
+// 【注解】@AllArgsConstructor（来自 Lombok）：
+//   1. 作用与效果：生成全参构造器供 `@Builder` 内部 `build()` 方法一次性写入全部 6 个字段。
+//   2. 等效替代：手工写出 6 个参数的构造器。
 @AllArgsConstructor
 public class SkillEntity {
 
     // =========================================================================
-    // 【分区】数据库表 t_skill 对应字段（自动蛇形转驼峰）
+    // 【分区】数据库表 resume.t_skill 对应字段（依赖全局蛇形转驼峰映射）
     // =========================================================================
 
-    /// 数据库自增主键（插入前为 `null`，执行 `SkillMapper#insert` 后由数据库自动回填）
+    /// 数据库自增主键，对应列 `resume.t_skill.id`（BIGINT AUTO_INCREMENT）；
+    /// 插入前为 `null`，执行 `SkillMapper#insert` 后由 JDBC 自增键回填机制自动写入
     private Long id;
-    /// 技能所属分类名称，例如 "Java / Spring"、"Cloud & AI"（对应列 `category`）
+
+    /// 技能所属分类名称（如 `"Java / Spring"`、`"Cloud & AI"`），对应列 `resume.t_skill.category`（VARCHAR(60) NOT NULL）；
+    /// 同时作为 `SkillMapper#aggregateByCategory` 分组聚合的 `GROUP BY` 键
     private String category;
-    /// 具体技能名称（对应列 `name`）
+
+    /// 具体技能名称（如 `"Java 25 & Spring Boot 4"`），对应列 `resume.t_skill.name`（VARCHAR(80) NOT NULL）
     private String name;
-    /// 技能熟练度百分比，取值范围 0 到 100（对应列 `proficiency`）
+
+    /// 技能熟练度百分比整数（取值范围 0~100），对应列 `resume.t_skill.proficiency`（INT NOT NULL）
     private int proficiency;
-    /// 技能亮点一句话摘要（对应列 `summary`）
+
+    /// 技能亮点简短说明，对应列 `resume.t_skill.summary`（VARCHAR(255)）
     private String summary;
-    /// 展示排序权重，数值越小越靠前（对应列 `display_order`）
+
+    /// 技能展示排序权重（数值越小越靠前），对应列 `resume.t_skill.display_order`（INT NOT NULL）
     private int displayOrder;
 }

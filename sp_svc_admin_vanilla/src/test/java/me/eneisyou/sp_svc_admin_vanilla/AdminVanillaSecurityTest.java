@@ -1,57 +1,98 @@
+// 声明当前测试类所属的 Java 包路径，位于 sp_svc_admin_vanilla 测试源码集根目录
 package me.eneisyou.sp_svc_admin_vanilla;
 
+// 导入简历模块同进程直调契约接口（定义在 ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/ResumeModuleApi.java）
 import me.eneisyou.ja_lib_common.api.ResumeModuleApi;
+// 导入访客模块同进程直调契约接口（定义在 ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/VisitorModuleApi.java）
 import me.eneisyou.ja_lib_common.api.VisitorModuleApi;
+// 导入个人档案 DTO（定义在 ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/dto/ResumeContracts.java）
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ProfileDto;
+// 导入作品集项目 DTO（定义在 ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/dto/ResumeContracts.java）
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ProjectDto;
+// 导入简历整包聚合 DTO（定义在 ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/dto/ResumeContracts.java）
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ResumeBundleDto;
+// 导入访客留言 DTO（定义在 ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/dto/ResumeContracts.java）
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.VisitorMessageDto;
+// 导入 JUnit 5 @BeforeEach，在每条用例执行前重新构造挂载了 Spring Security 过滤链的 MockMvc
 import org.junit.jupiter.api.BeforeEach;
+// 导入 JUnit 5 @DisplayName，为测试报告指定可读的中文用例描述
 import org.junit.jupiter.api.DisplayName;
+// 导入 JUnit 5 @Test，标记独立可执行的单元测试用例
 import org.junit.jupiter.api.Test;
+// 导入 Spring @Autowired，将测试应用上下文 WebApplicationContext 注入字段
 import org.springframework.beans.factory.annotation.Autowired;
+// 导入 @SpringBootTest，引导 AdminVanillaTestApplication 拉起模块内完整测试上下文
 import org.springframework.boot.test.context.SpringBootTest;
+// 导入 @WithMockUser，在测试线程的 SecurityContext 中直接注入指定用户名与角色的已认证身份
 import org.springframework.security.test.context.support.WithMockUser;
+// 导入 Spring Framework 7 / Spring Boot 4 标准 @MockitoBean，用 Mockito 替身注册跨模块契约 Bean
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+// 导入 MockMvc，用于在不启动真实网络端口的情况下向 Spring MVC + Security 过滤器链派发模拟 HTTP 请求
 import org.springframework.test.web.servlet.MockMvc;
+// 导入 MockMvcBuilders，基于 WebApplicationContext 手动装配带 springSecurity() 过滤器的 MockMvc
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+// 导入 WebApplicationContext，表示当前运行的 Spring Web 测试上下文
 import org.springframework.web.context.WebApplicationContext;
 
+// 导入 Instant，用于构造测试留言的 UTC 创建时间
 import java.time.Instant;
+// 导入 List，用于构造测试返回的不可变集合
 import java.util.List;
 
+// 静态导入 Hamcrest 子串匹配器，用于断言渲染后的 HTML 包含关键文案、资源路径或 DOM 钩子
 import static org.hamcrest.Matchers.containsString;
+// 静态导入 Mockito 任意参数匹配器，用于桩化 createProject / updateProfile 入参
 import static org.mockito.ArgumentMatchers.any;
+// 静态导入 Mockito void 方法空执行打桩工具，用于桩化 deleteProject / deleteMessage
 import static org.mockito.Mockito.doNothing;
+// 静态导入 Mockito 调用次数校验器，用于验证 @Retryable 确实触发了第 2 次重试
 import static org.mockito.Mockito.times;
+// 静态导入 Mockito 交互验证入口
 import static org.mockito.Mockito.verify;
+// 静态导入 Mockito 返回值与异常打桩入口
 import static org.mockito.Mockito.when;
+// 静态导入 csrf() 请求后置处理器，用于在 MockMvc POST 请求中附加合法 CSRF 令牌
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+// 静态导入 springSecurity() 配置器，把真实的 FilterChainProxy 安全过滤链挂接到 MockMvc 上
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+// 静态导入 MockMvc GET 请求构造器
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+// 静态导入 MockMvc POST 请求构造器
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+// 静态导入响应体文本断言工具
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+// 静态导入 JSONPath 断言工具，用于检验原生 fetch() 分支返回的 ApiResponse JSON 字段
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+// 静态导入 HTTP 3xx 重定向目标 URL 断言工具
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
+// 静态导入 HTTP 状态码断言工具
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/// 【文件定位】`sp_svc_admin_vanilla` 全链路安全、静态资源可达性与 Spring 7 `@Retryable` 集成测试（sp_svc_admin_vanilla/src/test/.../AdminVanillaSecurityTest.java）
+/// 【文件定位】`sp_svc_admin_vanilla` 全链路安全、静态资源可达性与 Spring 7 `@Retryable` 测试（`sp_svc_admin_vanilla/src/test/java/me/eneisyou/sp_svc_admin_vanilla/AdminVanillaSecurityTest.java`）
 ///
-/// - 所属层级：后端自动化集成测试层。
+/// - 所属层级：后端 PUT 自动化测试层（运行于 `./gradlew :sp_svc_admin_vanilla:test`，零外部 Docker 依赖）。
 /// - 【作用与原理】
-///   在不依赖外部数据库的前提下，拉起模块测试上下文、真实的 Spring Security 7 过滤链以及 Thymeleaf 模板引擎，
-///   用 `@MockitoBean` 为跨模块契约接口 [ResumeModuleApi] 与 [VisitorModuleApi] 提供可控替身，一次性验证 6 条核心能力：
-///   1. 未认证用户访问 `/admin` 被 302 重定向到 `/admin/login`；
-///   2. 登录页以及全部 6 个纯原生 CSS/JS 静态资源允许匿名访问并返回 `200 OK`；
-///   3. 角色权限隔离（`USER` 返回 403，`ADMIN` 返回 200 并正确渲染母版、指标卡片、确认弹窗与 CSRF 元数据）；
-///   4. CSRF 防护生效（漏传令牌被拦返回 403；带上令牌提交合法表单走 PRG 302 跳转）；
+///   通过 [AdminVanillaTestApplication] 拉起模块完整 Spring 上下文、真实的 `AdminSecurityConfig` 安全过滤链、
+///   `AdminResilienceConfig` 重试代理以及 Thymeleaf 模板引擎，再用 `@MockitoBean` 为跨模块契约接口
+///   [ResumeModuleApi] 与 [VisitorModuleApi] 注入可控替身，一次性验证 8 条核心能力：
+///   1. 未认证用户访问 `/admin` 被 302 重定向至 `/admin/login`；
+///   2. 登录页与全部 6 个纯原生静态资源（`base.css`/`layout.css`/`components.css`/`admin-csrf.js`/`confirm-dialog.js`/`visitor-actions.js`）
+///      处于匿名放行白名单并返回 `200 OK`；
+///   3. 角色权限隔离（`USER` 返回 403，`ADMIN` 返回 200 并渲染母版、`flsp-confirm-dialog` 弹窗与 `_csrf` 元数据）；
+///   4. CSRF 防护拦截（缺失令牌返回 403）与合法表单 PRG 302 重定向；
 ///   5. 原生 `fetch()` 渐进增强审核分支（携带 `X-Requested-With: fetch` + CSRF 返回 200 JSON）；
-///   6. Spring Framework 7 原生 `@Retryable` 在首调瞬时异常后自动重试并成功渲染列表页。
+///   6. Spring Framework 7 原生 `@Retryable` 在首次调用抛出瞬时异常后自动重试并成功渲染项目列表；
+///   7. 访客列表页渲染、原生 `fetch()` 异步删除（200 JSON）以及无 JS 表单 PRG 回退；
+///   8. 新建项目表单页渲染、双路径项目删除与仪表盘个人档案 PRG 更新。
 /// - 【依赖来源】
-///   - `context`：由 `@SpringBootTest` 启动的完整 [WebApplicationContext] 自动注入；
-///   - `resumeModuleApi` 与 `visitorModuleApi`：通过 `@MockitoBean` 注入测试替身，使测试完全隔离持久层；
-///   - `mockMvc`：在 [#setUp()] 中通过 `MockMvcBuilders.webAppContextSetup(context).apply(springSecurity())` 挂载真实安全过滤器链。
-// 【注解】@SpringBootTest（来自 Spring Boot Test）：启动模块测试上下文，真实加载 AdminSecurityConfig、AdminResilienceConfig、Thymeleaf 模板和静态资源映射。
+///   - `context`：由 `@SpringBootTest` 引导 `AdminVanillaTestApplication` 并读取 `src/test/resources/application.yaml` 创建；
+///   - `resumeModuleApi` / `visitorModuleApi`：通过 `@MockitoBean` 替换生产中的 `sp_svc_resume_jpa` / `sp_svc_visitor_jpa` 实现；
+///   - `mockMvc`：在 [#setUp()] 中显式 `.apply(springSecurity())`，确保每条请求都真实穿过 `AdminSecurityConfig` 过滤链。
+// 【注解】@SpringBootTest（来自 Spring Boot Test）：
+//   - 实际效果：启动完整的模块测试上下文（默认 WebEnvironment.MOCK），真实装配全部控制器、安全过滤链、@Retryable 代理、
+//     Thymeleaf 引擎和静态资源处理器，同时不占用真实 TCP 端口。
+//   - 等效写法：若只测单个控制器可用 @WebMvcTest，但切片测试不会自动加载 AdminGatewayService 与 AdminResilienceConfig 的 @Retryable 代理。
+//   - 选择原因：需要在一个测试类里同时端到端验证安全链、模板渲染、静态资源和 @Retryable 代理，@SpringBootTest 最完整可靠。
 @SpringBootTest
 class AdminVanillaSecurityTest {
 
@@ -59,23 +100,37 @@ class AdminVanillaSecurityTest {
     // 【分区】一、测试上下文、MockMvc 与跨模块契约接口替身装配
     // =========================================================================
 
-    // 【注解】@Autowired（来自 Spring Framework）：从测试应用上下文注入 WebApplicationContext，供下方装配挂载了安全链的 MockMvc。
+    // 【注解】@Autowired（来自 Spring Framework）：
+    //   - 实际效果：从当前测试容器注入 WebApplicationContext，供下方 setUp() 构建挂载安全过滤链的 MockMvc。
+    //   - 等效写法：在测试类上加 @AutoConfigureMockMvc 并直接注入 MockMvc 字段。
+    //   - 选择原因：在 setUp() 中显式调用 .apply(springSecurity()) 可以清晰展示安全过滤链如何接入 MockMvc。
     @Autowired
     private WebApplicationContext context;
 
+    // 每次用例前重新装配的 MockMvc 客户端，所有模拟 HTTP 请求均会真实穿过 Spring Security 7 过滤器链
     private MockMvc mockMvc;
 
-    // 【注解】@MockitoBean（来自 Spring Framework 7 / Spring Boot 4 Test）：为 ResumeModuleApi 注入可控 Mockito 替身。
+    // 【注解】@MockitoBean（来自 Spring Framework 7 / Spring Boot 4 Test）：
+    //   - 实际效果：在测试容器中为 ResumeModuleApi 注册 Mockito 替身 Bean，并自动在每条 @Test 结束后重置打桩与调用计数。
+    //   - 等效写法：替代 Spring Boot 3.4 之前已废弃的 @MockBean。
+    //   - 选择原因：遵循 Spring Boot 4 官方测试标准，把管理后台与持久层模块彻底解耦。
     @MockitoBean
     private ResumeModuleApi resumeModuleApi;
 
-    // 【注解】@MockitoBean（来自 Spring Framework 7 / Spring Boot 4 Test）：为 VisitorModuleApi 注入可控 Mockito 替身。
+    // 【注解】@MockitoBean（来自 Spring Framework 7 / Spring Boot 4 Test）：
+    //   - 实际效果：在测试容器中为 VisitorModuleApi 注册 Mockito 替身 Bean，并在每条用例间自动复位。
+    //   - 等效写法：替代旧版 @MockBean。
+    //   - 选择原因：隔离访客模块数据库依赖，使 PUT 测试 0 Docker 秒级完成。
     @MockitoBean
     private VisitorModuleApi visitorModuleApi;
 
-    // 【注解】@BeforeEach（来自 JUnit 5）：在每条测试方法执行前重建 MockMvc，并显式通过 .apply(springSecurity()) 挂上真实的 Spring Security 7 过滤器链。
+    // 【注解】@BeforeEach（来自 JUnit 5）：
+    //   - 实际效果：在每个 @Test 方法开始前执行一次，重新构造干净的 MockMvc 实例。
+    //   - 等效写法：JUnit 4 的 @Before（本项目全面使用 JUnit 5）。
+    //   - 选择原因：确保每个用例共享相同且未受污染的 MockMvc + Spring Security 过滤器链配置。
     @BeforeEach
     void setUp() {
+        // 基于当前 WebApplicationContext 构建 MockMvc，并挂载真实 Spring Security 7 过滤链（含认证、RBAC、CSRF）
         mockMvc = MockMvcBuilders.webAppContextSetup(context)
                 .apply(springSecurity())
                 .build();
@@ -85,27 +140,30 @@ class AdminVanillaSecurityTest {
     // 【分区】二、登录重定向、匿名静态资源白名单与 RBAC 角色隔离验证
     // =========================================================================
 
-    // 【注解】@Test（来自 JUnit 5）：标记本方法为一条可执行测试用例，验证未登录访问受保护管理首页时会被 302 重定向到自定义登录页。
+    // 【注解】@Test（来自 JUnit 5）：声明本方法为独立测试用例，由 JUnit Jupiter 引擎发现并执行。
     @Test
-    // 【注解】@DisplayName（来自 JUnit 5）：为测试报告与 IDE 测试树指定易读的中文用例标题。
+    // 【注解】@DisplayName（来自 JUnit 5）：在 Gradle 报告与 IDE 测试树中展示易读的中文断言说明。
     @DisplayName("未认证访问 /admin 应被 Spring Security 7 重定向至 /admin/login")
     void shouldRedirectUnauthenticatedToLogin() throws Exception {
+        // 匿名发起 GET /admin，验证被 AdminSecurityConfig 拦截并返回 302 跳转至 /admin/login
         mockMvc.perform(get("/admin"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/admin/login"));
     }
 
-    // 【注解】@Test（来自 JUnit 5）：标记本方法为测试用例，验证登录页及全部 6 个纯原生 CSS/JS 静态资源都在匿名放行白名单中。
+    // 【注解】@Test（来自 JUnit 5）：验证登录页模板及全部 6 个纯原生 CSS/JS 静态资源处于匿名白名单中。
     @Test
-    // 【注解】@DisplayName（来自 JUnit 5）：在测试报告中标明本用例检查登录页和全部纯原生静态资源的匿名 200 可达性。
+    // 【注解】@DisplayName（来自 JUnit 5）：说明本用例检查登录页和三层 CSS + 三个 JS 文件的匿名 200 可达性。
     @DisplayName("登录页与全部纯原生模块化 CSS / ES JS 静态资源应允许匿名访问并返回 200 OK")
     void shouldAllowAnonymousLoginPageAndVanillaStaticResources() throws Exception {
+        // 验证匿名 GET /admin/login 返回 200，且渲染出的 HTML 正确引用了原生样式与 CSRF 脚本
         mockMvc.perform(get("/admin/login"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("后台管理登录")))
                 .andExpect(content().string(containsString("/css/base.css")))
                 .andExpect(content().string(containsString("/js/admin-csrf.js")));
 
+        // 逐一验证 3 份纯原生样式表与 3 份纯原生交互脚本均允许匿名访问（放行规则配置在 AdminSecurityConfig）
         mockMvc.perform(get("/css/base.css")).andExpect(status().isOk());
         mockMvc.perform(get("/css/layout.css")).andExpect(status().isOk());
         mockMvc.perform(get("/css/components.css")).andExpect(status().isOk());
@@ -114,13 +172,17 @@ class AdminVanillaSecurityTest {
         mockMvc.perform(get("/js/visitor-actions.js")).andExpect(status().isOk());
     }
 
-    // 【注解】@Test（来自 JUnit 5）：标记本方法为测试用例，验证持有 ADMIN 角色时可以访问总览页并渲染母版、指标卡、确认弹窗与 CSRF 隐藏域。
+    // 【注解】@Test（来自 JUnit 5）：验证管理员访问总览页可完整组装母版、弹窗与 CSRF 字段。
     @Test
-    // 【注解】@WithMockUser（来自 Spring Security Test）：在本次测试的安全上下文中注入已认证的 ROLE_ADMIN 管理员身份，无需先模拟 POST 登录流程。
+    // 【注解】@WithMockUser（来自 Spring Security Test）：
+    //   - 实际效果：跳过表单登录流程，直接向当前测试线程的 SecurityContext 写入用户名 "admin" 与权限 ROLE_ADMIN。
+    //   - 等效写法：可在 MockMvc 请求上追加 .with(user("admin").roles("ADMIN"))。
+    //   - 选择原因：方法级注解声明直观，适用于整条用例均以管理员身份执行的场景。
     @WithMockUser(username = "admin", roles = "ADMIN")
-    // 【注解】@DisplayName（来自 JUnit 5）：在测试报告中说明本用例验证 ADMIN 角色可正常渲染仪表盘模板组合。
+    // 【注解】@DisplayName（来自 JUnit 5）：说明本用例验证 ADMIN 角色渲染仪表盘全部核心片段。
     @DisplayName("拥有 ADMIN 角色应可访问控制台并渲染纯原生业务域 Thymeleaf 模板组合")
     void shouldAllowAdminAccessToDashboard() throws Exception {
+        // 准备桩数据：个人档案、空列表简历整包与空访客统计
         ProfileDto profile = new ProfileDto(
                 1L, "Eneisyou", "Full-Stack Engineer", "Bio", "Tokyo",
                 "hello@eneisyou.me", "https://github.com/eneisyou/flsp", "assets/models/avatar.glb", true
@@ -131,6 +193,7 @@ class AdminVanillaSecurityTest {
         when(visitorModuleApi.listAllMessages()).thenReturn(List.of());
         when(visitorModuleApi.listProjectStats()).thenReturn(List.of());
 
+        // 访问 GET /admin，确认返回 200 且 HTML 同时包含总览标题、导航品牌、原生 <dialog> ID 与 CSRF 元数据/隐藏域
         mockMvc.perform(get("/admin"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("模块化单体控制台总览")))
@@ -139,13 +202,14 @@ class AdminVanillaSecurityTest {
                 .andExpect(content().string(containsString("name=\"_csrf\"")));
     }
 
-    // 【注解】@Test（来自 JUnit 5）：标记本方法为测试用例，验证普通 USER 角色越权访问后台首页会被 Spring Security 拒绝并返回 403。
+    // 【注解】@Test（来自 JUnit 5）：验证普通 USER 角色访问管理端受 RBAC 拦截返回 403。
     @Test
-    // 【注解】@WithMockUser（来自 Spring Security Test）：模拟仅持有 ROLE_USER 的已登录普通用户，验证基于角色的访问控制（RBAC）。
+    // 【注解】@WithMockUser（来自 Spring Security Test）：注入仅持有 ROLE_USER 的非管理员身份测试越权拦截。
     @WithMockUser(username = "guest", roles = "USER")
-    // 【注解】@DisplayName（来自 JUnit 5）：在测试报告中说明本用例验证普通 USER 角色访问 /admin 返回 403 Forbidden。
+    // 【注解】@DisplayName（来自 JUnit 5）：说明本用例校验 hasRole("ADMIN") 权限隔离规则。
     @DisplayName("普通 USER 角色访问 /admin 应返回 403 Forbidden")
     void shouldForbidNonAdminUser() throws Exception {
+        // 已认证但缺少 ROLE_ADMIN 权限，断言返回 HTTP 403 Forbidden（而非 302 跳转登录页）
         mockMvc.perform(get("/admin"))
                 .andExpect(status().isForbidden());
     }
@@ -154,23 +218,26 @@ class AdminVanillaSecurityTest {
     // 【分区】三、CSRF 防护、PRG 表单提交、原生 fetch() 渐进增强与 Spring 7 @Retryable 验证
     // =========================================================================
 
-    // 【注解】@Test（来自 JUnit 5）：标记本方法为测试用例，同时验证漏传 CSRF 返回 403 以及携带合法 CSRF 提交表单后走 PRG 302 跳转。
+    // 【注解】@Test（来自 JUnit 5）：验证漏传 CSRF 令牌被拦截返回 403，补齐令牌提交合法表单后按 PRG 302 重定向。
     @Test
-    // 【注解】@WithMockUser（来自 Spring Security Test）：注入 ADMIN 管理员身份，使请求通过角色校验后聚焦测试 CSRF 防线与表单创建流程。
+    // 【注解】@WithMockUser（来自 Spring Security Test）：注入 ADMIN 身份聚焦测试 CSRF 校验与创建项目流程。
     @WithMockUser(username = "admin", roles = "ADMIN")
-    // 【注解】@DisplayName（来自 JUnit 5）：在测试报告中清晰说明本用例覆盖 CSRF 拦截与合法表单 PRG 重定向两条断言。
+    // 【注解】@DisplayName（来自 JUnit 5）：标明本用例同时验证 CSRF 防护与 PRG 重定向两条关键安全/交互特性。
     @DisplayName("缺失 CSRF 应拦截返回 403；携带 CSRF 提交合法项目表单应按 PRG 重定向至项目列表")
     void shouldEnforceCsrfAndCreateProjectWithPrgRedirect() throws Exception {
+        // 1. 不带 csrf() 发起 POST /admin/projects，验证被 Spring Security 7 默认 CSRF 过滤器拦截返回 403
         mockMvc.perform(post("/admin/projects")
                         .param("slug", "no-csrf-vanilla")
                         .param("title", "无令牌测试"))
                 .andExpect(status().isForbidden());
 
+        // 桩化同进程 ResumeModuleApi#createProject 返回创建后的项目快照
         when(resumeModuleApi.createProject(any())).thenReturn(
                 new ProjectDto(1L, "vanilla-test-proj", "纯原生后台测试项目", null, "全栈",
                         "摘要", null, null, List.of("Java 25", "Vanilla CSS"), null, null, false, 10)
         );
 
+        // 2. 携带合法 csrf() 与必填字段提交 POST /admin/projects，验证命中 ResumeAdminController#createProject 并 302 跳回 /admin/projects
         mockMvc.perform(post("/admin/projects")
                         .with(csrf())
                         .param("slug", "vanilla-test-proj")
@@ -182,19 +249,21 @@ class AdminVanillaSecurityTest {
                 .andExpect(redirectedUrl("/admin/projects"));
     }
 
-    // 【注解】@Test（来自 JUnit 5）：标记本方法为测试用例，验证原生 fetch() 携带 X-Requested-With: fetch 与 CSRF 令牌审核留言返回 200 JSON。
+    // 【注解】@Test（来自 JUnit 5）：验证原生 fetch() 异步审核分支携带请求头与 CSRF 时返回 200 JSON。
     @Test
-    // 【注解】@WithMockUser（来自 Spring Security Test）：注入 ADMIN 管理员身份以访问受保护的访客审核接口。
+    // 【注解】@WithMockUser（来自 Spring Security Test）：注入 ADMIN 身份以访问访客审核写接口。
     @WithMockUser(username = "admin", roles = "ADMIN")
-    // 【注解】@DisplayName（来自 JUnit 5）：在测试报告中标明本用例验证原生 fetch() 异步审核分支返回 200 JSON 并标记已公开。
+    // 【注解】@DisplayName（来自 JUnit 5）：说明本用例验证 VisitorAdminController#approveMessageFetch 的 JSON 响应契约。
     @DisplayName("原生 fetch() 审核留言（X-Requested-With: fetch + CSRF）应返回 200 JSON 并标记已审核")
     void shouldApproveVisitorViaNativeFetchWithCsrf() throws Exception {
+        // 桩化审核通过后的访客留言返回对象
         VisitorMessageDto approved = new VisitorMessageDto(
                 2L, "李工程师", "TechStudio", "Backend Lead", "lead@techstudio.dev",
                 "GUESTBOOK", "纯原生渐进增强写得很清晰！", true, Instant.now()
         );
         when(visitorModuleApi.approveMessage(2L)).thenReturn(approved);
 
+        // 模拟 static/js/visitor-actions.js 发出携带 CSRF 与 X-Requested-With: fetch 的异步 POST，验证返回标准 ApiResponse JSON
         mockMvc.perform(post("/admin/visitors/2/approve")
                         .with(csrf())
                         .header("X-Requested-With", "fetch"))
@@ -204,28 +273,29 @@ class AdminVanillaSecurityTest {
                 .andExpect(jsonPath("$.data.approved").value(true));
     }
 
-    // 【注解】@Test（来自 JUnit 5）：标记本方法为测试用例，验证 AdminResilienceConfig + AdminGatewayService 上的 Spring 7 原生 @Retryable 生效。
+    // 【注解】@Test（来自 JUnit 5）：验证 AdminResilienceConfig + AdminGatewayService 上的 Spring 7 原生 @Retryable 真实生效。
     @Test
-    // 【注解】@WithMockUser（来自 Spring Security Test）：注入 ADMIN 管理员身份以访问受保护的 /admin/projects 页面。
+    // 【注解】@WithMockUser（来自 Spring Security Test）：注入 ADMIN 身份访问受保护的 /admin/projects 页面。
     @WithMockUser(username = "admin", roles = "ADMIN")
-    // 【注解】@DisplayName（来自 JUnit 5）：在测试报告中说明本用例验证下游首次异常后自动重试并成功渲染项目列表。
+    // 【注解】@DisplayName（来自 JUnit 5）：说明本用例验证同进程简历模块首次抛出瞬时异常后自动重试并成功渲染列表页。
     @DisplayName("Spring 7 原生 @Retryable：下游首次网络抖动后应自动重试并成功渲染项目列表")
     void shouldRetryTransientReadFailureViaSpring7Retryable() throws Exception {
         ProjectDto sample = new ProjectDto(
                 1L, "retry-vanilla-demo", "Vanilla 重试恢复验证项目", null, "云原生",
                 "验证 Spring 7 原生 @Retryable 自动重试", null, null, List.of("Spring 7", "Vanilla JS"), null, null, true, 1
         );
-        // 设定替身行为：第 1 次调用抛出瞬时运行时异常，第 2 次重试调用返回正常数据
+        // 设定 Mockito 连续响应：第 1 次调用抛出瞬时运行时异常，第 2 次重试调用返回正常项目列表
         when(resumeModuleApi.listProjects())
                 .thenThrow(new RuntimeException("Transient read blip"))
                 .thenReturn(List.of(sample));
 
+        // 发起 GET /admin/projects，断言页面经自动重试后成功返回 200 并包含目标项目行 DOM
         mockMvc.perform(get("/admin/projects"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("Vanilla 重试恢复验证项目")))
                 .andExpect(content().string(containsString("id=\"project-row-1\"")));
 
-        // 断言契约接口确实被连续调用了 2 次（1 次首次失败 + 1 次重试成功），证明 @Retryable 代理已真实生效
+        // 校验契约方法精确被调用了 2 次（1 次首次失败 + 1 次重试成功），证明 @EnableResilientMethods 代理确已生效
         verify(resumeModuleApi, times(2)).listProjects();
     }
 
@@ -233,13 +303,14 @@ class AdminVanillaSecurityTest {
     // 【分区】四、访客审核/删除与项目管理表单/档案更新双路径补全验证
     // =========================================================================
 
-    // 【注解】@Test（来自 JUnit 5）：验证访客留言列表页正常渲染、fetch 删除返回 200 JSON 以及无 JS 表单 PRG 回退路径。
+    // 【注解】@Test（来自 JUnit 5）：验证访客留言列表渲染、原生 fetch() 异步删除与无 JS 传统表单 PRG 回退。
     @Test
-    // 【注解】@WithMockUser（来自 Spring Security Test）：注入 ADMIN 身份验证后台访客管理全部路径。
+    // 【注解】@WithMockUser（来自 Spring Security Test）：注入 ADMIN 身份覆盖 VisitorAdminController 全部路由。
     @WithMockUser(username = "admin", roles = "ADMIN")
-    // 【注解】@DisplayName（来自 JUnit 5）：说明本用例覆盖访客列表页渲染、原生 fetch() 删除与传统表单 PRG 回退。
+    // 【注解】@DisplayName（来自 JUnit 5）：标明本用例完整覆盖访客审核页的渲染与双通道写操作。
     @DisplayName("访客管理页应支持列表渲染、原生 fetch() 删除（200 JSON）以及无 JS 表单 PRG 回退")
     void shouldRenderVisitorsAndSupportFetchAndFormFallback() throws Exception {
+        // 构造待审核留言并桩化读/审核/删除契约
         VisitorMessageDto pending = new VisitorMessageDto(
                 5L, "佐藤架构师", "Tokyo Cloud", "Architect", "sato@example.jp",
                 "INTERVIEW", "希望能沟通全栈架构设计。", false, Instant.now()
@@ -248,20 +319,21 @@ class AdminVanillaSecurityTest {
         when(visitorModuleApi.approveMessage(5L)).thenReturn(pending);
         doNothing().when(visitorModuleApi).deleteMessage(5L);
 
+        // 验证 GET /admin/visitors 正确渲染留言行及其 id 与 data-testid 定位钩子
         mockMvc.perform(get("/admin/visitors"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("佐藤架构师")))
                 .andExpect(content().string(containsString("id=\"visitor-row-5\"")))
                 .andExpect(content().string(containsString("data-testid=\"visitor-row\"")));
 
-        // 1. 原生 fetch() 异步删除分支（携带 X-Requested-With: fetch + CSRF）
+        // 1. 验证原生 fetch() 异步删除分支（携带 X-Requested-With: fetch + CSRF）返回 200 JSON
         mockMvc.perform(post("/admin/visitors/5/delete")
                         .with(csrf())
                         .header("X-Requested-With", "fetch"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200));
 
-        // 2. 无 JS 传统表单审核与删除 PRG 回退分支
+        // 2. 验证无 JS 传统表单审核与删除分支（仅携带 CSRF、无 fetch 头）均返回 302 跳转回 /admin/visitors
         mockMvc.perform(post("/admin/visitors/5/approve").with(csrf()))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/admin/visitors"));
@@ -271,13 +343,14 @@ class AdminVanillaSecurityTest {
                 .andExpect(redirectedUrl("/admin/visitors"));
     }
 
-    // 【注解】@Test（来自 JUnit 5）：验证新建项目表单页、fetch/表单双路径删除项目以及个人档案更新 PRG 跳转。
+    // 【注解】@Test（来自 JUnit 5）：验证新建项目表单页、双路径项目删除及个人档案快捷更新的 PRG 跳转。
     @Test
-    // 【注解】@WithMockUser（来自 Spring Security Test）：注入 ADMIN 身份验证项目管理与个人档案表单链路。
+    // 【注解】@WithMockUser（来自 Spring Security Test）：注入 ADMIN 身份覆盖 ResumeAdminController 其余路由。
     @WithMockUser(username = "admin", roles = "ADMIN")
-    // 【注解】@DisplayName（来自 JUnit 5）：说明本用例覆盖新建项目表单页、双路径项目删除与个人档案更新。
+    // 【注解】@DisplayName（来自 JUnit 5）：标明本用例验证新建表单页、fetch/传统表单双删除路径以及个人档案更新。
     @DisplayName("应支持新建项目表单页、原生 fetch()/表单双路径删除项目及个人档案 PRG 更新")
     void shouldRenderNewProjectFormAndDeleteAndUpdateProfile() throws Exception {
+        // 桩化删除项目与更新个人档案的同进程契约调用
         doNothing().when(resumeModuleApi).deleteProject(1L);
         ProfileDto updatedProfile = new ProfileDto(
                 1L, "Eneisyou", "Principal Architect", "Full-Stack Bio", "Tokyo",
@@ -285,20 +358,24 @@ class AdminVanillaSecurityTest {
         );
         when(resumeModuleApi.updateProfile(any())).thenReturn(updatedProfile);
 
+        // 1. 验证新建项目空白表单页返回 200 且包含 Playwright 定位属性 data-testid="project-form"
         mockMvc.perform(get("/admin/projects/new"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("data-testid=\"project-form\"")));
 
+        // 2. 验证原生 fetch() 删除项目返回 200 JSON（ApiResponse code=200）
         mockMvc.perform(post("/admin/projects/1/delete")
                         .with(csrf())
                         .header("X-Requested-With", "fetch"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200));
 
+        // 3. 验证无 JS 普通表单删除项目返回 302 跳转回 /admin/projects
         mockMvc.perform(post("/admin/projects/1/delete").with(csrf()))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/admin/projects"));
 
+        // 4. 验证仪表盘个人档案快捷保存表单校验通过并按 PRG 302 跳转回 /admin
         mockMvc.perform(post("/admin/profile")
                         .with(csrf())
                         .param("fullName", "Eneisyou")

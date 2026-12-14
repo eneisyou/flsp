@@ -1,11 +1,25 @@
 # ==============================================================================
-# 【文件定位】MyBatis 路线模块化单体 Liquibase 全局迁移总清单（sp_app_flsp_mybatis/.../db.changelog-master.yaml）
+# 【文件定位】MyBatis 路线模块化单体 Liquibase 全局迁移总清单
+#   （sp_app_flsp_mybatis/src/main/resources/db/changelog/db.changelog-master.yaml）
 # ------------------------------------------------------------------------------
-# - 【作用与原理】启动时按序预留 `twin` Schema，并加载 `sp_svc_resume_mybatis` 与 `sp_svc_visitor_mybatis`
-#   的双 Schema 建表与种子脚本（与 `sp_app_flsp_jpa` 共享相同 `logicalFilePath` 校验和）。
+# - 所属层级：后端总装数据库迁移编排层（由 sp_app_flsp_mybatis/src/main/resources/application.yaml
+#   的 spring.liquibase.change-log 指定在应用启动时自动执行）。
+# - 【作用与原理】
+#   在共享单一 PostgreSQL 17 实例（或 PUT 阶段 H2 PostgreSQL 兼容内存库）上，按固定顺序执行：
+#   1. 幂等创建 twin 预留 Schema（与 docker/postgres/init-schemas.sql 保持一致）；
+#   2. 加载 sp_svc_resume_mybatis/src/main/resources/db/changelog/resume/db.changelog-resume.yaml
+#      创建 resume Schema 下的全部简历表及 dev 演示种子数据；
+#   3. 加载 sp_svc_visitor_mybatis/src/main/resources/db/changelog/visitor/db.changelog-visitor.yaml
+#      创建 visitor Schema 下的留言、点赞统计、审计日志表及演示种子数据。
+# - 【避坑提醒】
+#   《框架强制》请勿改动下方已投产变更集的 id、author、logicalFilePath 或 sql 正文：
+#   Liquibase 会在 databasechangelog 表中校验 MD5 校验和，且本文件与 sp_app_flsp_jpa 同名文件
+#   共用完全一致的 logicalFilePath 以便两套单体在需要时安全共享同一套表结构规范。
 # ==============================================================================
 databaseChangeLog:
+  # 固定逻辑文件路径，屏蔽物理打包路径差异，保证 databasechangelog 校验和稳定一致
   - logicalFilePath: db/changelog/db.changelog-master.yaml
+  # 变更集 000：为数字分身域预留独立数据库命名空间 twin，践行单库分 Schema 隔离规范
   - changeSet:
       id: 000-ensure-twin-schema
       author: eneisyou
@@ -13,8 +27,11 @@ databaseChangeLog:
       comment: 幂等预留 twin 命名空间（Schema），与 docker/postgres/init-schemas.sql 保持一致
       changes:
         - sql:
+            # 使用 IF NOT EXISTS 保证即使 docker/postgres/init-schemas.sql 已先建过 Schema 也能幂等通过
             sql: CREATE SCHEMA IF NOT EXISTS twin;
+  # 引入 sp_svc_resume_mybatis 提供的简历域迁移清单（创建 resume.t_profile / t_project / t_skill / t_experience）
   - include:
       file: db/changelog/resume/db.changelog-resume.yaml
+  # 引入 sp_svc_visitor_mybatis 提供的访客域迁移清单（创建 visitor.t_visitor_message / t_project_stats / t_visitor_audit_log）
   - include:
       file: db/changelog/visitor/db.changelog-visitor.yaml

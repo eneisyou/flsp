@@ -1,234 +1,307 @@
+// 声明本类所属包路径，位于纯 Spring Data JPA 简历业务模块的 Web 控制器（Controller）包下
 package me.eneisyou.sp_svc_resume_jpa.controller;
 
+// 引入 OpenAPI 3 单接口文档描述注解，用于 Swagger UI 展示接口标题和说明
 import io.swagger.v3.oas.annotations.Operation;
+// 引入 OpenAPI 3 控制器分组标签注解，用于 Swagger UI 归类本组接口
 import io.swagger.v3.oas.annotations.tags.Tag;
+// 引入 Jakarta Bean Validation 级联校验触发注解，配合请求体 DTO 上的约束注解使用
 import jakarta.validation.Valid;
+// 引入 Lombok 必需参数构造器注解，自动为 private final 字段生成构造器供 Spring 依赖注入
 import lombok.RequiredArgsConstructor;
+// 引入公共不可变个人档案 DTO（定义于 ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/dto/ResumeContracts.java）
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ProfileDto;
+// 引入公共不可变项目作品 DTO（定义于 ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/dto/ResumeContracts.java）
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ProjectDto;
+// 引入公共不可变简历聚合统计报表 DTO（定义于 ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/dto/ResumeContracts.java）
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ResumeAnalyticsDto;
+// 引入公共不可变完整简历聚合包 DTO（定义于 ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/dto/ResumeContracts.java）
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ResumeBundleDto;
+// 引入公共不可变技能条目 DTO（定义于 ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/dto/ResumeContracts.java）
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.SkillDto;
+// 引入全局统一 HTTP JSON 响应外层结构（定义于 ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/model/ApiResponse.java）
 import me.eneisyou.ja_lib_common.model.ApiResponse;
+// 引入更新个人档案 HTTP 请求入参 record（同模块 dto/UpsertProfileRequest.java）
 import me.eneisyou.sp_svc_resume_jpa.dto.UpsertProfileRequest;
+// 引入新增/更新项目作品 HTTP 请求入参 record（同模块 dto/UpsertProjectRequest.java）
 import me.eneisyou.sp_svc_resume_jpa.dto.UpsertProjectRequest;
+// 引入新增/更新技能条目 HTTP 请求入参 record（同模块 dto/UpsertSkillRequest.java）
 import me.eneisyou.sp_svc_resume_jpa.dto.UpsertSkillRequest;
+// 引入纯 JPA 简历核心业务服务类（同模块 service/ResumeJpaService.java）
 import me.eneisyou.sp_svc_resume_jpa.service.ResumeJpaService;
+// 引入 Spring MVC HTTP DELETE 路由映射注解
 import org.springframework.web.bind.annotation.DeleteMapping;
+// 引入 Spring MVC HTTP GET 路由映射注解
 import org.springframework.web.bind.annotation.GetMapping;
+// 引入 Spring MVC URL 路径占位符参数绑定注解
 import org.springframework.web.bind.annotation.PathVariable;
+// 引入 Spring MVC HTTP POST 路由映射注解
 import org.springframework.web.bind.annotation.PostMapping;
+// 引入 Spring MVC HTTP PUT 路由映射注解
 import org.springframework.web.bind.annotation.PutMapping;
+// 引入 Spring MVC HTTP 请求体 JSON 反序列化注解
 import org.springframework.web.bind.annotation.RequestBody;
+// 引入 Spring MVC 控制器统一路由前缀注解
 import org.springframework.web.bind.annotation.RequestMapping;
+// 引入 Spring MVC URL 查询参数绑定注解
 import org.springframework.web.bind.annotation.RequestParam;
+// 引入 Spring MVC REST 控制器组合注解
 import org.springframework.web.bind.annotation.RestController;
 
+// 引入 JDK List 集合，承载项目列表与技能列表返回值
 import java.util.List;
 
-/// 【文件定位】纯 Spring Data JPA 版简历业务域 REST 接口控制器（sp_svc_resume_jpa/.../controller/ResumeController.java）
+/// 【文件定位】纯 Spring Data JPA 版简历业务域 REST 控制器（`sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/controller/ResumeController.java`）
 ///
-/// - 所属层级：简历业务域模块（JPA 对照路线，静态装入 `sp_app_flsp_jpa`） -> Web 接口层（Controller）。
+/// - 所属层级：简历业务域模块（JPA 线，静态装入 `sp_app_flsp_jpa`） -> Web 接口（Controller）层。
 /// - 【作用与原理】
-///   遵循「薄控制器（Thin Controller）」原则：本类不写任何数据库读写或业务规则，只做三件事：
-///   1. 将 HTTP 路径参数、查询参数与 JSON 请求体映射成 Java 方法参数；
-///   2. 通过 `@Valid` 触发入参校验；
-///   3. 调用 [ResumeJpaService] 执行业务逻辑，并把结果统一装进 [ApiResponse] 返回 JSON。
+///   严格遵循薄控制器（Thin Controller）分工，不直接操作数据库或编写业务校验逻辑，只负责：
+///   1. 绑定 URL 路径变量、查询参数和 JSON 请求体到 Java 方法参数；
+///   2. 借由 `@Valid` 在进入业务方法前触发参数约束检查；
+///   3. 委托 [ResumeJpaService] 执行业务，并用 [ApiResponse#ok(Object)] 统一包装成功 JSON。
+///   过程中抛出的任何业务异常（400/404/409）、参数校验异常（400）或 Hibernate 乐观锁冲突异常（409），
+///   均由 `sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/web/GlobalExceptionHandler.java` 统一捕获并转为标准错误 JSON。
 /// - 【调用链路】
-///   Flutter 客户端经单体 `sp_app_flsp_jpa`（`/api/v1/resume/**`）-> 本 `ResumeController`
-///   -> [ResumeJpaService]（开启事务、读写托管 Redis 缓存、发布进程内 `ResumeUpdatedLocalEvent`）
-///   -> Spring Data JPA Repository（访问 PostgreSQL `resume` Schema / H2）；
-///   同进程 `sp_svc_twin_*` 与 `sp_svc_admin_*` 则不经过本控制器，而是直接调用 `ResumeJpaService` 实现的 `ResumeModuleApi` 接口；
-///   过程中抛出的任何业务异常或校验异常，都会被 `sp_lib_config` 的 `GlobalExceptionHandler` 自动拦截并转成统一错误 JSON。
+///   1. 外部客户端调用：Flutter 前端 `da_pkg_common/lib/src/client/flsp_api_client.dart` 经单体入口 `sp_app_flsp_jpa` 访问 `/api/v1/resume/**`
+///      -> 本控制器 -> [ResumeJpaService] -> `ResumeCacheManager` + 4 个 JPA Repository -> PostgreSQL `resume` Schema -> [ApiResponse] JSON；
+///   2. 同进程模块调用：`sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/service/TwinKnowledgeService.java` 和
+///      `sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/service/AdminGatewayService.java` 不经过本控制器，
+///      直接通过 `ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/ResumeModuleApi.java` 进程内直调 [ResumeJpaService]。
 /// - 【对比学习】
-///   本类暴露的全部接口路径（`/api/v1/resume/bundle`、`profile`、`projects`、`skills`、`analytics`）、
-///   入参格式和返回 JSON 结构与 `sp_svc_resume_mybatis` 的 `ResumeController` 完全一致，
-///   双云分别部署 `sp-app-flsp-mybatis` 与 `sp-app-flsp-jpa` 时前端完全无感知。
-// 【注解】@RestController（来自 Spring WebMVC）：等价于 `@Controller` + `@ResponseBody`，
-//   表示本类由 Spring 容器托管且所有方法的返回值都会经 Jackson 3 直接序列化为 JSON 响应体，
-//   同时也会被 `sp_lib_config` 中的 `GlobalExceptionHandler` 统一接管异常处理。
+///   本控制器的全部路由、HTTP 动词、请求参数和响应字段，与对照组
+///   `sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/controller/ResumeController.java` 100% 一致，
+///   双云部署 `sp-app-flsp-mybatis`（GCP Cloud Run）与 `sp-app-flsp-jpa`（阿里云 FC 3.0）时前端无需任何兼容判断。
+// 【注解】@RestController（来自 Spring WebMVC）：
+//   1. 作用与效果：组合注解，等价于 `@Controller + @ResponseBody`；注册为控制器 Bean 并把所有方法返回值直接经 Jackson 3 序列化为 JSON 响应体。
+//   2. 等效替代：同时标注 `@Controller` 与 `@ResponseBody`；纯 JSON 接口标准写法为 `@RestController`。
 @RestController
-// 【注解】@RequestMapping("/api/v1/resume")（来自 Spring WebMVC）：为本类下全部接口统一加上版本化路径前缀；
-//   未来若需要做不兼容升级，可以平滑新增 `/api/v2/resume` 而不破坏现有客户端。
+// 【注解】@RequestMapping("/api/v1/resume")（来自 Spring WebMVC）：
+//   1. 作用与效果：为本类全部 13 个端点统一附加版本化根路径 `/api/v1/resume`，后续不兼容升级可平滑扩展 `/api/v2/resume`。
+//   2. 等效替代：在每个方法映射注解中完整写出 `/api/v1/resume/...`；类级别统一配置更清晰且防拼写失误。
 @RequestMapping("/api/v1/resume")
-// 【注解】@RequiredArgsConstructor（来自 Lombok）：在编译期自动为所有 `private final` 字段生成全参构造器；
-//   Spring 发现本类只有这一个构造器时，会自动把容器里的 `ResumeJpaService` 代理 Bean 注入进来，无需再写 `@Autowired`。
+// 【注解】@RequiredArgsConstructor（来自 Lombok）：
+//   1. 作用与效果：编译期自动生成单参构造器 `public ResumeController(ResumeJpaService resumeService)`，Spring 检测到唯一构造器后自动执行构造器注入。
+//   2. 等效替代：手工编写构造器或在字段上写 `@Autowired`（生产代码应优先使用 `final` + 构造器注入保证不可变性）。
 @RequiredArgsConstructor
-// 【注解】@Tag（来自 Springdoc OpenAPI 3）：在 Swagger UI 页面中将本控制器下的全部接口归类到同一个文档分组下。
+// 【注解】@Tag（来自 Swagger / OpenAPI 3）：在 Swagger UI 文档中将本组接口归类并标明底层实现为纯 JPA；不写则默认用类名分组。
 @Tag(name = "Resume API (Pure JPA)", description = "纯 Spring Data JPA 版个人档案、履历时间线、技能栈与精选作品集接口")
 public class ResumeController {
 
-    // 【依赖来源】`ResumeJpaService` 定义在 `sp_svc_resume_jpa/.../service/ResumeJpaService.java`，
-    //   类上标注了 `@Service`，由 `ResumeJpaApplication` 的组件扫描注册为单例 Bean，
-    //   并被 Spring 自动套上 `@Transactional` 与 `@AuditLog` 代理后，经上方 `@RequiredArgsConstructor` 生成的构造器注入本字段。
+    // 简历业务域核心服务（定义于同模块 service/ResumeJpaService.java），
+    // 在生产环境由 `sp_app_flsp_jpa/.../FlspJpaApplication.java`（独立测试由 `ResumeJpaTestApplication.java`）扫描注册，
+    // 被 Spring 套上 `@Transactional` 与 `AuditAspect` 代理后经上方构造器注入本字段
     private final ResumeJpaService resumeService;
 
     // =========================================================================
-    // 【分区】一、首屏聚合查询接口（经由独立 ResumeCacheManager 缓存加速）
+    // 【分区】一、首屏聚合查询接口（经 ResumeCacheManager 声明式缓存加速）
     // =========================================================================
 
-    // 【注解】@GetMapping("/bundle")（来自 Spring WebMVC）：将 HTTP GET 请求映射到 `/api/v1/resume/bundle`，用于只读查询首屏完整简历包。
+    // 【注解】@GetMapping("/bundle")（来自 Spring WebMVC）：映射 `GET /api/v1/resume/bundle` 返回首屏四表聚合数据；
+    //   等效于 `@RequestMapping(path = "/bundle", method = RequestMethod.GET)`；前端调用方为 `da_pkg_common/lib/src/client/flsp_api_client.dart`。
     @GetMapping("/bundle")
-    // 【注解】@Operation（来自 Springdoc OpenAPI 3）：在 Swagger UI 中展示本接口的摘要和缓存说明，方便前后端联调。
+    // 【注解】@Operation（来自 Swagger / OpenAPI 3）：在 Swagger UI 中展示本接口摘要与缓存说明。
     @Operation(summary = "获取完整简历聚合包（纯 JPA）", description = "经 ResumeCacheManager 缓存，一次性返回档案、履历、技能与项目")
     public ApiResponse<ResumeBundleDto> getBundle() {
+        // 委托 Service（内部经 ResumeCacheManager 缓存加速）读取四表数据并包装为 code=200 统一响应
         return ApiResponse.ok(resumeService.getBundle());
     }
 
     // =========================================================================
-    // 【分区】二、个人档案与精选项目作品接口（全套 CRUD + @Version 乐观锁）
+    // 【分区】二、个人档案与精选项目作品接口（全套 CRUD + JPA @Version 乐观锁）
     // =========================================================================
 
-    // 【注解】@GetMapping("/profile")（来自 Spring WebMVC）：将 HTTP GET 请求映射到 `/api/v1/resume/profile`，读取站主个人档案。
+    // 【注解】@GetMapping("/profile")（来自 Spring WebMVC）：映射 `GET /api/v1/resume/profile` 读取个人档案；等效于 `@RequestMapping(path = "/profile", method = RequestMethod.GET)`。
     @GetMapping("/profile")
-    // 【注解】@Operation（来自 Springdoc OpenAPI 3）：在 Swagger 文档中标注本接口的用途。
+    // 【注解】@Operation（来自 Swagger / OpenAPI 3）：标注 Swagger 文档摘要。
     @Operation(summary = "获取个人档案（JPA）")
     public ApiResponse<ProfileDto> getProfile() {
+        // 调用 Service 读取第一条档案（未初始化时抛 404 BusinessException），包装为统一成功信封返回
         return ApiResponse.ok(resumeService.getProfile());
     }
 
-    // 【注解】@PutMapping("/profile")（来自 Spring WebMVC）：将 HTTP PUT 请求映射到 `/api/v1/resume/profile`，符合 REST 全量更新资源的语义。
+    // 【注解】@PutMapping("/profile")（来自 Spring WebMVC）：映射 `PUT /api/v1/resume/profile` 全量覆盖更新个人档案；
+    //   等效于 `@RequestMapping(path = "/profile", method = RequestMethod.PUT)`。
     @PutMapping("/profile")
-    // 【注解】@Operation（来自 Springdoc OpenAPI 3）：在 Swagger 文档中标注本接口用于更新个人档案。
+    // 【注解】@Operation（来自 Swagger / OpenAPI 3）：标注 Swagger 文档摘要。
     @Operation(summary = "更新个人档案（JPA）")
     public ApiResponse<ProfileDto> updateProfile(
-            // 【注解】@Valid（来自 Jakarta Bean Validation）：让 Spring MVC 在进入方法前先校验 `UpsertProfileRequest` 上的全部约束注解，不通过则直接返回 HTTP 400。
-            // 【注解】@RequestBody（来自 Spring WebMVC）：指示 Spring MVC 读取 HTTP 请求体 JSON，并用 Jackson 3 反序列化为 `UpsertProfileRequest` 不可变对象。
+            // 客户端提交的更新个人档案请求对象，类定义见 `sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/dto/UpsertProfileRequest.java`
+            // 【注解】@Valid（来自 Jakarta Bean Validation）：在进入方法体前触发请求对象上所有 `@NotBlank`/`@Size`/`@Email` 约束检查，失败时转 HTTP 400；
+            //   等效替代为 Spring 专属 `@Validated`（无需分组时完全等价）。
+            // 【注解】@RequestBody（来自 Spring WebMVC）：通过 Jackson 3 把 HTTP 请求正文 JSON 反序列化为 Java 25 `record` 实例；等效替代为 `HttpEntity<UpsertProfileRequest>`。
             @Valid @RequestBody UpsertProfileRequest request
     ) {
+        // 委托 Service 落库、清缓存并广播进程内刷新事件，返回更新后的档案 DTO
         return ApiResponse.ok(resumeService.updateProfile(request));
     }
 
-    // 【注解】@GetMapping("/projects")（来自 Spring WebMVC）：将 HTTP GET 请求映射到 `/api/v1/resume/projects`，按排序权重返回全部项目列表。
+    // 【注解】@GetMapping("/projects")（来自 Spring WebMVC）：映射 `GET /api/v1/resume/projects`，按 `displayOrder ASC, id ASC` 返回全部项目列表；
+    //   等效于 `@RequestMapping(path = "/projects", method = RequestMethod.GET)`。
     @GetMapping("/projects")
-    // 【注解】@Operation（来自 Springdoc OpenAPI 3）：在 Swagger 文档中标注本接口用于查询项目作品列表。
+    // 【注解】@Operation（来自 Swagger / OpenAPI 3）：标注 Swagger 文档摘要。
     @Operation(summary = "获取项目作品列表（JPA）")
     public ApiResponse<List<ProjectDto>> listProjects() {
+        // 调用 Service 返回有序项目列表并包装为统一响应
         return ApiResponse.ok(resumeService.listProjects());
     }
 
-    // 【注解】@PostMapping("/projects")（来自 Spring WebMVC）：将 HTTP POST 请求映射到 `/api/v1/resume/projects`，符合 REST 新建资源的语义。
+    // 【注解】@PostMapping("/projects")（来自 Spring WebMVC）：映射 `POST /api/v1/resume/projects` 创建新项目作品；
+    //   等效于 `@RequestMapping(path = "/projects", method = RequestMethod.POST)`。
     @PostMapping("/projects")
-    // 【注解】@Operation（来自 Springdoc OpenAPI 3）：在 Swagger 文档中标注本接口用于新增项目作品。
+    // 【注解】@Operation（来自 Swagger / OpenAPI 3）：标注 Swagger 文档摘要。
     @Operation(summary = "新增项目作品（JPA）")
     public ApiResponse<ProjectDto> createProject(
-            // 【注解】@Valid（来自 Jakarta Bean Validation）：触发 `UpsertProjectRequest` 上的 slug 正则、非空和长度校验。
-            // 【注解】@RequestBody（来自 Spring WebMVC）：把 HTTP JSON 请求体反序列化为 `UpsertProjectRequest` 对象。
+            // 客户端提交的新增项目请求对象，类定义见 `sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/dto/UpsertProjectRequest.java`
+            // 【注解】@Valid：校验 `slug` 正则、`title`/`category`/`summary` 非空及列宽限制；等效于不带分组的 `@Validated`。
+            // 【注解】@RequestBody：将 HTTP 请求体 JSON 反序列化为 `UpsertProjectRequest`。
             @Valid @RequestBody UpsertProjectRequest request
     ) {
+        // 委托 Service 执行 slug 查重、入库返回带自增 ID 的 DTO、清除缓存并发布本地刷新事件
         return ApiResponse.ok(resumeService.createProject(request));
     }
 
-    // 【注解】@PutMapping("/projects/{id}")（来自 Spring WebMVC）：将 HTTP PUT 请求映射到 `/api/v1/resume/projects/{id}`，支持按主键更新并可选校验乐观锁版本号。
+    // 【注解】@PutMapping("/projects/{id}")（来自 Spring WebMVC）：映射 `PUT /api/v1/resume/projects/{id}`，配合可选 `?expectedVersion=` 验证 JPA `@Version` 乐观锁；
+    //   等效于 `@RequestMapping(path = "/projects/{id}", method = RequestMethod.PUT)`。
     @PutMapping("/projects/{id}")
-    // 【注解】@Operation（来自 Springdoc OpenAPI 3）：在 Swagger 文档中说明本接口配合 JPA `@Version` 防并发覆盖，冲突时返回 409。
+    // 【注解】@Operation（来自 Swagger / OpenAPI 3）：说明 `expectedVersion` 可选参数及 409 乐观锁冲突行为。
     @Operation(summary = "更新项目作品（JPA @Version 乐观锁）", description = "可选传入 expectedVersion 校验并发版本，冲突时返回 409")
     public ApiResponse<ProjectDto> updateProject(
-            // 【注解】@PathVariable（来自 Spring WebMVC）：从 URL 路径占位符 `{id}` 提取目标项目主键（依赖根脚本开启的 `-parameters` 编译参数按形参名匹配）。
+            // 待修改项目的主键 ID（对应表列 `resume.t_project.id`，类型为 JDK Long，源自请求路径 `/projects/{id}`）
+            // 【注解】@PathVariable（来自 Spring WebMVC）：提取 URL 占位符 `{id}` 并转换为 `Long`；依赖 `put-tool` 的 `-parameters` 开关按形参名匹配，等效于 `@PathVariable("id")`。
             @PathVariable Long id,
-            // 【注解】@RequestParam(required = false)（来自 Spring WebMVC）：从查询参数 `?expectedVersion=0` 提取期望版本号；允许省略，省略时为 `null`。
+            // 客户端期望匹配的乐观锁版本号（对应表列 `resume.t_project.version`，类型为可空 JDK Long，源自查询参数 `?expectedVersion=0`）
+            // 【注解】@RequestParam(required = false)（来自 Spring WebMVC）：未传该查询参数时注入 `null`；等效替代为 `Optional<Long>` 参数类型。
             @RequestParam(required = false) Long expectedVersion,
-            // 【注解】@Valid（来自 Jakarta Bean Validation）：进入业务层前校验请求体中的项目字段是否合法。
-            // 【注解】@RequestBody（来自 Spring WebMVC）：把 HTTP JSON 请求体反序列化为 `UpsertProjectRequest`。
+            // 客户端提交的项目更新请求对象，类定义见 `sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/dto/UpsertProjectRequest.java`
+            // 【注解】@Valid：更新前执行完整字段合法性校验；等效于不带分组的 `@Validated`。
+            // 【注解】@RequestBody：将 HTTP 请求正文 JSON 反序列化为 `UpsertProjectRequest`。
             @Valid @RequestBody UpsertProjectRequest request
     ) {
+        // 委托 Service 校验版本并调用 saveAndFlush 触发 Hibernate @Version 更新，成功后清缓存并返回最新 DTO
         return ApiResponse.ok(resumeService.updateProject(id, request, expectedVersion));
     }
 
-    // 【注解】@GetMapping("/projects/{slug}")（来自 Spring WebMVC）：将 HTTP GET 请求映射到 `/api/v1/resume/projects/{slug}`，供详情页按唯一标识读取单个项目。
+    // 【注解】@GetMapping("/projects/{slug}")（来自 Spring WebMVC）：映射 `GET /api/v1/resume/projects/{slug}` 按唯一标识读取项目详情；
+    //   等效于 `@RequestMapping(path = "/projects/{slug}", method = RequestMethod.GET)`。
     @GetMapping("/projects/{slug}")
-    // 【注解】@Operation（来自 Springdoc OpenAPI 3）：在 Swagger 文档中标注本接口用于按 `slug` 查询项目详情。
+    // 【注解】@Operation（来自 Swagger / OpenAPI 3）：标注 Swagger 文档摘要。
     @Operation(summary = "按 slug 查询项目详情（JPA）")
     public ApiResponse<ProjectDto> getProjectBySlug(
-            // 【注解】@PathVariable（来自 Spring WebMVC）：从 URL 路径占位符 `{slug}` 提取项目唯一标识字符串。
+            // 项目 URL 唯一标识（对应表列 `resume.t_project.slug`，类型为 JDK String，源自前端详情页请求路径 `/projects/{slug}`）
+            // 【注解】@PathVariable（来自 Spring WebMVC）：提取路径占位符 `{slug}`；等效于 `@PathVariable("slug")`。
             @PathVariable String slug
     ) {
+        // 调用 Service 按 slug 查库（不存在抛 404），包装为统一响应返回
         return ApiResponse.ok(resumeService.getProjectBySlug(slug));
     }
 
-    // 【注解】@DeleteMapping("/projects/{id}")（来自 Spring WebMVC）：将 HTTP DELETE 请求映射到 `/api/v1/resume/projects/{id}`，按主键删除项目。
+    // 【注解】@DeleteMapping("/projects/{id}")（来自 Spring WebMVC）：映射 `DELETE /api/v1/resume/projects/{id}` 按主键删除项目；
+    //   等效于 `@RequestMapping(path = "/projects/{id}", method = RequestMethod.DELETE)`。
     @DeleteMapping("/projects/{id}")
-    // 【注解】@Operation（来自 Springdoc OpenAPI 3）：在 Swagger 文档中标注本接口用于按主键删除项目作品。
+    // 【注解】@Operation（来自 Swagger / OpenAPI 3）：标注 Swagger 文档摘要。
     @Operation(summary = "按 ID 删除项目作品（JPA）")
     public ApiResponse<Void> deleteProject(
-            // 【注解】@PathVariable（来自 Spring WebMVC）：从 URL 路径占位符 `{id}` 提取待删除项目的主键。
+            // 待删除项目的主键 ID（对应表列 `resume.t_project.id`，类型为 JDK Long，源自请求路径 `/projects/{id}`）
+            // 【注解】@PathVariable（来自 Spring WebMVC）：提取路径占位符 `{id}` 并转为 `Long`；等效于 `@PathVariable("id")`。
             @PathVariable Long id
     ) {
+        // 委托 Service 检查存在性后删除数据库记录、清除缓存并广播刷新事件
         resumeService.deleteProject(id);
+        // 返回无载荷的 code=200 统一成功信封
         return ApiResponse.ok(null);
     }
 
     // =========================================================================
-    // 【分区】三、技能矩阵与聚合统计报表接口（纯 JPA + JPQL 动态查询与 GROUP BY）
+    // 【分区】三、技能列表增删改查与 JPQL GROUP BY 聚合统计报表接口
     // =========================================================================
 
-    // 【注解】@GetMapping("/skills")（来自 Spring WebMVC）：将 HTTP GET 请求映射到 `/api/v1/resume/skills`，支持按分类和最低熟练度组合筛选。
+    // 【注解】@GetMapping("/skills")（来自 Spring WebMVC）：映射 `GET /api/v1/resume/skills`，执行 JPQL 可选多条件过滤；
+    //   等效于 `@RequestMapping(path = "/skills", method = RequestMethod.GET)`。
     @GetMapping("/skills")
-    // 【注解】@Operation（来自 Springdoc OpenAPI 3）：在 Swagger 文档中说明本接口由 JPQL 实现可选多条件过滤。
+    // 【注解】@Operation（来自 Swagger / OpenAPI 3）：说明支持可选分类与最低熟练度组合筛选。
     @Operation(summary = "按条件动态查询技能列表（JPA JPQL）", description = "支持可选 category 与 minProficiency 动态条件过滤")
     public ApiResponse<List<SkillDto>> listSkills(
-            // 【注解】@RequestParam(required = false)（来自 Spring WebMVC）：提取可选查询参数 `?category=...`，前端不传时为 `null`。
+            // 可选技能分类筛选条件（对应表列 `resume.t_skill.category`，类型为可空 JDK String，源自查询参数 `?category=...`）
+            // 【注解】@RequestParam(required = false)（来自 Spring WebMVC）：未传时注入 `null`，由 `SkillRepository#searchByCondition` 放行全部分类。
             @RequestParam(required = false) String category,
-            // 【注解】@RequestParam(required = false)（来自 Spring WebMVC）：提取可选查询参数 `?minProficiency=...`，使用包装类 `Integer` 以便未传时接收 `null`。
+            // 可选最低熟练度下限（对应表列 `resume.t_skill.proficiency`，类型为可空 JDK Integer，源自查询参数 `?minProficiency=...`）
+            // 【注解】@RequestParam(required = false)（来自 Spring WebMVC）：使用包装类 `Integer` 允许缺省传 `null` 跳过下限过滤。
             @RequestParam(required = false) Integer minProficiency
     ) {
+        // 委托 Service 归一化参数并执行 JPQL 动态查询，包装为统一响应返回
         return ApiResponse.ok(resumeService.listSkills(category, minProficiency));
     }
 
-    // 【注解】@GetMapping("/skills/{id}")（来自 Spring WebMVC）：将 HTTP GET 请求映射到 `/api/v1/resume/skills/{id}`，按主键查询单个技能。
+    // 【注解】@GetMapping("/skills/{id}")（来自 Spring WebMVC）：映射 `GET /api/v1/resume/skills/{id}` 按主键读取单条技能；
+    //   等效于 `@RequestMapping(path = "/skills/{id}", method = RequestMethod.GET)`。
     @GetMapping("/skills/{id}")
-    // 【注解】@Operation（来自 Springdoc OpenAPI 3）：在 Swagger 文档中标注本接口用于按主键查询单个技能条目。
+    // 【注解】@Operation（来自 Swagger / OpenAPI 3）：标注 Swagger 文档摘要。
     @Operation(summary = "按 ID 查询单个技能（JPA）")
     public ApiResponse<SkillDto> getSkillById(
-            // 【注解】@PathVariable（来自 Spring WebMVC）：从路径占位符 `{id}` 提取技能主键。
+            // 待查询技能的主键 ID（对应表列 `resume.t_skill.id`，类型为 JDK Long，源自请求路径 `/skills/{id}`）
+            // 【注解】@PathVariable（来自 Spring WebMVC）：提取路径占位符 `{id}` 并转为 `Long`；等效于 `@PathVariable("id")`。
             @PathVariable Long id
     ) {
+        // 委托 Service 按主键读取技能（不存在抛 404），返回统一响应
         return ApiResponse.ok(resumeService.getSkillById(id));
     }
 
-    // 【注解】@PostMapping("/skills")（来自 Spring WebMVC）：将 HTTP POST 请求映射到 `/api/v1/resume/skills`，新增一条技能记录。
+    // 【注解】@PostMapping("/skills")（来自 Spring WebMVC）：映射 `POST /api/v1/resume/skills` 新增技能条目；
+    //   等效于 `@RequestMapping(path = "/skills", method = RequestMethod.POST)`。
     @PostMapping("/skills")
-    // 【注解】@Operation（来自 Springdoc OpenAPI 3）：在 Swagger 文档中标注本接口用于新增技能条目。
+    // 【注解】@Operation（来自 Swagger / OpenAPI 3）：标注 Swagger 文档摘要。
     @Operation(summary = "新增技能条目（JPA）")
     public ApiResponse<SkillDto> createSkill(
-            // 【注解】@Valid（来自 Jakarta Bean Validation）：触发 `UpsertSkillRequest` 的分类、名称非空和熟练度 0~100 校验。
-            // 【注解】@RequestBody（来自 Spring WebMVC）：把 HTTP JSON 请求体反序列化为 `UpsertSkillRequest`。
+            // 客户端提交的新增技能请求对象，类定义见 `sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/dto/UpsertSkillRequest.java`
+            // 【注解】@Valid：触发分类/名称非空、列宽与熟练度 0~100 校验；等效于不带分组的 `@Validated`。
+            // 【注解】@RequestBody：将 HTTP 请求体 JSON 反序列化为 `UpsertSkillRequest`。
             @Valid @RequestBody UpsertSkillRequest request
     ) {
+        // 委托 Service 保存新技能、清除缓存并广播刷新事件，返回新建的技能 DTO
         return ApiResponse.ok(resumeService.createSkill(request));
     }
 
-    // 【注解】@PutMapping("/skills/{id}")（来自 Spring WebMVC）：将 HTTP PUT 请求映射到 `/api/v1/resume/skills/{id}`，按主键更新技能条目。
+    // 【注解】@PutMapping("/skills/{id}")（来自 Spring WebMVC）：映射 `PUT /api/v1/resume/skills/{id}` 按主键更新技能条目；
+    //   等效于 `@RequestMapping(path = "/skills/{id}", method = RequestMethod.PUT)`。
     @PutMapping("/skills/{id}")
-    // 【注解】@Operation（来自 Springdoc OpenAPI 3）：在 Swagger 文档中标注本接口用于更新技能条目。
+    // 【注解】@Operation（来自 Swagger / OpenAPI 3）：标注 Swagger 文档摘要。
     @Operation(summary = "更新技能条目（JPA）")
     public ApiResponse<SkillDto> updateSkill(
-            // 【注解】@PathVariable（来自 Spring WebMVC）：从路径占位符 `{id}` 提取待更新技能的主键。
+            // 待更新技能的主键 ID（对应表列 `resume.t_skill.id`，类型为 JDK Long，源自请求路径 `/skills/{id}`）
+            // 【注解】@PathVariable（来自 Spring WebMVC）：提取路径变量 `{id}` 并转为 `Long`；等效于 `@PathVariable("id")`。
             @PathVariable Long id,
-            // 【注解】@Valid（来自 Jakarta Bean Validation）：调用 Service 前校验熟练度范围、非空文本和字段长度。
-            // 【注解】@RequestBody（来自 Spring WebMVC）：把 HTTP JSON 请求体反序列化为 `UpsertSkillRequest`。
+            // 客户端提交的技能更新请求对象，类定义见 `sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/dto/UpsertSkillRequest.java`
+            // 【注解】@Valid：触发完整字段校验；等效于不带分组的 `@Validated`。
+            // 【注解】@RequestBody：将 HTTP 请求体 JSON 反序列化为 `UpsertSkillRequest`。
             @Valid @RequestBody UpsertSkillRequest request
     ) {
+        // 委托 Service 查出受管实体并更新保存、清除缓存并广播刷新事件，返回更新后的技能 DTO
         return ApiResponse.ok(resumeService.updateSkill(id, request));
     }
 
-    // 【注解】@DeleteMapping("/skills/{id}")（来自 Spring WebMVC）：将 HTTP DELETE 请求映射到 `/api/v1/resume/skills/{id}`，按主键删除技能条目。
+    // 【注解】@DeleteMapping("/skills/{id}")（来自 Spring WebMVC）：映射 `DELETE /api/v1/resume/skills/{id}` 按主键删除技能条目；
+    //   等效于 `@RequestMapping(path = "/skills/{id}", method = RequestMethod.DELETE)`。
     @DeleteMapping("/skills/{id}")
-    // 【注解】@Operation（来自 Springdoc OpenAPI 3）：在 Swagger 文档中标注本接口用于删除技能条目。
+    // 【注解】@Operation（来自 Swagger / OpenAPI 3）：标注 Swagger 文档摘要。
     @Operation(summary = "按 ID 删除技能条目（JPA）")
     public ApiResponse<Void> deleteSkill(
-            // 【注解】@PathVariable（来自 Spring WebMVC）：从路径占位符 `{id}` 提取待删除技能的主键。
+            // 待删除技能的主键 ID（对应表列 `resume.t_skill.id`，类型为 JDK Long，源自请求路径 `/skills/{id}`）
+            // 【注解】@PathVariable（来自 Spring WebMVC）：提取路径变量 `{id}` 并转为 `Long`；等效于 `@PathVariable("id")`。
             @PathVariable Long id
     ) {
+        // 委托 Service 校验存在性后删除记录、清除缓存并发布刷新事件
         resumeService.deleteSkill(id);
+        // 返回无载荷的 code=200 统一成功信封
         return ApiResponse.ok(null);
     }
 
-    // 【注解】@GetMapping("/analytics")（来自 Spring WebMVC）：将 HTTP GET 请求映射到 `/api/v1/resume/analytics`，返回技能分类聚合与项目计数报表。
+    // 【注解】@GetMapping("/analytics")（来自 Spring WebMVC）：映射 `GET /api/v1/resume/analytics` 返回 JPQL `GROUP BY` 统计报表；
+    //   等效于 `@RequestMapping(path = "/analytics", method = RequestMethod.GET)`。
     @GetMapping("/analytics")
-    // 【注解】@Operation（来自 Springdoc OpenAPI 3）：在 Swagger 文档中说明本接口通过 JPQL `GROUP BY` 统计技能分类指标与项目数量。
+    // 【注解】@Operation（来自 Swagger / OpenAPI 3）：说明通过 JPQL `GROUP BY` 与接口投影统计技能和项目指标。
     @Operation(summary = "获取简历技能分类聚合与项目统计（纯 JPA JPQL GROUP BY）")
     public ApiResponse<ResumeAnalyticsDto> getAnalytics() {
+        // 委托 Service 聚合技能总数、分类统计与项目计数，包装为统一响应返回
         return ApiResponse.ok(resumeService.getAnalytics());
     }
 }

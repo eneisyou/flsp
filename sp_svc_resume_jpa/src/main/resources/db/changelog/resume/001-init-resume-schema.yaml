@@ -1,85 +1,151 @@
 # ==============================================================================
-# 【文件定位】Liquibase 变更集 001：初始化 resume.t_* 四张核心业务表与索引
+# 【文件定位】Liquibase 变更集 001：初始化 resume Schema 四张核心业务表与索引
+#            （sp_svc_resume_jpa/src/main/resources/db/changelog/resume/001-init-resume-schema.yaml）
 # ------------------------------------------------------------------------------
-# - 所属层级：简历业务模块 -> 数据库版本迁移脚本层。
+# - 所属层级：后端简历业务模块（JPA 线）-> 数据库结构迁移脚本层。
 # - 【作用与原理】
-#   所有建表、索引与前置守卫均显式声明 `schemaName: resume`，使模块化单体 `sp_app_flsp`
-#   在单个 PostgreSQL 数据源连接池下依然严格保持业务域 Schema 逻辑隔离。
+#   一次性定义简历业务域的全部 4 张核心物理表（`resume.t_profile`、`resume.t_experience`、
+#   `resume.t_skill`、`resume.t_project`）与项目排序索引 `idx_project_display_order`，
+#   并配套幂等 `preConditions` 守卫和逆向 `rollback` 回滚脚本。
+#   每张表均显式指定 `schemaName: resume`，使总装单体 `sp_app_flsp_jpa` 在单一 PostgreSQL 连接池下
+#   与其他业务域（`visitor`、`twin`）保持严格 Schema 逻辑隔离，同时满足真实库启动时 Hibernate
+#   `spring.jpa.hibernate.ddl-auto: validate` 的逐列严格核对。
+# - 【上下游引用】
+#   - 被引入自：`sp_svc_resume_jpa/src/main/resources/db/changelog/resume/db.changelog-resume.yaml`；
+#   - 列宽对齐：与 `dto/UpsertProfileRequest.java`、`dto/UpsertProjectRequest.java`、`dto/UpsertSkillRequest.java`
+#     上的 `@Size(max = ...)` 一一对应；
+#   - 实体映射：对应 `entity/` 下 4 个 `@Entity` 类与 `repository/` 下 4 个 `JpaRepository` 接口。
 # ==============================================================================
+
+# Liquibase YAML 根节点
 databaseChangeLog:
+  # 固定逻辑文件路径，保证与 MyBatis 对照组保持同一迁移历史标识
   - logicalFilePath: db/changelog/resume/001-init-resume-schema.yaml
+  # 变更集 001：创建简历域四张主表与项目排序索引
   - changeSet:
+      # 变更集唯一标识
       id: 001-create-resume-tables
+      # 变更集作者标识
       author: eneisyou
+      # 变更集级别逻辑文件路径
       logicalFilePath: db/changelog/resume/001-init-resume-schema.yaml
+      # 变更集业务说明
       comment: 初始化 resume Schema 下的个人档案、经历时间线、技能栈与精选项目表
+      # 前置守卫条件：避免在已手动建表的环境中重复建表失败
       preConditions:
+        # 若表已存在则直接记为已执行（MARK_RAN）而非报错中止启动
         - onFail: MARK_RAN
         - not:
             tableExists:
               schemaName: resume
               tableName: t_profile
+      # 正向建表与建索引动作列表
       changes:
+        # 1. 创建个人档案表 resume.t_profile（映射 entity/ProfileEntity.java 与 repository/ProfileRepository.java）
         - createTable:
             schemaName: resume
             tableName: t_profile
             columns:
+              # 自增主键，对应 ProfileEntity.id（@GeneratedValue(strategy = GenerationType.IDENTITY)）
               - column: { name: id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              # 站主姓名，非空，最大 64 字符（对齐 UpsertProfileRequest.fullName）
               - column: { name: full_name, type: VARCHAR(64), constraints: { nullable: false } }
+              # 职业定位标题，非空，最大 200 字符（对齐 UpsertProfileRequest.headline）
               - column: { name: headline, type: VARCHAR(200), constraints: { nullable: false } }
+              # 个人简介长文本，非空（对应 ProfileEntity.bio columnDefinition="TEXT"）
               - column: { name: bio, type: TEXT, constraints: { nullable: false } }
+              # 所在城市与办公模式，可空，最大 80 字符
               - column: { name: location, type: VARCHAR(80) }
+              # 公开联系邮箱，可空，最大 120 字符
               - column: { name: email, type: VARCHAR(120) }
+              # GitHub 主页地址，可空，最大 255 字符
               - column: { name: github_url, type: VARCHAR(255) }
+              # 前端 3D 舞台人物模型路径，可空，最大 255 字符
               - column: { name: avatar_model_url, type: VARCHAR(255) }
+              # 是否开放求职开关，非空，默认 true
               - column: { name: open_to_work, type: BOOLEAN, defaultValueBoolean: true, constraints: { nullable: false } }
+              # 最近修改 UTC 时间戳，默认数据库当前时间
               - column: { name: updated_at, type: TIMESTAMP, defaultValueComputed: CURRENT_TIMESTAMP }
+        # 2. 创建履历时间线表 resume.t_experience（映射 entity/ExperienceEntity.java 与 repository/ExperienceRepository.java）
         - createTable:
             schemaName: resume
             tableName: t_experience
             columns:
+              # 自增主键，对应 ExperienceEntity.id
               - column: { name: id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              # 履历时间段文本，非空，最大 40 字符
               - column: { name: period, type: VARCHAR(40), constraints: { nullable: false } }
+              # 院校、公司或团队名称，非空，最大 120 字符
               - column: { name: organization, type: VARCHAR(120), constraints: { nullable: false } }
+              # 岗位或专业方向，非空，最大 120 字符
               - column: { name: role, type: VARCHAR(120), constraints: { nullable: false } }
+              # 前端时间线节点图标标识，可空，最大 64 字符
               - column: { name: icon, type: VARCHAR(64) }
+              # 以竖线 `|` 拼接的多条经历亮点文本，由 ResumeJpaService#toExperienceDto 拆为列表
               - column: { name: highlights_csv, type: TEXT }
+              # 前端 3D 舞台特写镜头预设名，默认 "orbit_left"，最大 40 字符
               - column: { name: camera_preset, type: VARCHAR(40), defaultValue: "orbit_left" }
+              # 展示排序权重（升序排列，默认 0），非空
               - column: { name: display_order, type: INT, defaultValueNumeric: 0, constraints: { nullable: false } }
+        # 3. 创建技能条目表 resume.t_skill（映射 entity/SkillEntity.java 与 repository/SkillRepository.java）
         - createTable:
             schemaName: resume
             tableName: t_skill
             columns:
+              # 自增主键，对应 SkillEntity.id
               - column: { name: id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              # 技能所属分类，非空，最大 60 字符（兼作 JPQL GROUP BY 分组列）
               - column: { name: category, type: VARCHAR(60), constraints: { nullable: false } }
+              # 具体技能名称，非空，最大 80 字符
               - column: { name: name, type: VARCHAR(80), constraints: { nullable: false } }
+              # 熟练度百分比（0~100），非空，默认 85
               - column: { name: proficiency, type: INT, defaultValueNumeric: 85, constraints: { nullable: false } }
+              # 技能要点简介，可空，最大 255 字符
               - column: { name: summary, type: VARCHAR(255) }
+              # 展示排序权重（升序排列，默认 0），非空
               - column: { name: display_order, type: INT, defaultValueNumeric: 0, constraints: { nullable: false } }
+        # 4. 创建精选项目作品表 resume.t_project（映射 entity/ProjectEntity.java 与 repository/ProjectRepository.java）
+        # 注意：乐观锁 version 列由后续增量变更集 003-add-project-version-column.yaml 追加
         - createTable:
             schemaName: resume
             tableName: t_project
             columns:
+              # 自增主键，对应 ProjectEntity.id
               - column: { name: id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              # URL 唯一路径标识，非空且唯一约束，最大 80 字符
               - column: { name: slug, type: VARCHAR(80), constraints: { nullable: false, unique: true } }
+              # 项目主标题，非空，最大 120 字符
               - column: { name: title, type: VARCHAR(120), constraints: { nullable: false } }
+              # 项目副标题，可空，最大 180 字符
               - column: { name: subtitle, type: VARCHAR(180) }
+              # 项目技术分类，非空，最大 60 字符
               - column: { name: category, type: VARCHAR(60), constraints: { nullable: false } }
+              # 卡片摘要简介，非空，最大 400 字符
               - column: { name: summary, type: VARCHAR(400), constraints: { nullable: false } }
+              # 详情页长正文，可空
               - column: { name: content, type: TEXT }
+              # 封面图片链接，可空，最大 255 字符
               - column: { name: cover_url, type: VARCHAR(255) }
+              # 以英文逗号 `,` 拼接的技术栈标签字符串，最大 400 字符
               - column: { name: tech_stack_csv, type: VARCHAR(400) }
+              # 开源代码仓库链接，可空，最大 255 字符
               - column: { name: repo_url, type: VARCHAR(255) }
+              # 在线演示链接，可空，最大 255 字符
               - column: { name: demo_url, type: VARCHAR(255) }
+              # 是否精选高亮作品，非空，默认 false
               - column: { name: highlight, type: BOOLEAN, defaultValueBoolean: false, constraints: { nullable: false } }
+              # 排序权重（升序排列，默认 0），非空
               - column: { name: display_order, type: INT, defaultValueNumeric: 0, constraints: { nullable: false } }
+              # 项目首次创建 UTC 时间戳，默认数据库当前时间
               - column: { name: created_at, type: TIMESTAMP, defaultValueComputed: CURRENT_TIMESTAMP }
+        # 5. 为 t_project.display_order 建立普通 B-Tree 索引，加速 ProjectRepository#findAllByOrderByDisplayOrderAscIdAsc
         - createIndex:
             schemaName: resume
             indexName: idx_project_display_order
             tableName: t_project
             columns:
               - column: { name: display_order }
+      # 逆向回滚动作（按建表逆序删表）
       rollback:
         - dropTable: { schemaName: resume, tableName: t_project }
         - dropTable: { schemaName: resume, tableName: t_skill }

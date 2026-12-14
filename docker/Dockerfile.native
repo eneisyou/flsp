@@ -1,30 +1,40 @@
 # ==============================================================================
-# 【文件定位】双模块化单体可选 GraalVM 原生容器镜像构建脚本（docker/Dockerfile.native）
+# 【文件定位】双模块化单体可选 GraalVM 原生可执行镜像构建脚本（docker/Dockerfile.native）
 # ------------------------------------------------------------------------------
-# - 所属层级：仓库根目录 -> 可选高级容器构建方案（GraalVM Native Image + Distroless）。
+# - 所属层级：仓库 docker/ 目录 -> 可选高级容器构建方案（GraalVM Native Image AOT 编译 + Google Distroless）。
 # - 【作用与原理】
-#   针对指定的静态总装模块（`sp_app_flsp_mybatis` 或 `sp_app_flsp_jpa`）执行 Spring AOT + GraalVM
-#   `nativeCompile`，再将原生机器码可执行文件拷贝进 Google Distroless 极简非 root 容器。
-# - 【调用链路】手动按需构建示例：
-#   docker build -f docker/Dockerfile.native --build-arg APP_MODULE=sp_app_flsp_mybatis \
-#     -t ghcr.io/eneisyou/sp-app-flsp-mybatis:native .
+#   针对指定的静态总装模块（sp_app_flsp_mybatis 或 sp_app_flsp_jpa），在构建阶段通过 Spring AOT 与 GraalVM
+#   nativeCompile 将 Java 字节码提前编译为 Linux x86_64/arm64 原生机器码二进制文件，再拷贝到极简无 Shell 的
+#   Google Distroless 非 root 镜像中运行，实现数十毫秒级冷启动与极低内存占用。
+# - 【多对多关联文件】
+#   * 默认精简 JVM 25 构建方案：docker/Dockerfile.jvm 与 gradle/build-logic/src/main/kotlin/me.eneisyou.sit-build.gradle.kts
+#   * GraalVM 运行时资源白名单：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/aot/SpLibConfigRuntimeHints.java
+#   * 支持本脚本构建的目标模块：sp_app_flsp_mybatis/build.gradle.kts、sp_app_flsp_jpa/build.gradle.kts
+#   * CI 按需触发原生模式：.github/workflows/sit.yaml（workflow_dispatch 传入 image_mode=native）
+# - 【手动按需构建示例】
+#   docker build -f docker/Dockerfile.native --build-arg APP_MODULE=sp_app_flsp_mybatis -t sp-app-flsp-mybatis:native .
 # ==============================================================================
 
 # ------------------------------------------------------------------------------
-# 【分区】阶段 1（builder）：GraalVM JDK 25 原生编译阶段
+# 【分区】阶段 1（builder）：基于 GraalVM 25 执行 AOT 与原生机器码编译
 # ------------------------------------------------------------------------------
+# 作用：选用官方 GraalVM Community Edition 25（内置 native-image 编译器与 gcc/musl/glibc 工具链）作为编译阶段镜像。
 FROM ghcr.io/graalvm/native-image-community:25 AS builder
 
-# 【作用与原理】指定要原生编译的静态总装模块：`sp_app_flsp_mybatis` 或 `sp_app_flsp_jpa`
+# 作用：声明要编译的静态单体总装模块名，默认 sp_app_flsp_mybatis（可传 --build-arg APP_MODULE=sp_app_flsp_jpa）。
 ARG APP_MODULE=sp_app_flsp_mybatis
 
+# 作用：切换构建工作目录到 /workspace。
 WORKDIR /workspace
 
-# `COPY gradle ./gradle` 同时包含 `gradle/libs.versions.toml` 与 `gradle/build-logic/`
+# 作用：先复制构建框架与公共配置，利用 Docker 分层缓存减少重复复制开销。
 COPY gradlew settings.gradle.kts build.gradle.kts gradle.properties lombok.config ./
+# 复制 gradle/ 整个目录，包含 gradle/wrapper/、gradle/libs.versions.toml 与 gradle/build-logic/ 5 个约定插件
 COPY gradle ./gradle
+# 复制 SpotBugs 过滤清单 config/spotbugs/exclude.xml
 COPY config ./config
 
+# 作用：复制全部 12 个后端子模块（满足 settings.gradle.kts 中 include(...) 的全部目录检查）。
 COPY ja_lib_common ./ja_lib_common
 COPY sp_lib_config ./sp_lib_config
 COPY sp_svc_resume_jpa ./sp_svc_resume_jpa
@@ -38,22 +48,34 @@ COPY sp_svc_admin_vanilla ./sp_svc_admin_vanilla
 COPY sp_app_flsp_mybatis ./sp_app_flsp_mybatis
 COPY sp_app_flsp_jpa ./sp_app_flsp_jpa
 
+# 作用：在构建阶段执行 Spring AOT 处理与 GraalVM nativeCompile：
+#   1. chmod +x ./gradlew：确保构建脚本具备执行权限；
+#   2. ./gradlew :${APP_MODULE}:nativeCompile -x test --no-daemon：触发 org.graalvm.buildtools.native 插件（由 me.eneisyou.sit-build.gradle.kts 启用）
+#      生成无需 JVM 即可直接运行的原生二进制文件（默认路径为 ${APP_MODULE}/build/native/nativeCompile/${APP_MODULE}）；
+#   3. 复制到统一路径 /workspace/app-native，便于第二阶段直接按固定文件名拷贝。
 RUN chmod +x ./gradlew \
     && ./gradlew :${APP_MODULE}:nativeCompile -x test --no-daemon \
     && cp ${APP_MODULE}/build/native/nativeCompile/${APP_MODULE} /workspace/app-native
 
 # ------------------------------------------------------------------------------
-# 【分区】阶段 2（runtime）：Google Distroless 极简非 root 运行时
+# 【分区】阶段 2（runtime）：Google Distroless 极简非 root 生产运行时
 # ------------------------------------------------------------------------------
+# 作用：换用 Google 官方 Distroless Debian 12 nonroot 基础镜像（只含 glibc、libssl 与 CA 证书，不含包管理器、Shell 和 JDK，镜像体积最小）。
 FROM gcr.io/distroless/base-debian12:nonroot
 
+# 作用：指定运行时工作目录为 /app。
 WORKDIR /app
 
+# 作用：从第一阶段只拷贝编译好的单个原生二进制可执行文件，彻底丢弃 GraalVM、Gradle 与全部源码。
 COPY --from=builder /workspace/app-native /app/app-native
 
+# 作用：显式锁定以 Distroless 内置非 root 用户（UID/GID = 65532）运行进程，满足云原生安全基线。
 USER nonroot:nonroot
 
+# 作用：声明默认监听端口环境变量 PORT=8080（被双单体 application.yaml 的 server.port: ${PORT:8080} 读取，上线时由云平台覆盖）。
 ENV PORT=8080
+# 作用：声明容器预期暴露端口 8080。
 EXPOSE 8080
 
+# 作用：以 exec 数组形式直接启动原生二进制文件（PID 1 直接接收 SIGTERM 实现优雅停机；无需启动 java 虚拟机）。
 ENTRYPOINT ["/app/app-native"]

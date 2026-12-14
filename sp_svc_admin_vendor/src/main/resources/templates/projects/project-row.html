@@ -1,19 +1,22 @@
 <!--/*
   ==============================================================================
-  【文件定位】单个作品集项目表格行碎片（templates/projects/project-row.html）
+  【文件定位】单个作品集项目表格行碎片（sp_svc_admin_vendor/src/main/resources/templates/projects/project-row.html）
   ------------------------------------------------------------------------------
   - 所属层级：前端 Thymeleaf 业务组件模板层（projects/）。
   - 【作用与原理】
-    定义可复用的单行项目碎片 th:fragment="row(project)"，并组合两层交互能力：
-    1. Alpine.js（x-data="{ confirming: false }"）负责点击「删除」后原地展开「确认删除 / 取消」的纯前端二次确认；
-    2. HTMX（hx-post + hx-target="closest tr" + hx-swap="outerHTML swap:200ms"）负责无刷新提交删除并平滑移除当前行。
-  - 【调用链路】
-    1. templates/projects/list.html 通过 th:replace="~{projects/project-row :: row(${p})}" 渲染每一行；
-    2. 点击「确认删除」时，static/js/admin-htmx-csrf.js 写入 CSRF 请求头，HTMX 携带 HX-Request: true 发 POST 给
-       ResumeAdminController#deleteProjectHtmx；收到 200 空体后移除整行；若 JS 不可用则自动退化为传统 POST + PRG。
+    封装单条作品记录的表格行碎片 th:fragment="row(project)"，并组合两层渐进增强交互：
+    1. Alpine.js（x-data="{ confirming: false }"）负责行内点击「删除」展开「确认删除 / 取消」二次确认，取代阻塞式 window.confirm；
+    2. HTMX（hx-post + hx-target="closest tr" + hx-swap="outerHTML swap:200ms"）负责无刷新提交删除，
+       由 static/js/admin-htmx-csrf.js 自动写入 CSRF 请求头，命中 ResumeAdminController#deleteProjectHtmx 返回 200 空体后淡出移除该行；
+       若浏览器禁用 JS，则表单按 th:action 走传统 POST 落入 ResumeAdminController#deleteProject 执行 PRG 重定向。
+  - 【多对多关联文件】
+    * 引入方：sp_svc_admin_vendor/src/main/resources/templates/projects/list.html
+    * 后端删除接口：sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/controller/ResumeAdminController.java（deleteProjectHtmx / deleteProject）
+    * 配套 CSS/JS：static/css/admin-custom.css（[x-cloak]、tr.htmx-swapping）、static/js/admin-htmx-csrf.js
+    * 绑定记录类型：ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/dto/ResumeContracts.java#ProjectDto
   - 【避坑提醒】
-    ProjectDto 是不可变 Java 25 Record，没有 getTitle() 这类传统 JavaBean getter；
-    在 Thymeleaf 表达式中统一写成带括号的访问器方法（如 ${project.title()}、${project.id()}），确保在 JVM 与 GraalVM Native Image 下都稳定可用。
+    ProjectDto 是 Java 25 不可变 record（没有 getTitle() 这类 JavaBean getter），在 Thymeleaf 中统一用带括号方法调用
+    （如 ${project.id()}、${project.title()}），在 JVM 与 GraalVM AOT 下均稳定解析。
   ==============================================================================
 */-->
 <!DOCTYPE html>
@@ -21,21 +24,26 @@
 <body>
 <table>
     <tbody>
+    <!--/* 定义行级碎片 row(project)：th:id 供安全单测断言，data-project-slug 供 AdminVendorPlaywrightIT 精准定位新建项目行 */-->
     <tr th:fragment="row(project)"
         th:id="'project-row-' + ${project.id()}"
         data-testid="project-row"
         th:attr="data-project-slug=${project.slug()}"
         class="align-top transition hover:bg-surface-elevated/40">
+        <!--/* 列 1：列表排序权重 */-->
         <td class="px-3 py-3.5 text-ink" th:text="${project.displayOrder()}">1</td>
+        <!--/* 列 2：项目主标题、URL 短标识 slug 与一句话简介 */-->
         <td class="px-3 py-3.5">
             <strong class="font-semibold text-ink" th:text="${project.title()}">Title</strong>
             <div class="mt-0.5 text-xs text-muted" th:text="${project.slug()}">slug</div>
             <div class="mt-1 text-xs text-muted" th:text="${project.summary()}">summary</div>
         </td>
+        <!--/* 列 3：项目所属分类徽章 */-->
         <td class="px-3 py-3.5">
             <span class="inline-flex items-center rounded-full border border-cyan-brand/35 bg-cyan-brand/15 px-2.5 py-0.5 text-xs font-semibold text-cyan-brand"
                   th:text="${project.category()}">全栈</span>
         </td>
+        <!--/* 列 4：技术栈标签集合遍历渲染 */-->
         <td class="px-3 py-3.5">
             <div class="flex flex-wrap gap-1.5">
                 <span class="inline-flex items-center rounded-full border border-muted/25 bg-muted/15 px-2.5 py-0.5 text-xs font-medium text-muted"
@@ -43,6 +51,7 @@
                       th:text="${tech}">Java 25</span>
             </div>
         </td>
+        <!--/* 列 5：首页精选状态徽章（橙色=精选，灰色=普通） */-->
         <td class="px-3 py-3.5">
             <span th:if="${project.highlight()}"
                   class="inline-flex items-center rounded-full border border-orange-brand/35 bg-orange-brand/15 px-2.5 py-0.5 text-xs font-semibold text-orange-brand">
@@ -53,8 +62,9 @@
                 普通
             </span>
         </td>
+        <!--/* 列 6：删除操作区（Alpine 行内二次确认 + HTMX 局部移除 / 禁 JS 传统表单双通路） */-->
         <td class="px-3 py-3.5">
-            <!--/* Alpine.js 行内二次确认：首次点击「删除」在行内原地展开确认/取消按钮，替代浏览器阻塞式 window.confirm 弹窗 */-->
+            <!--/* Alpine.js 局部作用域 confirming：初始 false 显示「删除」，点击切为 true 原地展开「确认删除 / 取消」 */-->
             <div x-data="{ confirming: false }" class="flex flex-wrap items-center gap-1.5">
                 <button type="button"
                         data-testid="project-delete-trigger"
@@ -64,8 +74,12 @@
                     删除
                 </button>
 
+                <!--/* x-cloak 配合 static/css/admin-custom.css 防止 Alpine.js 初始化完成前在首帧闪出确认按钮组 */-->
                 <div x-show="confirming" x-cloak class="flex items-center gap-1.5">
-                    <!--/* 渐进增强表单：JS 启用时 HTMX 带 CSRF 请求头做局部删除并淡出整行；JS 禁用时自动退化为普通 POST + PRG 重定向 */-->
+                    <!--/* 渐进增强表单：
+                           - th:action 提供禁 JS 回退地址并自动插入隐藏 _csrf 输入框；
+                           - hx-post 让 HTMX 接管提交并附带 HX-Request: true（配合 admin-htmx-csrf.js 写入 CSRF 请求头）；
+                           - hx-target="closest tr" + hx-swap="outerHTML swap:200ms" 在收到 200 空体后先执行 200ms 淡出再移除当前 <tr> */-->
                     <form th:action="@{/admin/projects/{id}/delete(id=${project.id()})}"
                           th:attr="hx-post=@{/admin/projects/{id}/delete(id=${project.id()})}"
                           hx-target="closest tr"

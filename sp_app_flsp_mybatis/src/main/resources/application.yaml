@@ -1,150 +1,244 @@
 # ==============================================================================
-# 【文件定位】MyBatis 路线模块化单体专属运行配置（sp_app_flsp_mybatis/src/main/resources/application.yaml）
+# 【文件定位】MyBatis 路线模块化单体专属运行配置
+#   （sp_app_flsp_mybatis/src/main/resources/application.yaml）
 # ------------------------------------------------------------------------------
-# - 所属层级：后端总装入口层（纯净 MyBatis + VT + Vendor 路线配置，不含多余的 Hibernate/JPA 参数）。
+# - 所属层级：后端总装入口主配置（纯净 MyBatis 4.0.1 + VT + Vendor 路线，不含多余 Hibernate/JPA 项）。
 # - 【作用与原理】
-#   Spring Boot 4.2 启动 `FlspMybatisApplication` 时自动加载本文件，集中收口全部运行参数：
-#   1. 内嵌虚拟线程 Tomcat、优雅停机、反向代理头信任与管理台 Session Cookie 安全属性；
+#   Spring Boot 4.2 启动 FlspMybatisApplication 时自动加载本文件，集中收口全部运行参数：
+#   1. Web 容器（端口、优雅停机、反向代理头信任、Session Cookie 安全属性与 Java 25 虚拟线程）；
 #   2. 单一云托管 PostgreSQL 17 数据源（GCP Cloud SQL）与共享 HikariCP 连接池；
-#   3. 统一 Liquibase 双 Schema 迁移总入口（`db/changelog/db.changelog-master.yaml`）；
-#   4. 纯 MyBatis 4.0.1 驼峰映射配置；
-#   5. 云托管 Redis（声明式缓存 + AI 数字分身会话 + Spring Session 多实例登录态共享）；
-#   6. `sp_svc_twin_vt` 熔断器补位参数、业务配置与双云异步回调配置；
-#   7. 显式开启 `me.eneisyou.sp-lib-config.monolith-security.enabled=true` 激活共享 `@Order(1)` API 安全链。
+#   3. 统一 Liquibase 三 Schema 迁移入口（db/changelog/db.changelog-master.yaml）；
+#   4. MyBatis 4.0.1 下划线转驼峰全局映射；
+#   5. 云托管 Redis 三合一配置（声明式缓存 flsp:cache: + AI 会话 twin:session: + Spring Session flsp:session）；
+#   6. sp_svc_twin_vt 熔断器补位参数、各业务模块自定义开关以及双云 CloudEvents 回调配置；
+#   7. 显式开启 me.eneisyou.sp-lib-config.monolith-security.enabled=true 激活共享 @Order(1) API 安全链。
 # - 【依赖来源】
-#   - 生产 GCP Cloud Run：`infra/gcp/services.tf`（`local.monolith_env`）+ `infra/gcp/network_and_data.tf`；
-#   - 本地按需预览：沿用冒号后默认值，配合根目录 `docker-compose.yaml`（PG 17 + Redis 7）即可运行；
-#   - 零容器离线单测：`src/test/resources/application-test.yaml` 在激活 `test` Profile 时覆盖数据源与 Redis。
+#   * 生产环境（GCP Cloud Run）：环境变量由 infra/gcp/services.tf（local.monolith_env）与
+#     infra/gcp/network_and_data.tf 注入（敏感口令来自 Secret Manager）；
+#   * SIT 真容器 E2E：由 .github/workflows/sit.yaml 注入临时 PG 17 / Redis 7 容器地址；
+#   * 本地按需预览：不设环境变量直接走冒号后默认值，配合根目录 docker-compose.yaml 启动；
+#   * 零容器 PUT 单测：激活 test Profile 时由 src/test/resources/application-test.yaml 覆盖数据源与 Redis。
 # ==============================================================================
 
+# ------------------------------------------------------------------------------
+# 【分区】一、内嵌 Tomcat 服务器、反向代理信任与管理台 Session Cookie 安全属性
+# ------------------------------------------------------------------------------
 server:
+  # HTTP 监听端口：GCP Cloud Run 自动注入 PORT=8080，本地未设置时默认 8080
   port: ${PORT:8080}
+  # 开启优雅停机：收到 SIGTERM 缩容信号时停止接收新请求，等待正在处理的请求完成再退出
   shutdown: graceful
-  # 【规则级别】《框架强制》 运行在 Cloud Run HTTPS 反向代理之后，必须信任 X-Forwarded-* 头防止重定向退化为 http://
+  # 【规则级别】《框架强制》运行在 Cloud Run HTTPS 反向代理之后，启用 framework 策略解析
+  # X-Forwarded-Proto / X-Forwarded-Host，防止 Spring Security 重定向退化为 http://
   forward-headers-strategy: framework
   servlet:
     session:
       cookie:
+        # 禁止前端 JavaScript 通过 document.cookie 读取管理台会话 Cookie，防御 XSS 窃取登录态
         http-only: true
+        # 限制跨站子请求携带 Cookie，但允许常规顶层导航跳转，作为 CSRF 防护的补充防线
         same-site: lax
-        # 生产环境由 `infra/gcp/services.tf` 注入 `ADMIN_COOKIE_SECURE=true` 强制仅限 HTTPS 传输
+        # 是否仅允许 HTTPS 传输 Cookie：生产由 infra/gcp/services.tf 注入 ADMIN_COOKIE_SECURE=true；
+        # 本地 HTTP 预览与 SIT 临时容器默认 false 以便 http://localhost:8080 正常登录
         secure: ${ADMIN_COOKIE_SECURE:false}
 
+# ------------------------------------------------------------------------------
+# 【分区】二、Spring 核心、虚拟线程、PostgreSQL 17 数据源、Liquibase 与 Redis 三合一
+# ------------------------------------------------------------------------------
 spring:
   application:
+    # 应用名称，与 OCI 镜像名、GCP Cloud Run 服务名保持完全一致
     name: sp-app-flsp-mybatis
   lifecycle:
+    # 配合上方 server.shutdown=graceful，单阶段优雅停机最长等待 20 秒
     timeout-per-shutdown-phase: 20s
 
-  # 【作用与原理】开启 Java 25 虚拟线程，支撑 `sp_svc_twin_vt` 并发调度与高吞吐 Tomcat HTTP 处理
+  # 【作用与原理】启用 Java 25 虚拟线程（Loom），使 Tomcat 请求线程与 @Async 异步任务均跑在轻量虚拟线程上，
+  # 直接支撑 sp_svc_twin_vt 的高并发并发编排与 ScopedValue 链路透传
   threads:
     virtual:
       enabled: ${SPRING_THREADS_VIRTUAL_ENABLED:true}
 
+  # 单一托管 PostgreSQL 17 数据源（全仓 4 个业务域共用 1 台实例、按 Schema 物理隔离、禁止跨 Schema JOIN）
   datasource:
+    # JDBC 连接串：生产指向 GCP Cloud SQL 私有 IP；本地默认指向 docker-compose.yaml 的 postgres 容器
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/eneisyou_db}
+    # 数据库登录用户名（读取自 Secret Manager 或本地默认值）
     username: ${SPRING_DATASOURCE_USERNAME:eneisyou}
+    # 数据库登录密码（生产强制经 Secret Manager 注入，绝不落盘明文）
     password: ${SPRING_DATASOURCE_PASSWORD:dev_password}
+    # 显式指定 PostgreSQL JDBC 驱动类名（由 build.gradle.kts runtimeOnly(libs.postgresql) 提供）
     driver-class-name: org.postgresql.Driver
     hikari:
+      # 连接池名称，便于在日志与监控指标中区分 MyBatis 单体与 JPA 单体
       pool-name: flsp-mybatis-hikari
+      # 最大连接数：Serverless 弹性扩容单实例连接池不宜过大，默认 10 防止多实例打爆 Cloud SQL 最大连接数
       maximum-pool-size: ${DB_POOL_MAX_SIZE:10}
+      # 最小空闲连接数，低流量缩容前维持少量热连接减少冷查询抖动
       minimum-idle: ${DB_POOL_MIN_IDLE:2}
+      # 获取连接超时毫秒数（10 秒），避免数据库短暂抖动导致线程无限阻塞
       connection-timeout: 10000
 
+  # Liquibase 数据库变更自动迁移（由 sp_app_flsp_mybatis/.../db.changelog-master.yaml 串起三 Schema）
   liquibase:
+    # 指向本模块的主迁移清单，依次预留 twin Schema 并加载 resume 与 visitor 两个子清单
     change-log: classpath:db/changelog/db.changelog-master.yaml
+    # 变更集上下文标签：dev 环境会导入教学演示种子数据，生产可设为 prod 跳过演示种子
     contexts: ${LIQUIBASE_CONTEXTS:dev}
 
+  # 云托管 Redis 连接参数（GCP Memorystore for Redis 或本地 docker-compose.yaml 的 redis:7-alpine）
   data:
     redis:
+      # Redis 主机地址（生产由 VPC 私有连接注入，本地默认 localhost）
       host: ${SPRING_DATA_REDIS_HOST:localhost}
+      # Redis 端口（默认 6379）
       port: ${SPRING_DATA_REDIS_PORT:6379}
+      # Redis ACL 用户名（无 ACL 认证时留空）
       username: ${SPRING_DATA_REDIS_USERNAME:}
+      # Redis AUTH 密码（生产由 Secret Manager 注入，本地无密码默认留空）
       password: ${SPRING_DATA_REDIS_PASSWORD:}
       ssl:
+        # 是否启用 TLS 加密连接（托管 Redis 开启传输加密时由云变量置为 true）
         enabled: ${SPRING_DATA_REDIS_SSL_ENABLED:false}
+      # 单次 Redis 命令读写超时时间，防止托管缓存抖动拖垮接口响应
       timeout: 3s
 
+  # Spring Cache 声明式缓存配置（被 sp_svc_resume_mybatis/.../ResumeCacheManager.java 消费）
   cache:
+    # 缓存实现类型：生产默认 redis，PUT 零容器单测由 application-test.yaml 覆写为 simple
     type: ${SPRING_CACHE_TYPE:redis}
     redis:
+      # 简历聚合数据包默认缓存 10 分钟（管理员修改档案或项目时也会主动触发逐出刷新）
       time-to-live: 10m
+      # 统一缓存键前缀，与 AI 会话（twin:session:）和登录会话（flsp:session）清晰隔离
       key-prefix: "flsp:cache:"
+      # 显式开启键前缀拼接，避免与其他业务共享 Redis 实例时发生键名冲突
       use-key-prefix: true
 
+  # Spring Session Data Redis 分布式登录态配置（支撑 sp_svc_admin_vendor 多实例无状态扩容）
   session:
     redis:
+      # 管理台会话键命名空间，所有登录态保存在 flsp:session:* 下（ITb 测试会直接校验此键存在）
       namespace: "flsp:session"
-      # 【避坑提醒】云托管 Redis（Memorystore 等）禁用 CONFIG 命令，设为 none 避免启动崩溃
+      # 【避坑提醒】云托管 Redis（GCP Memorystore 等）默认禁用 CONFIG 命令，
+      # 设为 none 可阻止 Spring Session 启动时自动执行 CONFIG SET notify-keyspace-events 导致崩溃
       configure-action: none
 
+  # Thymeleaf 服务端模板渲染配置（被 sp_svc_admin_vendor 消费）
   thymeleaf:
+    # 生产默认开启模板缓存以获得最佳渲染吞吐；本地实时调试 HTML 可传 THYMELEAF_CACHE=false
     cache: ${THYMELEAF_CACHE:true}
 
-# 【读取方】MyBatis Spring Boot Starter 4.0.1：将 PostgreSQL 下划线列名自动映射为 Java 驼峰字段
+# ------------------------------------------------------------------------------
+# 【分区】三、MyBatis 4.0.1 全局映射配置
+# ------------------------------------------------------------------------------
+# 【读取方】MyBatis Spring Boot Starter 4.0.1（服务于 sp_svc_resume_mybatis 与 sp_svc_visitor_mybatis 全部 @Mapper）
 mybatis:
   configuration:
+    # 自动将 PostgreSQL 蛇形下划线列名（如 full_name、display_order）映射到 Java 实体驼峰字段（fullName、displayOrder）
     map-underscore-to-camel-case: true
 
-# 【读取方】`sp_svc_twin_vt` 仅引入 Resilience4j `@CircuitBreaker` 补位断路器（重试与并发上限由 Spring 7 原生注解承担）
+# ------------------------------------------------------------------------------
+# 【分区】四、Resilience4j 熔断器补位配置（仅给 sp_svc_twin_vt 使用）
+# ------------------------------------------------------------------------------
+# 【读取方】sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/service/TwinChatService.java
+# （sp_svc_twin_vt 的重试与并发限制采用 Spring Framework 7 原生注解，这里只用 Resilience4j 补齐断路器状态机）
 resilience4j:
   circuitbreaker:
+    # AOP 切面执行优先级，确保断路器处于预期包裹层级
     circuit-breaker-aspect-order: 1
     instances:
+      # 断路器实例名 resumeService，与 TwinChatService 上 @CircuitBreaker(name = "resumeService") 一一对应
       resumeService:
+        # 基于最近调用次数的滑动统计窗口
         sliding-window-type: COUNT_BASED
+        # 统计最近 6 次调用成败
         sliding-window-size: 6
+        # 至少累计 3 次调用后才开始计算失败率，防止冷启动单次偶发错误立刻熔断
         minimum-number-of-calls: 3
+        # 失败率达到或超过 50% 时断路器跳闸进入 OPEN 熔断态，直接走降级兜底响应
         failure-rate-threshold: 50
+        # 熔断打开持续 15 秒后自动进入 HALF_OPEN 半开探测态
         wait-duration-in-open-state: 15s
+        # 半开探测态允许放行 2 次试探请求，成功则恢复 CLOSED 正常态
         permitted-number-of-calls-in-half-open-state: 2
 
+# ------------------------------------------------------------------------------
+# 【分区】五、项目自定义业务参数与公共基座 sp_lib_config 装配开关
+# ------------------------------------------------------------------------------
 me:
   eneisyou:
+    # 【读取方】sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/config/AdminSecurityConfig.java
+    # （管理台表单登录与 MonolithApiSecurityAutoConfiguration 的 REST 管理写接口 Basic Auth 共用此凭据）
     admin:
+      # 管理员用户名（生产通过 Cloud Run 环境变量/Secret Manager 覆盖）
       username: ${ADMIN_USERNAME:admin}
+      # 管理员原始口令（启动时即经 BCryptPasswordEncoder 哈希，线上必须通过 Secret 注入强口令）
       password: ${ADMIN_PASSWORD:admin2026}
 
+    # 【读取方】sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/service/VisitorService.java
     sp-svc-visitor:
+      # 单访客来源 IP 每分钟最多允许提交留言/邀约次数，默认 10 次防恶意灌水刷屏
       rate-limit-per-minute: ${VISITOR_RATE_LIMIT_PER_MINUTE:10}
 
+    # 【读取方】sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/manager/TwinSessionManager.java
     sp-svc-twin:
+      # 是否启用 Redis 持久化 AI 对话历史（生产与真容器 ITb 为 true，零容器单测由 application-test.yaml 关为 false）
       redis-enabled: ${TWIN_REDIS_ENABLED:true}
 
+    # 【读取方】sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/properties/SpLibConfigProperties.java
     sp-lib-config:
-      # 【读取方】`sp_lib_config/.../MonolithApiSecurityAutoConfiguration`：显式激活 `@Order(1)` 单体 API 安全过滤链
+      # 【读取方】sp_lib_config/.../autoconfigure/MonolithApiSecurityAutoConfiguration.java：
+      # 仅在总装入口显式设为 true 才注册 @Order(1) 无状态 REST API 安全过滤链，防止单测业务库时互相干扰
       monolith-security:
         enabled: true
+      # 【读取方】sp_lib_config/.../autoconfigure/WebCommonAutoConfiguration.java：
+      # 跨域白名单模式，默认放行本地 Flutter Web 调试端口与正式域名 *.eneisyou.me，生产由 infra/gcp/services.tf 注入
       cors:
         allowed-origin-patterns: ${CORS_ALLOWED_ORIGINS:http://localhost:*,http://127.0.0.1:*,https://*.eneisyou.me,https://eneisyou.me}
+      # 【读取方】sp_lib_config/.../autoconfigure/AuditAopAutoConfiguration.java 与 aspect/AuditAspect.java：
+      # 开启 @AuditLog 切面，自动记录关键管理写操作审计日志
       audit:
         enabled: true
+      # 【读取方】sp_lib_config/.../autoconfigure/CloudMessagingAutoConfiguration.java 与 messaging/EventPushGuard.java：
+      # 仅用于慢外部通知事件 me.eneisyou.visitor.invite.created 的跨云发布与 HTTP Push 回调验签
       messaging:
+        # 事件发布驱动类型：gcp（GCP Pub/Sub REST）、aliyun（EventBridge Webhook）或 local（本地开发空实现/直推）
         provider: ${MESSAGING_PROVIDER:local}
+        # HTTP Push 回调共享密钥令牌（由 EventPushGuard 校验 /internal/events/visitor-invite 请求，生产由 Secret Manager 注入）
         push-token: ${EVENT_PUSH_TOKEN:}
+        # provider=local 时可选的本地直推目标 URL（留空则仅打日志不发外部 HTTP）
         local-targets:
           me.eneisyou.visitor.invite.created: ${LOCAL_VISITOR_INVITE_PUSH_URL:}
+        # GCP Pub/Sub 发布目标配置（生产由 infra/gcp/services.tf 注入 GCP_PROJECT_ID 等变量）
         gcp:
           project-id: ${GCP_PROJECT_ID:}
           topic-prefix: ${GCP_PUBSUB_TOPIC_PREFIX:eneisyou}
           topics:
             me.eneisyou.visitor.invite.created: ${GCP_TOPIC_VISITOR_INVITE:eneisyou-visitor-invite-created}
+        # 阿里云 EventBridge 发布目标配置（保持双云配置结构对称）
         aliyun:
           default-webhook-url: ${ALIYUN_EVENTBRIDGE_WEBHOOK_URL:}
           webhook-urls:
             me.eneisyou.visitor.invite.created: ${ALIYUN_EVENTBRIDGE_VISITOR_INVITE_URL:}
 
+# ------------------------------------------------------------------------------
+# 【分区】六、Spring Boot Actuator 探活与运维端点配置
+# ------------------------------------------------------------------------------
 management:
   endpoints:
     web:
       exposure:
+        # 最小暴露面原则：仅开放 /actuator/health 与 /actuator/info，严禁暴露 env/beans/heapdump 等敏感端点
         include: health,info
   endpoint:
     health:
       probes:
+        # 开启 /actuator/health/liveness 与 /actuator/health/readiness，供 Cloud Run 启动/存活探针与 uat.yaml UAT-0 探活调用
         enabled: true
+      # 对外隐藏数据库/Redis 等内部拓扑明细，仅返回 {"status":"UP"}
       show-details: never
   health:
     redis:
+      # 是否将 Redis 连通性纳入总体健康检查（生产与真容器 ITb 为 true，零容器单测由 application-test.yaml 置为 false）
       enabled: ${MANAGEMENT_HEALTH_REDIS_ENABLED:true}

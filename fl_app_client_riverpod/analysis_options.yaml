@@ -1,22 +1,31 @@
 # ==============================================================================
 # 【文件定位】纯 Riverpod 前端应用静态分析配置（fl_app_client_riverpod/analysis_options.yaml）
 # ------------------------------------------------------------------------------
-# - 所属层级：工程静态检查配置。
+# - 所属层级：前端工程静态检查配置（由 `dart analyze`、`flutter analyze` 与 IDE 分析服务自动读取）。
 # - 【作用与原理】
-#   继承仓库根目录统一的 Dart/Flutter 代码规范，并排除构建产物目录、Web 静态入口目录以及
-#   `build_runner` 自动生成的代码文件，避免分析器把精力花在生成产物上或对生成代码产生误报。
+#   继承仓库根目录统一的 Dart/Flutter 静态检查规则，同时排除构建产物、Web 静态目录以及
+#   `build_runner` 自动生成的三类文件（`*.freezed.dart`、`*.g.dart`、`*.config.dart`），
+#   防止分析器扫描临时生成物或对机器生成代码误报风格告警。
 # - 【调用链路】
-#   * 上游规则源：引入根目录的 `../analysis_options.yaml`；
-#   * 生效范围：检查 `fl_app_client_riverpod/lib/**` 和 `fl_app_client_riverpod/test/**` 下全部手写源码。
+#   * 上游规则源：引入仓库根目录 `analysis_options.yaml`；
+#   * 执行入口：本地离线检查与 `.github/workflows/put.yaml` 执行 `dart analyze` 时加载本文件；
+#   * 生效范围：检查 `fl_app_client_riverpod/lib/**`、`test/**`、`integration_test/**` 与 `test_driver/**` 全部手写源码。
 # ==============================================================================
 
+# 继承仓库根目录 `analysis_options.yaml` 中定义的全局 Dart 静态检查与 Lint 规范。
 include: ../analysis_options.yaml
 
+# Dart 静态分析器（Analyzer）扫描范围控制区块。
 analyzer:
-  # 【规则级别】《工程规范》 跳过编译产物、浏览器静态目录与自动生成文件，只对手写 Dart 代码执行静态分析。
+  # 【规则级别】《工程规范》 跳过编译输出、浏览器静态目录与 `build_runner` 生成物，仅对手写 Dart 源码做静态检查。
   exclude:
+    # 排除 `flutter build` / `flutter test` 生成的临时编译输出目录。
     - build/**
+    # 排除浏览器宿主 HTML/PWA 资源目录（不含 Dart 源码）。
     - web/**
+    # 排除 `freezed` 生成的不可变状态实现文件（如 `visitor_provider.freezed.dart`、`twin_chat_provider.freezed.dart`）。
     - "**/*.freezed.dart"
+    # 排除 `riverpod_generator` 生成的 Provider 与 Notifier 基类文件（如 `data_providers.g.dart`、`resume_providers.g.dart`）。
     - "**/*.g.dart"
+    # 排除可能存在的 `injectable` 配置文件（与 Bloc/Cubit 应用模板保持三端排除清单一致）。
     - "**/*.config.dart"

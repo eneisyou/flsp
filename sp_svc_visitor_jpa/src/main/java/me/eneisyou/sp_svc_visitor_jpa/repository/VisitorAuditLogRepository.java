@@ -1,27 +1,51 @@
+// 声明本接口所属包路径，位于纯 Spring Data JPA 访客业务模块的数据访问（Repository）包下
 package me.eneisyou.sp_svc_visitor_jpa.repository;
 
+// 引入访客独立审计流水 JPA 实体类（同模块 entity/VisitorAuditLogEntity.java）
 import me.eneisyou.sp_svc_visitor_jpa.entity.VisitorAuditLogEntity;
+// 引入 Spring Data JPA 通用仓储父接口，内置 saveAndFlush / findById / count 等方法
 import org.springframework.data.jpa.repository.JpaRepository;
 
+// 引入 JDK List 集合，承载审计流水查询结果
 import java.util.List;
 
-/// 【文件定位】访客独立子事务审计流水 JPA 仓储接口（sp_svc_visitor_jpa/.../repository/VisitorAuditLogRepository.java）
+/// 【文件定位】访客独立子事务审计流水 Spring Data JPA 仓储接口
+///            （`sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/repository/VisitorAuditLogRepository.java`）
 ///
-/// - 所属层级：访客互动域模块（纯 JPA 对照组） -> 数据访问层（映射表 `visitor.t_visitor_audit_log`）。
+/// - 所属层级：访客互动域模块（JPA 线，静态装入 `sp_app_flsp_jpa`） -> 数据访问（Repository）层（操作表 `visitor.t_visitor_audit_log`）。
 /// - 【作用与原理】
-///   继承 [JpaRepository]，由 Spring Data JPA 在应用启动时自动生成动态代理实现并注册为 Spring Bean，
-///   为独立子事务管理器 `VisitorAuditManager` 提供审计记录写入以及按追踪编号、客户端来源和结果状态的检索能力。
-/// - 【调用链路】
-///   写入口由 `VisitorAuditManager#recordAudit` 在 `Propagation.REQUIRES_NEW` 独立子事务中调用 `saveAndFlush`；
-///   查询方法由 `VisitorAuditManager` 和集成测试 `VisitorServiceTest` 调用，用来验证外层事务回滚后审计记录仍保留在数据库中。
+///   继承 `JpaRepository<VisitorAuditLogEntity, Long>`，由 Spring Data JPA 自动生成动态代理 Bean 并注册进容器，
+///   专门服务于 `sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/manager/VisitorAuditManager.java`
+///   的 `Propagation.REQUIRES_NEW` 独立子事务落盘与运维/测试审计轨迹检索。
+/// - 【对比学习】
+///   对照组 `sp_svc_visitor_mybatis/.../mapper/VisitorAuditLogMapper.java` 手写 `@Insert` 与 `@Select`；
+///   本接口直接复用 `JpaRepository#saveAndFlush` 与方法名派生查询，代码更精简。
 public interface VisitorAuditLogRepository extends JpaRepository<VisitorAuditLogEntity, Long> {
 
-    /// 【作用与原理】按请求追踪编号倒序查询关联的审计流水列表，命中联合索引 `idx_visitor_audit_log_trace_created`。
-    List<VisitorAuditLogEntity> findByTraceIdOrderByCreatedAtDescIdDesc(String traceId);
+    /// 【作用与原理】按全链路追踪编号倒序查询已提交的审计流水，命中 `003-add-visitor-audit-log.yaml` 创建的联合索引 `idx_visitor_audit_log_trace_created`。
+    ///
+    /// @param traceId 待检索的全链路追踪编号（对应列 `visitor.t_visitor_audit_log.trace_id`，由 `VisitorAuditManager#findByTraceId` 传入）
+    /// @return 按 `createdAt DESC, id DESC` 排列的 [VisitorAuditLogEntity] 列表
+    List<VisitorAuditLogEntity> findByTraceIdOrderByCreatedAtDescIdDesc(
+            // 全链路追踪编号（对应属性 `VisitorAuditLogEntity.traceId`，类型为 JDK String）
+            String traceId
+    );
 
-    /// 【作用与原理】按客户端来源标识倒序查询全部审计记录，便于排查某个来源反复触发 429 限流的历史轨迹。
-    List<VisitorAuditLogEntity> findByClientKeyOrderByCreatedAtDescIdDesc(String clientKey);
+    /// 【作用与原理】按客户端来源标识倒序查询该访客名下全部审计流水，供排查高频刷接口来源或真库集成测试核验。
+    ///
+    /// @param clientKey 待检索的客户端来源标识（对应列 `visitor.t_visitor_audit_log.client_key`，由 `VisitorAuditManager` 或集成测试传入）
+    /// @return 按 `createdAt DESC, id DESC` 排列的 [VisitorAuditLogEntity] 列表
+    List<VisitorAuditLogEntity> findByClientKeyOrderByCreatedAtDescIdDesc(
+            // 客户端来源标识（对应属性 `VisitorAuditLogEntity.clientKey`，类型为 JDK String）
+            String clientKey
+    );
 
-    /// 【作用与原理】按处理结果代码（如 `ACCEPTED` 或 `REJECTED_RATE_LIMIT`）统计审计流水条数，便于观察拦截总量。
-    long countByOutcome(String outcome);
+    /// 【作用与原理】按处理结果状态（如 `"ACCEPTED"` 或 `"REJECTED_RATE_LIMIT"`）统计审计流水总条数。
+    ///
+    /// @param outcome 处理结果状态字符串（对应列 `visitor.t_visitor_audit_log.outcome`）
+    /// @return 符合该结果状态的审计记录总数
+    long countByOutcome(
+            // 审计处理结果状态（对应属性 `VisitorAuditLogEntity.outcome`，类型为 JDK String）
+            String outcome
+    );
 }

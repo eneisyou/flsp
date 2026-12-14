@@ -1,74 +1,115 @@
 # ==============================================================================
-# 【文件定位】本地预览与 SIT 真容器 E2E 共用中间件编排文件（docker-compose.yaml）
+# 【文件定位】本地预览与 SIT 真容器 E2E 共用中间件编排配置（docker-compose.yaml）
 # ------------------------------------------------------------------------------
-# - 所属层级：仓库根目录 -> 临时测试中间件编排配置（仅含 PG 17 + Redis 7，不含应用镜像）。
-# - 【使用边界与存在意义】
-#   1. **GitHub Actions `sit.yaml` 真容器 E2E 直接复用本文件**：
-#      执行 `docker compose up -d --wait` 一条命令拉起 PostgreSQL 17 + Redis 7 并自动等待两者健康检查通过，
-#      随后把刚编出的 `sp-app-flsp-mybatis` / `sp-app-flsp-jpa` 容器挂进下方固定网络 `flsp-net` 执行全栈 E2E，
-#      测试结束后 `docker compose down -v` 一键彻底销毁（绝不推送 postgres/redis 到 GHCR）；
-#   2. **AGY 任务后本机实机预览 / 读者快速体验**：
-#      执行 `docker compose up -d` 拉起 `localhost:5432` 与 `localhost:6379`，配合
-#      `./gradlew :sp_app_flsp_mybatis:bootRun` 或 `./gradlew :sp_app_flsp_jpa:bootRun` 即可直连调试；
-#   3. **生产环境绝不部署本文件**：GCP Cloud Run 与阿里云 FC 3.0 均为无状态 Serverless 容器，生产一律连接
-#      云托管 PostgreSQL（Cloud SQL / 阿里云 RDS）与云托管 Redis（Memorystore / 阿里云 Tair）。
-# - 【调用链路】
-#   * 首次初始化空数据库卷时自动执行挂载的 `docker/postgres/init-schemas.sql`，建好 `resume` / `visitor` / `twin` 三个 Schema；
-#   * 端口（5432 / 6379）、库名（eneisyou_db）与账号密码与双总装入口的 `application.yaml` 本地默认值 100% 一致。
+# - 所属层级：仓库根目录 -> 临时测试与本地预览用中间件容器编排（仅包含 PostgreSQL 17 与 Redis 7，不包含后端应用镜像）。
+# - 【作用与原理】
+#   本文件服务于两个明确场景，绝不用于线上生产部署：
+#   1. GitHub Actions SIT 真容器端到端测试（.github/workflows/sit.yaml）：
+#      执行 docker compose up -d --wait 一键启动 PostgreSQL 17 和 Redis 7 并等待两者健康检查通过，
+#      随后把刚构建好的 sp-app-flsp-mybatis / sp-app-flsp-jpa 镜像挂入下方固定网络 flsp-net 运行 E2E，
+#      测试完成后执行 docker compose down -v 彻底销毁临时容器与数据卷；
+#   2. 本机按需启动后端预览：
+#      启动本机 localhost:5432 与 localhost:6379，配合 ./gradlew :sp_app_flsp_mybatis:bootRun 或
+#      PORT=8081 ./gradlew :sp_app_flsp_jpa:bootRun 直接连接本地数据库与缓存；
+#   3. 线上生产环境（GCP Cloud Run 与阿里云 FC 3.0）严格使用云托管 PostgreSQL 与云托管 Redis，由
+#      infra/gcp/network_and_data.tf 与 infra/aliyun/network_and_data.tf 编排，不部署本文件。
+# - 【多对多关联文件】
+#   * 数据库 Schema 初始化挂载脚本：docker/postgres/init-schemas.sql（绝对不可删除）
+#   * 读取本地默认连接参数（端口 5432/6379、库名 eneisyou_db、账号 eneisyou / dev_password）的后端配置文件：
+#     - sp_app_flsp_mybatis/src/main/resources/application.yaml
+#     - sp_app_flsp_jpa/src/main/resources/application.yaml
+#   * CI 流水线调用方：.github/workflows/sit.yaml（通过 --network flsp-net 接入本文件创建的固定网桥）
 # ==============================================================================
 
+# 作用：声明由 Docker Compose 统一拉起和管理的容器服务集合。
 services:
   # ----------------------------------------------------------------------------
-  # 【分区】一、PostgreSQL 17 关系型数据库（resume / visitor / twin 三 Schema 隔离）
+  # 【分区】一、PostgreSQL 17 关系型数据库服务（按业务域隔离 resume / visitor / twin 三个 Schema）
   # ----------------------------------------------------------------------------
+  # 服务名 postgres 同时作为 flsp-net 容器网络内的 DNS 主机名，供 sit.yaml 中单体容器通过 jdbc:postgresql://postgres:5432/eneisyou_db 访问。
   postgres:
+    # 作用：使用官方基于 Alpine Linux 的轻量 PostgreSQL 17 镜像，与生产云托管数据库大版本（17）和 Testcontainers 版本保持一致。
     image: postgres:17-alpine
+    # 作用：容器异常退出或宿主机 Docker 重启时自动拉起，除非用户显式执行 docker compose stop / down。
     restart: unless-stopped
+    # 作用：PostgreSQL 官方镜像首次初始化空数据目录时读取的环境变量（与双单体 application.yaml 本地默认值一致）。
     environment:
+      # 初始化创建的默认业务数据库名称，对应 SPRING_DATASOURCE_URL 中的 /eneisyou_db
       POSTGRES_DB: eneisyou_db
+      # 初始化创建的超级用户账号，对应 SPRING_DATASOURCE_USERNAME 默认值 eneisyou
       POSTGRES_USER: eneisyou
+      # 初始化创建的密码（仅限本地和临时 SIT 容器使用，生产由 Terraform 注入独立强密码），对应 SPRING_DATASOURCE_PASSWORD 默认值 dev_password
       POSTGRES_PASSWORD: dev_password
+    # 作用：端口映射（宿主机端口:容器内端口），让本机 bootRun 或数据库客户端可通过 localhost:5432 连接容器内 PostgreSQL。
     ports:
       - "5432:5432"
+    # 作用：挂载数据卷与初始化 SQL 脚本。
     volumes:
+      # 将下方声明的命名卷 pg_data 挂载到 PostgreSQL 数据目录，避免日常本地重启容器丢失数据（docker compose down -v 会一并清除）
       - pg_data:/var/lib/postgresql/data
+      # 将仓库内 Schema 初始化脚本以只读方式（:ro）挂载到 PostgreSQL 官方自动执行目录 /docker-entrypoint-initdb.d/；
+      # 容器首次初始化空数据卷时会自动按文件名排序执行 01-init-schemas.sql，提前建好 resume / visitor / twin 三个 Schema。
+      # 源文件：docker/postgres/init-schemas.sql
       - ./docker/postgres/init-schemas.sql:/docker-entrypoint-initdb.d/01-init-schemas.sql:ro
+    # 作用：将 postgres 容器接入下方声明的固定桥接网络 flsp-net，使其能与同网络内的单体应用容器通过服务名互通。
     networks:
       - flsp-net
+    # 作用：配置容器就绪健康检查，使 docker compose up -d --wait 在数据库真正能接受连接后再返回成功。
     healthcheck:
+      # 执行 PostgreSQL 自带探活命令 pg_isready，校验目标账号和数据库已可受理 SQL 连接
       test: ["CMD-SHELL", "pg_isready -U eneisyou -d eneisyou_db"]
+      # 每隔 3 秒探测一次
       interval: 3s
+      # 单次探测最多等待 3 秒，超时判为本次失败
       timeout: 3s
+      # 连续失败达到 15 次（约 45 秒）才标记容器为 unhealthy，留足首次执行 init-schemas.sql 的启动时间
       retries: 15
 
   # ----------------------------------------------------------------------------
-  # 【分区】二、Redis 7 内存存储（声明式缓存 + AI 会话 + Spring Session 登录态）
+  # 【分区】二、Redis 7 内存存储服务（承担业务缓存 + AI 数字分身会话 + Spring Session 登录态）
   # ----------------------------------------------------------------------------
+  # 服务名 redis 同时作为 flsp-net 网络内的 DNS 主机名，供 sit.yaml 中单体容器通过 SPRING_DATA_REDIS_HOST=redis 访问。
   redis:
+    # 作用：使用官方 Alpine 轻量 Redis 7 镜像，与生产云托管 Redis 7 协议兼容。
     image: redis:7-alpine
+    # 作用：非手动停止情况下自动重启。
     restart: unless-stopped
+    # 作用：覆写容器默认启动命令，开启 AOF（Append-Only File）持久化日志，本地重启容器后仍可保留缓存与会话测试数据。
     command: ["redis-server", "--appendonly", "yes"]
+    # 作用：将容器 6379 端口映射到宿主机 localhost:6379，对应双单体 application.yaml 中 spring.data.redis.port 默认值 6379。
     ports:
       - "6379:6379"
+    # 作用：将命名卷 redis_data 挂载到容器 /data 目录，用于存放 AOF 持久化文件。
     volumes:
       - redis_data:/data
+    # 作用：将 redis 容器接入固定网络 flsp-net，供同网络内的单体容器通过主机名 redis 直连。
     networks:
       - flsp-net
+    # 作用：配置 Redis 探活检查，保证 docker compose up -d --wait 等待 Redis 能够响应 PING 后再继续下一步。
     healthcheck:
+      # 直接调用 redis-cli ping，返回 PONG 且退出码为 0 即视为健康
       test: ["CMD", "redis-cli", "ping"]
+      # 每隔 3 秒探测一次
       interval: 3s
+      # 单次探活超时 3 秒
       timeout: 3s
+      # 最多连续重试 15 次
       retries: 15
 
 # ==============================================================================
-# 【分区】三、显式固定网络（flsp-net）与命名数据卷声明
-# 【作用与原理】固定网络名 `flsp-net` 供 `.github/workflows/sit.yaml` 中的 `docker run --network flsp-net`
-#   直接接入，无需手写 `docker network create` 与重复 `docker run postgres/redis`。
+# 【分区】三、显式固定名称的容器网络（flsp-net）与命名数据卷声明
+# ------------------------------------------------------------------------------
+# 【作用与原理】
+#   Docker Compose 默认会按目录名加前缀生成网络名（如 flsp_flsp-net）；显式指定 name: flsp-net 后，
+#   无论仓库检出到哪个目录名，.github/workflows/sit.yaml 都可以直接用 docker run --network flsp-net
+#   把待测单体镜像接入同一网络访问 postgres:5432 和 redis:6379，无需单独编写 docker network create。
 # ==============================================================================
 networks:
   flsp-net:
+    # 强制 Docker 引擎使用精确网络名 flsp-net，不自动拼接当前目录前缀
     name: flsp-net
 
+# 作用：声明本文件引用的两个 Docker 托管命名卷，用于持久保存本地调试期间的数据库和 Redis 数据。
 volumes:
   pg_data:
   redis_data:

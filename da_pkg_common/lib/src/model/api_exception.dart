@@ -1,82 +1,108 @@
 // =============================================================================
 // 【文件定位】前端统一接口异常类（da_pkg_common/lib/src/model/api_exception.dart）
 // -----------------------------------------------------------------------------
-// - 所属层级：前端 Data 层 -> 数据模型（model/）。
+// - 所属层级：前端 Data 层 -> 数据模型与异常（model/）。
 // - 【作用与原理】
-//   后端模块化单体发生参数校验失败（400）、找不到资源（404）、触发限流（429）或服务器内部错误（500）时，
-//   或者前端浏览器本身断网、请求超时时，都会先由 `FlspApiClient` 统一转换成当前这个 `ApiException` 对象再往外抛。
-//   这样上层的仓储层、用例层和界面只需要认识这一种异常类型，不用到处写一堆代码去判断底层 Dio 错误。
+//   当后端模块化单体返回业务错误（400 参数校验失败、404 资源不存在、409 乐观锁冲突、429 限流、500 服务异常），
+//   或浏览器本身出现断网、超时、JSON 结构不匹配时，都会由
+//   da_pkg_common/lib/src/client/flsp_api_client.dart 统一转换并抛出本类 ApiException。
+//   这样上层仓储、用例与状态管理层只需处理这一种强类型异常，不必直接依赖或分支判断底层 DioException。
 // - 【数据流向】
-//   后端 `sp_lib_config/.../GlobalExceptionHandler` 返回统一错误 JSON（含 code / message / trace_id）
-//   ──▶ `FlspApiClient._request` 或 `_mapDioException` 解析并抛出本类 `ApiException`
-//   ──▶ 上层 `ResumeRepository` / `VisitorRepository` / `TwinRepository` 捕获后切换到本地演示数据，或交由界面弹出提示。
+//   后端 sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/web/GlobalExceptionHandler.java
+//   输出统一错误 JSON（code / message / trace_id）
+//   -> da_pkg_common/lib/src/client/flsp_api_client.dart（_request / _mapDioException）解析并抛出 ApiException
+//   -> 上层 ResumeRepository / VisitorRepository / TwinRepository 捕获后切换本地演示数据或向界面返回提示。
 // - 【对比学习】
-//   本类的字段设计与后端 `ja_lib_common/.../BusinessException.java` 及 `ErrorCode.java` 一一对应，
-//   并且集中演示了 Dart 3 的 `final class` 修饰符和 `package:meta` 三个编译期防错注解。
+//   字段设计与后端 ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/exception/BusinessException.java
+//   及 ErrorCode.java 一一对齐；同时演示了 Dart 3 `final class` 封闭类修饰符与 `package:meta` 三类静态检查注解。
 // =============================================================================
 
+// 导入 Dart 官方元注解包，提供 @immutable、@useResult 与 @visibleForTesting 编译期检查能力
 import 'package:meta/meta.dart';
 
-/// 前端统一接口异常对象，用来携带后端业务错误码、可读中文提示、链路追踪号和 HTTP 状态码。
+/// 前端统一接口异常对象，封装后端业务错误码、用户可读中文提示、链路追踪号与 HTTP 状态码。
 ///
-/// 【作用与原理】为什么实现 Dart 的 [Exception] 而不是继承 `Error`？
-/// 在 Dart 官方规范里，`Error` 代表写代码造成的程序缺陷（比如数组越界、空指针崩溃），不应该被业务代码吞掉；
-/// 而 `Exception` 代表运行期间可预料到的外部异常（比如网络断开、服务器超时、提交频率超限），
-/// 业务代码应当明确捕获它并给出友好的页面提示或切换到本地演示数据。
+/// 【作用与原理】为什么实现 Dart 的 [Exception] 而不是继承 [Error]？
+/// 在 Dart 官方规范中，[Error] 表示程序员编码失误（如索引越界、类型断言失败），不应被业务代码吞掉；
+/// 而 [Exception] 表示运行期可预见的外部运行状况（如断网、超时、后端限流），
+/// 上层仓储与用例应当捕获它并给出可读提示或自动切回本地演示模式。
 /// 【规则级别】《工程规范》
-// 【注解】@immutable（来自 `package:meta`）：要求 Dart 静态分析器检查本类及所有子类的实例字段都必须是 `final` 不可变。
-//   之所以给异常类加上不可变保护，是为了防止异常抛出后在中途被意外修改内容，同时也允许用 `const ApiException(...)` 创建编译期常量。
+// 【注解】@immutable（来自 package:meta）：
+//   - 实际效果：让 Dart Analyzer 检查本类（及任意子类）的所有实例字段都必须为 final，否则报 must_be_immutable 告警。
+//   - 等效写法：无语言内置关键字替代，可配合 @freezed 自动附带不可变检查，但本类不需要 copyWith/JSON 生成。
+//   - 选择原因：手写轻量化不可变异常类，零代码生成成本且支持 const 编译期构造。
 @immutable
-// 【作用与原理】`final class` 是 Dart 3 新增的类修饰符，意思是彻底禁止其他文件继承（extends）或实现（implements）本类。
-//   把异常类型封死之后，调用方写 `on ApiException` 捕获到的就一定是标准格式，不会被随意派生出奇怪子类破坏判断逻辑。
-// 【规则级别】《工程规范》
+// 【修饰符】final class（Dart 3 类修饰符）：
+//   - 实际效果：禁止当前库外部的代码继承（extends）或实现（implements）ApiException。
+//   - 等效写法：旧版 Dart 2 无直接语法，需靠私有构造器变通阻止外部继承。
+//   - 选择原因：封闭异常继承体系，保证调用方捕获 on ApiException 时拿到的必定是标准字段结构。
 final class ApiException implements Exception {
-  /// 创建一个不可变的接口异常实例；所有字段都是只读的，因此支持 `const` 常量构造。
+  /// 创建一个不可变的接口异常实例；由于全部字段均为 `final`，支持 `const` 编译期构造。
+  ///
+  /// 参数说明：
+  /// - [code]：业务错误码（来自后端 `ApiResponse.code` 或本地断网约定值 `-1`）；
+  /// - [message]：直接可展示的中文错误原因（来自后端 `ApiResponse.message` 或 `FlspApiClient._mapDioException`）；
+  /// - [traceId]：可选的后端请求链路追踪号（来自后端响应 JSON 的 `trace_id` 字段）；
+  /// - [statusCode]：可选的原始 HTTP 状态码（来自 `DioException.response?.statusCode`，断网时为 `null`）。
   const ApiException({
+    // 形参 code：后端业务错误码（如 400/404/409/429/500），本地断网或反序列化失败传 -1
     required this.code,
+    // 形参 message：可读中文错误提示，用于 SnackBar 或错误状态文案展示
     required this.message,
+    // 形参 traceId：后端生成的请求追踪号（对应 JSON 键 trace_id），用于联调排查日志
     this.traceId,
+    // 形参 statusCode：原始 HTTP 状态码（未收到服务器响应时为 null）
     this.statusCode,
   });
 
-  /// 业务错误码。数值含义与后端 `ja_lib_common/.../ErrorCode.java` 保持一致：
-  /// 400 表示参数填写有误，404 表示目标数据不存在，409 表示并发修改冲突，429 表示请求太频繁，500 表示服务器异常；
-  /// 如果是浏览器本地断网或 JSON 格式解析失败（根本没拿到后端错误码），统一记为 `-1`。
+  /// 业务错误码，与后端 `ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/exception/ErrorCode.java` 对齐：
+  /// 400 参数校验失败、404 资源不存在、409 并发冲突、429 频率超限、500 内部错误；本地断网或解析异常固定为 `-1`。
   final int code;
 
-  /// 可以直接展示给用户的中文错误说明（例如弹出在页面底部的 SnackBar 提示条或表单报错文字里）。
+  /// 可直接展示给前端访客或管理员的中文错误说明文案。
   final String message;
 
-  /// 本次请求的链路追踪编号，对应后端 JSON 里的 `trace_id` 字段。
-  /// 当用户截图反馈报错时，开发者拿这个编号去查后端日志就能立刻定位到具体是哪一次请求出了问题。
+  /// 后端本次请求记录的链路追踪编号（对应响应 JSON 的 `trace_id`），用于前后端按同一请求号定位日志。
   final String? traceId;
 
-  /// HTTP 协议本身返回的状态码（如 400、404、429、500）；如果因为断网或超时根本没收到服务器回复，这里为 `null`。
+  /// HTTP 协议层状态码（如 400、404、429、500）；浏览器断网或超时未收到服务端响应时为 `null`。
   final int? statusCode;
 
-  /// 把错误码和中文提示拼成 `"[错误码] 说明文字"` 的统一格式，方便界面提示组件直接展示。
-  // 【注解】@useResult（来自 `package:meta`）：提醒静态分析器检查调用方必须接住本方法的返回值。
-  //   因为这个方法不会修改任何数据，只是拼出一个新字符串；如果调用方忘了把返回值交给界面或日志，静态分析器会立刻标黄提醒。
+  /// 将错误码与提示文案拼装成 `"[错误码] 说明文字"` 的统一界面展示字符串。
+  // 【注解】@useResult（来自 package:meta）：
+  //   - 实际效果：静态分析器强制检查调用方必须使用本方法的返回值（赋给变量、传参或 return），若忽略则报 unused_result 告警。
+  //   - 等效写法：无 Dart 语言内置替代；Java 生态对应 ErrorProne / CheckReturnValue 或 SpotBugs @CheckReturnValue。
+  //   - 选择原因：本方法是纯计算函数无副作用，防止调用方误以为它会自动弹提示而丢弃返回值。
   @useResult
   String toUserFriendlyMessage() => '[$code] $message';
 
-  /// 专门给单元测试准备的模拟 500 异常构造方法，省去每个测试用例都手写一遍固定字段。
-  // 【注解】@visibleForTesting（来自 `package:meta`）：限制这个模拟方法只能在当前库内部和 `test/` 测试目录里调用。
-  //   如果有人不小心在正式业务代码里调用了它，`dart analyze` 会立刻发出告警，防止测试代码混进上线版本。
+  /// 仅供单元测试使用的确定性 500 服务端错误构造工厂，避免在测试用例里反复手写相同字段。
+  ///
+  /// 参数说明：
+  /// - [traceId]：测试自定义链路追踪号（来自测试代码传入），未传时默认使用 `'trace-mock-500'`。
+  // 【注解】@visibleForTesting（来自 package:meta）：
+  //   - 实际效果：限制本方法只能在本库内及 test/ 目录下被调用，若在 lib/ 生产源码中调用则由 dart analyze 发出告警。
+  //   - 等效写法：无语言级可见性关键字对应（Dart 仅有库私有 `_` 与公开两种可见性）；Java 生态对应 Guava @VisibleForTesting。
+  //   - 选择原因：安全暴露单测辅助方法的同时，通过静态门禁杜绝测试替身混入上线代码。
   @visibleForTesting
-  static ApiException mockServerError({String? traceId}) => ApiException(
+  static ApiException mockServerError({
+    // 形参 traceId：单测可选传入的追踪号，未传时默认回退为 'trace-mock-500'
+    String? traceId,
+  }) => ApiException(
     code: 500,
     message: 'Mock internal server error',
     traceId: traceId ?? 'trace-mock-500',
     statusCode: 500,
   );
 
-  // 【注解】@override（Dart 内置注解）：告诉编译器这个方法正在覆写基类 `Object` 的 `==` 相等判断运算符。
-  //   默认情况下 Dart 只比较两个变量是不是内存里的同一个对象；覆写后只要四个字段的值全部相同就判定相等，
-  //   这样状态管理层对比新旧状态以及单元测试写 `expect(a, equals(b))` 时才能准确判断。
+  // 【注解】@override（来自 dart:core 内置注解）：
+  //   - 实际效果：声明本方法覆写顶层基类 Object 的 == 相等运算符，若签名写错分析器立即报错。
+  //   - 等效写法：不写 @override 语法仍可编译，但失去编译器签名校对保护；也可借助 Equatable 或 @freezed 自动生成。
+  //   - 选择原因：仅 4 个字段的轻量类手写按值比较零依赖且高效。
+  // 形参 other：与当前异常实例进行比较的右侧任意 Object 对象（由 Dart `==` 运算符隐式传入）。
   @override
   bool operator ==(Object other) =>
-      // 先判断两个引用是否指向同一块内存，如果是同一对象就直接返回 true，省去逐字段比较的开销。
+      // 若两个引用指向同一内存对象直接短路返回 true，随后逐一比对类型与 4 个业务字段的值
       identical(this, other) ||
       other is ApiException &&
           runtimeType == other.runtimeType &&
@@ -85,14 +111,12 @@ final class ApiException implements Exception {
           traceId == other.traceId &&
           statusCode == other.statusCode;
 
-  // 【注解】@override（Dart 内置注解）：同步覆写基类 `Object.hashCode`，用 Dart 3 内置的 `Object.hash`
-  //   把上面参与相等判断的四个字段混合算出一个稳定的哈希值。
-  // 【避坑提醒】Dart 语言要求：只要覆写了 `==`，就必须同时覆写 `hashCode`，否则把对象放进 Set 或 Map 键里时会找不到。
+  // 【注解】@override（来自 dart:core）：覆写 Object.hashCode，与上方 == 保持严格一致。
+  // 【规则级别】《框架强制》Dart 契约要求覆写 == 时必须同步覆写 hashCode，否则作为 Map 键或放入 Set 时行为异常。
   @override
   int get hashCode => Object.hash(code, message, traceId, statusCode);
 
-  // 【注解】@override（Dart 内置注解）：覆写基类 `Object.toString`，让打印日志或测试报错时直接输出所有关键字段，
-  //   而不是只显示毫无帮助的 `Instance of 'ApiException'`。
+  // 【注解】@override（来自 dart:core）：覆写 Object.toString，输出全部 4 个字段值便于日志打印与单测失败定位。
   @override
   String toString() =>
       'ApiException(code: $code, message: $message, traceId: $traceId, statusCode: $statusCode)';

@@ -1,46 +1,60 @@
+// 声明本接口所属包路径，位于纯 MyBatis 访客业务模块的数据访问（Mapper）包下
 package me.eneisyou.sp_svc_visitor_mybatis.mapper;
 
+// 引入访客留言实体类（同模块 entity/VisitorMessageEntity.java）
 import me.eneisyou.sp_svc_visitor_mybatis.entity.VisitorMessageEntity;
+// 引入 MyBatis 删除 SQL 注解
 import org.apache.ibatis.annotations.Delete;
+// 引入 MyBatis 插入 SQL 注解
 import org.apache.ibatis.annotations.Insert;
+// 引入 MyBatis 接口标记注解，通知 mybatis-spring-boot-starter 生成动态代理 Bean
 import org.apache.ibatis.annotations.Mapper;
+// 引入 MyBatis 语句执行选项注解（开启自增主键回填）
 import org.apache.ibatis.annotations.Options;
+// 引入 MyBatis 形参显式命名注解（注意必须导入 org.apache.ibatis.annotations.Param，勿误导 Spring Data 同名注解）
 import org.apache.ibatis.annotations.Param;
+// 引入 MyBatis 查询 SQL 注解
 import org.apache.ibatis.annotations.Select;
+// 引入 MyBatis 更新 SQL 注解
 import org.apache.ibatis.annotations.Update;
 
+// 引入 JDK List 集合，承载留言列表查询结果
 import java.util.List;
+// 引入 JDK Optional，承载按主键查询可能不存在的单条留言结果
 import java.util.Optional;
 
-/// 【文件定位】访客留言与面试邀约纯 MyBatis 4.0.1 数据访问映射器（sp_svc_visitor_mybatis/.../mapper/VisitorMessageMapper.java）
+/// 【文件定位】访客留言与面试邀约纯 MyBatis 4.0.1 数据访问接口
+///            （`sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/mapper/VisitorMessageMapper.java`）
 ///
-/// - 所属层级：访客互动域模块（纯 MyBatis 默认主线） -> 持久层 SQL 映射接口（对应物理表 `visitor.t_visitor_message`）。
+/// - 所属层级：访客互动域模块（MyBatis 线，静态装入 `sp_app_flsp_mybatis`） -> 数据访问（Mapper）层（操作表 `visitor.t_visitor_message`）。
 /// - 【作用与原理】
-///   以纯注解方式直接定义 `t_visitor_message` 表的公开已审核列表查询、后台全量列表查询、按主键单条查询、
-///   新增留言（自动回填数据库自增主键）、单条 SQL 定向审核通过、按主键删除以及总条数统计。
-///   依托 `application.yaml` 中的 `map-underscore-to-camel-case=true`，SQL 查出的蛇形列名自动填入 Java 驼峰字段。
+///   通过显式注解 SQL 完成 `visitor.t_visitor_message` 表的全部操作：公开已审核列表查询、后台全量列表查询、
+///   按主键单查、自增主键回填新增、单条 SQL 定向审核通过、按主键直接删除以及总条数统计。
+///   依赖 `mybatis.configuration.map-underscore-to-camel-case: true` 自动把数据库蛇形列填入 `VisitorMessageEntity` 驼峰字段。
 /// - 【依赖来源】
-///   本接口标注 `@Mapper`，在应用启动时由 `mybatis-spring-boot-starter` 的 `MybatisAutoConfiguration`
-///   自动扫描并生成基于 JDK 动态代理的实现类（内部委托 `SqlSessionTemplate` 执行 SQL），注册为 Spring 单例 Bean 后注入到
-///   `VisitorService`；事务连接与 `DataSourceTransactionManager` 自动共享，无需额外手写事务代码。
+///   本接口无手写实现类：应用启动时由 `mybatis-spring-boot-starter` 扫描 `@Mapper` 生成 JDK 动态代理 Bean，
+///   由 `sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/service/VisitorService.java` 通过构造器注入调用，
+///   底层通过 `SqlSessionTemplate` 自动参与 `DataSourceTransactionManager` 事务。
 /// - 【对比学习】
-///   在审核通过留言时，`sp_svc_visitor_jpa` 通常先按主键查出实体、修改布尔字段再由 Hibernate 脏检查刷回整行；
-///   而本接口的 [#approveById(Long)] 直接执行一条 `UPDATE t_visitor_message SET approved = TRUE WHERE id = #{id}`，
-///   [#deleteById(Long)] 直接通过受影响行数判断记录是否存在，SQL 路径更直白可控。
+///   对照组 `sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/repository/VisitorMessageRepository.java`
+///   审核时需先查出实体改布尔字段再由 Hibernate 脏检查刷整行、删除前需先 `existsById`；
+///   本接口 [#approveById(Long)] 与 [#deleteById(Long)] 直接发单条定向 `UPDATE` / `DELETE` 并根据受影响行数是否为 0 判定 404，SQL 路径更精简。
 /// - 【避坑提醒】
-///   【规则级别】《工程规范》 所有 SQL 参数一律必须使用 `#{...}` 预编译占位符（底层转为 JDBC `PreparedStatement` 的 `?`），
-///   严禁使用直接拼接字符串的 `${...}`，彻底杜绝 SQL 注入漏洞。
-// 【注解】@Mapper（MyBatis）：标记本接口由 MyBatis Spring Boot 4 自动生成代理 Bean 并注册进 Spring 容器。
-// 【规则级别】《工程规范》 相比在主启动类写大范围 @MapperScan，直接在每个映射器接口贴 @Mapper 更清晰，也更适配 Spring Boot 4 AOT 编译。
+///   【规则级别】《工程规范》 所有 SQL 参数一律使用 `#{...}` 预编译占位符防 SQL 注入，严禁写成直接拼串的 `${...}`。
+// 【注解】@Mapper（来自 MyBatis）：由 `mybatis-spring-boot-starter` 自动注册动态代理 Bean 进 Spring 容器；
+//   等效替代为配置类上的 `@MapperScan("me.eneisyou.sp_svc_visitor_mybatis.mapper")`，逐接口标注更利于模块化单体与 AOT。
 @Mapper
 public interface VisitorMessageMapper {
 
     // =========================================================================
-    // 【分区】一、访客留言查询语句（公开已审核列表、后台全量列表、按主键单查、总数统计）
+    // 【分区】一、访客留言查询语句（公开已审核列表、后台全量列表、按主键单查）
     // =========================================================================
 
-    /// 【作用与原理】查询前台公开展示的已审核留言，按创建时间与主键倒序排列，命中联合索引 `idx_visitor_message_approved_created`。
-    // 【注解】@Select（MyBatis）：声明静态查询 SQL，显式列出全部字段而不是写 SELECT *，避免表结构变更时误拉取无关大列。
+    /// 【作用与原理】查询前台公开展示的已审核留言（`approved = TRUE`），按 `created_at DESC, id DESC` 倒序排列，
+    /// 命中 `001-init-visitor-schema.yaml` 创建的联合索引 `idx_visitor_message_approved_created`。
+    ///
+    /// @return 按时间倒序排列的已审核 [VisitorMessageEntity] 列表
+    // 【注解】@Select（来自 MyBatis）：显式列出全部 9 列而不写 `SELECT *`，避免表结构演进引发隐式列顺序问题；等效替代为 XML `<select>`。
     @Select("""
             SELECT id, visitor_name, company, role, contact, message_type, content, approved, created_at
             FROM visitor.t_visitor_message
@@ -49,9 +63,12 @@ public interface VisitorMessageMapper {
             """)
     List<VisitorMessageEntity> findAllApprovedOrdered();
 
-    /// 【作用与原理】查询包含未审核项在内的全量访客留言，供管理后台 `sp_svc_admin` 审核使用；
-    /// 排序规则与 JPA 版本的 `findAllByOrderByCreatedAtDescIdDesc` 完全一致。
-    // 【注解】@Select（MyBatis）：声明后台全量留言查询 SQL，不加 approved 过滤条件，按最新提交时间倒序输出。
+    /// 【作用与原理】查询包含未审核项在内的全量访客留言与面试邀约，专供同进程管理后台
+    /// `sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/service/AdminGatewayService.java` 审核与清理使用；
+    /// 排序规则与 JPA 版的 `findAllByOrderByCreatedAtDescIdDesc` 完全一致。
+    ///
+    /// @return 按时间倒序排列的全量 [VisitorMessageEntity] 列表
+    // 【注解】@Select（来自 MyBatis）：不加 `approved` 条件读取全表留言并按最新提交倒序输出；等效替代为 XML `<select>`。
     @Select("""
             SELECT id, visitor_name, company, role, contact, message_type, content, approved, created_at
             FROM visitor.t_visitor_message
@@ -59,52 +76,73 @@ public interface VisitorMessageMapper {
             """)
     List<VisitorMessageEntity> findAllOrdered();
 
-    /// 【作用与原理】按自增主键精确查询单条留言；查不到时 MyBatis 4 自动返回 [Optional#empty()]，避免调用方出现空指针。
-    // 【注解】@Select（MyBatis）：按主键查询单条记录，使用预编译占位符 #{id} 防止注入；常用于审核通过后回查最新记录转成 DTO。
+    /// 【作用与原理】按自增主键精确查询单条留言；查不到时 MyBatis 4 自动返回 `Optional.empty()`。
+    ///
+    /// @param id 留言主键 ID（对应列 `visitor.t_visitor_message.id`，由 `VisitorService#approveMessage` 或单元测试传入）
+    /// @return 命中时返回包含 [VisitorMessageEntity] 的 `Optional`，不存在时返回 `Optional.empty()`
+    // 【注解】@Select（来自 MyBatis）：按主键查询单条记录，常用于 `approveById` 更新后回查完整记录转为 DTO；等效替代为 XML `<select>`。
     @Select("""
             SELECT id, visitor_name, company, role, contact, message_type, content, approved, created_at
             FROM visitor.t_visitor_message
             WHERE id = #{id}
             """)
     Optional<VisitorMessageEntity> findById(
-            // 【注解】@Param("id")（MyBatis org.apache.ibatis.annotations.Param）：将方法参数命名为 id，与 SQL 中的 #{id} 精准对应。
-            // 【避坑提醒】不要误导入 Spring Data 的 @Param，必须使用 org.apache.ibatis.annotations.Param。
+            // 待查询留言主键 ID（对应列 `visitor.t_visitor_message.id`，类型为 JDK Long）
+            // 【注解】@Param("id")（来自 MyBatis `org.apache.ibatis.annotations.Param`）：显式绑定为 `"id"` 供 `#{id}` 解析；
+            //   注意切勿误导入 `org.springframework.data.repository.query.Param`。
             @Param("id") Long id
     );
 
     // =========================================================================
-    // 【分区】二、访客留言写入、定向审核与删除语句
+    // 【分区】二、访客留言新增（主键回填）、定向审核通过、按主键删除与行数统计
     // =========================================================================
 
-    /// 【作用与原理】向 `t_visitor_message` 插入一条新留言，并在插入完成后立刻把数据库生成的自增主键写回 `entity.id`。
-    // 【注解】@Insert（MyBatis）：声明标准插入 SQL，所有列值均通过 #{...} 预编译占位符从实体属性安全读取；返回受影响行数（正常为 1）。
+    /// 【作用与原理】向 `visitor.t_visitor_message` 插入新留言（默认 `approved = false`），并立即将数据库生成的自增主键回填到 `entity.id`。
+    ///
+    /// @param entity 待插入的可变留言实体（定义于同模块 `entity/VisitorMessageEntity.java`，由 `VisitorService#submitMessage` 构造传入）
+    /// @return 数据库受影响的行数（正常插入成功返回 `1`）
+    // 【注解】@Insert（来自 MyBatis）：声明预编译插入 SQL；等效替代为 XML `<insert id="insert">`。
     @Insert("""
             INSERT INTO visitor.t_visitor_message (visitor_name, company, role, contact, message_type, content, approved, created_at)
             VALUES (#{visitorName}, #{company}, #{role}, #{contact}, #{messageType}, #{content}, #{approved}, #{createdAt})
             """)
-    // 【注解】@Options（MyBatis）：开启 JDBC 自动生成主键回填（useGeneratedKeys = true），把数据库返回的 id 列值通过 setId 写回入参实体。
-    // 【作用与原理】这也是写操作实体必须采用带 setter 的普通 POJO、而不能用不可变 Java record 的原因。
+    // 【注解】@Options（来自 MyBatis）：开启 JDBC 自增键回填（`useGeneratedKeys = true`），把数据库 `id` 列值写回 `entity.id`；
+    //   等效替代为 XML `<insert>` 标签上的同名属性。
     @Options(useGeneratedKeys = true, keyProperty = "id", keyColumn = "id")
-    int insert(VisitorMessageEntity entity);
+    int insert(
+            // 待插入的可变留言实体对象，类定义见 `sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/entity/VisitorMessageEntity.java`
+            VisitorMessageEntity entity
+    );
 
-    /// 【作用与原理】定向将指定主键的留言审核状态更新为 `TRUE`，返回受影响行数（0 表示该主键不存在，由业务层抛 404）。
-    // 【注解】@Update（MyBatis）：执行单条定向更新 SQL，只改 approved 列，不触碰其他字段；执行后 MyBatis 会自动清空当前会话一级缓存。
+    /// 【作用与原理】定向将指定主键的留言审核标志置为 `TRUE`，只更新单列不触碰其他字段；返回 `0` 表示主键不存在，由 Service 抛 404。
+    ///
+    /// @param id 待审核通过的留言主键 ID（对应列 `visitor.t_visitor_message.id`，由 `VisitorService#approveMessage` 传入）
+    /// @return 数据库受影响的行数（命中更新返回 `1`，主键不存在返回 `0`）
+    // 【注解】@Update（来自 MyBatis）：执行单列定向更新 SQL，执行后 MyBatis 自动清空当前会话一级缓存以保证后续 `findById` 读到最新状态；
+    //   等效替代为 XML `<update id="approveById">`。
     @Update("UPDATE visitor.t_visitor_message SET approved = TRUE WHERE id = #{id}")
     int approveById(
-            // 【注解】@Param("id")（MyBatis）：将待审核留言的主键形参命名为 id，供 WHERE id = #{id} 引用。
+            // 待审核通过的留言主键 ID（对应列 `visitor.t_visitor_message.id`，类型为 JDK Long）
+            // 【注解】@Param("id")（来自 MyBatis）：显式绑定为 `"id"` 供 `WHERE id = #{id}` 解析。
             @Param("id") Long id
     );
 
-    /// 【作用与原理】按主键直接删除指定留言，返回受影响行数（0 表示记录不存在，由业务层直接抛 404，省去先查再删的一次数据库往返）。
-    // 【注解】@Delete（MyBatis）：声明按主键删除 SQL，通过受影响行数原子判断目标是否存在。
+    /// 【作用与原理】按主键直接执行 `DELETE` 并根据受影响行数判断记录是否存在（`0` 抛 404），省去删除前先 `SELECT` 的多余往返。
+    ///
+    /// @param id 待删除的留言主键 ID（对应列 `visitor.t_visitor_message.id`，由 `VisitorService#deleteMessage` 传入）
+    /// @return 实际删除的行数（删除成功返回 `1`，记录不存在返回 `0`）
+    // 【注解】@Delete（来自 MyBatis）：按主键直接删除单条留言；等效替代为 XML `<delete id="deleteById">`。
     @Delete("DELETE FROM visitor.t_visitor_message WHERE id = #{id}")
     int deleteById(
-            // 【注解】@Param("id")（MyBatis）：将待删除留言的主键形参命名为 id，与 DELETE 语句中的 #{id} 一一对应。
+            // 待删除留言主键 ID（对应列 `visitor.t_visitor_message.id`，类型为 JDK Long）
+            // 【注解】@Param("id")（来自 MyBatis）：显式绑定为 `"id"` 供 `#{id}` 解析。
             @Param("id") Long id
     );
 
-    /// 【作用与原理】统计 `t_visitor_message` 表的总行数，供运维检查以及单元测试核验外层事务回滚后行数是否保持不变。
-    // 【注解】@Select（MyBatis）：执行轻量 COUNT(*) 聚合查询，直接将单行单列结果转为基本类型 long 返回。
+    /// 【作用与原理】统计 `visitor.t_visitor_message` 表的总记录数，供 `VisitorServiceTest.java` 核验外层事务回滚后行数保持不变。
+    ///
+    /// @return 留言表总条数
+    // 【注解】@Select（来自 MyBatis）：执行轻量 `COUNT(*)` 聚合查询返回 `long`；等效替代为 XML `<select id="countAll">`。
     @Select("SELECT COUNT(*) FROM visitor.t_visitor_message")
     long countAll();
 }

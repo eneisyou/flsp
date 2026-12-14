@@ -1,32 +1,44 @@
 <!--/*
   ==============================================================================
-  【文件定位】管理员独立登录页面模板（sp_svc_admin_vanilla/src/main/resources/templates/auth/login.html）
+  【文件定位】管理员独立登录页面模板
+    （sp_svc_admin_vanilla/src/main/resources/templates/auth/login.html）
   ------------------------------------------------------------------------------
-  - 所属层级：Thymeleaf 服务端渲染视图层 -> 认证业务域（不继承后台顶部导航母版）。
+  - 所属层级：Thymeleaf 服务端渲染视图层 -> 认证业务域（不继承后台顶部导航母版 common/layout.html）。
   - 【作用与原理】
-    渲染深黑青橙主题的独立登录卡片，接收管理员用户名和密码，并通过 POST /admin/login
-    直接提交给 Spring Security 7 内置表单认证过滤器完成身份核验。
-    当认证失败跳回 /admin/login?error 或退出跳回 /admin/login?logout 时，利用 Thymeleaf 的 param 对象展示对应提示条。
+    渲染深空暗黑青橙主题的独立居中登录卡片，收集管理员用户名与密码并通过 POST /admin/login
+    直接提交给 Spring Security 7 内置表单认证过滤器（UsernamePasswordAuthenticationFilter）完成校验。
+    登录失败跳回 /admin/login?error 或安全退出跳回 /admin/login?logout 时，利用 Thymeleaf 内置 param
+    对象按条件渲染红色错误提示条或绿色退出成功提示条。
   - 【调用链路】
-    * 页面加载：GET /admin/login -> LoginController#loginPage 返回 "auth/login" -> 引入 common/head :: assets 渲染页面；
-    * 表单提交：POST /admin/login -> AdminSecurityConfig 中 formLogin 过滤器校验账号与 BCrypt 密码哈希 -> 成功跳 /admin，失败跳 /admin/login?error。
+    * 页面加载：浏览器 GET /admin/login -> controller/LoginController.java（loginPage）返回 "auth/login" ->
+      通过 th:replace="~{common/head :: assets}" 引入 3 张纯原生 CSS、3 份原生 JS 及 CSRF 元数据；
+    * 表单提交：POST /admin/login -> config/AdminSecurityConfig.java 的 formLogin 过滤链校验账号与
+      BCrypt 密码哈希 -> 成功跳 /admin，失败跳 /admin/login?error；
+    * 自动化验收：AdminVanillaSecurityTest（MockMvc）与 AdminVanillaPlaywrightIT（真实 Chromium）
+      均通过本页的 data-testid="login-*" 定位元素并验证错密提示、正确登录与退出提示。
   - 【避坑提醒】
-    表单必须使用 th:action="@{/admin/login}" 而不是普通 action="/admin/login"：
-    只有写 th:action，Thymeleaf 才会自动在 <form> 内部插入隐藏字段 <input type="hidden" name="_csrf" ...>，
-    确保登录提交通过 Spring Security 7 默认的 CSRF 防护检查。
+    《框架强制》表单必须使用 th:action="@{/admin/login}" 而不是普通 action="/admin/login"：
+    只有通过 th:action，Thymeleaf 才会自动在 <form> 内写入隐藏域 <input type="hidden" name="_csrf" ...>，
+    确保登录提交通过 Spring Security 7 默认启用的 CSRF 校验。
   ==============================================================================
 */-->
 <!DOCTYPE html>
+<!--/* 声明中文文档语言并引入 Thymeleaf 核心命名空间 xmlns:th */-->
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="UTF-8">
+    <!--/* 移动端视口自适应，确保窄屏下 .login-card 正常居中显示 */-->
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>管理员登录 · flsp Admin (Vanilla)</title>
+    <!--/* 引入 templates/common/head.html 的 assets 片段：注入 CSRF <meta>、base/layout/components.css 与三个原生 defer 脚本 */-->
     <th:block th:replace="~{common/head :: assets}"></th:block>
 </head>
 <body>
+<!--/* .login-shell（定义在 static/css/layout.css）实现全屏水平垂直居中布局 */-->
 <div class="login-shell">
+    <!--/* .card（components.css）+ .login-card（layout.css）限制登录卡片最大宽度 420px */-->
     <div class="card login-card">
+        <!--/* 顶部品牌标志与路线标识徽章（区分于 sp_svc_admin_vendor 的 Vendor 路线） */-->
         <div class="brand" style="margin-bottom: 18px;">
             <span class="brand-dot"></span>
             <span>FLSP ADMIN CONSOLE</span>
@@ -38,10 +50,12 @@
             Spring Security 7 表单鉴权 · 纯原生模块化 CSS + ES JS 零框架路线
         </p>
 
+        <!--/* 当 AdminSecurityConfig 的 failureUrl("/admin/login?error") 触发时，param.error 为真，展示红色错误横幅（供 Playwright login-error-banner 断言） */-->
         <div th:if="${param.error}" data-testid="login-error-banner" class="alert alert-error">
             <span>用户名或密码错误，请重试。</span>
         </div>
 
+        <!--/* 当 AdminSecurityConfig 的 logoutSuccessUrl("/admin/login?logout") 触发时，param.logout 为真，展示绿色退出提示（供 Playwright login-logout-banner 断言） */-->
         <div th:if="${param.logout}" data-testid="login-logout-banner" class="alert alert-success">
             <span>您已安全退出登录。</span>
         </div>
@@ -50,14 +64,17 @@
         <form th:action="@{/admin/login}" method="post" data-testid="login-form">
             <div class="form-group">
                 <label for="username">管理员账号</label>
+                <!--/* name="username" 与 Spring Security 默认表单认证参数名一致，由 AdminSecurityConfig 校验 */-->
                 <input id="username" name="username" type="text" data-testid="login-username" class="form-control"
                        placeholder="admin" required autofocus>
             </div>
             <div class="form-group">
                 <label for="password">密码</label>
+                <!--/* name="password" 与 Spring Security 默认密码参数名一致，后端通过 BCryptPasswordEncoder 比对哈希 */-->
                 <input id="password" name="password" type="password" data-testid="login-password" class="form-control"
                        placeholder="请输入密码" required>
             </div>
+            <!--/* 提交登录请求到 POST /admin/login */-->
             <button type="submit" data-testid="login-submit" class="btn btn-primary" style="width: 100%; margin-top: 8px;">
                 登录控制台
             </button>

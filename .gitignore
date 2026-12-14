@@ -1,21 +1,52 @@
-### Gradle & Java ###
+# ==============================================================================
+# 【文件定位】Git 全局忽略规则配置文件（.gitignore）
+# ------------------------------------------------------------------------------
+# - 所属层级：仓库根目录 -> 管控全仓 20 个子模块、Terraform 与 Python 资产的 Git 忽略范围。
+# - 【作用与原理】
+#   告诉 Git 哪些编译产物、本地缓存、IDE 临时文件、密钥变量文件以及体积巨大的 3D/AI 训练产物
+#   不要纳入版本控制，既避免仓库膨胀，也防止把数据库密码或云账号密钥误提交到公开或远程 Git 仓库。
+# - 【语法速览】
+#   * 结尾带 `/` 表示只匹配目录；
+#   * `**` 表示匹配任意深度的子目录；
+#   * 开头带 `!` 表示“例外放行”（从前面忽略规则中重新纳入 Git 跟踪）。
+# - 【多对多关联文件】
+#   * Terraform 密钥模板与实际本地文件：infra/gcp/terraform.tfvars.example、infra/aliyun/terraform.tfvars.example
+#   * Python 3D 资产目录与占位符：py_model_blend/assets/raw/.gitkeep、py_model_blend/assets/exported/.gitkeep
+#   * Python RL 训练产物目录：pyproject.toml 中的 [tool.ruff].extend-exclude 与本文件保持一致
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# 【分区】一、Gradle 与 Java 编译输出及缓存目录
+# ------------------------------------------------------------------------------
+# 忽略 Gradle 本地缓存目录（存放下载索引、配置缓存、锁文件）
 .gradle/
+# 忽略根目录及各子模块的 Gradle 编译输出目录（class 字节码、JAR 包、测试与覆盖率报告）
 build/
+# 例外放行：强制保留 Gradle Wrapper 引导 JAR，否则克隆仓库后无法执行 ./gradlew
 !gradle/wrapper/gradle-wrapper.jar
+# 例外放行：防止源码包名中若出现名为 build 的业务目录被上方 build/ 误伤
 !**/src/main/**/build/
 !**/src/test/**/build/
+# 忽略 Eclipse / VS Code Java Language Server 默认输出的编译目录 bin/
 bin/
+# 例外放行：防止业务源码路径中出现 bin 目录被误忽略
 !**/src/main/**/bin/
 !**/src/test/**/bin/
+# 忽略 IntelliJ IDEA 默认输出目录 out/
 out/
+# 例外放行：防止业务源码路径中出现 out 目录被误忽略
 !**/src/main/**/out/
 !**/src/test/**/out/
 
-### IDE ###
+# ------------------------------------------------------------------------------
+# 【分区】二、IntelliJ IDEA / Eclipse / Spring Tool Suite 编辑器临时文件
+# ------------------------------------------------------------------------------
+# 忽略 IntelliJ IDEA 项目配置目录及模块描述文件
 .idea/
 *.iws
 *.iml
 *.ipr
+# 忽略 Eclipse / VS Code Java 注解处理输出与工程元数据文件
 .apt_generated
 .classpath
 .factorypath
@@ -23,65 +54,99 @@ out/
 .settings
 .springBeans
 .sts4-cache
+# 忽略 Spring Initializr 自动生成的临时帮助文件
 HELP.md
 
-### Flutter & Dart ###
+# ------------------------------------------------------------------------------
+# 【分区】三、Flutter 与 Dart 构建产物及工具缓存
+# ------------------------------------------------------------------------------
+# 忽略 Dart Pub 解析缓存与包映射目录
 .dart_tool/
+# 忽略 Flutter Widget Preview 本地临时工程目录
 .widget_preview/
+# 忽略旧版/新版 Flutter 插件依赖清单自动生成文件
 .flutter-plugins
 .flutter-plugins-dependencies
 .packages
+# 忽略 dart test / flutter test --coverage 生成的本地测试覆盖率目录
 coverage/
+# 忽略全部前端子包下的 build/ 目录（如 build/web 打包产物）
 **/build/
+# 忽略各原生平台构建时本地自动生成的路径与临时配置（含本机 SDK 路径，不能跨机器共享）
 **/android/local.properties
 **/ios/Flutter/Generated.xcconfig
 **/ios/Flutter/ephemeral/
 **/macos/Flutter/ephemeral/
 
-### Environment & Secrets ###
+# ------------------------------------------------------------------------------
+# 【分区】四、本地环境变量、敏感配置与 macOS 系统文件
+# ------------------------------------------------------------------------------
+# 忽略本地环境变量文件，防止泄露 API Key、数据库密码或云账号凭证
 .env
 .env.local
+# 忽略个人本机覆盖用的 Spring/工具 YAML 配置文件
 *.local.yaml
 *.local.yml
+# 忽略 macOS Finder 在文件夹中自动生成的视图元数据文件
 .DS_Store
 
-### Terraform IaC (Prevent State & Secret Leaks) ###
+# ------------------------------------------------------------------------------
+# 【分区】五、Terraform IaC 状态文件与敏感变量（严防密钥与云状态泄露）
+# ------------------------------------------------------------------------------
+# 忽略 infra/gcp/.terraform/ 与 infra/aliyun/.terraform/ 下下载的 Provider 二进制插件
 **/.terraform/
+# 忽略本地 Terraform 状态文件及其备份（内部包含明文密码与云资源敏感 ID）
 *.tfstate
 *.tfstate.*
+# 忽略真实填写了云项目 ID、数据库密码和令牌的本地变量文件（仓库只提交 *.tfvars.example 模板）
 terraform.tfvars
 *.auto.tfvars
+# 忽略 Terraform 崩溃日志与本地调试覆写文件
 crash.log
 crash.*.log
 override.tf
 override.tf.json
 
-### Python, uv, Ruff & Pytest ###
+# ------------------------------------------------------------------------------
+# 【分区】六、Python、uv、Ruff 与 Pytest 虚拟环境及缓存
+# ------------------------------------------------------------------------------
+# 忽略根目录由 uv sync 创建的 Python 3.13 虚拟环境（对应 pyproject.toml）
 .venv/
+# 忽略 Python 解释器生成的字节码缓存目录与编译文件（.pyc/.pyo/.pyd）
 __pycache__/
 *.py[cod]
 *$py.class
+# 忽略 Python 打包元信息与构建产物目录
 *.egg-info/
 .eggs/
 dist/
+# 忽略 Ruff、Pytest、Mypy 的增量缓存与覆盖率产物
 .ruff_cache/
 .pytest_cache/
 .mypy_cache/
 .coverage
 htmlcov/
 
-### 3D Assets (Blender) & RL Training Artifacts (MuJoCo / rsl_rl) ###
+# ------------------------------------------------------------------------------
+# 【分区】七、Blender 3D 资产与 MuJoCo / rsl_rl 强化学习大体积产物
+# ------------------------------------------------------------------------------
+# 忽略 Blender 自动生成的历史备份文件（.blend1/.blend2）
 *.blend1
 *.blend2
+# 忽略个人原始 3D 模型素材（如照片生成的粗糙 .glb），防止个人生物特征资产或超大文件入库
 py_model_blend/assets/raw/*
+# 例外放行：保留目录占位符与目录使用说明，确保新克隆仓库时目录结构完整存在
 !py_model_blend/assets/raw/.gitkeep
 !py_model_blend/assets/raw/README.md
+# 忽略 Blender 自动导出的 96 帧 .webp、精简 .glb 与临时 .blend 产物
 py_model_blend/assets/exported/*
+# 例外放行：保留导出目录占位符
 !py_model_blend/assets/exported/.gitkeep
+# 忽略强化学习训练产出目录（checkpoint 权重、TensorBoard/WandB 日志、大体积渲染视频）
 py_algo_duckrl/runs/
 py_algo_duckrl/logs/
 py_algo_duckrl/wandb/
+# 忽略 PyTorch 权重、检查点与演示视频二进制文件
 *.pt
 *.ckpt
 *.mp4
-

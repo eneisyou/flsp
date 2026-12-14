@@ -1,25 +1,46 @@
 # ==============================================================================
-# 【文件定位】纯 JPA 访客模块独立集成测试基础配置（sp_svc_visitor_jpa/src/test/resources/application.yaml）
+# 【文件定位】纯 JPA 访客模块独立测试基础配置（sp_svc_visitor_jpa/src/test/resources/application.yaml）
+# ------------------------------------------------------------------------------
+# - 所属层级：测试资源目录（仅存于 src/test/resources，绝不打入本模块生产 JAR）。
+# - 【作用与原理】
+#   1. 运行独立真库集成测试 `src/integrationTest/java/me/eneisyou/sp_svc_visitor_jpa/VisitorJpaSystemIntegrationTest.java`
+#      （未激活 `test` Profile）时，由 Spring Boot 加载本文件，开启 `ddl-auto: validate` 严格表结构校验，
+#      数据源连接由 `@ServiceConnection` 从 Testcontainers PostgreSQL 17 容器动态注入；
+#   2. 运行 `src/test` 下贴有 `@ActiveProfiles("test")` 的离线测试时，先加载本文件再由同目录 `application-test.yaml`
+#      补充 H2 内存数据源、把 `ddl-auto` 覆写为 `none` 并将限流阈值压低为 3 次/分钟；
+#   3. 生产与全栈单体运行由总装应用 `sp_app_flsp_jpa/src/main/resources/application.yaml` 统一管理，不读取本文件。
 # ==============================================================================
+
 spring:
   application:
+    # 独立测试上下文中的应用标识，仅用于测试日志输出
     name: sp-svc-visitor-jpa-test
   threads:
     virtual:
+      # 开启 Java 25 虚拟线程：使 VisitorEventPublisher 的 @Async 自动运行在虚拟线程上
       enabled: true
   liquibase:
+    # 指向本模块独立的访客域 Liquibase 清单（sp_svc_visitor_jpa/src/main/resources/db/changelog/visitor/db.changelog-visitor.yaml）
     change-log: classpath:db/changelog/visitor/db.changelog-visitor.yaml
+    # 启用 dev 上下文，使 002-seed-dev-visitor-data.yaml 在测试库中自动灌入示例留言与作品热度数据
     contexts: dev
   jpa:
     hibernate:
+      # 真实 PostgreSQL 17 集成测试开启严格 validate 校验：核对 3 个 @Entity 类与 Liquibase 表/列/类型一致
       ddl-auto: validate
+    # 关闭 Open Session In View（OSIV）：禁止在 Controller 层继续持有数据库连接或触发隐式懒加载
     open-in-view: false
 
+# 项目自定义配置命名空间
 me:
   eneisyou:
     sp-lib-config:
       messaging:
+        # 由 sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/properties/SpLibConfigProperties.java 读取；
+        # 设为 local 表示仅打本地日志，确保模块测试零外部网络依赖
         provider: local
+        # HTTP Push 回调令牌（由 EventPushGuard.java 校验）；集成测试类通过 @SpringBootTest(properties=...) 显式覆写
         push-token: ${EVENT_PUSH_TOKEN:}
     sp-svc-visitor:
+      # 由 service/VisitorService.java 构造器 @Value 读取，默认单客户端每分钟最多提交 10 次
       rate-limit-per-minute: ${VISITOR_RATE_LIMIT_PER_MINUTE:10}

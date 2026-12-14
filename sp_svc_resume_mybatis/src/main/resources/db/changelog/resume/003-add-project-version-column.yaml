@@ -1,13 +1,32 @@
 # ==============================================================================
-# 【文件定位】Liquibase 增量变更集 003：为 resume.t_project 增加乐观锁 version 列
+# 【文件定位】Liquibase 增量变更集 003：为 resume.t_project 新增乐观锁 version 列
+#            （sp_svc_resume_mybatis/src/main/resources/db/changelog/resume/003-add-project-version-column.yaml）
+# ------------------------------------------------------------------------------
+# - 所属层级：后端简历业务模块（MyBatis 线）-> 数据库增量结构演进脚本层。
+# - 【作用与原理】
+#   遵循“绝不回头修改已发布 001 建表脚本，而是追加新版本增量变更集”的 Liquibase 规范，
+#   为已存在的 `resume.t_project` 表补充 `version BIGINT NOT NULL DEFAULT 0` 列：
+#   - 在本模块（`sp_svc_resume_mybatis`）中，由 `mapper/ProjectMapper.java` 的
+#     `updateWithOptimisticLock` 执行 `SET ..., version = version + 1 WHERE id = #{id} AND version = #{version}`；
+#   - 在对照组（`sp_svc_resume_jpa`）中，由 `entity/ProjectEntity.java` 的 `@Version` 字段自动维护。
+# - 【被引入自】`sp_svc_resume_mybatis/src/main/resources/db/changelog/resume/db.changelog-resume.yaml`。
 # ==============================================================================
+
+# Liquibase YAML 根节点
 databaseChangeLog:
+  # 固定逻辑文件路径，保证与对照组迁移历史一致
   - logicalFilePath: db/changelog/resume/003-add-project-version-column.yaml
+  # 变更集 003：增量添加乐观锁版本号列
   - changeSet:
+      # 变更集唯一标识
       id: 003-add-project-version-column
+      # 变更集作者标识
       author: eneisyou
+      # 变更集级别逻辑文件路径
       logicalFilePath: db/changelog/resume/003-add-project-version-column.yaml
+      # 变更集业务说明
       comment: 为 resume.t_project 增加乐观锁版本号列，支撑 JPA @Version 与 MyBatis CAS 并发防覆盖对照
+      # 前置幂等守卫：若列已存在则直接标记已执行（MARK_RAN），避免重复加列报错
       preConditions:
         - onFail: MARK_RAN
         - not:
@@ -15,17 +34,23 @@ databaseChangeLog:
               schemaName: resume
               tableName: t_project
               columnName: version
+      # 正向加列变更动作
       changes:
         - addColumn:
             schemaName: resume
             tableName: t_project
             columns:
               - column:
+                  # 乐观锁版本号列名，映射 ProjectEntity.version
                   name: version
+                  # 64 位长整型，支持高频更新不溢出
                   type: BIGINT
+                  # 存量历史记录默认填充版本号 0，保证非空约束平滑生效
                   defaultValueNumeric: 0
                   constraints:
+                    # 强制非空，避免 NULL 参与 `WHERE version = #{version}` 导致三值逻辑永远不匹配
                     nullable: false
+      # 逆向回滚动作：删除新增的 version 列
       rollback:
         - dropColumn:
             schemaName: resume

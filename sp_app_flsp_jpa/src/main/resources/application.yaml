@@ -1,173 +1,282 @@
 # ==============================================================================
-# 【文件定位】JPA 路线模块化单体专属运行配置（sp_app_flsp_jpa/src/main/resources/application.yaml）
+# 【文件定位】JPA 路线模块化单体专属运行配置
+#   （sp_app_flsp_jpa/src/main/resources/application.yaml）
 # ------------------------------------------------------------------------------
-# - 所属层级：后端总装入口层（纯净 JPA + Resilience4j + Vanilla 路线配置，不含多余的 MyBatis 参数）。
+# - 所属层级：后端总装入口主配置（纯净 Spring Data JPA + Resilience4j + Vanilla 路线，不含多余 MyBatis 项）。
 # - 【作用与原理】
-#   Spring Boot 4.2 启动 `FlspJpaApplication` 时自动加载本文件，集中收口全部运行参数：
-#   1. 内嵌虚拟线程 Tomcat、优雅停机、反向代理头信任与管理台 Session Cookie 安全属性；
+#   Spring Boot 4.2 启动 FlspJpaApplication 时自动加载本文件，集中收口全部运行参数：
+#   1. Web 容器（端口、优雅停机、反向代理头信任、Session Cookie 安全属性与 Java 25 虚拟线程）；
 #   2. 单一云托管 PostgreSQL 17 数据源（阿里云 RDS）与共享 HikariCP 连接池；
-#   3. 统一 Liquibase 双 Schema 迁移总入口 + Hibernate `ddl-auto: validate` 严格表结构核对；
-#   4. 云托管 Redis（阿里云 Tair：声明式缓存 + AI 数字分身会话 + Spring Session 多实例登录态共享）；
-#   5. `sp_svc_twin_r4j` 完整 Resilience4j 四件套参数（熔断 + 重试 + 限流 + 信号量舱壁）；
-#   6. 显式开启 `me.eneisyou.sp-lib-config.monolith-security.enabled=true` 激活共享 `@Order(1)` API 安全链。
+#   3. 统一 Liquibase 三 Schema 迁移入口 + Hibernate ddl-auto: validate 严格表结构核对 + 显式关闭 OSIV；
+#   4. 云托管 Redis 三合一配置（阿里云 Tair：声明式缓存 flsp:cache: + AI 会话 twin:session: + Spring Session flsp:session）；
+#   5. sp_svc_twin_r4j 完整 Resilience4j 2.4.0 四件套参数（熔断 + 重试 + 限流 + 信号量舱壁）；
+#   6. 显式开启 me.eneisyou.sp-lib-config.monolith-security.enabled=true 激活共享 @Order(1) API 安全链。
 # - 【依赖来源】
-#   - 生产阿里云 FC 3.0：`infra/aliyun/services.tf`（`local.monolith_function_env`）+ `infra/aliyun/network_and_data.tf`；
-#   - 本地按需预览：沿用冒号后默认值，配合根目录 `docker-compose.yaml`（PG 17 + Redis 7）即可运行；
-#   - 零容器离线单测：`src/test/resources/application-test.yaml` 在激活 `test` Profile 时覆盖数据源与 Redis。
+#   * 生产环境（阿里云 FC 3.0）：环境变量由 infra/aliyun/services.tf（local.monolith_function_env）与
+#     infra/aliyun/network_and_data.tf 注入；
+#   * SIT 真容器 E2E：由 .github/workflows/sit.yaml 注入临时 PG 17 / Redis 7 容器地址；
+#   * 本地按需预览：不设环境变量直接走冒号后默认值，配合根目录 docker-compose.yaml 启动；
+#   * 零容器 PUT 单测：激活 test Profile 时由 src/test/resources/application-test.yaml 覆盖数据源与 Redis。
 # ==============================================================================
 
+# ------------------------------------------------------------------------------
+# 【分区】一、内嵌 Tomcat 服务器、反向代理信任与管理台 Session Cookie 安全属性
+# ------------------------------------------------------------------------------
 server:
+  # HTTP 监听端口：阿里云 FC 3.0 Custom Container 监听 8080，未设环境变量时默认 8080
   port: ${PORT:8080}
+  # 开启优雅停机：收到 SIGTERM 缩容信号时停止接收新连接，等待在途请求结束后再退出进程
   shutdown: graceful
-  # 【规则级别】《框架强制》 运行在阿里云 FC 3.0 HTTPS 网关之后，必须信任 X-Forwarded-* 头防止重定向退化为 http://
+  # 【规则级别】《框架强制》运行在阿里云 FC 3.0 HTTPS 网关之后，启用 framework 策略解析
+  # X-Forwarded-Proto / X-Forwarded-Host，防止表单登录重定向退化为 http://
   forward-headers-strategy: framework
   servlet:
     session:
       cookie:
+        # 禁止前端 JavaScript 读取管理台会话 Cookie，防御 XSS 窃取登录态
         http-only: true
+        # 限制跨站子请求携带 Cookie 同时保留常规导航，强化 CSRF 防线
         same-site: lax
-        # 生产环境由 `infra/aliyun/services.tf` 注入 `ADMIN_COOKIE_SECURE=true` 强制仅限 HTTPS 传输
+        # 是否强制仅经 HTTPS 传输 Cookie：生产由 infra/aliyun/services.tf 注入 ADMIN_COOKIE_SECURE=true；
+        # 本地 HTTP 预览与 SIT 临时容器默认 false
         secure: ${ADMIN_COOKIE_SECURE:false}
 
+# ------------------------------------------------------------------------------
+# 【分区】二、Spring 核心、虚拟线程、PostgreSQL 17 数据源、Liquibase、JPA 与 Redis 三合一
+# ------------------------------------------------------------------------------
 spring:
   application:
+    # 应用名称，与 OCI 镜像名、阿里云 FC 3.0 函数名保持完全一致
     name: sp-app-flsp-jpa
   lifecycle:
+    # 单阶段优雅停机最长等待时间 20 秒
     timeout-per-shutdown-phase: 20s
 
+  # 开启 Java 25 虚拟线程处理内嵌 Tomcat 请求与异步任务，降低阻塞 I/O 场景的线程栈开销
   threads:
     virtual:
       enabled: ${SPRING_THREADS_VIRTUAL_ENABLED:true}
 
+  # 单一托管 PostgreSQL 17 数据源（阿里云 RDS PostgreSQL 17；全仓按 Schema 隔离，严禁跨 Schema JOIN）
   datasource:
+    # JDBC 连接串：生产指向阿里云 RDS 内网地址；本地默认指向 docker-compose.yaml 的 postgres 容器
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/eneisyou_db}
+    # 数据库登录账号
     username: ${SPRING_DATASOURCE_USERNAME:eneisyou}
+    # 数据库登录密码（生产由云环境变量/密文注入）
     password: ${SPRING_DATASOURCE_PASSWORD:dev_password}
+    # 显式指定 PostgreSQL JDBC 驱动类名（来自 build.gradle.kts runtimeOnly(libs.postgresql)）
     driver-class-name: org.postgresql.Driver
     hikari:
+      # 连接池名称，便于日志和监控区分 JPA 单体与 MyBatis 单体
       pool-name: flsp-jpa-hikari
+      # 最大连接数默认 10，避免 Serverless 弹性扩容多实例时耗尽托管 RDS 连接上限
       maximum-pool-size: ${DB_POOL_MAX_SIZE:10}
+      # 最小空闲连接数维持 2 条热连接
       minimum-idle: ${DB_POOL_MIN_IDLE:2}
+      # 获取数据库连接最长等待 10 秒
       connection-timeout: 10000
 
+  # Liquibase 数据库变更自动迁移（先于 Hibernate EntityManagerFactory 初始化完成建表）
   liquibase:
+    # 指向本模块的主迁移清单，依次预留 twin Schema 并加载 resume 与 visitor 两个子清单
     change-log: classpath:db/changelog/db.changelog-master.yaml
+    # 变更集上下文标签：dev 灌入演示种子，生产可切换 prod 跳过演示数据
     contexts: ${LIQUIBASE_CONTEXTS:dev}
 
-  # 【规则级别】《工程规范》 显式关闭 OSIV 防止视图层偷占数据库连接；Hibernate 仅做 validate 核对，绝不越权改表
+  # 【规则级别】《工程规范》显式关闭 OSIV（Open Session In View）防止视图层无意长时间占着数据库连接；
+  # Hibernate 仅以 validate 模式核对实体与 Liquibase 表结构一致性，严禁越权自动 DDL 改表
   jpa:
+    # 关闭 OSIV：所有懒加载必须在 @Transactional 服务层完成，杜绝控制器或 Thymeleaf 模板隐式查库
     open-in-view: false
     hibernate:
+      # 启动时核对 sp_svc_resume_jpa 与 sp_svc_visitor_jpa 的全部 @Entity 与真实 PG 17 表结构完全一致；
+      # H2 零容器单测由 application-test.yaml 覆盖为 none
       ddl-auto: ${JPA_DDL_AUTO:validate}
     properties:
       hibernate:
+        # 关闭多行格式化 SQL 输出，保持生产结构化单行日志紧凑
         format_sql: false
 
+  # 云托管 Redis 连接参数（阿里云 Tair Redis 或本地 docker-compose.yaml 的 redis:7-alpine）
   data:
     redis:
+      # Redis 主机地址
       host: ${SPRING_DATA_REDIS_HOST:localhost}
+      # Redis 端口
       port: ${SPRING_DATA_REDIS_PORT:6379}
+      # Redis ACL 用户名（留空表示默认用户）
       username: ${SPRING_DATA_REDIS_USERNAME:}
+      # Redis AUTH 密码
       password: ${SPRING_DATA_REDIS_PASSWORD:}
       ssl:
+        # 是否开启 TLS 加密连接
         enabled: ${SPRING_DATA_REDIS_SSL_ENABLED:false}
+      # 单次命令超时 3 秒，防止缓存抖动拖垮接口
       timeout: 3s
 
+  # Spring Cache 声明式缓存配置（被 sp_svc_resume_jpa/.../ResumeCacheManager.java 消费）
   cache:
+    # 缓存类型：生产默认 redis，PUT 零容器单测由 application-test.yaml 覆写为 simple
     type: ${SPRING_CACHE_TYPE:redis}
     redis:
+      # 简历聚合数据包默认 TTL 10 分钟
       time-to-live: 10m
+      # 统一缓存键前缀，与 AI 会话和登录态清晰分域
       key-prefix: "flsp:cache:"
+      # 开启键前缀拼接
       use-key-prefix: true
 
+  # Spring Session Data Redis 分布式登录态配置（支撑 sp_svc_admin_vanilla 多实例无状态扩容）
   session:
     redis:
+      # 管理台会话命名空间（保存在 flsp:session:*，由 JpaMonolithFullStackIT 校验）
       namespace: "flsp:session"
-      # 【避坑提醒】云托管 Redis（阿里云 Tair 等）禁用 CONFIG 命令，设为 none 避免启动崩溃
+      # 【避坑提醒】云托管 Redis（阿里云 Tair 等）默认禁用 CONFIG 命令，
+      # 设为 none 防止 Spring Session 启动时执行 CONFIG SET 报错崩溃
       configure-action: none
 
+  # Thymeleaf 服务端模板渲染配置（被 sp_svc_admin_vanilla 消费）
   thymeleaf:
+    # 生产默认开启缓存提高 SSR 吞吐，本地调试可通过 THYMELEAF_CACHE=false 关闭
     cache: ${THYMELEAF_CACHE:true}
 
-# 【读取方】`sp_svc_twin_r4j` Resilience4j 2.4.0 完整容错四件套（熔断 + 重试 + 限流 + 信号量舱壁）
+# ------------------------------------------------------------------------------
+# 【分区】三、Resilience4j 2.4.0 完整容错四件套配置（专供 sp_svc_twin_r4j 消费）
+# ------------------------------------------------------------------------------
+# 【读取方】sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/service/TwinChatService.java
+# （通过 aspect-order 1 -> 2 -> 3 -> 4 严格编排切面嵌套顺序，外层先做并发舱壁与限流，内层做重试与断路器）
 resilience4j:
+  # 1. 断路器（最内层，优先记录真实单次调用成败并按失败率跳闸）
   circuitbreaker:
     circuit-breaker-aspect-order: 1
     instances:
+      # 对应 TwinChatService 上 @CircuitBreaker(name = "resumeService")
       resumeService:
+        # 基于调用次数的滑动窗口
         sliding-window-type: COUNT_BASED
+        # 统计最近 6 次调用
         sliding-window-size: 6
+        # 至少积累 3 次调用才计算失败率
         minimum-number-of-calls: 3
+        # 失败率 >= 50% 时熔断跳闸进入 OPEN 状态
         failure-rate-threshold: 50
+        # 熔断保持 15 秒后进入 HALF_OPEN 半开探测
         wait-duration-in-open-state: 15s
+        # 半开态放行 2 次探针请求
         permitted-number-of-calls-in-half-open-state: 2
+  # 2. 指数退避重试（包在断路器外侧，对瞬时故障自动重试）
   retry:
     retry-aspect-order: 2
     instances:
+      # 对应 TwinChatService 上 @Retry(name = "resumeService")
       resumeService:
+        # 最多尝试 3 次（1 次首调 + 2 次重试）
         max-attempts: 3
+        # 首次重试等待 150ms
         wait-duration: 150ms
+        # 开启指数退避拉长间隔
         enable-exponential-backoff: true
+        # 每次退避时间翻倍（150ms -> 300ms）
         exponential-backoff-multiplier: 2.0
+  # 3. 令牌桶限流器（限制公网 AI 问答接口调用速率，防恶意刷量）
   ratelimiter:
     rate-limiter-aspect-order: 3
     instances:
+      # 对应 TwinChatService 上 @RateLimiter(name = "twinChat")
       twinChat:
+        # 每 10 秒刷新窗口最多发放 20 个调用许可
         limit-for-period: 20
         limit-refresh-period: 10s
+        # 获取不到许可时最多等待 200ms，超时触发 rateLimitedChatFallback 降级
         timeout-duration: 200ms
+  # 4. 信号量并发舱壁（最外层，限制同时在途 AI 对话并发数保护后端资源）
   bulkhead:
     bulkhead-aspect-order: 4
     instances:
+      # 对应 TwinChatService 上 @Bulkhead(name = "twinChat")
       twinChat:
+        # 最多允许 16 个并发问答请求同时执行
         max-concurrent-calls: 16
+        # 并发满额时最多排队等待 100ms，超时走降级响应
         max-wait-duration: 100ms
 
+# ------------------------------------------------------------------------------
+# 【分区】四、项目自定义业务参数与公共基座 sp_lib_config 装配开关
+# ------------------------------------------------------------------------------
 me:
   eneisyou:
+    # 【读取方】sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/config/AdminSecurityConfig.java
+    # （管理台表单登录与 MonolithApiSecurityAutoConfiguration 的 REST 管理写接口 Basic Auth 共用此凭据）
     admin:
+      # 管理员登录名（生产由阿里云 FC 3.0 环境变量注入）
       username: ${ADMIN_USERNAME:admin}
+      # 管理员初始口令（启动时即计算 BCrypt 哈希，线上必须由安全环境变量覆盖）
       password: ${ADMIN_PASSWORD:admin2026}
 
+    # 【读取方】sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/service/VisitorService.java
     sp-svc-visitor:
+      # 单访客 IP 每分钟最多提交留言/面试邀约次数，默认 10 次
       rate-limit-per-minute: ${VISITOR_RATE_LIMIT_PER_MINUTE:10}
 
+    # 【读取方】sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/manager/TwinSessionManager.java
     sp-svc-twin:
+      # 是否启用 Redis 持久化 AI 对话上下文（生产与 ITb 为 true，零容器单测由 application-test.yaml 置为 false）
       redis-enabled: ${TWIN_REDIS_ENABLED:true}
 
+    # 【读取方】sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/properties/SpLibConfigProperties.java
     sp-lib-config:
-      # 【读取方】`sp_lib_config/.../MonolithApiSecurityAutoConfiguration`：显式激活 `@Order(1)` 单体 API 安全过滤链
+      # 【读取方】sp_lib_config/.../autoconfigure/MonolithApiSecurityAutoConfiguration.java：
+      # 显式设为 true 以激活 @Order(1) 无状态 REST API 安全过滤链
       monolith-security:
         enabled: true
+      # 【读取方】sp_lib_config/.../autoconfigure/WebCommonAutoConfiguration.java：
+      # 跨域白名单模式，默认放行本地 Flutter Web 与正式域名 *.eneisyou.me，生产由 infra/aliyun/services.tf 注入
       cors:
         allowed-origin-patterns: ${CORS_ALLOWED_ORIGINS:http://localhost:*,http://127.0.0.1:*,https://*.eneisyou.me,https://eneisyou.me}
+      # 【读取方】sp_lib_config/.../autoconfigure/AuditAopAutoConfiguration.java 与 aspect/AuditAspect.java：
+      # 开启 @AuditLog 审计日志切面
       audit:
         enabled: true
+      # 【读取方】sp_lib_config/.../autoconfigure/CloudMessagingAutoConfiguration.java 与 messaging/EventPushGuard.java：
+      # 仅用于慢外部通知事件 me.eneisyou.visitor.invite.created 的跨云发布与 HTTP Push 回调验签
       messaging:
+        # 驱动类型：aliyun（EventBridge Webhook，阿里云 FC 生产默认）、gcp 或 local（本地开发）
         provider: ${MESSAGING_PROVIDER:local}
+        # HTTP Push 回调共享密钥令牌（校验 /internal/events/visitor-invite）
         push-token: ${EVENT_PUSH_TOKEN:}
+        # provider=local 时可选本地目标地址
         local-targets:
           me.eneisyou.visitor.invite.created: ${LOCAL_VISITOR_INVITE_PUSH_URL:}
+        # GCP Pub/Sub 镜像配置（保持双云配置字段对称）
         gcp:
           project-id: ${GCP_PROJECT_ID:}
           topic-prefix: ${GCP_PUBSUB_TOPIC_PREFIX:eneisyou}
           topics:
             me.eneisyou.visitor.invite.created: ${GCP_TOPIC_VISITOR_INVITE:eneisyou-visitor-invite-created}
+        # 阿里云 EventBridge Webhook 目标配置（生产由 infra/aliyun/services.tf 注入）
         aliyun:
           default-webhook-url: ${ALIYUN_EVENTBRIDGE_WEBHOOK_URL:}
           webhook-urls:
             me.eneisyou.visitor.invite.created: ${ALIYUN_EVENTBRIDGE_VISITOR_INVITE_URL:}
 
+# ------------------------------------------------------------------------------
+# 【分区】五、Spring Boot Actuator 探活与运维端点配置
+# ------------------------------------------------------------------------------
 management:
   endpoints:
     web:
       exposure:
+        # 最小暴露面：仅开放 /actuator/health 与 /actuator/info
         include: health,info
   endpoint:
     health:
       probes:
+        # 开启 /actuator/health/liveness 与 /actuator/health/readiness，供阿里云 FC 3.0 探针与 uat.yaml UAT-0 探活使用
         enabled: true
+      # 隐藏数据库/Redis 内部细节，仅返回聚合健康状态
       show-details: never
   health:
     redis:
+      # 是否将 Redis 连通性纳入总体健康检查（生产与 ITb 为 true，零容器单测由 application-test.yaml 置为 false）
       enabled: ${MANAGEMENT_HEALTH_REDIS_ENABLED:true}

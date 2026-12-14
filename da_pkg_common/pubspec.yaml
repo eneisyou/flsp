@@ -1,59 +1,70 @@
 # ==============================================================================
 # 【文件定位】纯 Dart 数据层共享包清单（da_pkg_common/pubspec.yaml）
 # ------------------------------------------------------------------------------
-# - 所属层级：前端 Data 层（数据层），专门提供数据模型（model/）、远程 HTTP 请求（client/）、
-#   本地演示数据（local/）以及数据仓储（repository/）。
-# - 为什么绝不能在这里依赖 Flutter？
-#   【规则级别】《架构取舍》 本包刻意不引入 `flutter: sdk: flutter`，保持 100% 纯 Dart。
-#   这样做有两个明显好处：第一，不管将来增加手机 App、桌面端还是命令行工具，都可以直接复用本包；
-#   第二，执行 `dart test` 时不需要启动笨重的 Flutter 图形引擎，几百毫秒就能跑完全部单元测试。
-# - 【调用链路】
-#   * 向上归属：根目录 pubspec.yaml 通过 workspace 列表统一管理本包；
-#   * 向下被谁依赖：被共享界面包 fl_pkg_widget 以及 3 个前端应用
-#     （fl_app_client_bloc、fl_app_client_cubit、fl_app_client_riverpod）直接引入；
-#   * 与后端的对应关系：model/ 中的各个 DTO 字段结构，与后端 ja_lib_common 中
-#     ResumeContracts.java、ApiResponse.java 输出的 JSON 一一对应。
+# - 所属层级：前端 Data 层（纯 Dart 共享库，不依赖 Flutter 图形引擎），统一提供：
+#   数据模型（lib/src/model/）、远程 HTTP 客户端（lib/src/client/）、
+#   本地离线演示数据源（lib/src/local/）与三大业务数据仓储（lib/src/repository/）。
+# - 【架构取舍】为什么本包严禁引入 flutter: sdk: flutter？
+#   《架构取舍》保持 100% 纯 Dart 带来两个直接工程收益：
+#   1. 未来扩展移动 App、桌面端或纯命令行脚本时都能零改造成本直接复用整套数据层；
+#   2. 执行 dart test 时无需初始化 Flutter 渲染引擎，几百毫秒即可跑完全部模型与仓储单测。
+# - 【多对多关联文件】
+#   * 向上归属：根目录 pubspec.yaml 通过 workspace 列表统一接管依赖解析并共享唯一 pubspec.lock；
+#   * 向下消费方：
+#     - fl_pkg_widget/pubspec.yaml（纯展示 UI 包，仅消费 model/ 中的不可变 DTO 与 TwinChatEntry）
+#     - fl_app_client_bloc/pubspec.yaml（消费全部模型、FlspApiClient 与三大仓储）
+#     - fl_app_client_cubit/pubspec.yaml（消费全部模型、FlspApiClient 与三大仓储）
+#     - fl_app_client_riverpod/pubspec.yaml（消费全部模型、FlspApiClient 与三大仓储）
+#   * 后端契约对齐：lib/src/model/resume_models.dart 与 lib/src/model/api_response.dart
+#     严格对齐后端 ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/dto/ResumeContracts.java
+#     与 ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/model/ApiResponse.java；
+#   * CI/CD 调用方：.github/workflows/put.yaml 执行本包的 dart format、dart analyze 与 dart test。
 # ==============================================================================
 
+# 声明包名：外部 Dart/Flutter 包通过 package:da_pkg_common/da_pkg_common.dart 导入本包公开 API
 name: da_pkg_common
+# 包用途简介，供 pub 工具与 IDE 依赖面板展示
 description: Pure Dart data models, REST client, local fallback data, and repositories for flsp (zero Flutter dependency).
+# 包语义化版本号（内部工作区包不对外发布，保持 0.1.0 基准版本）
 version: 0.1.0
-# 【作用与原理】明确声明本包不发布到公开的 pub.dev 仓库，防止误执行发布命令把内部学习项目传到公网。
-# 【规则级别】《工程规范》 私有项目或学习用多包仓库都应当显式写上 `publish_to: none`。
+# 【作用与原理】禁止把本包误发布到公网 pub.dev；
+# 【规则级别】《工程规范》仓库内全部私有子包均须显式写 publish_to: none。
 publish_to: none
 
+# 声明本包要求的 Dart SDK 版本区间
 environment:
-  # 【作用与原理】要求本机 Dart SDK 至少为 3.14.0，才能正常使用 Dart 3 的 Record 并发等待、
-  # 空安全集合语法以及根目录 Pub Workspaces 功能。
-  # 【规则级别】《框架强制》 所有子包的 sdk 版本范围必须与根目录 pubspec.yaml 保持兼容。
+  # 【作用与原理】^3.14.0 等效于 '>=3.14.0 <4.0.0'，保障 Dart 3 Record 并发等待 (.wait)、
+  # final class、switch 表达式、空感知 Map 元素（'?minProficiency'）与 Pub Workspaces 语法可用；
+  # 【规则级别】《框架强制》必须与根目录 pubspec.yaml 的 environment.sdk 范围兼容。
   sdk: ^3.14.0
 
-# 【作用与原理】声明本包加入根目录 pubspec.yaml 的 Dart Pub Workspaces 工作区。
-# 加入后，整个前端 5 个包共用根目录同一份 pubspec.lock，避免不同子包解析出互相冲突的依赖版本。
-# 【规则级别】《框架强制》 必须与根目录 pubspec.yaml 的 `workspace:` 列表同时配置才会生效。
-# 【避坑提醒】本仓库长期坚持 Monorepo 工作区协同；若将来在工作区之外单独拷出本包做独立测试或复用，需移除这一行，否则执行 pub get 会报找不到父工作区。
+# 【作用与原理】声明本包加入根目录 pubspec.yaml 定义的 Dart Pub Workspace，
+# 与其余 4 个前端子包共用根目录唯一 pubspec.lock，杜绝跨包依赖版本分裂。
+# 【规则级别】《框架强制》必须与根目录 pubspec.yaml 的 workspace 列表互相声明。
+# 【避坑提醒】若将来单独把本目录抽离工作区做独立分发，需删除本行否则 dart pub get 会报找不到父工作区。
 resolution: workspace
 
-# 【分区】运行时依赖区（这些包会被真正编译打包进前端 Web / App 产物中）
+# 【分区】运行时依赖（会被编译进最终 Flutter Web / App 产物）
 dependencies:
-  # 成熟的纯 Dart HTTP 客户端，负责向后端模块化单体（`sp_app_flsp_mybatis` / `sp_app_flsp_jpa`，默认 8080 端口）发请求、控制超时并捕获网络异常
+  # 纯 Dart HTTP 客户端：在 lib/src/client/flsp_api_client.dart 中负责向后端双单体
+  # （sp_app_flsp_mybatis / sp_app_flsp_jpa，本地默认 8080 端口）发请求、控制超时并捕获网络异常
   dio: ^5.8.0
-  # Freezed 3.x 的纯注解标记包（体积极小），给数据模型打上 @freezed 和 @Default 标记
+  # Freezed 3.x 纯编译期注解包：在 lib/src/model/resume_models.dart 中提供 @freezed 与 @Default 标记
   freezed_annotation: ^3.0.0
-  # json_serializable 的纯注解标记包，提供 @JsonSerializable 和 @JsonKey 用于 JSON 字段名映射
+  # json_serializable 纯编译期注解包：在 api_response.dart 与 resume_models.dart 中提供 @JsonSerializable 与 @JsonKey
   json_annotation: ^4.12.0
-  # Dart 官方提供的静态检查注解包，提供 @immutable、@useResult、@visibleForTesting 帮助提前发现低级错误
+  # Dart 官方静态安全注解包：提供 @immutable、@useResult、@visibleForTesting（用于 api_exception.dart 及仓储结果类）
   meta: ^1.16.0
 
-# 【分区】开发与编译期依赖区（只在写代码、生成代码和跑测试时生效，不会打包进上线产物）
+# 【分区】开发、代码生成与单元测试依赖（不打包进生产产物）
 dev_dependencies:
-  # 统一调度代码生成器的命令行工具，在本包目录执行 `dart run build_runner build` 即可生成辅助文件
+  # Dart 官方代码生成调度器：修改模型后运行 dart run build_runner build --delete-conflicting-outputs 更新产物
   build_runner: any
-  # 读取 @freezed 注解，自动生成 *.freezed.dart（包含不可变实现类、copyWith、相等比较和 toString）
+  # Freezed 代码生成器：读取 @freezed 生成 lib/src/model/resume_models.freezed.dart（不可变类/copyWith/==/hashCode）
   freezed: any
-  # 读取 @JsonSerializable 和 @JsonKey，自动生成 *.g.dart（无反射的 fromJson/toJson，兼容 Web/Wasm 体积优化）
+  # JSON 代码生成器：读取 @JsonSerializable 与 @JsonKey 生成 api_response.g.dart 与 resume_models.g.dart（零反射）
   json_serializable: any
-  # Dart 官方推荐的纯 Dart 代码规范检查规则，供同目录 analysis_options.yaml 引入
+  # Dart 官方推荐静态规则集，被同目录 da_pkg_common/analysis_options.yaml 的 include 指令引用
   lints: ^6.0.0
-  # 纯 Dart 单元测试框架，支持直接在本包运行 `dart test` 快速验证数据模型、JSON 转换与仓储逻辑
+  # 纯 Dart 单元测试框架，支撑在 da_pkg_common/ 目录执行 dart test（测试代码在 test/da_pkg_common_test.dart）
   test: any

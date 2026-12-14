@@ -1,43 +1,53 @@
+// 声明本类所属包路径，位于纯 Spring Data JPA 简历业务模块的持久化实体（Entity）包下
 package me.eneisyou.sp_svc_resume_jpa.entity;
 
+// 引入 JPA 列映射注解
 import jakarta.persistence.Column;
+// 引入 JPA 实体标记注解
 import jakarta.persistence.Entity;
+// 引入 JPA 主键生成策略注解
 import jakarta.persistence.GeneratedValue;
+// 引入 JPA 主键生成策略枚举
 import jakarta.persistence.GenerationType;
+// 引入 JPA 主键字段标记注解
 import jakarta.persistence.Id;
+// 引入 JPA 物理表与 Schema 映射注解
 import jakarta.persistence.Table;
+// 引入 Lombok 相等性与哈希方法生成注解
 import lombok.EqualsAndHashCode;
+// 引入 Lombok getter 代码生成注解
 import lombok.Getter;
+// 引入 Lombok setter 代码生成注解
 import lombok.Setter;
+// 引入 Lombok toString 代码生成注解
 import lombok.ToString;
 
-/// 【文件定位】技能矩阵 Spring Data JPA 实体类（sp_svc_resume_jpa/.../entity/SkillEntity.java）
+/// 【文件定位】技能条目 Spring Data JPA 持久化实体类（`sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/entity/SkillEntity.java`）
 ///
-/// - 所属层级：持久层数据库实体（映射物理表 `resume.t_skill`）。
-/// - 【对比学习】
-///   在早期的混合版简历服务中，`t_skill` 表曾由 MyBatis 单独操作；拆分成对照双服务后，
-///   本服务保持 100% 纯 Spring Data JPA，因此用本实体类搭配 [me.eneisyou.sp_svc_resume_jpa.repository.SkillRepository]
-///   在纯 JPA + JPQL 体系内完成技能增删改查、多条件可选筛选与分类聚合统计，
-///   与 `sp_svc_resume_mybatis` 中的 `SkillEntity` + `SkillMapper` 形成一一对应。
+/// - 所属层级：简历业务域模块（JPA 线，静态装入 `sp_app_flsp_jpa`） -> 数据库持久化实体层（映射物理表 `resume.t_skill`）。
+/// - 【作用与原理】
+///   映射 `resume.t_skill` 表的每一行技能记录（表结构由 `sp_svc_resume_jpa/src/main/resources/db/changelog/resume/001-init-resume-schema.yaml` 创建），
+///   配合 [me.eneisyou.sp_svc_resume_jpa.repository.SkillRepository] 在纯 JPA + JPQL 体系内完成技能增删改查、
+///   多条件动态过滤与 `GROUP BY` 分类聚合统计。
 /// - 【调用链路】
-///   物理表由 Liquibase `001-init-resume-schema.yaml` 创建 ->
-///   `SkillRepository` 读写本实体 -> `ResumeJpaService` 转换为不可变的 `SkillDto` 对外输出。
-/// - 【避坑提醒】
-///   本类是 JPA 实体，严禁使用 Lombok `@Data`，必须显式组合 `@Getter`、`@Setter`、`@ToString`
-///   和 `@EqualsAndHashCode(onlyExplicitlyIncluded = true)` 并只在主键 `id` 上加 `@EqualsAndHashCode.Include`，
-///   防止修改技能熟练度或名称后实体在集合里的哈希值发生变化。
-// 【注解】@Getter（来自 Lombok）：编译期自动生成所有技能字段的 getter 方法，避开 `@Data` 在 JPA 实体上的判等隐患。
+///   `SkillRepository` 读写本实体 -> `sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/service/ResumeJpaService.java`
+///   转换为对外只读 `ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/dto/ResumeContracts.java` 中的 `SkillDto`。
+/// - 【对比学习与避坑提醒】
+///   - 与 `sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/entity/SkillEntity.java` 形成双持久层一一对照；
+///   - 作为 JPA 受管实体，严禁使用 Lombok `@Data`，必须拆写 `@Getter`、`@Setter`、`@ToString` 与
+///     `@EqualsAndHashCode(onlyExplicitlyIncluded = true)` 并仅包含主键 `id`，避免修改熟练度或名称导致集合哈希值变化。
+// 【注解】@Getter（来自 Lombok）：编译期自动生成全部 6 个字段的 getter 方法。
 @Getter
-// 【注解】@Setter（来自 Lombok）：编译期自动生成所有字段的 setter 方法，方便 `ResumeJpaService` 修改受管实体后触发 Hibernate 脏检查。
+// 【注解】@Setter（来自 Lombok）：编译期自动生成全部 6 个字段的 setter 方法，供 `ResumeJpaService#applySkillFields` 修改受管实体触发 Hibernate 脏检查。
 @Setter
-// 【注解】@EqualsAndHashCode(onlyExplicitlyIncluded = true)（来自 Lombok）：强制只用下方标注 `@EqualsAndHashCode.Include` 的主键 `id` 判断对象相等性。
+// 【注解】@EqualsAndHashCode(onlyExplicitlyIncluded = true)（来自 Lombok）：限定仅以主键 `id` 判断相等性与计算哈希值；等效于手工重写 `equals`/`hashCode`。
 // 【规则级别】《工程规范》 JPA 实体严禁对可变业务字段计算 `equals`/`hashCode`。
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
-// 【注解】@ToString（来自 Lombok）：自动生成便于调试与日志输出的字符串表示。
+// 【注解】@ToString（来自 Lombok）：自动生成便于日志排查的文本输出方法。
 @ToString
-// 【注解】@Entity（来自 Jakarta Persistence）：声明本类为 JPA 实体，启动时由 Hibernate 按 `ddl-auto=validate` 校验与 `t_skill` 表结构一致。
+// 【注解】@Entity（来自 Jakarta Persistence）：声明本类受 Hibernate 托管，启动时在真实库上接受 `ddl-auto: validate` 校验。
 @Entity
-// 【注解】@Table(name = "t_skill", schema = "resume")（来自 Jakarta Persistence）：显式指定物理表名与所属 Schema，支撑模块化单体单连接池下的多 Schema 隔离。
+// 【注解】@Table(name = "t_skill", schema = "resume")（来自 Jakarta Persistence）：显式指定物理表名和 `resume` Schema。
 @Table(name = "t_skill", schema = "resume")
 public class SkillEntity {
 
@@ -45,35 +55,35 @@ public class SkillEntity {
     // 【分区】数据库主键定义（同时作为实体唯一相等性基准）
     // =========================================================================
 
-    // 【注解】@Id（来自 Jakarta Persistence）：标记 `id` 为表 `t_skill` 的唯一主键列，供 Hibernate 在一级缓存中唯一识别每条技能。
+    // 【注解】@Id（来自 Jakarta Persistence）：标记 `id` 为表 `resume.t_skill` 的主键列。
     @Id
-    // 【注解】@GeneratedValue(strategy = GenerationType.IDENTITY)（来自 Jakarta Persistence）：采用数据库自增列策略，保存后自动回填数据库生成的自增主键。
+    // 【注解】@GeneratedValue(strategy = GenerationType.IDENTITY)（来自 Jakarta Persistence）：使用数据库自增主键策略并在保存后自动回填主键。
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    // 【注解】@EqualsAndHashCode.Include（来自 Lombok）：将主键 `id` 设为 `equals` 和 `hashCode` 的唯一依据。
+    // 【注解】@EqualsAndHashCode.Include（来自 Lombok）：仅将主键 `id` 纳入 `equals`/`hashCode`。
     @EqualsAndHashCode.Include
     private Long id;
 
     // =========================================================================
-    // 【分区】技能矩阵核心业务字段（与 Liquibase 001 建表定义一一对应）
+    // 【分区】技能核心业务字段（与 001-init-resume-schema.yaml 建表定义一一对应）
     // =========================================================================
 
-    // 【注解】@Column（来自 Jakarta Persistence）：把技能分类名称（例如 `"Java / Spring"`）映射到非空列 `category`，最大长度 60。
+    // 【注解】@Column（来自 Jakarta Persistence）：映射到非空列 `category`（VARCHAR(60)），同时作为 `SkillRepository#aggregateByCategory` 的分组字段。
     @Column(nullable = false, length = 60)
     private String category;
 
-    // 【注解】@Column（来自 Jakarta Persistence）：把具体技能名称映射到非空列 `name`，最大长度 80。
+    // 【注解】@Column（来自 Jakarta Persistence）：映射到非空列 `name`（VARCHAR(80)），记录具体技能名称。
     @Column(nullable = false, length = 80)
     private String name;
 
-    // 【注解】@Column（来自 Jakarta Persistence）：把熟练度百分比（0~100）映射到非空整数列 `proficiency`，默认值为 85 与建表脚本一致。
+    // 【注解】@Column（来自 Jakarta Persistence）：映射到非空整数列 `proficiency`（0~100），默认初始化为 85 对齐建表脚本默认值。
     @Column(nullable = false)
     private int proficiency = 85;
 
-    // 【注解】@Column（来自 Jakarta Persistence）：把技能要点简介映射到选填列 `summary`，最大长度 255。
+    // 【注解】@Column（来自 Jakarta Persistence）：映射到可空列 `summary`（VARCHAR(255)），记录技能亮点简短说明。
     @Column(length = 255)
     private String summary;
 
-    // 【注解】@Column（来自 Jakarta Persistence）：把展示排序权重映射到非空整数列 `display_order`，查询时按数值从小到大有序返回。
+    // 【注解】@Column（来自 Jakarta Persistence）：映射到非空整数列 `display_order`，用于列表有序展示。
     @Column(name = "display_order", nullable = false)
     private int displayOrder;
 }

@@ -1,42 +1,81 @@
 # ==============================================================================
-# 【文件定位】Liquibase 变更集 001：初始化 visitor Schema 核心业务表与联合索引
+# 【文件定位】Liquibase 变更集 001：初始化 visitor Schema 两张核心业务表与联合索引
+#            （sp_svc_visitor_jpa/src/main/resources/db/changelog/visitor/001-init-visitor-schema.yaml）
+# ------------------------------------------------------------------------------
+# - 所属层级：后端访客互动模块（JPA 线）-> 数据库结构迁移脚本层。
+# - 【作用与原理】
+#   初始化访客留言/面试邀约表（`visitor.t_visitor_message`）、项目互动统计表（`visitor.t_project_stats`）
+#   以及联合索引 `idx_visitor_message_approved_created`。
+#   所有表与索引均显式声明 `schemaName: visitor`，使模块化单体 `sp_app_flsp_jpa` 在单一连接池下
+#   严格隔离业务域 Schema，同时满足真实库启动时 Hibernate `ddl-auto: validate` 严格列校验。
+# - 【上下游引用】
+#   - 被引入自：`sp_svc_visitor_jpa/src/main/resources/db/changelog/visitor/db.changelog-visitor.yaml`；
+#   - 列宽对齐：`dto/CreateVisitorMessageRequest.java` 上的 `@Size(max = ...)`；
+#   - 实体映射：`entity/VisitorMessageEntity.java`、`entity/ProjectStatsEntity.java` 与对应 Repository。
 # ==============================================================================
+
+# Liquibase YAML 根节点
 databaseChangeLog:
+  # 固定逻辑文件路径
   - logicalFilePath: db/changelog/visitor/001-init-visitor-schema.yaml
+  # 变更集 001：创建访客留言表、作品统计表与联合索引
   - changeSet:
+      # 变更集唯一标识
       id: 001-create-visitor-tables
+      # 变更集作者标识
       author: eneisyou
+      # 变更集级别逻辑文件路径
       logicalFilePath: db/changelog/visitor/001-init-visitor-schema.yaml
+      # 变更集说明
       comment: 初始化 visitor Schema 下的访客留言面试邀约表与项目互动统计表
+      # 前置幂等守卫：若表已存在则记为已执行（MARK_RAN），避免重复建表失败
       preConditions:
         - onFail: MARK_RAN
         - not:
             tableExists:
               schemaName: visitor
               tableName: t_visitor_message
+      # 正向建表与建索引动作
       changes:
+        # 1. 创建访客留言与面试邀约表 visitor.t_visitor_message（映射 entity/VisitorMessageEntity.java）
         - createTable:
             schemaName: visitor
             tableName: t_visitor_message
             columns:
+              # 自增主键，对应 VisitorMessageEntity.id（@GeneratedValue(strategy = GenerationType.IDENTITY)）
               - column: { name: id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              # 访客显示姓名，非空，最大 64 字符（对齐 CreateVisitorMessageRequest.visitorName）
               - column: { name: visitor_name, type: VARCHAR(64), constraints: { nullable: false } }
+              # 访客所属公司，可空，最大 120 字符
               - column: { name: company, type: VARCHAR(120) }
+              # 访客职位头衔，可空，最大 80 字符
               - column: { name: role, type: VARCHAR(80) }
+              # 访客私密联系方式，可空，最大 120 字符（实体 @ToString 已排除）
               - column: { name: contact, type: VARCHAR(120) }
+              # 留言类型（默认 "GUESTBOOK"），非空，最大 32 字符
               - column: { name: message_type, type: VARCHAR(32), defaultValue: "GUESTBOOK", constraints: { nullable: false } }
+              # 留言或面试邀约正文长文本，非空（对应 VisitorMessageEntity.content columnDefinition="TEXT"）
               - column: { name: content, type: TEXT, constraints: { nullable: false } }
+              # 管理员审核状态标志，非空，默认 false（先审后发）
               - column: { name: approved, type: BOOLEAN, defaultValueBoolean: false, constraints: { nullable: false } }
+              # 提交 UTC 时间戳，默认数据库当前时间
               - column: { name: created_at, type: TIMESTAMP, defaultValueComputed: CURRENT_TIMESTAMP }
+        # 2. 创建项目点赞与浏览统计表 visitor.t_project_stats（映射 entity/ProjectStatsEntity.java）
         - createTable:
             schemaName: visitor
             tableName: t_project_stats
             columns:
+              # 自增主键
               - column: { name: id, type: BIGINT, autoIncrement: true, constraints: { primaryKey: true, nullable: false } }
+              # 作品唯一短标识（跨业务域逻辑关联键，非空且唯一约束，最大 80 字符）
               - column: { name: project_slug, type: VARCHAR(80), constraints: { nullable: false, unique: true } }
+              # 累计点赞总数，非空，默认 0（由 ProjectStatsRepository#incrementLikeCountAtomically 行锁原子加 1）
               - column: { name: like_count, type: BIGINT, defaultValueNumeric: 0, constraints: { nullable: false } }
+              # 累计浏览总数，非空，默认 0（由 ProjectStatsRepository#incrementViewCountAtomically 行锁原子加 1）
               - column: { name: view_count, type: BIGINT, defaultValueNumeric: 0, constraints: { nullable: false } }
+              # 最近一次统计更新的 UTC 时间戳
               - column: { name: updated_at, type: TIMESTAMP, defaultValueComputed: CURRENT_TIMESTAMP }
+        # 3. 为 t_visitor_message(approved, created_at) 创建联合索引，加速 VisitorMessageRepository#findAllByApprovedTrueOrderByCreatedAtDescIdDesc
         - createIndex:
             schemaName: visitor
             indexName: idx_visitor_message_approved_created
@@ -44,6 +83,7 @@ databaseChangeLog:
             columns:
               - column: { name: approved }
               - column: { name: created_at }
+      # 逆向回滚动作（按建表逆序删表）
       rollback:
         - dropTable: { schemaName: visitor, tableName: t_project_stats }
         - dropTable: { schemaName: visitor, tableName: t_visitor_message }

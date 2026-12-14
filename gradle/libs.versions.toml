@@ -1,111 +1,204 @@
 # ==============================================================================
-# 【文件定位】Gradle 9 全后端统一版本目录（gradle/libs.versions.toml）
+# 【文件定位】Gradle 9 全后端统一依赖版本目录（gradle/libs.versions.toml）
 # ------------------------------------------------------------------------------
-# - 所属层级：仓库根目录 -> 后端全部 12 个 Gradle 模块与 `gradle/build-logic` 的唯一依赖版本清单。
+# - 所属层级：仓库 gradle/ 目录 -> 全部 12 个后端子模块与 gradle/build-logic/ 共享的唯一版本号和依赖坐标清单。
 # - 【作用与原理】
-#   集中记录全部 12 个后端模块（2 个公共库 + 8 个 `sp_svc_*` 业务域实现库 + 2 个静态单体总装入口
-#   `sp_app_flsp_mybatis` & `sp_app_flsp_jpa`）以及 `gradle/build-logic` 5 张功能卡用到的全部版本号，
-#   防止不同模块各自写版本号导致依赖冲突。
-# - 【调用链路】
-#   * Gradle 会自动识别固定路径 `gradle/libs.versions.toml`，无需在 `settings.gradle.kts` 手动登记；
-#   * 根目录与各个子模块的 `build.gradle.kts` 都通过类型安全的 `libs.xxx` 访问器引用这里定义的条目，
-#     Gradle 会把键名里的中划线 `-` 自动转换成点号 `.`（例如 `spring-boot-starter-webmvc` → `libs.spring.boot.starter.webmvc`）。
-# - 【规则级别】《工程规范》 Gradle 7+ 官方推荐的多模块版本管理标准方案。
+#   Gradle 7+ 内置 Version Catalogs 机制，会自动识别固定路径 gradle/libs.versions.toml（无需在 settings.gradle.kts 手动注册），
+#   并自动生成类型安全的 Kotlin 访问器 libs.xxx（中划线 `-` 自动转为点号 `.`，例如 spring-boot-starter-webmvc -> libs.spring.boot.starter.webmvc）。
+#   所有版本号和第三方 Maven 坐标只在本文件维护一份，避免不同模块各自写版本号导致依赖版本冲突。
+# - 【多对多引用方】
+#   * 约定插件工程加载本文件：gradle/build-logic/settings.gradle.kts（通过 from(files("../libs.versions.toml")) 共享同一份清单）
+#   * 约定插件读取 [versions] / [libraries] / [plugins]：
+#     - gradle/build-logic/build.gradle.kts
+#     - gradle/build-logic/src/main/kotlin/me.eneisyou.{put-tool,put-lint,sit-test,sit-build,uat-tool}.gradle.kts
+#   * 全部 12 个后端子模块各自 build.gradle.kts 中的 libs.xxx 引用。
+# - 【规则级别】《工程规范》 禁止在任何子模块的 build.gradle.kts 中硬编码第三方依赖版本号。
 # ==============================================================================
 
 # ==============================================================================
 # 【分区】一、集中版本号常量（[versions]）
-# 【作用与原理】把版本号抽到顶部集中管理，日后升级框架或静态检查工具版本只需修改对应一行。
+# 作用：把全仓用到的框架、编译器和质检工具版本号抽到顶部统一维护，被下方 [libraries] 和 [plugins] 通过 version.ref 引用，
+# 也被 gradle/build-logic/ 中各个插件通过 libs.findVersion("...") 读取。
 # ==============================================================================
 [versions]
-java = "25"                  # Java 25 LTS（虚拟线程、正式转正的 ScopedValue、Record 与 switch 模式匹配）
-springBoot = "4.2.0"         # Spring Boot 4.2（基于 Spring Framework 7、Jakarta EE 11 与 Jackson 3）
-graalvmNative = "0.11.1"     # GraalVM Native Build Tools 插件（驱动 Spring AOT 预处理与原生可执行编译）
-lombok = "1.18.40"           # 编译期代码生成器（已完整支持 JDK 25 字节码）
-jacksonAnnotations = "2.20"  # 纯注解定义包，专供 ja_lib_common 贴 @JsonProperty / @JsonInclude（不带 Spring 依赖）
-jakartaValidation = "3.1.1"  # Jakarta 参数校验规范 API（只含 @Min/@Max/@NotBlank 等注解，不含具体校验实现）
-springdoc = "3.0.0"          # OpenAPI 3 / Swagger UI（3.x 起原生适配 Spring Boot 4 与 Spring Framework 7，仅由双单体入口引入）
-swaggerAnnotations = "2.2.38" # OpenAPI 3 轻量纯注解包（与 springdoc 3.0.0 传递版本严格对齐，专供 6 个 REST 业务库贴 @Tag/@Operation）
-thymeleafLayout = "3.4.0"    # Thymeleaf 页面布局继承方言（供 sp_svc_admin_vendor / sp_svc_admin_vanilla 使用）
-mybatisSpringBoot = "4.0.1"  # MyBatis Spring Boot 4 官方适配版（供 sp_svc_resume_mybatis 与 sp_svc_visitor_mybatis 使用）
-resilience4j = "2.4.0"       # Resilience4j Spring Boot 4 原生 Starter（供 sp_svc_twin_r4j 四件套与 sp_svc_twin_vt 熔断使用）
-springAi = "2.0.3"           # Spring AI 2.0 正式版版本清单（原生适配 Spring Boot 4 + Jackson 3，供双数字分身 @Tool 使用）
-spotless = "8.12.0"          # Spotless Gradle 9 兼容版代码格式校验插件（用于清理无用 import、行尾空格与统一缩进）
-spotbugsPlugin = "6.5.15"    # SpotBugs Gradle 插件（驱动字节码级缺陷静态检查）
-spotbugsEngine = "4.10.5"    # SpotBugs 分析核心引擎（原生兼容 Java 25 class file major version 69 字节码）
-jacoco = "0.8.16"            # JaCoCo 测试覆盖率统计引擎（0.8.15+ 起完整支持 Java 25 字节码）
-playwright = "1.65.2"        # Microsoft 官方 Playwright for Java（零 Node.js 驱动真实 Chromium 验证双路线 SSR 管理后台）
+# Java 主版本号：用于 me.eneisyou.put-tool.gradle.kts 锁定 JDK 25 工具链，以及 me.eneisyou.sit-build.gradle.kts 传入 BP_JVM_VERSION
+java = "25"
+# Spring Boot 主版本（基于 Spring Framework 7、Jakarta EE 11、Jackson 3）：被 spring-boot-bom 与 [plugins].spring-boot 引用
+springBoot = "4.2.0"
+# GraalVM Native Build Tools 插件版本：被 [plugins].graalvm-native 引用，驱动 processAot 与可选 nativeCompile
+graalvmNative = "0.11.1"
+# Lombok 编译期代码生成器版本（支持 JDK 25 字节码）：被 [libraries].lombok 引用
+lombok = "1.18.40"
+# Jackson 纯注解包版本：专供零 Spring 依赖的 ja_lib_common 使用 @JsonProperty / @JsonInclude / @JsonFormat
+jacksonAnnotations = "2.20"
+# Jakarta Bean Validation 规范 API 版本：专供 ja_lib_common 使用 @Min / @Max / @NotBlank 等校验注解定义
+jakartaValidation = "3.1.1"
+# springdoc OpenAPI 3 / Swagger UI 版本（3.x 原生适配 Spring Boot 4 + Spring 7）：仅由 me.eneisyou.sit-build.gradle.kts 给 2 个单体入口引入
+springdoc = "3.0.0"
+# OpenAPI 3 轻量纯注解包版本（与 springdoc 3.0.0 传递版本严格一致）：专供 6 个 REST 业务库使用 @Tag / @Operation
+swaggerAnnotations = "2.2.38"
+# Thymeleaf 布局继承方言版本（layout:decorate / layout:fragment）：供 sp_svc_admin_vendor 与 sp_svc_admin_vanilla 使用
+thymeleafLayout = "3.4.0"
+# MyBatis 官方 Spring Boot 4 适配 Starter 版本：供 sp_svc_resume_mybatis 与 sp_svc_visitor_mybatis 使用
+mybatisSpringBoot = "4.0.1"
+# Resilience4j Spring Boot 4 原生 Starter 版本：供 sp_svc_twin_r4j（四件套）与 sp_svc_twin_vt（仅熔断器）使用
+resilience4j = "2.4.0"
+# Spring AI 2.0 官方 BOM 版本（原生适配 Spring Boot 4 与 Jackson 3）：供 sp_svc_twin_vt 与 sp_svc_twin_r4j 的 @Tool 使用
+springAi = "2.0.3"
+# Spotless Gradle 9 兼容版代码格式插件版本：被 [plugins].spotless 引用
+spotless = "8.12.0"
+# SpotBugs Gradle 插件版本：被 [plugins].spotbugs 引用
+spotbugsPlugin = "6.5.15"
+# SpotBugs 底层字节码分析引擎版本（支持 Java 25 class file major version 69）：由 me.eneisyou.put-lint.gradle.kts 读取
+spotbugsEngine = "4.10.5"
+# JaCoCo 字节码覆盖率引擎版本（0.8.15+ 支持 Java 25 字节码）：由 me.eneisyou.put-lint.gradle.kts 与 me.eneisyou.uat-tool.gradle.kts 读取
+jacoco = "0.8.16"
+# Microsoft Playwright for Java 版本（纯 Java 驱动无头 Chromium，不依赖 Node.js）：供 me.eneisyou.uat-tool.gradle.kts 与两个 admin 模块使用
+playwright = "1.65.2"
 
 # ==============================================================================
 # 【分区】二、第三方依赖坐标清单（[libraries]）
+# 作用：定义各依赖的 group:artifact 坐标；省略 version 的条目由下方 spring-boot-bom 或 spring-ai-bom 自动仲裁版本号。
 # ==============================================================================
 [libraries]
-# --- 1. 平台版本清单（BOM）---
-# 【作用与原理】BOM 本身不是可运行 Jar，而是官方维护的“兼容版本对照表”；
-#   引入 `platform(libs.spring.boot.bom)` 后，下方所有 Spring 起步依赖都不需要手写版本号。
+# --- 1. 平台版本清单（BOM：Bill of Materials）---
+# 作用：Spring Boot 4.2 官方兼容版本对照表（本身不含业务代码 JAR）。
+# 引用方：gradle/build-logic/src/main/kotlin/me.eneisyou.put-tool.gradle.kts（通过 api(platform(...)) 统一生效于全部 12 个后端模块）
 spring-boot-bom = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "springBoot" }
+# 作用：Spring AI 2.0 官方兼容版本对照表，托管下方 spring-ai-client-chat 的版本号。
+# 引用方：sp_svc_twin_vt/build.gradle.kts、sp_svc_twin_r4j/build.gradle.kts
 spring-ai-bom = { module = "org.springframework.ai:spring-ai-bom", version.ref = "springAi" }
 
-# --- 2. 纯 Java 公共库专用轻量注解包（ja_lib_common 专用，不依赖 Spring）---
+# --- 2. 纯 Java 公共库专用轻量注解包（不带任何 Spring 传递依赖）---
+# 作用：提供 @JsonProperty、@JsonInclude、@JsonFormat、@JsonAlias 等纯注解定义。
+# 引用方：ja_lib_common/build.gradle.kts
 jackson-annotations = { module = "com.fasterxml.jackson.core:jackson-annotations", version.ref = "jacksonAnnotations" }
+# 作用：提供 @NotBlank、@Size、@Email、@Min、@Max 等 Jakarta 校验规范注解接口（不含 Hibernate Validator 运行实现）。
+# 引用方：ja_lib_common/build.gradle.kts
 jakarta-validation-api = { module = "jakarta.validation:jakarta.validation-api", version.ref = "jakartaValidation" }
 
-# --- 3. Spring Boot 4.2 模块化起步依赖（版本号全部由 spring-boot-bom 自动锁定）---
-# 【避坑提醒】Spring Boot 4 把老版本里的大包拆成了更细的模块化 Starter，以减小原生镜像体积：
-#   - 旧 `spring-boot-starter-web`  → 新 `spring-boot-starter-webmvc`
-#   - 旧 `spring-boot-starter-aop`  → 新 `spring-boot-starter-aspectj`
-#   - Liquibase 独立成 `spring-boot-starter-liquibase`
-#   - 跨云异步事件通信采用六边形端口 + CloudEvents 1.0 + Spring 7 `RestClient`（GCP Pub/Sub ↔ 阿里云 EventBridge），
-#     仅用于访客邀约慢外部 I/O 异步回调，不引入重型长连接消息代理客户端，确保与 Cloud Run / 阿里云 FC 3.0 缩零 Serverless 模型完全契合。
+# --- 3. Spring Boot 4.2 模块化起步依赖（版本号全部由 spring-boot-bom 托管）---
+# 说明：Spring Boot 4 将旧版本的大包拆分为更细粒度的模块化 Starter（例如 web -> webmvc、aop -> aspectj、liquibase 独立），
+# 以减少运行时无关类和 GraalVM 原生镜像体积。跨云异步事件统一走六边形端口 + CloudEvents 1.0 + Spring 7 RestClient，不引入重型 MQ 长连接客户端。
+
+# 作用：提供 Spring MVC Web 容器（内嵌 Tomcat）、@RestController、Jackson 3 JSON 序列化与 RestClient。
+# 引用方：sp_lib_config、全部 8 个 sp_svc_* 业务库、sp_app_flsp_mybatis、sp_app_flsp_jpa
 spring-boot-starter-webmvc = { module = "org.springframework.boot:spring-boot-starter-webmvc" }
+# 作用：提供 Jakarta Bean Validation 运行时校验实现（Hibernate Validator），驱动控制器参数 @Valid 检查。
+# 引用方：sp_svc_resume_*、sp_svc_visitor_*、sp_svc_twin_*、sp_svc_admin_*
 spring-boot-starter-validation = { module = "org.springframework.boot:spring-boot-starter-validation" }
+# 作用：提供 AspectJ AOP 运行时切面代理能力，驱动 sp_lib_config 的 @AuditLog 审计切面与 Resilience4j 注解切面。
+# 引用方：sp_lib_config、sp_svc_resume_*、sp_svc_visitor_*、sp_svc_twin_*
 spring-boot-starter-aspectj = { module = "org.springframework.boot:spring-boot-starter-aspectj" }
+# 作用：提供 /actuator/health 与 /actuator/info 生产健康检查端点，供 Cloud Run、阿里云 FC 3.0 与 uat.yaml UAT-0 探活。
+# 引用方：gradle/build-logic/src/main/kotlin/me.eneisyou.sit-build.gradle.kts（仅注入 2 个单体入口）
 spring-boot-starter-actuator = { module = "org.springframework.boot:spring-boot-starter-actuator" }
+# 作用：提供 Spring Security 7 认证、授权、表单登录与 CSRF 防护过滤链。
+# 引用方：sp_lib_config（compileOnly）、sp_svc_admin_vendor、sp_svc_admin_vanilla、sp_app_flsp_mybatis、sp_app_flsp_jpa
 spring-boot-starter-security = { module = "org.springframework.boot:spring-boot-starter-security" }
+# 作用：提供服务端 HTML 模板引擎 Thymeleaf，渲染管理后台页面与局部碎片。
+# 引用方：sp_svc_admin_vendor/build.gradle.kts、sp_svc_admin_vanilla/build.gradle.kts
 spring-boot-starter-thymeleaf = { module = "org.springframework.boot:spring-boot-starter-thymeleaf" }
+# 作用：提供 Spring Data JPA 与 Hibernate ORM，仅限 JPA 技术路线模块使用，严禁混入 MyBatis 模块。
+# 引用方：sp_svc_resume_jpa/build.gradle.kts、sp_svc_visitor_jpa/build.gradle.kts
 spring-boot-starter-data-jpa = { module = "org.springframework.boot:spring-boot-starter-data-jpa" }
+# 作用：提供 Redis 客户端连接池与 StringRedisTemplate，承载业务缓存、AI 分身会话与分布式 Session 底层存储。
+# 引用方：sp_svc_twin_vt、sp_svc_twin_r4j、sp_app_flsp_mybatis、sp_app_flsp_jpa
 spring-boot-starter-data-redis = { module = "org.springframework.boot:spring-boot-starter-data-redis" }
+# 作用：提供 Spring Cache 声明式缓存抽象（@EnableCaching、@Cacheable、@CacheEvict），本身不绑定具体缓存中间件。
+# 引用方：sp_svc_resume_mybatis/build.gradle.kts、sp_svc_resume_jpa/build.gradle.kts
 spring-boot-starter-cache = { module = "org.springframework.boot:spring-boot-starter-cache" }
+# 作用：提供 Liquibase 数据库版本化迁移引擎，启动时按 db/changelog YAML 自动建表和初始化数据。
+# 引用方：sp_svc_resume_*、sp_svc_visitor_*
 spring-boot-starter-liquibase = { module = "org.springframework.boot:spring-boot-starter-liquibase" }
+# 作用：提供 @AutoConfiguration、@ConditionalOnProperty、@ConditionalOnMissingBean 等自动装配核心 API。
+# 引用方：sp_lib_config/build.gradle.kts
 spring-boot-autoconfigure = { module = "org.springframework.boot:spring-boot-autoconfigure" }
+# 作用：将管理台 HTTP Session 登录态透明持久化到云托管 Redis，保证 Serverless 多实例扩缩容时管理员不掉线。
+# 引用方：sp_app_flsp_mybatis/build.gradle.kts、sp_app_flsp_jpa/build.gradle.kts
 spring-session-data-redis = { module = "org.springframework.session:spring-session-data-redis" }
 
-# --- 4. 数据库驱动、模板方言、MyBatis、Resilience4j 与 Spring AI ---
-postgresql = { module = "org.postgresql:postgresql" }                         # 生产环境 PostgreSQL 17 数据库驱动
-h2 = { module = "com.h2database:h2" }                                         # 单元测试与切片测试用内存数据库（开启 PostgreSQL 兼容模式）
-lombok = { module = "org.projectlombok:lombok", version.ref = "lombok" }      # 编译期样板代码生成器（运行期零开销）
+# --- 4. 数据库驱动、模板方言、MyBatis、Resilience4j、Spring AI 与可观测性 ---
+# 作用：PostgreSQL 17 官方 JDBC 数据库驱动（仅在运行时加载，业务源码不直接 import 驱动内部类）。
+# 引用方：sp_app_flsp_{mybatis,jpa}（runtimeOnly）、4 个数据库业务域库（integrationTestRuntimeOnly）
+postgresql = { module = "org.postgresql:postgresql" }
+# 作用：纯内存关系型数据库 H2（配置为 PostgreSQL 兼容模式），供零 Docker 单元测试与切片测试使用。
+# 引用方：sp_svc_resume_*、sp_svc_visitor_*、sp_app_flsp_*（testRuntimeOnly）
+h2 = { module = "com.h2database:h2" }
+# 作用：编译期注解处理器，自动生成构造器/getter/setter/log 等样板代码，运行期不打进成品 JAR。
+# 引用方：gradle/build-logic/src/main/kotlin/me.eneisyou.put-tool.gradle.kts（全部 12 个后端模块）
+lombok = { module = "org.projectlombok:lombok", version.ref = "lombok" }
+# 作用：完整的 springdoc OpenAPI 3 扫描器与 Swagger UI 网页资源（/swagger-ui.html）。
+# 引用方：gradle/build-logic/src/main/kotlin/me.eneisyou.sit-build.gradle.kts（仅 2 个单体入口引入，避免 8 个业务库重复携带 UI 静态包）
 springdoc-openapi-webmvc = { module = "org.springdoc:springdoc-openapi-starter-webmvc-ui", version.ref = "springdoc" }
+# 作用：纯 OpenAPI 3 注解接口包（仅含 @Tag、@Operation 等注解，零 Web/UI 依赖）。
+# 引用方：sp_svc_resume_*、sp_svc_visitor_*、sp_svc_twin_* 共 6 个 REST 业务域库
 swagger-annotations-jakarta = { module = "io.swagger.core.v3:swagger-annotations-jakarta", version.ref = "swaggerAnnotations" }
+# 作用：Thymeleaf 页面布局继承插件，让后台子页面复用 common/layout.html 的统一头部与侧边栏。
+# 引用方：sp_svc_admin_vendor/build.gradle.kts、sp_svc_admin_vanilla/build.gradle.kts
 thymeleaf-layout-dialect = { module = "nz.net.ultraq.thymeleaf:thymeleaf-layout-dialect", version.ref = "thymeleafLayout" }
+# 作用：Thymeleaf 与 Spring Security 集成方言，提供 sec:authorize 与当前登录用户名展示能力。
+# 引用方：sp_svc_admin_vendor/build.gradle.kts、sp_svc_admin_vanilla/build.gradle.kts
 thymeleaf-extras-springsecurity = { module = "org.thymeleaf.extras:thymeleaf-extras-springsecurity6" }
-# 【对比学习】MyBatis 4.0.1：专供 `sp_svc_resume_mybatis` 与 `sp_svc_visitor_mybatis`，与对应 JPA 版模块 1:1 对照
+# 作用：MyBatis 4.0.1 官方 Starter，扫描 @Mapper 接口并生成执行显式 SQL 的动态代理 Bean。
+# 引用方：sp_svc_resume_mybatis/build.gradle.kts、sp_svc_visitor_mybatis/build.gradle.kts
 mybatis-spring-boot-starter = { module = "org.mybatis.spring.boot:mybatis-spring-boot-starter", version.ref = "mybatisSpringBoot" }
-# 【对比学习】Resilience4j 2.4.0：`sp_svc_twin_r4j` 使用完整四件套，`sp_svc_twin_vt` 使用其中的 `@CircuitBreaker` 补齐熔断器
+# 作用：Resilience4j 2.4.0 容错组件（熔断/重试/限流/舱壁）；sp_svc_twin_r4j 用全套四件套，sp_svc_twin_vt 仅用 @CircuitBreaker。
+# 引用方：sp_svc_twin_r4j/build.gradle.kts、sp_svc_twin_vt/build.gradle.kts
 resilience4j-spring-boot4 = { module = "io.github.resilience4j:resilience4j-spring-boot4", version.ref = "resilience4j" }
-# Spring AI 2.0 对话与工具调用核心 API（版本号由 spring-ai-bom 托管，含 @Tool / @ToolParam / ChatClient）
+# 作用：Spring AI 2.0 对话与工具调用核心包，提供 @Tool、@ToolParam 与 ChatClient 抽象。
+# 引用方：sp_svc_twin_vt/build.gradle.kts、sp_svc_twin_r4j/build.gradle.kts
 spring-ai-client-chat = { module = "org.springframework.ai:spring-ai-client-chat" }
-# Micrometer 统一观测 API（供 sp_lib_config 审计与监控扩展使用）
+# 作用：Micrometer 统一指标与链路观测 API，供公共自动配置基座扩展审计观测使用。
+# 引用方：sp_lib_config/build.gradle.kts
 micrometer-observation = { module = "io.micrometer:micrometer-observation" }
 
 # --- 5. 分层自动化测试依赖（严格区分 src/test 零容器单测 与 src/integrationTest 真容器/浏览器集成测试）---
+# 作用：Spring Boot 4 基础测试包（JUnit 5、Mockito、AssertJ、@SpringBootTest、@MockitoBean）。
+# 引用方：gradle/build-logic/src/main/kotlin/me.eneisyou.sit-test.gradle.kts（全部 8 个业务库 + 2 个单体入口）、sp_lib_config
 spring-boot-starter-test = { module = "org.springframework.boot:spring-boot-starter-test" }
+# 作用：Spring Boot 4 拆分后的 Web MVC 测试模块，提供 @AutoConfigureMockMvc 与 MockMvc 模拟 HTTP 请求。
+# 引用方：全部 8 个 sp_svc_* 业务库、sp_app_flsp_{mybatis,jpa}
 spring-boot-starter-webmvc-test = { module = "org.springframework.boot:spring-boot-starter-webmvc-test" }
+# 作用：Spring Boot 4 拆分后的 JPA 切片测试模块，提供 @DataJpaTest 仅加载持久层与 H2 快速验证 Repository。
+# 引用方：sp_svc_resume_jpa/build.gradle.kts
 spring-boot-starter-data-jpa-test = { module = "org.springframework.boot:spring-boot-starter-data-jpa-test" }
-spring-boot-testcontainers = { module = "org.springframework.boot:spring-boot-testcontainers" } # 提供 @ServiceConnection 自动注入测试容器数据源
-testcontainers-core = { module = "org.testcontainers:testcontainers" }                         # 提供 GenericContainer（供 sp_svc_twin_* 拉起真实 Redis 7 容器）
-testcontainers-junit-jupiter = { module = "org.testcontainers:testcontainers-junit-jupiter" }  # 提供 @Testcontainers 与 @Container 生命周期管理
-testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgresql" }        # 提供真实 PostgreSQL 17 测试容器
-playwright = { module = "com.microsoft.playwright:playwright", version.ref = "playwright" }    # 供 sp_svc_admin_{vendor,vanilla} 的 src/integrationTest 驱动真实 Chromium
+# 作用：Spring Boot 4 与 Testcontainers 集成桥接包，提供 @ServiceConnection 自动把测试容器随机端口注入数据源。
+# 引用方：sp_svc_resume_*、sp_svc_visitor_*、sp_app_flsp_{mybatis,jpa}（integrationTestImplementation）
+spring-boot-testcontainers = { module = "org.springframework.boot:spring-boot-testcontainers" }
+# 作用：Testcontainers 核心库，提供 GenericContainer 拉起真实 Redis 7 容器。
+# 引用方：sp_svc_twin_*、sp_app_flsp_{mybatis,jpa}（integrationTestImplementation）
+testcontainers-core = { module = "org.testcontainers:testcontainers" }
+# 作用：Testcontainers 的 JUnit 5 扩展，提供 @Testcontainers 与 @Container 自动管理测试容器启停生命周期。
+# 引用方：全部 6 个带数据库/Redis 集成测试的模块 + 2 个单体入口（integrationTestImplementation）
+testcontainers-junit-jupiter = { module = "org.testcontainers:testcontainers-junit-jupiter" }
+# 作用：Testcontainers 专用 PostgreSQL 容器封装类 PostgreSQLContainer。
+# 引用方：sp_svc_resume_*、sp_svc_visitor_*、sp_app_flsp_{mybatis,jpa}（integrationTestImplementation）
+testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgresql" }
+# 作用：Microsoft 官方 Playwright for Java（纯 Java 驱动无头 Chromium，零 Node.js 依赖）。
+# 引用方：me.eneisyou.uat-tool.gradle.kts（installPlaywrightChromium）、sp_svc_admin_{vendor,vanilla}（integrationTestImplementation）
+playwright = { module = "com.microsoft.playwright:playwright", version.ref = "playwright" }
+# 作用：Spring Security 测试工具包，提供 @WithMockUser 与 SecurityMockMvcRequestPostProcessors.csrf()。
+# 引用方：sp_lib_config、sp_svc_admin_{vendor,vanilla}、sp_app_flsp_{mybatis,jpa}（testImplementation）
 spring-security-test = { module = "org.springframework.security:spring-security-test" }
+# 作用：纯 JUnit 5 Jupiter 断言与测试引擎 API（供不引入 Spring Boot Test 的纯 Java 公共库 ja_lib_common 使用）。
+# 引用方：ja_lib_common/build.gradle.kts
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
+# 作用：JUnit 平台测试启动器，Gradle 9 运行 useJUnitPlatform() 时强制要求显式声明在 testRuntimeOnly。
+# 引用方：gradle/build-logic/src/main/kotlin/me.eneisyou.put-tool.gradle.kts（全部 12 个后端模块）
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 
 # ==============================================================================
-# 【分区】三、Gradle 外部插件版本清单（[plugins]）
-# 【作用与原理】供 `gradle/build-logic/build.gradle.kts` 通过 `pluginDep(libs.plugins.xxx)` 统一转换加载，实现唯一版本源。
+# 【分区】三、Gradle 外部插件坐标清单（[plugins]）
+# 作用：统一维护外部 Gradle 插件的 ID 与版本号；由 gradle/build-logic/build.gradle.kts 通过 pluginDep(...)
+# 自动转换为 Maven Plugin Marker 坐标并编译进本地约定插件工程，实现版本号单一来源。
 # ==============================================================================
 [plugins]
+# Spring Boot 官方 Gradle 插件：提供 bootRun、bootJar、bootBuildImage 等任务（由 me.eneisyou.sit-build.gradle.kts 启用）
 spring-boot = { id = "org.springframework.boot", version.ref = "springBoot" }
+# GraalVM Native Build Tools 插件：提供 processAot 与 nativeCompile 任务（由 me.eneisyou.sit-build.gradle.kts 启用）
 graalvm-native = { id = "org.graalvm.buildtools.native", version.ref = "graalvmNative" }
+# Spotless 格式检查与自动修复插件：提供 spotlessCheck 与 spotlessApply（由 me.eneisyou.put-lint.gradle.kts 启用）
 spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
+# SpotBugs 静态缺陷扫描插件：提供 spotbugsMain 任务（由 me.eneisyou.put-lint.gradle.kts 启用）
 spotbugs = { id = "com.github.spotbugs", version.ref = "spotbugsPlugin" }

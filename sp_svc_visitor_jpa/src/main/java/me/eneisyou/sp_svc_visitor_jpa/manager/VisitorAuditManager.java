@@ -1,82 +1,95 @@
+// 声明本类所属包路径，位于纯 Spring Data JPA 访客业务模块的通用能力管理（Manager）包下
 package me.eneisyou.sp_svc_visitor_jpa.manager;
 
+// 引入 Lombok 必需参数构造器注解，自动生成构造器注入 VisitorAuditLogRepository
 import lombok.RequiredArgsConstructor;
+// 引入 Lombok 日志门面生成注解
 import lombok.extern.slf4j.Slf4j;
+// 引入审计流水 JPA 实体类（同模块 entity/VisitorAuditLogEntity.java）
 import me.eneisyou.sp_svc_visitor_jpa.entity.VisitorAuditLogEntity;
+// 引入审计流水 JPA 仓储接口（同模块 repository/VisitorAuditLogRepository.java）
 import me.eneisyou.sp_svc_visitor_jpa.repository.VisitorAuditLogRepository;
+// 引入 Spring 通用组件注册注解
 import org.springframework.stereotype.Component;
+// 引入 Spring 事务传播行为枚举（本类使用 REQUIRES_NEW 挂起外层事务并开启独立子事务）
 import org.springframework.transaction.annotation.Propagation;
+// 引入 Spring 声明式事务注解
 import org.springframework.transaction.annotation.Transactional;
 
+// 引入 JDK UTC 时间戳类型 Instant，写入审计表非空 created_at 列
 import java.time.Instant;
+// 引入 JDK List 集合，承载审计流水检索结果
 import java.util.List;
 
-/// 【文件定位】访客独立子事务审计管理器（sp_svc_visitor_jpa/.../manager/VisitorAuditManager.java）
+/// 【文件定位】访客独立子事务审计管理器（`sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/manager/VisitorAuditManager.java`）
 ///
-/// - 所属层级：访客互动域模块（纯 JPA 对照组） -> 独立事务管理层（`Propagation.REQUIRES_NEW` 核心组件）。
+/// - 所属层级：访客互动域模块（JPA 线，静态装入 `sp_app_flsp_jpa`） -> 独立事务管理（Manager）层。
 /// - 【作用与原理】
-///   将写入审计表 `t_visitor_audit_log` 的数据库操作抽离到一个独立的 Spring Bean 中，
-///   并在 [#recordAudit] 上声明 `@Transactional(propagation = Propagation.REQUIRES_NEW)`。
-///   当外层业务方法 `VisitorService#submitMessage` 因为触发防刷限流抛出 429 异常、导致外层事务整体回滚时，
-///   本方法已经在新开启的独立数据库连接和事务中将拦截审计记录提交保存，绝不会跟着外层事务一起撤销。
+///   将写入 `visitor.t_visitor_audit_log` 表的操作拆到独立于 `VisitorService` 之外的 Spring Bean 中，
+///   并在 [#recordAudit] 上标注 `@Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)`：
+///   即使外层 `VisitorService#submitMessage` 主事务因触发 429 限流或异常回滚，本方法在独立新数据库连接上
+///   经 `JpaTransactionManager` 提交的审计记录依然完整保留。
 /// - 【依赖来源】
-///   通过构造器注入 [VisitorAuditLogRepository]（定义在同模块 `repository/VisitorAuditLogRepository.java`，
-///   应用启动时由 Spring Data JPA 自动生成代理实现类并注册为 Spring Bean）。
-/// - 【调用链路】
-///   `VisitorService#submitMessage`（外层事务 A）
-///   -> 跨 Bean 经由 Spring 事务代理调用本类 [#recordAudit]（挂起事务 A，开启独立事务 B 并立即提交，再恢复事务 A）
-///   -> [VisitorAuditLogRepository#saveAndFlush] 写入 `visitor.t_visitor_audit_log`。
-/// - 【避坑提醒】为什么 `REQUIRES_NEW` 必须写在独立的 `VisitorAuditManager` Bean 里，而不能写在 `VisitorService` 内部？
-///   因为 Spring 的 `@Transactional` 依靠动态代理对象在方法外部拦截调用来管理事务。
-///   如果把 `recordAudit` 直接写在 `VisitorService` 里并用 `this.recordAudit(...)` 内部自调用，
-///   调用会绕过 Spring 动态代理对象，导致 `Propagation.REQUIRES_NEW` 彻底失效！外层一抛 429 回滚，审计记录也会跟着消失。
-///   拆成独立的 `VisitorAuditManager` 后，每次调用都必须穿过 Spring 代理边界，独立子事务才能稳定生效。
-// 【注解】@Slf4j（来自 Lombok）：编译期自动生成 `private static final Logger log`，用于记录独立子事务提交后的主键、追踪编号与当前虚拟线程。
+///   - `auditLogRepository`：同模块 `repository/VisitorAuditLogRepository.java`，由 Spring Data JPA 启动时自动生成动态代理 Bean；
+///   - 主要调用方：`sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/service/VisitorService.java` 与
+///     `sp_svc_visitor_jpa/src/test/java/me/eneisyou/sp_svc_visitor_jpa/VisitorServiceTest.java`。
+/// - 【避坑提醒】
+///   【规则级别】《框架强制》 绝不能把 `recordAudit` 合并回 `VisitorService` 内部并用 `this.recordAudit(...)` 自调用！
+///   同类内部自调用会绕过 Spring 动态代理对象，导致 `Propagation.REQUIRES_NEW` 静默失效，外层一回滚审计记录就会一起丢失。
+// 【注解】@Slf4j（来自 Lombok）：生成日志记录器 `log`，输出独立事务落库后的主键、追踪编号与当前线程。
 @Slf4j
-// 【注解】@Component（来自 Spring Framework）：将本类注册为独立于 `VisitorService` 的 Spring 单例 Bean。
-// 【规则级别】《框架强制》 只有作为独立的 Spring Bean 被其他 Bean 调用，Spring AOP 事务代理才能拦截进入并执行 `REQUIRES_NEW` 挂起与新建事务逻辑。
+// 【注解】@Component（来自 Spring Framework）：注册为独立于 `VisitorService` 的 Spring 单例 Bean，保证跨 Bean 调用必经事务代理；
+//   等效于 `@Service`，作为纯事务管理基础设施组件用 `@Component` 更准确。
+// 【规则级别】《框架强制》 独立 Bean 隔离是保证 `REQUIRES_NEW` 代理生效的前提。
 @Component
-// 【注解】@RequiredArgsConstructor（来自 Lombok）：为唯一的 `final` 字段 `auditLogRepository` 自动生成构造器，交给 Spring 完成构造器注入。
+// 【注解】@RequiredArgsConstructor（来自 Lombok）：生成单参构造器供 Spring 自动注入 `VisitorAuditLogRepository`。
 @RequiredArgsConstructor
 public class VisitorAuditManager {
 
-    // 【依赖来源】定义在 `sp_svc_visitor_jpa/.../repository/VisitorAuditLogRepository.java`，由 Spring Data JPA 启动时自动代理并注册进容器。
+    // 审计表 `visitor.t_visitor_audit_log` 的 JPA 仓储代理（定义于同模块 `repository/VisitorAuditLogRepository.java`）
     private final VisitorAuditLogRepository auditLogRepository;
 
     // =========================================================================
-    // 【分区】一、独立子事务写入审计流水（REQUIRES_NEW）
+    // 【分区】一、独立子事务写入审计流水（Propagation.REQUIRES_NEW）
     // =========================================================================
 
-    /// 【作用与原理】在一个全新独立的数据库事务中写入一条风控或操作审计记录，并在返回前立即提交保存，不受外层事务提交或回滚影响。
+    /// 【作用与原理】挂起外层事务并在独立新数据库连接上开启全新 JPA 事务，调用 `saveAndFlush` 立即发出 `INSERT`
+    /// 写入 `visitor.t_visitor_audit_log` 并于方法返回时提交，与外层主事务的提交或回滚彻底隔离。
     ///
-    /// @param action    业务动作代码（例如 `SUBMIT_MESSAGE`）
-    /// @param outcome   执行结果代码（例如 `ACCEPTED` 或 `REJECTED_RATE_LIMIT`）
-    /// @param clientKey 请求来源客户端标识（通常为提取后的真实客户端地址）
-    /// @param traceId   从 Java 25 `ScopedValue` 读取的当前请求追踪编号
-    /// @param detail    脱敏后的中文说明（严禁包含访客隐私联系方式）
-    /// @return 已在独立子事务中提交保存并带有数据库自增主键的审计实体
-    // 【注解】@Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)（来自 Spring Framework）：
-    //   要求 Spring 事务管理器先把外层事务 A 暂时挂起，从连接池再借一条新连接开启全新的事务 B；
-    //   事务 B 写入审计表并立刻提交释放连接，之后再恢复外层事务 A。即使事务 A 紧接着抛出 429 异常回滚，事务 B 的记录也已安全保存在数据库中。
-    // 【避坑提醒】高并发场景下，每层 `REQUIRES_NEW` 会额外占用一条数据库连接池连接，因此在 `VisitorService#submitMessage` 上
-    //   配合了 `@ConcurrencyLimit(20)` 控制并发上限，防止同时挂起过多外层事务导致连接池耗尽死锁。
+    /// @param action    业务动作标识（如 `"SUBMIT_MESSAGE"`，由 `VisitorService#submitMessage` 或测试传入）
+    /// @param outcome   处理结果标识（如 `"ACCEPTED"` 或 `"REJECTED_RATE_LIMIT"`）
+    /// @param clientKey 请求来源客户端标识（取自 `X-Forwarded-For` 首段或远端 IP）
+    /// @param traceId   从 `VisitorTraceContext#currentTraceId()` 读取的全链路追踪编号
+    /// @param detail    脱敏后的中文说明（超过 500 字符自动截断，严禁包含访客隐私联系方式 `contact`）
+    /// @return 已在独立子事务中提交并回填好数据库自增主键的 [VisitorAuditLogEntity]
+    // 【注解】@Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)（来自 Spring Transactions）：
+    //   1. 作用与效果：先挂起外层事务 A，向 HikariCP 新借一条连接开启独立事务 B；事务 B 提交归还连接后再恢复事务 A。
+    //   2. 等效替代：使用 `TransactionTemplate` 显式设置 `PROPAGATION_REQUIRES_NEW` 编程式执行；注解配合独立 Bean 更清晰易维护。
+    // 【避坑提醒】每层 `REQUIRES_NEW` 会额外占用 1 条数据库连接，需配合外层 `@ConcurrencyLimit(20)` 防止高并发耗尽连接池。
     @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
     public VisitorAuditLogEntity recordAudit(
+            // 业务动作标识（对应列 `visitor.t_visitor_audit_log.action`，类型为 JDK String，如 `"SUBMIT_MESSAGE"`）
             String action,
+            // 处理结果状态（对应列 `visitor.t_visitor_audit_log.outcome`，类型为 JDK String，如 `"ACCEPTED"` 或 `"REJECTED_RATE_LIMIT"`）
             String outcome,
+            // 请求来源客户端标识（对应列 `visitor.t_visitor_audit_log.client_key`，类型为 JDK String，由 `VisitorService#submitMessage` 传入）
             String clientKey,
+            // 全链路追踪编号（对应列 `visitor.t_visitor_audit_log.trace_id`，类型为 JDK String，源自 `VisitorTraceContext.java`）
             String traceId,
+            // 脱敏中文审计说明（对应列 `visitor.t_visitor_audit_log.detail`，类型为 JDK String，写入前经 `truncate(detail, 500)` 对齐列宽）
             String detail
     ) {
+        // 构造待持久化的 JPA 审计实体（定义于同模块 entity/VisitorAuditLogEntity.java）
         VisitorAuditLogEntity entity = new VisitorAuditLogEntity();
         entity.setAction(action);
         entity.setOutcome(outcome);
         entity.setClientKey(clientKey);
         entity.setTraceId(traceId);
+        // 安全截断到 500 字符以内，防止超长文案导致独立审计事务插库失败
         entity.setDetail(truncate(detail, 500));
         entity.setCreatedAt(Instant.now());
 
-        // 【作用与原理】调用 `saveAndFlush` 立即向数据库发出 INSERT 语句，确保在独立子事务提交前就完成约束检查并拿到自增主键。
+        // 调用 saveAndFlush 立即发出 INSERT SQL，在方法返回前完成约束检查并拿到数据库自增主键
         VisitorAuditLogEntity saved = auditLogRepository.saveAndFlush(entity);
         log.info("[VisitorAudit][JPA][REQUIRES_NEW] 独立事务审计已落库 id={} action={} outcome={} traceId={} thread={}",
                 saved.getId(), saved.getAction(), saved.getOutcome(), saved.getTraceId(), Thread.currentThread());
@@ -84,26 +97,42 @@ public class VisitorAuditManager {
     }
 
     // =========================================================================
-    // 【分区】二、只读查询审计流水（按追踪编号或客户端来源反查）
+    // 【分区】二、审计流水只读查询方法
     // =========================================================================
 
-    /// 【作用与原理】按请求追踪编号查询已经提交保存的审计流水列表（按时间倒序），用于集成测试核验或线上排查风控过程。
-    // 【注解】@Transactional(readOnly = true)（来自 Spring Framework）：声明本查询方法运行在只读事务中，
-    //   提示 Hibernate 跳过脏检查快照创建，降低查询时的内存与 CPU 开销。
+    /// 【作用与原理】按全链路追踪编号倒序查询已提交的审计流水，命中联合索引 `idx_visitor_audit_log_trace_created`。
+    ///
+    /// @param traceId 待检索的全链路追踪编号（对应列 `visitor.t_visitor_audit_log.trace_id`，由排障或单元测试传入）
+    /// @return 按 `created_at DESC, id DESC` 排列的 [VisitorAuditLogEntity] 列表
+    // 【注解】@Transactional(readOnly = true)（来自 Spring Transactions）：开启只读事务，提示 Hibernate 跳过脏检查快照创建。
     @Transactional(readOnly = true)
-    public List<VisitorAuditLogEntity> findByTraceId(String traceId) {
+    public List<VisitorAuditLogEntity> findByTraceId(
+            // 全链路追踪编号（对应列 `visitor.t_visitor_audit_log.trace_id`，类型为 JDK String）
+            String traceId
+    ) {
         return auditLogRepository.findByTraceIdOrderByCreatedAtDescIdDesc(traceId);
     }
 
-    /// 【作用与原理】按客户端来源标识查询该访客名下的全部审计记录，用于核对同一来源触发限流后的完整记录。
-    // 【注解】@Transactional(readOnly = true)（来自 Spring Framework）：开启只读事务查询已提交的审计记录，与上方写方法形成清晰的读写边界。
+    /// 【作用与原理】按客户端来源标识倒序查询该访客名下全部审计流水，方便排查高频刷接口来源。
+    ///
+    /// @param clientKey 待检索的客户端来源标识（对应列 `visitor.t_visitor_audit_log.client_key`）
+    /// @return 按 `created_at DESC, id DESC` 排列的 [VisitorAuditLogEntity] 列表
+    // 【注解】@Transactional(readOnly = true)：开启只读事务读取已提交的审计记录。
     @Transactional(readOnly = true)
-    public List<VisitorAuditLogEntity> findByClientKey(String clientKey) {
+    public List<VisitorAuditLogEntity> findByClientKey(
+            // 请求来源客户端标识（对应列 `visitor.t_visitor_audit_log.client_key`，类型为 JDK String）
+            String clientKey
+    ) {
         return auditLogRepository.findByClientKeyOrderByCreatedAtDescIdDesc(clientKey);
     }
 
-    /// 【作用与原理】安全截断超长说明文本，避免写入长度超过数据库列 `detail VARCHAR(500)` 上限导致审计写入失败。
-    private String truncate(String raw, int maxLen) {
+    // 内部安全截断辅助方法：把说明文字限制在 `detail VARCHAR(500)` 列宽内
+    private String truncate(
+            // 待写入的原始审计说明文本（可为 null）
+            String raw,
+            // 数据库列最大允许字符数（固定传 500，对应 `003-add-visitor-audit-log.yaml`）
+            int maxLen
+    ) {
         if (raw == null || raw.length() <= maxLen) {
             return raw;
         }

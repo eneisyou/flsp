@@ -1,164 +1,162 @@
 package me.eneisyou.ja_lib_common.dto;
 
+// 导入 Jackson 字段名映射注解：来自 gradle/libs.versions.toml [libraries].jackson-annotations（由 ja_lib_common/build.gradle.kts 通过 api 引入）
 import com.fasterxml.jackson.annotation.JsonProperty;
 
+// 导入 UTC 时间戳类型，用于表示留言创建时间
 import java.time.Instant;
+// 导入集合接口，用于表示履历亮点、技术栈、列表和工具名称集合
 import java.util.List;
 
-/// 【文件定位】全后端跨业务模块与前后端共享的数据传输对象集合（ja_lib_common/.../dto/ResumeContracts.java）
+/// 【文件定位】全后端跨业务模块与前后端共享的数据传输对象集合（ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/dto/ResumeContracts.java）
 ///
-/// - 所属层级：后端纯 Java 公共库 -> 数据传输对象层（DTO）。
+/// - 所属层级：后端纯 Java 公共契约库 -> 数据传输对象层（DTO）。
 /// - 【作用与原理】
-///   本文件用 Java 25 的 `record` 集中定义了整套系统里跨模块直调与跨前后端传输的全部 10 种业务数据结构
+///   使用 Java 25 的 `record` 集中定义整个系统跨模块直调和前后端 REST 通信共用的全部 10 种业务数据结构
 ///   （个人名片、成长履历、单项技能、技能分类统计、简历全局报表、项目作品、首屏简历汇总包、访客留言、项目点赞统计、AI 数字分身回复）。
-///   因为这些类型全部沉淀在最底层纯 Java 公共库 `ja_lib_common` 里，无论后端在双模块化单体内部通过
-///   `ResumeModuleApi` / `VisitorModuleApi` 进程内互调，还是 Flutter Web 通过 Dio 请求后端 REST 接口，
-///   所有模块的字段名和数据类型都能始终保持 100% 一致。
-/// - 【规则级别】《架构取舍》 把同属一套业务域的 10 个轻量 `record` 集中放在一个不可实例化的外层工具类中，
-///   可以避免项目里多出 10 个只有十几行的零碎小文件，前后端联调时打开这一个文件就能核对全部字段名。
-/// - 【调用链路】
-///   - 后端数据提供方：`sp_svc_resume_mybatis` / `sp_svc_resume_jpa`（简历域）、
-///     `sp_svc_visitor_mybatis` / `sp_svc_visitor_jpa`（访客域）、
-///     `sp_svc_twin_vt` / `sp_svc_twin_r4j`（AI 数字分身域）；
-///   - 后端跨模块消费方：`sp_svc_twin_{vt|r4j}` 与 `sp_svc_admin_{vendor|vanilla}` 通过同进程接口
-///     [me.eneisyou.ja_lib_common.api.ResumeModuleApi] 与 [me.eneisyou.ja_lib_common.api.VisitorModuleApi] 直接调用获取上述 DTO；
-///   - 前端对应模型：`da_pkg_common/lib/src/model/resume_models.dart` 中的 Freezed 3 数据类，JSON 字段结构与本文件一一对应。
-/// - 【对比学习】Java 25 原生语法已经直接替代了以下 3 个旧版 Lombok 常用注解（本文件全部采用 Java 25 写法）：
-///   - **Java 25 `record` 替代旧版 Lombok `@Value`**：
-///     以前想写一个“创建后字段就不能修改”的纯数据对象，常要在普通类上贴 `@Value` 让 Lombok 在编译期生成
-///     `private final` 字段、全参构造器、getter 以及 `equals/hashCode/toString`；
-///     现在直接写 `public record ProfileDto(Long id, String fullName, ...)`，Java 编译器原生自带全部能力，
-///     不依赖第三方注解处理器，也不会再碰到 IDE 插件版本不兼容的问题。
-///   - **Java 原生 `final var` / `var` 替代旧版 Lombok `val`**：
-///     以前写 `val list = List.of("a", "b");` 是靠 Lombok 在编译期改写成 `final List<String>`；
-///     现在直接用 JDK 原生语法 `final var list = List.of("a", "b");`，无需引入额外注解。
-///   - **Java 原生 `try-with-resources` 替代旧版 Lombok `@Cleanup`**：
-///     以前写 `@Cleanup InputStream in = ...` 是为了省去手写 `finally { in.close(); }`；
-///     现在直接写 `try (var in = openStream()) { ... }`，离开代码块自动安全关闭资源且不会掩盖主异常。
+///   全部沉淀在最底层纯 Java 库 `ja_lib_common` 后，MyBatis/JPA 双路线后端与 Flutter Web 前端的 JSON 字段名称与类型严格一致。
+/// - 【多对多关联文件】
+///   - 后端数据生产方：
+///     - sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/service/ResumeMybatisService.java
+///     - sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/service/ResumeJpaService.java
+///     - sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/service/VisitorService.java
+///     - sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/service/VisitorService.java
+///     - sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/service/TwinChatService.java
+///     - sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/service/TwinChatService.java
+///   - 后端跨模块消费方：
+///     - ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/ResumeModuleApi.java 与 VisitorModuleApi.java
+///     - sp_svc_admin_{vendor,vanilla}/.../service/AdminGatewayService.java
+///     - sp_svc_twin_{vt,r4j}/.../service/TwinKnowledgeService.java 与 TwinResumeAiTools.java
+///   - 前端 1:1 映射模型：da_pkg_common/lib/src/model/resume_models.dart（Freezed 3 + `@JsonKey` 与本文件 `@JsonProperty` 逐字段配对）
+/// - 【语法与注解等效对比】
+///   1. **Java 25 `record` vs 旧版 Lombok `@Value`**：
+///      `record` 由 javac 原生生成 `private final` 字段、全参构造器、无 `get` 前缀读取方法与 `equals`/`hashCode`/`toString`，
+///      在不可变值对象语义上与普通类贴 Lombok `@Value` 等效，但无需注解处理器且原生兼容 Jackson 3 和 GraalVM AOT；
+///   2. **`@JsonProperty("snake_case")` vs 全局 `PropertyNamingStrategies.SNAKE_CASE`**：
+///      两者都能把驼峰 Java 字段输出为蛇形 JSON 键；显式逐字段贴 `@JsonProperty` 只作用于当前字段，不会意外修改 Actuator、
+///      Spring Session 或第三方库的全局序列化键名，因此本项目选择逐字段显式声明。
+/// - 【规则级别】《架构取舍》 将 10 个轻量 `record` 收纳在同一不可实例化容器类中，前后端联调时查一个文件即可核对全站字段契约。
 public final class ResumeContracts {
 
-    // 【作用与原理】将默认构造器设为私有，防止其他代码误写 `new ResumeContracts()` 创建无意义的空工具类实例。
-    // 【规则级别】《工程规范》 只用来装静态方法或嵌套类型的工具容器类都应私有化构造器。
+    // 作用：私有化无参构造器，阻止外部代码通过 new ResumeContracts() 创建无意义的空容器实例。
+    // 【规则级别】《工程规范》 纯静态命名空间容器类都应私有化构造器并加 final 禁止继承。
     private ResumeContracts() {
     }
 
     // =========================================================================
-    // 【分区】一、个人名片与成长履历数据模型（对应表 t_profile 与 t_experience）
+    // 【分区】一、个人名片与成长履历数据模型（对应数据库表 resume.t_profile 与 resume.t_experience）
     // =========================================================================
 
-    /// 【作用与原理】个人名片与 3D 形象模型地址（对应表 `t_profile` 及前端 `ProfileDto`）。
-    /// 【数据流向】数据库 `t_profile` → `sp_svc_resume_*` 控制器返回 JSON → 前端 `FlspApiClient` 解析 →
-    /// 展示在首屏名片区，其中 `avatar_model_url` 预留给左侧 3D 舞台加载远程 `.glb` 模型。
+    /// 【作用与原理】个人名片与 3D 形象模型地址模型（对应 `resume.t_profile` 及前端 `ProfileDto`）。
+    /// 【数据流向】数据库 `resume.t_profile` -> `sp_svc_resume_*` 转换并返回 JSON -> 前端 `da_pkg_common/lib/src/client/flsp_api_client.dart`
+    /// 反序列化为 `ProfileDto` -> 展示于首页首屏名片区。
     public record ProfileDto(
-            // 数据库自增主键编号
+            // 数据库自增主键 ID（与 JSON 键名 "id" 同名，无需额外 @JsonProperty）
             Long id,
-            // 【注解】@JsonProperty("full_name")（Jackson 序列化注解）：把 Java 驼峰字段 `fullName` 与对外 JSON 中的
-            //   蛇形键名 `"full_name"` 明确对应起来。
-            // 【作用与原理】Jackson 3 会读取 Java record 主构造器参数上的 `@JsonProperty`，序列化时输出 `"full_name"`，
-            //   反序列化时也能准确识别 `"full_name"`，不需要依赖容易引发全局副作用的全局命名策略。
-            // 【规则级别】《工程规范》 与前端 Dart `da_pkg_common/.../resume_models.dart` 里的 `@JsonKey(name: 'full_name')` 一一对应。
+            // 【注解】@JsonProperty("full_name")（Jackson 序列化/反序列化字段映射注解）：
+            //   - 效果：转 JSON 时输出键名 "full_name"，读 JSON 时按 "full_name" 绑定到参数 fullName；
+            //   - 等效写法：若配置全局 SNAKE_CASE 策略也可得到相同键名，但显式注解局部可控且与前端 @JsonKey(name: 'full_name') 逐一对应。
             @JsonProperty("full_name") String fullName,
-            // 个人一句话职业定位标题
+            // 一句话职业定位标题（JSON 键名 "headline"）
             String headline,
-            // 个人详细简介文本
+            // 个人详细简介正文（JSON 键名 "bio"）
             String bio,
-            // 所在城市或办公方式（例如 "Tokyo / Remote"）
+            // 所在城市或办公方式，如 "Tokyo / Remote"（JSON 键名 "location"）
             String location,
-            // 公开联系邮箱
+            // 公开联系邮箱（JSON 键名 "email"）
             String email,
-            // 【注解】@JsonProperty("github_url")（Jackson 序列化注解）：把驼峰字段 `githubUrl` 对应为 JSON 键 `"github_url"`。
+            // 【注解】@JsonProperty("github_url")：把驼峰字段 githubUrl 映射为蛇形 JSON 键 "github_url"（对应前端 @JsonKey(name: 'github_url')）。
             @JsonProperty("github_url") String githubUrl,
-            // 【注解】@JsonProperty("avatar_model_url")（Jackson 序列化注解）：把驼峰字段 `avatarModelUrl` 对应为 JSON 键 `"avatar_model_url"`。
+            // 【注解】@JsonProperty("avatar_model_url")：把 3D 模型地址 avatarModelUrl 映射为 JSON 键 "avatar_model_url"。
             @JsonProperty("avatar_model_url") String avatarModelUrl,
-            // 【注解】@JsonProperty("open_to_work")（Jackson 序列化注解）：把布尔字段 `openToWork` 对应为 JSON 键 `"open_to_work"`（控制求职开放徽章）。
+            // 【注解】@JsonProperty("open_to_work")：把布尔标志 openToWork 映射为 JSON 键 "open_to_work"（控制前端求职状态徽章显示）。
             @JsonProperty("open_to_work") boolean openToWork
     ) {
     }
 
-    /// 【作用与原理】单条成长履历节点（对应表 `t_experience` 及前端 Stage 2 履历时间线）。
-    /// 【数据流向】数据库中用竖线 `|` 拼接的亮点文本会在后端 Service 层拆分为 `List<String> highlights`；
-    /// 前端渲染时间线时，每当滚动激活某段经历，就会把该条目的 `camera_preset` 交给左侧 3D 舞台切换镜头角度。
+    /// 【作用与原理】单条成长履历节点模型（对应 `resume.t_experience` 及前端 Stage 2 纵向时间线）。
+    /// 【数据流向】数据库中用竖线 `|` 拼接的亮点文本在后端 Service 层拆分为 `List<String> highlights`；
+    /// 前端滚动到某段经历时，读取 `camera_preset` 驱动 `fl_pkg_widget/lib/src/stage/avatar_stage.dart` 切换镜头预设。
     public record ExperienceDto(
+            // 数据库自增主键 ID
             Long id,
-            // 时间区间（例如 "2024 - 至今"）
+            // 经历时间区间文本（例如 "2024 - 至今"）
             String period,
-            // 院校、公司或团队名称
+            // 学校、公司或团队名称
             String organization,
-            // 担任角色或专业方向
+            // 职位或专业方向名称
             String role,
-            // 前端界面用于匹配图标的名称代号
+            // 前端匹配图标所用的标识代号
             String icon,
-            // 核心亮点条目列表（由后端服务层从数据库 `|` 分隔字符串拆成集合）
+            // 关键成果亮点列表（由 Service 层把数据库竖线分隔字符串拆分而成）
             List<String> highlights,
-            // 【注解】@JsonProperty("camera_preset")（Jackson 序列化注解）：把驼峰字段 `cameraPreset` 对应为 JSON 键 `"camera_preset"`。
+            // 【注解】@JsonProperty("camera_preset")：把 3D 镜头预设名 cameraPreset 映射为 JSON 键 "camera_preset"。
             @JsonProperty("camera_preset") String cameraPreset,
-            // 【注解】@JsonProperty("display_order")（Jackson 序列化注解）：把排序字段 `displayOrder` 对应为 JSON 键 `"display_order"`。
+            // 【注解】@JsonProperty("display_order")：把展示顺序权重 displayOrder 映射为 JSON 键 "display_order"。
             @JsonProperty("display_order") int displayOrder
     ) {
     }
 
     // =========================================================================
-    // 【分区】二、技能矩阵与聚合统计报表数据模型（对应表 t_skill）
+    // 【分区】二、技能矩阵与分组聚合报表数据模型（对应数据库表 resume.t_skill）
     // =========================================================================
 
-    /// 【作用与原理】单项技术技能模型（对应表 `t_skill` 及前端 Stage 4「02 技术栈与架构」专栏）。
-    /// 【对比学习】这组数据在默认主线 `sp_svc_resume_mybatis` 里由 MyBatis 4 手写 SQL 读写，
-    /// 在对照组 `sp_svc_resume_jpa` 里由 Spring Data JPA 读写，两者对外返回的 `SkillDto` JSON 完全一致。
+    /// 【作用与原理】单项技术技能模型（对应 `resume.t_skill` 及前端 Stage 4「02 技术栈与架构」专栏）。
+    /// 【对比学习】`sp_svc_resume_mybatis` 通过显式 SQL 读写、`sp_svc_resume_jpa` 通过 JPA 读写，两者对外输出完全一致的本对象。
     public record SkillDto(
+            // 数据库自增主键 ID
             Long id,
-            // 技能所属领域分组（例如 "Java / Spring"、"Flutter / Dart"）
+            // 技能分组名称（例如 "Java / Spring"、"Flutter / Dart"）
             String category,
-            // 技能具体名称
+            // 具体技能名称
             String name,
-            // 熟练度分数（0 到 100 之间）
+            // 熟练度百分比分值（范围 0 ~ 100）
             int proficiency,
-            // 技能使用经验简述
+            // 该技能的实战经验简述
             String summary,
-            // 【注解】@JsonProperty("display_order")（Jackson 序列化注解）：把排序字段 `displayOrder` 对应为 JSON 键 `"display_order"`。
+            // 【注解】@JsonProperty("display_order")：把排序权重 displayOrder 映射为 JSON 键 "display_order"。
             @JsonProperty("display_order") int displayOrder
     ) {
     }
 
-    /// 【作用与原理】按技能分类分组汇总后的单条统计数据。
-    /// 【调用链路】在 `sp_svc_resume_jpa` 里由 JPQL `GROUP BY` 查询产出，在 `sp_svc_resume_mybatis` 里
-    /// 由原生 SQL `GROUP BY` 产出，随后装进 [ResumeAnalyticsDto] 返回给前端与管理后台看板。
+    /// 【作用与原理】按技能分类分组汇总后的单条统计结果。
+    /// 【数据来源】`sp_svc_resume_mybatis/.../mapper/SkillMapper.java`（原生 SQL `GROUP BY`）或
+    /// `sp_svc_resume_jpa/.../repository/SkillRepository.java`（JPQL `GROUP BY`），随后装入 [ResumeAnalyticsDto]。
     public record SkillCategoryStatDto(
             // 分组维度：技能分类名称
             String category,
-            // 【注解】@JsonProperty("skill_count")（Jackson 序列化注解）：把分类下的技能条数 `skillCount` 对应为 JSON 键 `"skill_count"`。
+            // 【注解】@JsonProperty("skill_count")：把该分类下的技能总数 skillCount 映射为 JSON 键 "skill_count"。
             @JsonProperty("skill_count") long skillCount,
-            // 【注解】@JsonProperty("avg_proficiency")（Jackson 序列化注解）：把平均熟练度 `avgProficiency` 对应为 JSON 键 `"avg_proficiency"`。
+            // 【注解】@JsonProperty("avg_proficiency")：把该分类的平均熟练度 avgProficiency 映射为 JSON 键 "avg_proficiency"。
             @JsonProperty("avg_proficiency") double avgProficiency,
-            // 【注解】@JsonProperty("max_proficiency")（Jackson 序列化注解）：把最高熟练度 `maxProficiency` 对应为 JSON 键 `"max_proficiency"`。
+            // 【注解】@JsonProperty("max_proficiency")：把该分类的最高熟练度 maxProficiency 映射为 JSON 键 "max_proficiency"。
             @JsonProperty("max_proficiency") int maxProficiency
     ) {
     }
 
-    /// 【作用与原理】简历技能与项目全局统计报表（由 `GET /api/v1/resume/analytics` 接口返回）。
-    /// 【数据流向】后端简历服务聚合统计表数据 → 返回 JSON → 前端 `ResumeRepository` 与主简历包并发拉取后，
-    /// 交给前端 `SkillsSectionView` 展示顶部汇总指标卡片。
+    /// 【作用与原理】简历技能与作品集全局统计报表（对应接口 `GET /api/v1/resume/analytics`）。
+    /// 【消费方】前端 `da_pkg_common/lib/src/repository/resume_repository.dart` 与主简历包并发拉取，交给 `SkillsSectionView` 展示汇总看板。
     public record ResumeAnalyticsDto(
-            // 【注解】@JsonProperty("total_skills")（Jackson 序列化注解）：把技能总数 `totalSkills` 对应为 JSON 键 `"total_skills"`。
+            // 【注解】@JsonProperty("total_skills")：把全站技能总数 totalSkills 映射为 JSON 键 "total_skills"。
             @JsonProperty("total_skills") long totalSkills,
-            // 【注解】@JsonProperty("total_projects")（Jackson 序列化注解）：把项目总数 `totalProjects` 对应为 JSON 键 `"total_projects"`。
+            // 【注解】@JsonProperty("total_projects")：把全站项目总数 totalProjects 映射为 JSON 键 "total_projects"。
             @JsonProperty("total_projects") long totalProjects,
-            // 【注解】@JsonProperty("highlighted_projects")（Jackson 序列化注解）：把精选置顶项目数 `highlightedProjects` 对应为 JSON 键 `"highlighted_projects"`。
+            // 【注解】@JsonProperty("highlighted_projects")：把精选高亮项目数 highlightedProjects 映射为 JSON 键 "highlighted_projects"。
             @JsonProperty("highlighted_projects") long highlightedProjects,
-            // 【注解】@JsonProperty("category_stats")（Jackson 序列化注解）：把按分类汇总的统计列表 `categoryStats` 对应为 JSON 键 `"category_stats"`。
+            // 【注解】@JsonProperty("category_stats")：把各技能分类统计明细列表 categoryStats 映射为 JSON 键 "category_stats"。
             @JsonProperty("category_stats") List<SkillCategoryStatDto> categoryStats
     ) {
     }
 
     // =========================================================================
-    // 【分区】三、精选项目作品与首屏全量汇总包数据模型（对应表 t_project）
+    // 【分区】三、作品集项目与首屏全量汇总包数据模型（对应数据库表 resume.t_project）
     // =========================================================================
 
-    /// 【作用与原理】单个精选项目作品模型（对应表 `t_project` 及前端项目卡片与详情页 `/projects/:slug`）。
-    /// 【数据流向】数据库中用逗号分隔的技术栈字符串在后端服务层拆分为 `List<String> techStack`，
-    /// 前端点击卡片后凭 `slug` 在右侧面板内打开对应项目详情，而不会重绘左侧 3D 舞台。
+    /// 【作用与原理】单个作品集项目详情模型（对应 `resume.t_project` 及前端项目卡片与 `/projects/:slug` 右侧详情视图）。
     public record ProjectDto(
+            // 数据库自增主键 ID
             Long id,
-            // 用于浏览器网址路径的唯一英文短标识（如 "flsp-3d-resume"），对应前端路由 `/projects/:slug`
+            // 全局唯一 URL 短标识（如 "flsp-3d-resume"），用于前端路由 /projects/:slug 与访客点赞统计关联键
             String slug,
             // 项目主标题
             String title,
@@ -166,83 +164,90 @@ public final class ResumeContracts {
             String subtitle,
             // 项目所属领域分类
             String category,
-            // 卡片列表页展示的简短摘要
+            // 项目列表卡片展示的简短摘要
             String summary,
-            // 项目详情页展示的完整长文本说明
+            // 项目详情页展示的完整介绍正文
             String content,
-            // 【注解】@JsonProperty("cover_url")（Jackson 序列化注解）：把封面图网址 `coverUrl` 对应为 JSON 键 `"cover_url"`。
+            // 【注解】@JsonProperty("cover_url")：把封面图链接 coverUrl 映射为 JSON 键 "cover_url"。
             @JsonProperty("cover_url") String coverUrl,
-            // 【注解】@JsonProperty("tech_stack")（Jackson 序列化注解）：把技术栈标签列表 `techStack` 对应为 JSON 键 `"tech_stack"`。
+            // 【注解】@JsonProperty("tech_stack")：把拆好的技术栈标签列表 techStack 映射为 JSON 键 "tech_stack"。
             @JsonProperty("tech_stack") List<String> techStack,
-            // 【注解】@JsonProperty("repo_url")（Jackson 序列化注解）：把源码仓库链接 `repoUrl` 对应为 JSON 键 `"repo_url"`。
+            // 【注解】@JsonProperty("repo_url")：把源码仓库链接 repoUrl 映射为 JSON 键 "repo_url"。
             @JsonProperty("repo_url") String repoUrl,
-            // 【注解】@JsonProperty("demo_url")（Jackson 序列化注解）：把在线演示链接 `demoUrl` 对应为 JSON 键 `"demo_url"`。
+            // 【注解】@JsonProperty("demo_url")：把在线演示链接 demoUrl 映射为 JSON 键 "demo_url"。
             @JsonProperty("demo_url") String demoUrl,
-            // 是否作为精选项目高亮置顶展示
+            // 是否作为首页精选项目高亮展示
             boolean highlight,
-            // 【注解】@JsonProperty("display_order")（Jackson 序列化注解）：把展示排序权重 `displayOrder` 对应为 JSON 键 `"display_order"`。
+            // 【注解】@JsonProperty("display_order")：把展示顺序权重 displayOrder 映射为 JSON 键 "display_order"。
             @JsonProperty("display_order") int displayOrder
     ) {
     }
 
-    /// 【作用与原理】首屏简历全量汇总包：把个人名片、成长履历、技能矩阵、项目作品一次性打包返回，
-    /// 避免前端打开首页时连续发起 4 次串行 HTTP 请求拖慢首屏加载。
-    /// 【调用链路】由 `sp_svc_resume_jpa` / `sp_svc_resume_mybatis` 的 `ResumeCacheManager`
-    /// 写入 Redis 缓存（键 `resumeBundle::default`），再经 `ResumeRepository` 与前端 UseCase 驱动整站展示。
+    /// 【作用与原理】首屏简历全量汇总包：一次性打包返回名片、履历、技能、项目 4 组数据，减少前端首屏多次串行请求。
+    /// 【缓存与消费链路】由 `sp_svc_resume_{mybatis,jpa}/.../manager/ResumeCacheManager.java` 缓存到 Redis（`resumeBundle::default`），
+    /// 经 `GET /api/v1/resume/bundle` 返回给前端 `da_pkg_common/lib/src/repository/resume_repository.dart`，
+    /// 也经进程内 [me.eneisyou.ja_lib_common.api.ResumeModuleApi#getBundle()] 供给管理台与 AI 数字分身。
     public record ResumeBundleDto(
+            // 个人名片信息
             ProfileDto profile,
+            // 按顺序排列的成长履历列表
             List<ExperienceDto> experiences,
+            // 按顺序排列的技能列表
             List<SkillDto> skills,
+            // 按顺序排列的作品集项目列表
             List<ProjectDto> projects
     ) {
     }
 
     // =========================================================================
-    // 【分区】四、访客互动与 AI 数字分身跨服务数据模型
+    // 【分区】四、访客互动与 AI 数字分身跨模块数据模型
     // =========================================================================
 
-    /// 【作用与原理】访客公开留言或面试邀约记录（对应表 `visitor.t_visitor_message` 及前端 Stage 4「03 访客互动」专栏）。
-    /// 【调用链路】由 `sp_svc_visitor_mybatis` / `sp_svc_visitor_jpa` 保存并对外提供查询，
-    /// 管理员可在同进程管理台 `sp_svc_admin_vendor` / `sp_svc_admin_vanilla` 中通过 `VisitorModuleApi` 审核并切换 `approved` 状态。
+    /// 【作用与原理】访客公开留言或面试邀约模型（对应表 `visitor.t_visitor_message` 及前端 Stage 4「03 访客互动」专栏）。
+    /// 【多对多联动】由 `sp_svc_visitor_{mybatis,jpa}/.../service/VisitorService.java` 读写，
+    /// 由 `sp_svc_admin_{vendor,vanilla}` 通过 `VisitorModuleApi` 审核通过后公开展示。
     public record VisitorMessageDto(
+            // 数据库自增主键 ID
             Long id,
-            // 【注解】@JsonProperty("visitor_name")（Jackson 序列化注解）：把访客称呼 `visitorName` 对应为 JSON 键 `"visitor_name"`。
+            // 【注解】@JsonProperty("visitor_name")：把访客称呼 visitorName 映射为 JSON 键 "visitor_name"。
             @JsonProperty("visitor_name") String visitorName,
+            // 访客所属公司名称（可为空）
             String company,
+            // 访客职位角色（可为空）
             String role,
+            // 访客联系方式（仅内部/管理台可见，公开查询会脱敏或不返回明文）
             String contact,
-            // 【注解】@JsonProperty("message_type")（Jackson 序列化注解）：把留言类型（如 `GUESTBOOK` 或 `INTERVIEW_INVITE`）对应为 JSON 键 `"message_type"`。
+            // 【注解】@JsonProperty("message_type")：把留言类型 messageType（GUESTBOOK / INTERVIEW_INVITE）映射为 JSON 键 "message_type"。
             @JsonProperty("message_type") String messageType,
+            // 留言正文内容
             String content,
-            // 审核通过标志：只有值为 true 的留言才会在公开留言墙上展示
+            // 审核通过标志：仅 approved == true 的留言出现在公开留言墙
             boolean approved,
-            // 【注解】@JsonProperty("created_at")（Jackson 序列化注解）：把留言创建时间 `createdAt` 对应为 JSON 键 `"created_at"`。
+            // 【注解】@JsonProperty("created_at")：把留言创建时间 createdAt 映射为 JSON 键 "created_at"。
             @JsonProperty("created_at") Instant createdAt
     ) {
     }
 
-    /// 【作用与原理】单个项目的点赞数与浏览量统计（对应表 `t_project_stats`）。
-    /// 【调用链路】由访客服务负责原子递增与查询，前端通过 `ToggleProjectLikeUseCase` 先在本地加 1 再调后端同步真实计数。
+    /// 【作用与原理】单个项目的点赞数与浏览量统计模型（对应表 `visitor.t_project_stats`）。
+    /// 【消费链路】前端 `fl_app_client_*/lib/domain/usecases/toggle_project_like_use_case.dart` 先做本地乐观 +1，再调后端同步真实值。
     public record ProjectLikeStatsDto(
-            // 【注解】@JsonProperty("project_slug")（Jackson 序列化注解）：把项目唯一短标识 `projectSlug` 对应为 JSON 键 `"project_slug"`。
+            // 【注解】@JsonProperty("project_slug")：把关联项目的唯一标识 projectSlug 映射为 JSON 键 "project_slug"。
             @JsonProperty("project_slug") String projectSlug,
-            // 【注解】@JsonProperty("like_count")（Jackson 序列化注解）：把累计点赞数 `likeCount` 对应为 JSON 键 `"like_count"`。
+            // 【注解】@JsonProperty("like_count")：把累计点赞总数 likeCount 映射为 JSON 键 "like_count"。
             @JsonProperty("like_count") long likeCount,
-            // 【注解】@JsonProperty("view_count")（Jackson 序列化注解）：把累计浏览量 `viewCount` 对应为 JSON 键 `"view_count"`。
+            // 【注解】@JsonProperty("view_count")：把累计浏览总数 viewCount 映射为 JSON 键 "view_count"。
             @JsonProperty("view_count") long viewCount
     ) {
     }
 
-    /// 【作用与原理】AI 数字分身单轮问答回复结果（对应接口 `POST /api/v1/twin/chat` 与前端 Stage 4「04 AI 数字分身」）。
-    /// 【数据流向】由单体当前装配的 `sp_svc_twin_vt`（默认）或 `sp_svc_twin_r4j`（对照组）生成返回：
-    /// `tools_used` 记录本次问答调用了哪些 Spring AI `@Tool` 工具函数或进程内契约方法；
-    /// `degraded` 为 `true` 时表示简历模块或外部大模型临时异常，当前回答来自熔断降级兜底逻辑。
+    /// 【作用与原理】AI 数字分身单轮问答回复模型（对应接口 `POST /api/v1/twin/chat` 与前端 Stage 4「04 AI 数字分身」专栏）。
+    /// 【生产方】`sp_svc_twin_vt/.../service/TwinChatService.java` 与 `sp_svc_twin_r4j/.../service/TwinChatService.java`。
     public record TwinChatResponseDto(
-            // AI 数字分身生成的中文回复正文
+            // AI 数字分身生成的回复正文
             String answer,
-            // 【注解】@JsonProperty("tools_used")（Jackson 序列化注解）：把本次用到的工具名称列表 `toolsUsed` 对应为 JSON 键 `"tools_used"`。
+            // 【注解】@JsonProperty("tools_used")：把本次问答调用过的 Spring AI @Tool 工具名列表 toolsUsed 映射为 JSON 键 "tools_used"。
             @JsonProperty("tools_used") List<String> toolsUsed,
-            // 【注解】@JsonProperty("degraded")（Jackson 序列化注解）：明确固定 JSON 键名为 `"degraded"`，标记本次回复是否触发了降级保护。
+            // 【注解】@JsonProperty("degraded")：显式固定 JSON 键名 "degraded"，为 true 时表示本次回答由熔断降级兜底逻辑生成。
             @JsonProperty("degraded") boolean degraded
     ) {
     }

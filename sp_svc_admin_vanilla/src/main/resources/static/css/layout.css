@@ -1,23 +1,29 @@
 /* ============================================================================
- * 【文件定位】顶部导航栏、页面外层布局与响应式网格样式（sp_svc_admin_vanilla/src/main/resources/static/css/layout.css）
+ * 【文件定位】顶部导航栏、页面外层布局与响应式网格样式
+ *   （sp_svc_admin_vanilla/src/main/resources/static/css/layout.css）
  * ----------------------------------------------------------------------------
- * - 所属层级：前端静态样式层 -> 第二层宏观页面布局。
+ * - 所属层级：前端静态样式层 -> 第二层宏观页面结构布局。
  * - 【作用与原理】
- *   专门管理整站宏观排版结构，包括吸顶毛玻璃顶部导航栏（.topbar）、居中主内容区（.container）、
- *   页眉标题操作栏（.page-header）、自适应 4 列/2 列网格（.grid-4 / .grid-2）以及独立登录页的居中布局（.login-shell）。
+ *   专门管理整站宏观排版骨架，不涉及具体按钮或输入框细节：
+ *   涵盖吸顶毛玻璃顶部导航栏（.topbar）、居中主内容区（.container）、页眉标题操作栏
+ *   （.page-header）、自适应 4 列/2 列网格（.grid-4 / .grid-2）、独立登录页居中壳层
+ *   （.login-shell / .login-card）以及表格横向滚动包装器（.table-scroll）。
  * - 【依赖来源】
- *   所有颜色全部引用自 base.css 中声明的 CSS 自定义属性（--bg、--border、--cyan 等）。
+ *   全部配色引用自同目录 base.css 中声明的 :root 自定义属性（--border、--text、--cyan 等）。
  * - 【调用链路】
- *   由 templates/common/head.html 在 base.css 之后、components.css 之前按顺序引入，
- *   驱动 templates/common/layout.html、common/navbar.html、auth/login.html 及各业务列表页的宏观布局。
+ *   * 引入顺序：由 templates/common/head.html 在 base.css 之后、components.css 之前按顺序引入；
+ *   * 驱动模板：common/layout.html、common/navbar.html、auth/login.html、dashboard/index.html、
+ *     dashboard/profile-form.html、projects/list.html、projects/form.html 与 visitors/list.html。
  * - 【对比学习】
- *   与 sp_svc_admin_vendor 把 flex/grid 实用类直接写在 HTML 标签属性里的 Tailwind 写法不同，
- *   本文件把语义化布局类集中在独立样式表中，HTML 模板保持干净简洁，修改全站间距只需改动这一处文件。
+ *   对比 sp_svc_admin_vendor 直接把 Tailwind 布局实用类（flex / grid / max-w-*）写在 HTML 属性中，
+ *   本文件把语义化布局类集中在独立样式表里，HTML 模板更精简，调整全站版心宽度与间距只需修改本文件。
  * ============================================================================ */
 
 /* ============================================================================
- * 【分区】一、顶部吸顶毛玻璃导航栏（对应 templates/common/navbar.html）
+ * 【分区】一、顶部吸顶毛玻璃导航栏（用于 templates/common/navbar.html）
  * ============================================================================ */
+
+/* 顶部横向导航栏：窄屏自动换行，滚动时固定贴顶（position: sticky）并带半透明毛玻璃背景 */
 .topbar {
     display: flex;
     flex-wrap: wrap;
@@ -31,9 +37,11 @@
     backdrop-filter: blur(10px);
     position: sticky;
     top: 0;
+    /* 高于正文内容与表格，保证滚动页面时导航条始终压在内容上方 */
     z-index: 20;
 }
 
+/* 左上角站点品牌容器（被 common/navbar.html 与 auth/login.html 共用） */
 .brand {
     display: flex;
     align-items: center;
@@ -43,6 +51,7 @@
     color: var(--text);
 }
 
+/* 品牌标志左侧的青橙渐变发光圆点 */
 .brand-dot {
     width: 10px;
     height: 10px;
@@ -51,6 +60,7 @@
     box-shadow: 0 0 12px var(--cyan);
 }
 
+/* 中间主导航链接分组容器（控制台总览 / 作品集管理 / 访客留言审核） */
 .nav-links {
     display: flex;
     flex-wrap: wrap;
@@ -58,6 +68,7 @@
     gap: 8px;
 }
 
+/* 单个导航项默认样式：预留透明边框避免切换激活态时发生 1px 抖动 */
 .nav-link {
     padding: 8px 14px;
     border-radius: 8px;
@@ -68,18 +79,21 @@
     transition: all 0.15s ease;
 }
 
+/* 鼠标悬停导航项时提亮文字并显示抬升背景，同时禁止显示普通超链接下划线 */
 .nav-link:hover {
     color: var(--text);
     background: var(--surface-elevated);
     text-decoration: none;
 }
 
+/* 当前所在页面的激活导航态（由 navbar.html 根据后端 Model 中的 activeNav 动态追加 .active 类） */
 .nav-link.active {
     color: var(--cyan);
     background: var(--cyan-soft);
     border-color: rgba(6, 182, 212, 0.35);
 }
 
+/* 右侧已登录管理员姓名与退出按钮容器 */
 .user-bar {
     display: flex;
     align-items: center;
@@ -89,14 +103,17 @@
 }
 
 /* ============================================================================
- * 【分区】二、主内容居中容器与页眉区
+ * 【分区】二、主内容居中容器与页眉区（用于 templates/common/layout.html 及各业务页）
  * ============================================================================ */
+
+/* 全站主内容限宽居中版心（最大宽度 1180px，左右各留 24px 呼吸边距） */
 .container {
     max-width: 1180px;
     margin: 28px auto;
     padding: 0 24px 48px;
 }
 
+/* 页面顶部标题与右侧操作按钮（如「+ 新建项目」「模块就绪徽章」）的两端对齐容器 */
 .page-header {
     display: flex;
     flex-wrap: wrap;
@@ -106,12 +123,14 @@
     gap: 16px;
 }
 
+/* 业务页面主标题（h1） */
 .page-title {
     margin: 0;
     font-size: 24px;
     font-weight: 700;
 }
 
+/* 主标题下方的灰色技术说明副标题 */
 .page-subtitle {
     margin: 4px 0 0;
     color: var(--text-muted);
@@ -121,6 +140,8 @@
 /* ============================================================================
  * 【分区】三、自适应 4 列指标卡网格与 2 列双栏表单网格
  * ============================================================================ */
+
+/* 仪表盘 KPI 卡片网格（用于 templates/dashboard/index.html）：单卡最小 220px，宽屏自动排 4 列，窄屏自动折行 */
 .grid-4 {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
@@ -128,6 +149,7 @@
     margin-bottom: 24px;
 }
 
+/* 表单双栏网格（用于 dashboard/profile-form.html 与 projects/form.html）：单栏最小 300px，窄屏自动坍缩为单栏 */
 .grid-2 {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
@@ -137,6 +159,8 @@
 /* ============================================================================
  * 【分区】四、独立登录页居中布局与行内操作辅助容器
  * ============================================================================ */
+
+/* 独立登录页全屏上下左右居中外框（用于 templates/auth/login.html，不加载顶部导航栏） */
 .login-shell {
     min-height: 100vh;
     display: flex;
@@ -145,11 +169,13 @@
     padding: 24px;
 }
 
+/* 登录卡片宽度约束（搭配 components.css 的 .card 使用，桌面端最大 420px） */
 .login-card {
     width: 100%;
     max-width: 420px;
 }
 
+/* 表格行操作按钮、技术栈标签组、状态徽章组通用的横向弹性排列容器 */
 .inline-actions {
     display: flex;
     align-items: center;
@@ -157,6 +183,7 @@
     flex-wrap: wrap;
 }
 
+/* 数据表格横向滚动外框（用于 projects/list.html 与 visitors/list.html），防止窄屏下宽表格撑破页面 */
 .table-scroll {
     overflow-x: auto;
 }

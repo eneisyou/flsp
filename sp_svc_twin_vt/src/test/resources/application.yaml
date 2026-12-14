@@ -1,30 +1,60 @@
 # ==============================================================================
-# 【文件定位】sp_svc_twin_vt 独立测试基础配置（sp_svc_twin_vt/src/test/resources/application.yaml）
+# 【文件定位】sp_svc_twin_vt 独立测试基础配置文件（sp_svc_twin_vt/src/test/resources/application.yaml）
+# ------------------------------------------------------------------------------
+# - 所属层级：后端 AI 数字分身域（虚拟线程路线）-> 测试资源层（仅用于 src/test 与 src/integrationTest，不打包进生产 JAR）。
+# - 【作用与原理】
+#   当独立运行本模块的 @SpringBootTest 容器测试时，Spring Boot 自动加载本文件作为基础配置：
+#   1. 开启 Java 25 虚拟线程开关，与生产单体 sp_app_flsp_mybatis 保持一致；
+#   2. 声明与生产完全同规格的 Resilience4j 断路器实例 "resumeService"，供 TwinVtResilienceIntegrationTest 实测熔断跳闸；
+#   3. 默认关闭外部 Redis 持久化与 Redis 健康探针，确保 src/test 零 Docker 离线运行不尝试连接 localhost:6379；
+#      在 src/integrationTest/.../TwinVtRedisIntegrationTest.java 中，再通过 @SpringBootTest(properties = ...) 将 redis-enabled 覆盖为 true 并注入 Testcontainers 随机端口。
+# - 【多对多关联文件】
+#   * 生产环境对应配置：sp_app_flsp_mybatis/src/main/resources/application.yaml
+#   * 加载本文件的测试入口：
+#     - sp_svc_twin_vt/src/test/java/me/eneisyou/sp_svc_twin_vt/TwinVtResilienceIntegrationTest.java
+#     - sp_svc_twin_vt/src/integrationTest/java/me/eneisyou/sp_svc_twin_vt/TwinVtRedisIntegrationTest.java
+#   * 读取配置项的业务源码：
+#     - sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/service/TwinKnowledgeService.java（读取 resumeService 断路器）
+#     - sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/manager/TwinSessionManager.java（读取 me.eneisyou.sp-svc-twin.redis-enabled）
 # ==============================================================================
+
 spring:
   application:
+    # 作用：指定独立测试上下文的应用名称，便于在测试日志中区分本模块与总装单体 sp-app-flsp-mybatis
     name: sp-svc-twin-vt-test
   threads:
     virtual:
+      # 作用：开启 Spring Boot 4 / Java 25 虚拟线程支持（读取方：Spring Boot VirtualThreadsAutoConfiguration），与生产环境运行模型一致
       enabled: true
 
+# 作用：配置 Resilience4j 2.4.0 断路器参数（读取方：resilience4j-spring-boot4 自动配置，绑定 service/TwinKnowledgeService.java 上的 @CircuitBreaker(name = "resumeService")）；
+# 本模块不配置 resilience4j.retry / ratelimiter / bulkhead，因为重试与并发上限由 Spring 7 原生 @Retryable 与 @ConcurrencyLimit 承担
 resilience4j:
   circuitbreaker:
     instances:
       resumeService:
+        # 作用：滑动窗口类型设为“按调用次数统计”（COUNT_BASED），相比按时间窗口（TIME_BASED）在单元测试中结果完全确定可复现
         sliding-window-type: COUNT_BASED
+        # 作用：滑动窗口容量为最近 6 次外层调用（与 sp_app_flsp_mybatis/src/main/resources/application.yaml 保持一致）
         sliding-window-size: 6
+        # 作用：至少累计 3 次外层调用后才开始计算失败率并判断是否跳闸（TwinVtResilienceIntegrationTest 正是连调 3 次触发 OPEN）
         minimum-number-of-calls: 3
+        # 作用：失败率达到或超过 50% 时断路器从 CLOSED 跳闸为 OPEN
         failure-rate-threshold: 50
+        # 作用：进入 OPEN 状态后保持熔断拒绝 15 秒，超时后自动转为 HALF_OPEN 放行试探请求
         wait-duration-in-open-state: 15s
+        # 作用：在 HALF_OPEN 半开探测阶段允许放行 2 次试探调用，以决定恢复 CLOSED 还是重新 OPEN
         permitted-number-of-calls-in-half-open-state: 2
 
 me:
   eneisyou:
     sp-svc-twin:
+      # 作用：离线测试默认关闭外部 Redis 读写，让 manager/TwinSessionManager.java（通过 @Value 读取）自动走进程内 ConcurrentHashMap；
+      # 真容器测试 TwinVtRedisIntegrationTest 通过 @SpringBootTest(properties = "me.eneisyou.sp-svc-twin.redis-enabled=true") 将本值覆写为 true
       redis-enabled: false
 
 management:
   health:
     redis:
+      # 作用：关闭 Spring Boot Actuator 的 Redis 健康探针自动检查，避免零 Docker 离线测试上下文中尝试 PING 不存在的本机 Redis
       enabled: false

@@ -1,50 +1,67 @@
+// 声明本类所属包路径，位于纯 MyBatis 访客业务模块的持久化实体（Entity）包下
 package me.eneisyou.sp_svc_visitor_mybatis.entity;
 
+// 引入 Lombok 全参构造器注解，配合 @Builder 使用
 import lombok.AllArgsConstructor;
+// 引入 Lombok 建造者注解，支持按字段名链式构造新作品的首条统计行
 import lombok.Builder;
+// 引入 Lombok 数据类组合注解，生成 getter / setter / equals / hashCode / toString
 import lombok.Data;
+// 引入 Lombok 无参构造器注解，供 MyBatis 结果集映射反射创建空实例
 import lombok.NoArgsConstructor;
 
+// 引入 JDK UTC 时间戳类型 Instant，对应数据库 updated_at 列
 import java.time.Instant;
 
-/// 【文件定位】项目作品点赞与浏览计数纯 MyBatis 数据实体（sp_svc_visitor_mybatis/.../entity/ProjectStatsEntity.java）
+/// 【文件定位】项目作品点赞与浏览计数纯 MyBatis 持久化实体类（`sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/entity/ProjectStatsEntity.java`）
 ///
-/// - 所属层级：访客互动域模块（纯 MyBatis 默认主线） -> 持久层数据对象（对应物理表 `visitor.t_project_stats`，不含任何 JPA 注解）。
+/// - 所属层级：访客互动域模块（MyBatis 线，静态装入 `sp_app_flsp_mybatis`） -> 数据库持久化实体层（映射表 `visitor.t_project_stats`，零 JPA 注解）。
 /// - 【作用与原理】
-///   承载作品热度榜单查询结果以及全新作品首次插入统计行时的入参；
-///   对于已有作品的点赞和浏览累加，不通过本对象在内存里改值再整行更新，而是直接执行 `ProjectStatsMapper` 中的数据库原子 `@Update` 语句，
-///   防止高并发请求互相覆盖导致点赞数或浏览数丢失。
+///   承载 `visitor.t_project_stats` 表（定义见 `sp_svc_visitor_mybatis/src/main/resources/db/changelog/visitor/001-init-visitor-schema.yaml`）
+///   的榜单查询结果与新作品首次建行入参。
+///   对于已有作品的点赞和浏览累加，绝不通过读取本实体到 Java 内存加 1 再整行写回，而是由
+///   `sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/mapper/ProjectStatsMapper.java`
+///   直接执行数据库行锁内原子 `UPDATE ... SET like_count = like_count + 1` 语句，避免高并发丢失计数。
 /// - 【数据流向】
-///   `ProjectStatsMapper` 查询或首次建行 -> 本实体对象 -> `VisitorService#toStatsDto` 转换为公共 `ProjectLikeStatsDto` 返回给前端。
+///   `ProjectStatsMapper` 查询/首次插入 -> 本实体 -> `VisitorService#toStatsDto` 转换为只读
+///   `ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/dto/ResumeContracts.java` 中的 `ProjectLikeStatsDto` 返回前端。
 /// - 【对比学习】
-///   与 `sp_svc_visitor_jpa` 中的同名实体对应同一张 `t_project_stats` 表，区别在于本类没有任何 ORM 映射注解，
-///   所有列名映射完全依靠 MyBatis 蛇形转驼峰规则完成，更加轻巧直观。
-// 【注解】@Data（Lombok 组合注解）：自动生成全部 getter、setter、equals、hashCode 和 toString。
-// 【作用与原理】本实体既不受 Hibernate 代理管理，也不含访客隐私字段，直接使用 @Data 安全且简洁。
+///   与对照组 `sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/entity/ProjectStatsEntity.java` 对应同一物理表；
+///   纯 MyBatis 实体无 Hibernate 代理和隐私字段，直接使用 `@Data + @Builder` 最简洁且安全。
+// 【注解】@Data（来自 Lombok）：自动生成全部 5 个字段的 getter、setter、`equals`、`hashCode` 与 `toString`；
+//   等效于 `@Getter + @Setter + @ToString + @EqualsAndHashCode + @RequiredArgsConstructor`。
 @Data
-// 【注解】@Builder（Lombok 建造者注解）：让业务层在首次为全新作品建行时能用链式 builder() 清晰指定 slug、初始计数与时间戳。
+// 【注解】@Builder（来自 Lombok）：生成链式 `ProjectStatsEntity.builder()`，供 `VisitorService#incrementLike`/`incrementView` 在新作品首次建行时组装对象；
+//   等效于手工编写 Builder 内部类或调用无参构造器加连续 setter。
 @Builder
-// 【注解】@NoArgsConstructor（Lombok）：保留无参构造器，供 MyBatis 执行 @Select 查询后通过反射创建实体实例。
-// 【规则级别】《框架强制》 搭配 @Builder 使用时必须显式写出，避免 MyBatis 反射实例化失败。
+// 【注解】@NoArgsConstructor（来自 Lombok）：生成无参构造器供 MyBatis 解析 JDBC `ResultSet` 时反射实例化空对象；
+//   同时使用 `@Builder` + `@AllArgsConstructor` 时必须显式声明，否则无参构造器会被覆盖。
+// 【规则级别】《框架强制》 MyBatis 结果映射实体必须具备无参构造器。
 @NoArgsConstructor
-// 【注解】@AllArgsConstructor（Lombok）：提供全参构造器以支撑 @Builder 内部 build() 调用，并方便测试直接构造对照对象。
+// 【注解】@AllArgsConstructor（来自 Lombok）：生成 5 参数全参构造器供 `@Builder` 内部 `build()` 调用。
 @AllArgsConstructor
 public class ProjectStatsEntity {
 
-    // 【作用与原理】数据库自增主键，对应列 id；首次插入新作品统计行时由 MyBatis @Options(useGeneratedKeys = true) 自动回填。
+    /// 数据库自增主键，对应列 `visitor.t_project_stats.id`（BIGINT AUTO_INCREMENT）；
+    /// 执行 `ProjectStatsMapper#insert` 后由 `@Options(useGeneratedKeys = true)` 自动回填
     private Long id;
 
-    // 【作用与原理】作品唯一短标识（如 flsp-monorepo），自动对应数据库唯一键列 project_slug，是访客服务与简历服务的逻辑关联键。
+    /// 作品唯一短标识（例如 `"flsp-monorepo"`），经全局蛇形转驼峰自动映射列 `visitor.t_project_stats.project_slug`（VARCHAR(80) UNIQUE）；
+    /// 与简历域 `resume.t_project.slug` 为跨业务域逻辑关联键（严禁跨 Schema SQL JOIN）
     private String projectSlug;
 
-    // 【作用与原理】累计点赞总数，对应列 like_count；已有记录通过 ProjectStatsMapper#incrementLikeCountAtomically 在数据库内原子加一。
+    /// 累计点赞总数，对应列 `visitor.t_project_stats.like_count`（BIGINT NOT NULL）；
+    /// 已有记录通过 `ProjectStatsMapper#incrementLikeCountAtomically` 在数据库内原子加 1
     private long likeCount;
 
-    // 【作用与原理】累计浏览总数，对应列 view_count；已有记录通过 ProjectStatsMapper#incrementViewCountAtomically 在数据库内原子加一。
+    /// 累计浏览总数，对应列 `visitor.t_project_stats.view_count`（BIGINT NOT NULL）；
+    /// 已有记录通过 `ProjectStatsMapper#incrementViewCountAtomically` 在数据库内原子加 1
     private long viewCount;
 
-    // 【注解】@Builder.Default（Lombok）：确保通过 builder() 创建对象且未显式传入 updatedAt 时自动填入当前 UTC 时间，而不是 null。
-    // 【作用与原理】MyBatis 内置的 InstantTypeHandler 会自动在 H2 与 PostgreSQL 中完成 Instant 与 TIMESTAMP 的双向转换。
+    // 【注解】@Builder.Default（来自 Lombok）：
+    //   1. 作用与效果：使 `ProjectStatsEntity.builder().build()` 在未显式调用 `.updatedAt(...)` 时保留等号右侧默认值 `Instant.now()`，而不是填 `null`。
+    //   2. 等效替代：不加该注解而要求所有调用方每次手动传 `.updatedAt(Instant.now())`；加上默认值能防止漏传时间。
+    /// 最近一次计数更新的 UTC 时间戳，对应列 `visitor.t_project_stats.updated_at`（TIMESTAMP），由 MyBatis 内置 `InstantTypeHandler` 自动转换
     @Builder.Default
     private Instant updatedAt = Instant.now();
 }

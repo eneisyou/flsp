@@ -1,51 +1,75 @@
 // =============================================================================
 // 【文件定位】da_pkg_common 纯 Dart 单元测试套件（da_pkg_common/test/da_pkg_common_test.dart）
 // -----------------------------------------------------------------------------
-// - 所属层级：前端测试金字塔最底层（纯 Dart 单元测试，不启动 Flutter 图形引擎，几百毫秒跑完）。
+// - 所属层级：前端测试金字塔最底层（纯 Dart 单元测试，不启动 Flutter 图形引擎，几百毫秒内跑完）。
 // - 【作用与原理】
-//   集中验证纯 Dart 数据层的所有关键行为：
-//   1. `ApiException` 的文字格式化（`@useResult`）、按值比较与测试专用模拟方法（`@visibleForTesting`）；
-//   2. `local/demo_resume_data.dart` 中本地演示数据的完整性，防止路由演示用的 slug 丢失；
+//   集中验收纯 Dart 共享数据层的 6 组核心行为：
+//   1. `ApiException` 的 `@useResult` 格式化输出、值语义相等与 `@visibleForTesting` 测试工厂；
+//   2. `local/demo_resume_data.dart` 中离线演示数据集的完整性，确保 `/projects/:slug` 演示标识不缺失；
 //   3. Freezed 3 与 `json_serializable` 的蛇形 JSON 往返转换以及泛型 `ApiResponse<T>` 解包；
-//   4. `ResumeRepository`、`VisitorRepository`、`TwinRepository` 在后端正常与后端断网两种情况下的真实表现。
+//   4. `ResumeRepository` 在线并发拉取与断网本地回退；
+//   5. `VisitorRepository` 在线合并统计、点赞校准、留言提交与断网回退；
+//   6. `TwinRepository` 在线 Spring AI 应答与离线关键词应答。
 // - 【调用链路】
-//   通过包的总出口 `package:da_pkg_common/da_pkg_common.dart` 导入被测代码（同时顺便验证了导出清单没有遗漏）；
-//   在 `da_pkg_common/` 目录下执行 `dart test` 即可运行，同时被 `.github/workflows/ci.yaml` 自动执行。
+//   * 经包总出口 `package:da_pkg_common/da_pkg_common.dart` 导入被测类型（同步校验导出清单无遗漏）；
+//   * 在 `da_pkg_common/` 目录执行 `dart test`，并由 `.github/workflows/put.yaml` 自动作为 PUT 门禁执行。
 // =============================================================================
 
+// 导入 dart:convert 将测试用 Dart Map 编码为标准 JSON 字符串
 import 'dart:convert';
+// 导入 dart:typed_data 提供 HttpClientAdapter.fetch 签名所需的 Uint8List 类型
 import 'dart:typed_data';
 
+// 经包唯一公开入口导入全部待测数据层符号
 import 'package:da_pkg_common/da_pkg_common.dart';
+// 导入 Dio 核心类型，用于构造挂接自定义内存适配器的客户端
 import 'package:dio/dio.dart';
+// 导入纯 Dart test 单元测试框架
 import 'package:test/test.dart';
 
-// 【分区】测试专用模拟网络适配器（免真实后端即可测试完整 HTTP 解包与断网切换）
+// 【分区】一、测试专用内存网络适配器与响应辅助构造器（零真实网络依赖）
 
-/// 轻量测试替身适配器：拦截 Dio 发出的每一个 HTTP 请求，直接交给测试回调返回固定 JSON 或模拟断网异常。
+/// 轻量测试替身适配器：拦截 Dio 发出的所有 HTTP 请求并直接转交给测试回调返回固定 JSON 或抛出断网异常。
 ///
-/// 【作用与原理】通过把本类挂到 `dio.httpClientAdapter` 再传入 `FlspApiClient(dio: dio)`，
-/// 我们不需要引入额外的 Mock 库，也不需要启动真实后端服务，就能端到端验证请求路径、JSON 解析和异常切换逻辑。
+/// 【作用与原理】将该适配器挂到 `dio.httpClientAdapter` 再传入 `FlspApiClient(dio: dio)`，
+/// 无需额外 Mock 框架也无需启动后端单体，就能完整测试 URL 拼接、外层信封解包和异常翻译。
 class _StubHttpClientAdapter implements HttpClientAdapter {
-  _StubHttpClientAdapter(this._handler);
+  /// 创建测试适配器实例（形参 [_handler] 为每条测试用例自定义的请求响应回调函数）。
+  _StubHttpClientAdapter(
+    // 形参 _handler：接收 Dio RequestOptions 并返回伪造 ResponseBody 或抛出 DioException 的回调
+    this._handler,
+  );
 
+  /// 测试用例传入的请求拦截处理闭包。
   final Future<ResponseBody> Function(RequestOptions options) _handler;
 
-  // 【注解】@override（Dart 内置注解）：覆写 Dio 的 `HttpClientAdapter.fetch`，把实际发网动作替换成测试回调函数。
+  // 【注解】@override（来自 dart:core）：覆写 Dio HttpClientAdapter.fetch，用内存回调替代真实网络 Socket 发送。
   @override
   Future<ResponseBody> fetch(
+    // 形参 options：本次 Dio 请求的完整配置（包含 method、path、headers、data 等）
     RequestOptions options,
+    // 形参 requestStream：请求体字节流（本桩适配器直接读 options，不消费流）
     Stream<Uint8List>? requestStream,
+    // 形参 cancelFuture：取消请求信号 Future（单测不模拟取消）
     Future<void>? cancelFuture,
   ) => _handler(options);
 
-  // 【注解】@override（Dart 内置注解）：覆写适配器关闭方法；这个内存替身没有真正打开系统 Socket，因此无需额外清理。
+  // 【注解】@override（来自 dart:core）：覆写适配器资源释放方法；内存替身未持有真实 Socket 无需额外清理。
   @override
-  void close({bool force = false}) {}
+  void close({
+    // 形参 force：是否强制关闭活跃连接（内存替身忽略该标志）
+    bool force = false,
+  }) {}
 }
 
-/// 辅助函数：把业务数据按后端 `ApiResponse.ok` 的真实 JSON 格式包成 HTTP 200 响应体，供在线测试复用。
-ResponseBody _okEnvelopeResponse(Object data) {
+/// 辅助函数：将任意业务数据按后端 `ApiResponse.ok` 格式包装为 HTTP 200 JSON 响应体。
+///
+/// 参数说明：
+/// - [data]：放入响应信封 `data` 字段的可 JSON 编码对象（来自下方各在线测试用例）。
+ResponseBody _okEnvelopeResponse(
+  // 形参 data：业务载荷 Map 或 List，会被写入标准外层信封的 data 字段
+  Object data,
+) {
   final payload = jsonEncode(<String, dynamic>{
     'code': 200,
     'message': 'OK',
@@ -62,7 +86,8 @@ ResponseBody _okEnvelopeResponse(Object data) {
   );
 }
 
-/// 辅助函数：构造一个永远抛出“连接被拒绝”异常的 `FlspApiClient`，用来测试后端未启动时仓储层能否平稳切到本地演示数据。
+/// 辅助函数：构造一个每次请求都抛出 `DioExceptionType.connectionError` 的 [FlspApiClient]，
+/// 专门验证后端未启动时三大仓储能否平稳切换至本地离线演示数据集。
 FlspApiClient _buildOfflineApiClient() {
   final dio = Dio();
   dio.httpClientAdapter = _StubHttpClientAdapter((options) async {
@@ -75,21 +100,21 @@ FlspApiClient _buildOfflineApiClient() {
   return FlspApiClient(dio: dio);
 }
 
-/// 单元测试主入口，共包含 6 个测试分组。
+/// 单元测试主入口，按模块组织为 6 个测试分组。
 void main() {
-  // 【分区】测试组 1：统一异常类 `ApiException`（验证常量构造、提示格式化、按值相等与测试专用工厂）
+  // 【分区】测试组 1：统一异常类 ApiException（验证常量构造、提示格式化、值相等与测试专用工厂）
   group('ApiException', () {
     test('formats user-friendly message and supports value equality', () {
-      // 验证带有 `@immutable` 的异常类支持编译期 `const` 构造。
+      // 验证带有 @immutable 的异常类支持编译期 const 构造
       const error = ApiException(
         code: 404,
         message: '项目不存在',
         traceId: 'trace-abc',
         statusCode: 404,
       );
-      // 必须接收并断言 `@useResult` 方法的返回值，验证输出格式符合 `[错误码] 中文提示`。
+      // 接收并断言 @useResult 方法返回值符合 '[错误码] 中文提示'
       expect(error.toUserFriendlyMessage(), '[404] 项目不存在');
-      // 验证覆写后的 `==` 与 `hashCode` 按四个字段的实际值判断相等。
+      // 验证覆写后的 == 与 hashCode 按 4 个字段的值判定相等
       expect(
         error,
         equals(
@@ -104,7 +129,7 @@ void main() {
     });
 
     test('mockServerError creates deterministic 500 error for tests', () {
-      // 在 `test/` 目录里调用带 `@visibleForTesting` 的模拟工厂是合法的；如果在 `lib/` 正式代码里误用会被分析器拦截。
+      // 在 test/ 目录调用带 @visibleForTesting 的工厂方法受静态分析器允许
       final mockError = ApiException.mockServerError();
       expect(mockError.code, 500);
       expect(mockError.statusCode, 500);
@@ -112,7 +137,7 @@ void main() {
     });
   });
 
-  // 【分区】测试组 2：本地离线演示数据 `DemoResumeData`（防止本地演示条目数量和关键路由标识被误删）
+  // 【分区】测试组 2：本地离线演示数据 DemoResumeData（保障基线数量与详情页演示 slug 完好）
   group('DemoResumeData', () {
     test('matches backend seed data integrity', () {
       const bundle = DemoResumeData.bundle;
@@ -122,7 +147,7 @@ void main() {
       expect(bundle.skills.length, 4);
       expect(bundle.projects.length, 3);
       expect(DemoResumeData.analytics.categoryStats.length, 3);
-      // 确保 3 个核心项目的 `slug` 全部存在，保证离线打开 `/projects/:slug` 详情页时不会找不到项目。
+      // 确保 3 个核心作品路由标识完好，离线点击 /projects/:slug 不会找不到详情
       expect(
         bundle.projects.map((p) => p.slug),
         containsAll(<String>[
@@ -135,12 +160,12 @@ void main() {
     });
   });
 
-  // 【分区】测试组 3：零反射 JSON 双向转换与泛型 `ApiResponse<T>` 解包测试
+  // 【分区】测试组 3：零反射 JSON 双向转换与泛型 ApiResponse<T> 解包验证
   group('JSON serialization & ApiResponse', () {
     test(
       'round-trips ProjectDto with snake_case keys matching Java contracts',
       () {
-        // 模拟后端单体简历模块返回的蛇形命名 JSON 数据。
+        // 模拟后端单体简历域输出的蛇形命名 JSON
         final json = <String, dynamic>{
           'id': 1,
           'slug': 'flsp-monorepo',
@@ -157,13 +182,13 @@ void main() {
           'display_order': 1,
         };
 
-        // 第一步：验证 `fromJson` 能把蛇形 JSON 字段正确读进 Dart 驼峰属性。
+        // 第 1 步：验证 fromJson 把蛇形键正确映射到 Dart 驼峰属性
         final dto = ProjectDto.fromJson(json);
         expect(dto.slug, 'flsp-monorepo');
         expect(dto.techStack, <String>['Java 25', 'Flutter Web']);
         expect(dto.highlight, isTrue);
 
-        // 第二步：验证再调用 `toJson()` 能无损还原成同样的蛇形字段名，防止提交给后端时丢字段。
+        // 第 2 步：验证 toJson 无损还原为同等蛇形键名
         final encoded = dto.toJson();
         expect(encoded['tech_stack'], <String>['Java 25', 'Flutter Web']);
         expect(encoded['display_order'], 1);
@@ -174,7 +199,7 @@ void main() {
     test(
       'parses ResumeAnalyticsDto matching backend MyBatis GROUP BY payload',
       () {
-        // 模拟后端 `/api/v1/resume/analytics` 返回的分组统计 JSON。
+        // 模拟后端 /api/v1/resume/analytics 返回的分类聚合 JSON
         final payload = <String, dynamic>{
           'total_skills': 4,
           'total_projects': 3,
@@ -198,7 +223,7 @@ void main() {
     );
 
     test('parses generic ApiResponse<TwinChatResponseDto>', () {
-      // 模拟后端数字分身服务经 `ApiResponse.ok(...)` 包装后的完整 JSON。
+      // 模拟后端 AI 数字分身经 ApiResponse.ok 包装后的完整响应
       final payload = <String, dynamic>{
         'code': 200,
         'message': 'OK',
@@ -211,7 +236,7 @@ void main() {
         },
       };
 
-      // 验证 `genericArgumentFactories: true` 生成的泛型解析回调能正确还原外层状态和内层 `TwinChatResponseDto`。
+      // 验证 genericArgumentFactories: true 生成的泛型解码回调能完整还原外层与内层对象
       final response = ApiResponse<TwinChatResponseDto>.fromJson(
         payload,
         (raw) => TwinChatResponseDto.fromJson(raw! as Map<String, dynamic>),
@@ -224,7 +249,7 @@ void main() {
     });
   });
 
-  // 【分区】测试组 4：`ResumeRepository`（验证在线并发拉取与断网切换本地演示数据）
+  // 【分区】测试组 4：ResumeRepository（在线并发拉取与断网本地回退）
   group('ResumeRepository', () {
     test(
       'loads remote bundle and analytics in parallel when backend is healthy',
@@ -272,7 +297,7 @@ void main() {
     });
   });
 
-  // 【分区】测试组 5：`VisitorRepository`（验证在线数据合并、点赞校准以及断网本地回退）
+  // 【分区】测试组 5：VisitorRepository（在线统计合并、点赞校准、提交与断网回退）
   group('VisitorRepository', () {
     test(
       'loads remote visitor messages and merges project stats when online',
@@ -329,7 +354,7 @@ void main() {
         expect(initial.isDemoMode, isFalse);
         expect(initial.messages, hasLength(1));
         expect(initial.messages.first.visitorName, 'Mina Takahashi');
-        // 后端返回了 `flsp-monorepo` 的真实点赞数 256，而后端未返回的 `digital-twin-engine` 依然保留本地默认基数 96。
+        // 远端返回了 flsp-monorepo 的 256 赞，未返回的 digital-twin-engine 保留本地默认基数 96
         expect(initial.projectStats['flsp-monorepo']?.likeCount, 256);
         expect(initial.projectStats['digital-twin-engine']?.likeCount, 96);
 
@@ -397,7 +422,7 @@ void main() {
     });
   });
 
-  // 【分区】测试组 6：`TwinRepository`（验证在线 Spring AI 回复与断网本地关键词回答）
+  // 【分区】测试组 6：TwinRepository（在线 Spring AI 应答与断网本地关键词回答）
   group('TwinRepository', () {
     test(
       'returns remote Spring AI answer and preserves sessionId when online',

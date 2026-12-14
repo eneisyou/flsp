@@ -3,31 +3,44 @@
 # ------------------------------------------------------------------------------
 # - 所属层级：仓库根目录 -> V 字模型第 5 阶段（SIT = ITa + ITb + 真容器 E2E / 对应 BDD 基本设计书）。
 # - 【作用与原理】
-#   当您发起 `dev -> main` Pull Request（还没点 Merge 按钮前）自动触发，替 `main` 分支守好最后一道实测关：
-#   1. Stage 1 · `plan-sit`：对比 `base..HEAD` 算出自上次发版以来全部受影响的后端栈与前端应用，
-#      并生成与代码内容 100% 绑定的不可变内容指纹标签 `tree-<12位>`；
-#   2. Stage 2 · ITa & ITb（2 路并行：`backend-sit-mybatis` ∥ `backend-sit-jpa`）：
-#      在 JDK 25 JVM 上通过 Testcontainers 拉起真实 PostgreSQL 17 / Redis 7 与 Playwright Chromium，
-#      同时跑通单业务域 ITa 与双总装全栈 ITb（`MybatisMonolithFullStackIT` & `JpaMonolithFullStackIT`）；
-#   3. Stage 3 · 真容器 E2E + 推送单体候选镜像（Runner 1 ∥ Runner 2 完全并行，`fail-fast: false`）：
-#      - Runner 1（`sp-app-flsp-mybatis`）：打真实 OCI 镜像 → `docker compose up -d --wait` → 探活 & 4 路由冒烟
-#        → `sp_svc_admin_vendor` Playwright → CloudEvent 验真 → `fl_app_client_bloc` + `fl_app_client_riverpod` Chrome E2E
-#        → 全绿后推送 `ghcr.io/<owner>/sp-app-flsp-mybatis:tree-<12>` & `:sha-<7>`；
-#      - Runner 2（`sp-app-flsp-jpa`）：打真实 OCI 镜像 → `docker compose up -d --wait` → 探活 & 4 路由冒烟
-#        → `sp_svc_admin_vanilla` Playwright → CloudEvent 验真 → `fl_app_client_cubit` + `fl_app_client_riverpod` Chrome E2E
-#        → 全绿后推送 `ghcr.io/<owner>/sp-app-flsp-jpa:tree-<12>` & `:sha-<7>`；
-#      - **铁律**：绝不推送 `:latest`、绝不推送 `postgres`/`redis` 等测试辅助镜像、绝不触碰任何云部署密钥！
-#   4. Stage 4 · `SIT Gate`：必须等全部 ITa / ITb / E2E 以及目标单体镜像成功推送 GHCR 后才盖上绿标，
-#      配合 `PUT Gate` 一同解锁 `dev -> main` 的绿色合并按钮！
+#   当发起 `dev -> main` Pull Request（合并前）或手动触发时运行，负责在代码进入 `main` 之前完成全栈真实环境验证并产出候选容器镜像：
+#   1. Stage 1 · `plan-sit`：对比 `PR base..HEAD` 计算本次合并影响的 MyBatis / JPA 后端路线与 Flutter 前端应用，
+#      并用 Git 树哈希生成与代码内容严格绑定的不可变指纹标签 `tree-<12位>`（以及提交短哈希 `sha-<7位>`）；
+#   2. Stage 2 · ITa & ITb（2 路并行：`backend-sit-mybatis` 与 `backend-sit-jpa`）：
+#      在 JDK 25 JVM 上借助 Testcontainers 拉起真实 PostgreSQL 17 / Redis 7 与 Playwright Chromium，
+#      逐模块运行单业务域集成测试（ITa）与总装全栈集成测试（ITb：`MybatisMonolithFullStackIT` / `JpaMonolithFullStackIT`）；
+#   3. Stage 3 · 真容器 E2E + 推送单体候选镜像（双总装完全并行，`fail-fast: false`）：
+#      - `sp-app-flsp-mybatis`：通过 `bootBuildImage` 产出真实 OCI 镜像 -> 用根 `docker-compose.yaml` 拉起 PG 17 + Redis 7
+#        -> 探活与 4 路由 HTTP 200 冒烟 -> `sp_svc_admin_vendor` Playwright 验真 -> CloudEvent 回调日志验真
+#        -> `fl_app_client_bloc` + `fl_app_client_riverpod` 真 Chrome E2E
+#        -> 全绿后推送 `ghcr.io/<owner>/sp-app-flsp-mybatis:tree-<12>` 与 `:sha-<7>`；
+#      - `sp-app-flsp-jpa`：同上流程配对 `sp_svc_admin_vanilla` 与 `fl_app_client_cubit` + `fl_app_client_riverpod`，
+#        全绿后推送 `ghcr.io/<owner>/sp-app-flsp-jpa:tree-<12>` 与 `:sha-<7>`；
+#      - 【安全红线】绝不推送 `:latest`（由 `.github/workflows/uat.yaml` 在双云探活通过后推进）、
+#        绝不推送 `postgres`/`redis` 辅助测试镜像、绝不接触任何云部署密钥；
+#   4. Stage 4 · `sit-gate`（检查名 `SIT Gate`）：汇总全部 ITa / ITb / E2E 及单体候选镜像推送结果，
+#      与 `PUT Gate` 一同作为 `dev -> main` PR 的分支保护必过检查项。
+# - 【调用链路】
+#   * 上游衔接：日常 `dev` 推送已由 `.github/workflows/put.yaml` 完成零容器 PUT 检查；
+#   * Gradle 任务：调用 `gradle/build-logic/src/main/kotlin/me.eneisyou.sit-test.gradle.kts`（`integrationTest`）、
+#     `me.eneisyou.sit-build.gradle.kts`（`bootBuildImage` / `bootJar`）与 `me.eneisyou.uat-tool.gradle.kts`（`installPlaywrightChromium`）；
+#   * 测试依赖环境：复用根目录 `docker-compose.yaml` 与 `docker/postgres/init-schemas.sql` 初始化 3 个业务 Schema；
+#   * 下游衔接：PR 合并入 `main` 后，`.github/workflows/uat.yaml` 通过相同的 `tree-<12>` 指纹直接从 GHCR 拉取本流水线推送的镜像发布双云。
+# - 【规则级别】《工程规范》 本流水线是全仓唯一构建并向 GHCR 推送单体容器镜像的入口；外来 Fork PR 只执行测试，不执行 GHCR 推送。
 # ==============================================================================
 
+# GitHub Actions 界面中展示的流水线名称。
 name: flsp SIT (ITa, ITb & Container E2E)
 
+# 流水线触发事件配置：面向 `main` 分支的 Pull Request 及手动全量 SIT 验证。
 on:
+  # 发起或更新目标为 `main` 的 PR（例如 `dev -> main`）时自动触发。
   pull_request:
     branches: [main]
+  # 允许手动触发全量 SIT，并可在网页下拉框中选择构建 JVM 镜像还是 GraalVM Native 镜像。
   workflow_dispatch:
     inputs:
+      # 传递给 `gradle/build-logic/src/main/kotlin/me.eneisyou.sit-build.gradle.kts` 中 `-PnativeImage` 的构建模式开关。
       image_mode:
         description: "Java 单体容器镜像模式（默认 jvm=精简 JVM 25 + CDS；native=可选 GraalVM 原生）"
         required: false
@@ -37,11 +50,12 @@ on:
           - jvm
           - native
 
+# 并发控制：同一 PR 补推修复提交时自动取消过期的旧 SIT 运行，避免旧结果占用 Runner 资源。
 concurrency:
-  # 同一个 PR 补推修复提交时自动取消过期的旧 SIT 运行，绝不浪费 Runner 时间
   group: sit-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+# 最小权限原则：只读仓库代码，仅在本仓库同源 PR/手动触发时使用 `packages: write` 推送单体候选镜像至 GHCR。
 permissions:
   contents: read
   packages: write
@@ -54,30 +68,48 @@ jobs:
     name: "SIT Stage 1 · Plan Scope & Content Tree Fingerprint"
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # 输出计算出的镜像指纹标签、权限开关、两路 IT 模块列表及后端/纯前端 E2E 矩阵 JSON。
     outputs:
+      # 基于 `HEAD^{tree}` 前 12 位生成的内容指纹标签（`tree-<12>`），与后续 `uat.yaml` 合并后的树哈希保持一致。
       tree_tag: ${{ steps.plan.outputs.tree_tag }}
+      # 基于 PR HEAD 提交 SHA 前 7 位生成的审计标签（`sha-<7>`）。
       sha_tag: ${{ steps.plan.outputs.sha_tag }}
+      # 镜像构建模式（`jvm` 或 `native`）。
       image_mode: ${{ steps.plan.outputs.image_mode }}
+      # 是否允许推送候选镜像到 GHCR（本仓库内部 PR 或手动触发为 true，外部 Fork PR 为 false 避免只读令牌 403）。
       can_push_ghcr: ${{ steps.plan.outputs.can_push_ghcr }}
+      # 是否需要执行 MyBatis 路线集成测试与 E2E。
       run_sit_mybatis: ${{ steps.plan.outputs.run_sit_mybatis }}
+      # 是否需要执行 JPA 路线集成测试与 E2E。
       run_sit_jpa: ${{ steps.plan.outputs.run_sit_jpa }}
+      # MyBatis 路线本次需要跑 `:integrationTest` 的模块列表（空格分隔）。
       mybatis_it_modules: ${{ steps.plan.outputs.mybatis_it_modules }}
+      # JPA 路线本次需要跑 `:integrationTest` 的模块列表（空格分隔）。
       jpa_it_modules: ${{ steps.plan.outputs.jpa_it_modules }}
+      # MyBatis 路线是否包含 `sp_svc_admin_vendor`（决定 Stage 2A 是否需要提前安装 Playwright Chromium）。
       need_pw_mybatis: ${{ steps.plan.outputs.need_pw_mybatis }}
+      # JPA 路线是否包含 `sp_svc_admin_vanilla`（决定 Stage 2B 是否需要提前安装 Playwright Chromium）。
       need_pw_jpa: ${{ steps.plan.outputs.need_pw_jpa }}
+      # 本次 PR 是否涉及后端镜像构建与后端主导的全栈 E2E。
       has_backend: ${{ steps.plan.outputs.has_backend }}
+      # 本次 PR 是否涉及前端 Flutter Web 包变更。
       has_frontend: ${{ steps.plan.outputs.has_frontend }}
+      # 供 Stage 3 `build-e2e-publish-backend` 使用的动态矩阵 JSON 数组（最多包含 MyBatis 与 JPA 两条路线）。
       backend_matrix: ${{ steps.plan.outputs.backend_matrix }}
+      # 供 Stage 3B `e2e-frontend-only` 使用的动态矩阵 JSON 数组（仅在纯前端改动、后端未改动时非空）。
       frontend_only_matrix: ${{ steps.plan.outputs.frontend_only_matrix }}
     steps:
+      # 拉取完整提交历史，保证 `git diff pr_base_sha HEAD` 在跨多次提交的 PR 中准确计算全部变更文件。
       - name: Checkout Repository (Full History for Diff)
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
+      # 使用 Python 解析变更范围、装配并行矩阵并计算 `tree-<12>` 内容指纹。
       - name: Compute SIT Plan & Git Tree Fingerprint
         id: plan
         shell: bash
+        # 通过环境变量传入 GitHub 上下文值，避免直接在 Python 字符串中拼接不可信文本造成注入风险。
         env:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
@@ -87,20 +119,23 @@ jobs:
           python3 - <<'PY'
           import json, os, subprocess
 
+          # 读取当前触发事件类型、仓库名、PR 来源仓库、PR 对比基线与镜像模式输入。
           event = os.environ["GITHUB_EVENT_NAME"]
           repo = os.environ["GITHUB_REPOSITORY"]
           pr_head_repo = os.environ.get("PR_HEAD_REPO", "")
           pr_base_sha = os.environ.get("PR_BASE_SHA", "")
           image_mode = os.environ.get("INPUT_IMAGE_MODE") or "jvm"
 
+          # 计算当前提交哈希与目录树（tree）哈希：只要代码文件内容完全一致，无论 PR 合并产生何种新 commit SHA，tree 哈希完全不变。
           head_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
           tree_sha = subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True).strip()
           tree_tag = f"tree-{tree_sha[:12]}"
           sha_tag = f"sha-{head_sha[:7]}"
 
-          # 仅对本仓库内部 PR 或手动触发允许推送候选镜像到 GHCR（外来 Fork PR 只读运行全部测试，避免 403）
+          # 仅对本仓库内部 PR 或手动触发允许推送候选镜像到 GHCR（外部 Fork PR 的 GITHUB_TOKEN 默认只读，跳过推送避免 403）。
           can_push_ghcr = (event == "workflow_dispatch") or (pr_head_repo == repo)
 
+          # 定义两条后端路线各自包含的 4 个业务域库与 1 个总装模块（严格对应仓库静态装配拓扑）。
           MYBATIS_ALL = [
               "sp_svc_resume_mybatis",
               "sp_svc_visitor_mybatis",
@@ -115,6 +150,7 @@ jobs:
               "sp_svc_admin_vanilla",
               "sp_app_flsp_jpa",
           ]
+          # 定义全仓 3 套状态管理控制变量 Flutter Web 客户端。
           ALL_FRONTENDS = [
               "fl_app_client_riverpod",
               "fl_app_client_bloc",
@@ -125,6 +161,7 @@ jobs:
           jpa_set = set()
           frontend_set = set()
 
+          # 手动触发或无法获取 PR 基线时，安全回退为全仓两路后端 + 3 套前端全量 SIT。
           if event == "workflow_dispatch" or not pr_base_sha:
               mybatis_set.update(MYBATIS_ALL)
               jpa_set.update(JPA_ALL)
@@ -136,33 +173,41 @@ jobs:
                   jpa_set.update(JPA_ALL)
                   frontend_set.update(ALL_FRONTENDS)
               else:
+                  # 遍历 PR 中全部变更文件，根据依赖图向所属路线传播影响范围。
                   for raw in res.stdout.splitlines():
                       f = raw.strip()
                       if not f:
                           continue
                       top = f.split("/")[0]
+                      # 根构建配置、Docker/Compose 基础设施、公共后端底座或 sit.yaml 本身变更时，两条后端路线全部重新集成测试。
                       if (
                           f in ("build.gradle.kts", "settings.gradle.kts", "gradle.properties", "lombok.config", "docker-compose.yaml", ".github/workflows/sit.yaml")
                           or top in ("gradle", "config", "docker", "ja_lib_common", "sp_lib_config")
                       ):
                           mybatis_set.update(MYBATIS_ALL)
                           jpa_set.update(JPA_ALL)
+                      # MyBatis 路线任一模块变更，同步触发该模块 ITa 与 `sp_app_flsp_mybatis` 全栈 ITb + E2E。
                       elif top in MYBATIS_ALL:
                           mybatis_set.add(top)
                           mybatis_set.add("sp_app_flsp_mybatis")
+                      # JPA 路线任一模块变更，同步触发该模块 ITa 与 `sp_app_flsp_jpa` 全栈 ITb + E2E。
                       elif top in JPA_ALL:
                           jpa_set.add(top)
                           jpa_set.add("sp_app_flsp_jpa")
+                      # 前端公共根配置或底层共享包变更时，3 套客户端全部纳入测试范围。
                       elif f in ("pubspec.yaml", "pubspec.lock", "analysis_options.yaml") or top in ("da_pkg_common", "fl_pkg_widget"):
                           frontend_set.update(ALL_FRONTENDS)
+                      # 单个客户端变更时，仅登记该客户端。
                       elif top in ALL_FRONTENDS:
                           frontend_set.add(top)
 
+          # 按固定依赖顺序过滤输出模块列表，保证日志与 Gradle 任务执行顺序稳定可读。
           mybatis_modules = [m for m in MYBATIS_ALL if m in mybatis_set]
           jpa_modules = [m for m in JPA_ALL if m in jpa_set]
           run_sit_mybatis = len(mybatis_modules) > 0
           run_sit_jpa = len(jpa_modules) > 0
 
+          # 组装 Stage 3 后端并行真容器 E2E 矩阵：MyBatis 固定配对 admin_vendor + bloc/riverpod；JPA 固定配对 admin_vanilla + cubit/riverpod。
           backend_matrix = []
           if run_sit_mybatis:
               backend_matrix.append({
@@ -182,7 +227,7 @@ jobs:
           has_backend = len(backend_matrix) > 0
           has_frontend = len(frontend_set) > 0
 
-          # 纯前端改动时，按对称搭档配对对应后端 `:latest` 镜像跑 Flutter Chrome E2E
+          # 若本次 PR 仅修改了前端代码而未改动后端，则构建纯前端 E2E 矩阵：cubit 配对 JPA 后端，riverpod/bloc 配对 MyBatis 后端。
           frontend_only_matrix = []
           if (not has_backend) and has_frontend:
               for app in ALL_FRONTENDS:
@@ -200,6 +245,7 @@ jobs:
                               "image_name": "sp-app-flsp-mybatis",
                           })
 
+          # 辅助函数：将键值对逐行追加到 GitHub Actions 步骤输出文件。
           def emit(k, v):
               with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
                   fh.write(f"{k}={v}\n")
@@ -219,6 +265,7 @@ jobs:
           emit("backend_matrix", json.dumps(backend_matrix))
           emit("frontend_only_matrix", json.dumps(frontend_only_matrix))
 
+          # 在日志中打印完整的 SIT 调度计划，方便审查本次实际覆盖的测试矩阵。
           print(f"SIT 计划完成: tree_tag={tree_tag}, sha_tag={sha_tag}, mode={image_mode}, can_push_ghcr={can_push_ghcr}")
           print(f"  MyBatis ITa/ITb: {mybatis_modules}")
           print(f"  JPA ITa/ITb:     {jpa_modules}")
@@ -227,7 +274,7 @@ jobs:
           PY
 
   # ============================================================================
-  # 【阶段 2A】SIT · ITa & ITb（MyBatis 路线真容器集成测试，与 JPA 并行）
+  # 【阶段 2A】SIT · ITa & ITb（MyBatis 路线真容器集成测试，与 JPA 并行运行）
   # ============================================================================
   backend-sit-mybatis:
     name: "SIT Stage 2 · ITa & ITb (MyBatis + VT + Vendor)"
@@ -239,6 +286,7 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      # 安装 JDK 25，用于运行 Testcontainers 驱动的集成测试套件。
       - name: Setup JDK 25 (Temurin)
         uses: actions/setup-java@v4
         with:
@@ -248,6 +296,7 @@ jobs:
       - name: Setup Gradle & Dependency Cache
         uses: gradle/actions/setup-gradle@v4
 
+      # 仅当本次包含 `sp_svc_admin_vendor` 时才缓存 Playwright Chromium 浏览器二进制文件，缓存键绑定 `gradle/libs.versions.toml` 中的 Playwright 版本。
       - name: Cache Playwright Chromium Binaries
         if: needs.plan-sit.outputs.need_pw_mybatis == 'true'
         uses: actions/cache@v4
@@ -255,10 +304,12 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-chromium-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
 
+      # 调用根目录 `me.eneisyou.uat-tool` 提供的纯 Java 任务安装 Playwright 配套 Chromium 与 Linux 系统依赖库（无需 Node.js）。
       - name: Install Playwright Chromium via Root Pure-Java Task
         if: needs.plan-sit.outputs.need_pw_mybatis == 'true'
         run: ./gradlew installPlaywrightChromium -PplaywrightWithDeps=true --no-daemon
 
+      # 逐模块执行 MyBatis 路线的 `:integrationTest`（Testcontainers 自动启停 PostgreSQL 17 与 Redis 7 容器，执行单模块 ITa 与 `MybatisMonolithFullStackIT` ITb）。
       - name: Run MyBatis Stack ITa & ITb (Real PG 17 / Redis 7 / Chromium)
         shell: bash
         run: |
@@ -271,7 +322,7 @@ jobs:
           ./gradlew "${TASKS[@]}" --no-daemon
 
   # ============================================================================
-  # 【阶段 2B】SIT · ITa & ITb（JPA 路线真容器集成测试，与 MyBatis 并行）
+  # 【阶段 2B】SIT · ITa & ITb（JPA 路线真容器集成测试，与 MyBatis 并行运行）
   # ============================================================================
   backend-sit-jpa:
     name: "SIT Stage 2 · ITa & ITb (JPA + R4j + Vanilla)"
@@ -292,6 +343,7 @@ jobs:
       - name: Setup Gradle & Dependency Cache
         uses: gradle/actions/setup-gradle@v4
 
+      # 仅当本次包含 `sp_svc_admin_vanilla` 时才缓存并安装 Playwright Chromium。
       - name: Cache Playwright Chromium Binaries
         if: needs.plan-sit.outputs.need_pw_jpa == 'true'
         uses: actions/cache@v4
@@ -303,6 +355,7 @@ jobs:
         if: needs.plan-sit.outputs.need_pw_jpa == 'true'
         run: ./gradlew installPlaywrightChromium -PplaywrightWithDeps=true --no-daemon
 
+      # 逐模块执行 JPA 路线的 `:integrationTest`（涵盖各 JPA/R4j/Vanilla 业务模块 ITa 与 `JpaMonolithFullStackIT` ITb）。
       - name: Run JPA Stack ITa & ITb (Real PG 17 / Redis 7 / Chromium)
         shell: bash
         run: |
@@ -315,13 +368,14 @@ jobs:
           ./gradlew "${TASKS[@]}" --no-daemon
 
   # ============================================================================
-  # 【阶段 3】SIT · 真容器全栈 E2E + 推送单体候选镜像至 GHCR（Runner 1 ∥ Runner 2 并行）
-  # 【安全红线】只推送 2 个模块化单体启动镜像（:tree-<12> & :sha-<7>），绝不推送 postgres/redis
-  #   辅助容器镜像，也绝不推进 :latest 标签（:latest 留待 uat.yaml 双云探活全绿后推进）。
+  # 【阶段 3A】SIT · 真容器全栈 E2E + 推送单体候选镜像至 GHCR（两条后端路线并行执行）
+  # 【安全红线】只推送 2 个模块化单体启动镜像（:tree-<12> 与 :sha-<7>），绝不推送 postgres/redis
+  #   测试辅助镜像，也绝不推进 :latest 标签（:latest 由 uat.yaml 在双云线上探活全部通过后推进）。
   # ============================================================================
   build-e2e-publish-backend:
     name: "SIT Stage 3 · Build, E2E & Push Candidate (${{ matrix.backend.image_name }})"
     needs: [plan-sit, backend-sit-mybatis, backend-sit-jpa]
+    # 使用 always() 配合显式结果判断：只要计划成功、涉及后端且两路 IT 均已通过或干净跳过，即启动真容器构建与 E2E。
     if: >-
       always()
       && needs.plan-sit.result == 'success'
@@ -331,6 +385,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     strategy:
+      # 关闭 fail-fast：即使一条路线在 E2E 中失败，另一条路线依然跑完，以便一次提交暴露全部问题。
       fail-fast: false
       matrix:
         backend: ${{ fromJson(needs.plan-sit.outputs.backend_matrix) }}
@@ -347,6 +402,7 @@ jobs:
       - name: Setup Gradle & Dependency Cache
         uses: gradle/actions/setup-gradle@v4
 
+      # 安装 Flutter SDK，供本任务中的 E2E-4 驱动真实 headless Chrome 验收 2 套配对客户端。
       - name: Setup Flutter (Stable)
         uses: subosito/flutter-action@v2
         with:
@@ -362,22 +418,26 @@ jobs:
       - name: Install Playwright Chromium via Root Pure-Java Task
         run: ./gradlew installPlaywrightChromium -PplaywrightWithDeps=true --no-daemon
 
+      # 调用 `gradle/build-logic/src/main/kotlin/me.eneisyou.sit-build.gradle.kts` 配置的 Spring Boot `bootBuildImage` 任务构建真实生产形态 OCI 镜像（先留在本地 Docker Daemon 中测试，此时 `-PpublishImage=false` 不推送）。
       - name: Build Production Monolith OCI Image via bootBuildImage
         shell: bash
         run: |
           set -euo pipefail
+          # GHCR 要求仓库所有者名称必须全小写，使用 Bash 参数展开 `${VAR,,}` 统一转换。
           OWNER_LOWER="${GITHUB_REPOSITORY_OWNER,,}"
           IMG_TREE="ghcr.io/${OWNER_LOWER}/${{ matrix.backend.image_name }}:${{ needs.plan-sit.outputs.tree_tag }}"
           IS_NATIVE="false"
           if [ "${{ needs.plan-sit.outputs.image_mode }}" = "native" ]; then
             IS_NATIVE="true"
           fi
+          # 传入目标镜像名与 nativeImage 开关，产出可用于真容器 E2E 的单体容器镜像。
           ./gradlew ":${{ matrix.backend.app_module }}:bootBuildImage" \
             -PimageName="${IMG_TREE}" \
             -PnativeImage="${IS_NATIVE}" \
             -PpublishImage=false \
             --no-daemon
 
+      # 在同一套临时 PG 17 + Redis 7 Compose 网络内依次完成 E2E-1 冒烟、E2E-2 管理台 Playwright、E2E-3 CloudEvent 回调验真、E2E-4 两套 Flutter Web 真 Chrome 联调。
       - name: Run Single-Compose Full-Stack E2E (Smoke + Playwright + CloudEvent + Flutter Chrome)
         shell: bash
         env:
@@ -387,9 +447,11 @@ jobs:
           OWNER_LOWER="${GITHUB_REPOSITORY_OWNER,,}"
           IMG_TREE="ghcr.io/${OWNER_LOWER}/${{ matrix.backend.image_name }}:${{ needs.plan-sit.outputs.tree_tag }}"
           ADMIN_PW_MOD="${{ matrix.backend.admin_pw_module }}"
+          # E2E 专用本地回环回调共享密钥，用于验证 `EventPushGuard` 令牌校验机制生效。
           E2E_PUSH_TOKEN="sit-e2e-push-secret"
           BG_PIDS=()
 
+          # 注册退出清理钩子：无论步骤成功还是失败，均终止后台 ChromeDriver 进程并销毁临时单体容器与 Compose 数据卷。
           cleanup() {
             for pid in "${BG_PIDS[@]:-}"; do
               kill "$pid" >/dev/null 2>&1 || true
@@ -399,10 +461,10 @@ jobs:
           }
           trap cleanup EXIT
 
-          # 1. 复用根 docker-compose.yaml 单次拉起 PG 17 + Redis 7 并自动等待两者健康检查就绪
+          # 1. 复用根目录 `docker-compose.yaml`（自动执行 `docker/postgres/init-schemas.sql` 初始化 `resume`/`visitor`/`twin` 三个 Schema）单次拉起 PG 17 与 Redis 7，并等待健康检查全部就绪。
           docker compose up -d --wait
 
-          # 2. 启动刚打包好的真实模块化单体 OCI 容器并接入 flsp-net 网络
+          # 2. 启动刚构建好的真实单体 OCI 容器接入 `flsp-net` 网络，开启 Redis 缓存与本地 CloudEvent 回调闭环（触发 `sp_lib_config/.../messaging/LocalDomainEventPublisher.java` 向容器自身 `/internal/events/visitor-invite` 发送带令牌的 CloudEvent HTTP 请求）。
           docker run -d --name e2e-monolith --network flsp-net \
             -p 8080:8080 \
             -e PORT=8080 \
@@ -420,7 +482,7 @@ jobs:
             -e "LOCAL_VISITOR_INVITE_PUSH_URL=http://127.0.0.1:8080/internal/events/visitor-invite" \
             "${IMG_TREE}"
 
-          # 3. E2E-1：等待冷启动探活 UP + 一次性校验 4 大业务域核心端点 HTTP 200
+          # 3. E2E-1：最多轮询 60 秒等待真实单体容器 `/actuator/health` 返回 UP（同时验证 DB 与 Redis 健康探针通过）。
           HEALTHY="false"
           for i in $(seq 1 60); do
             if curl -fsS http://127.0.0.1:8080/actuator/health | grep -q '"status":"UP"'; then
@@ -436,6 +498,7 @@ jobs:
             exit 1
           fi
 
+          # 一次性校验 4 个核心业务域路由均返回 HTTP 200（简历汇总、访客留言列表、数字分身推荐问题、管理后台登录页）。
           for route in /api/v1/resume/bundle /api/v1/visitor/messages /api/v1/twin/suggestions /admin/login; do
             HTTP_CODE=$(curl -sS -o /tmp/smoke_body.txt -w "%{http_code}" "http://127.0.0.1:8080${route}")
             if [ "$HTTP_CODE" != "200" ]; then
@@ -447,12 +510,12 @@ jobs:
             echo "E2E-1 冒烟通过：GET ${route} -> HTTP 200"
           done
 
-          # 4. E2E-2：Playwright for Java 真实 Chromium 全栈验收管理后台
+          # 4. E2E-2：通过 `APP_URL` 环境变量（由 `me.eneisyou.sit-test.gradle.kts` 透传）让管理台 Playwright 用例直接访问当前运行的真实单体容器，完成登录、简历编辑与访客邀约全流程验证。
           echo ">>> E2E-2 运行 Playwright (${ADMIN_PW_MOD}) 验收真实容器..."
           APP_URL="http://127.0.0.1:8080" \
             ./gradlew ":${ADMIN_PW_MOD}:integrationTest" --no-daemon
 
-          # 5. E2E-3：验真 visitor.invite.created CloudEvent 异步回调闭环日志
+          # 5. E2E-3：检查真实容器日志，确认由上一步触发的 `me.eneisyou.visitor.invite.created` 异步事件已被 `VisitorEventPushController`（`sp_svc_visitor_{mybatis,jpa}/.../event/VisitorEventPushController.java`）验权并成功处理。
           EVENT_OK="false"
           for i in $(seq 1 10); do
             if docker logs e2e-monolith 2>&1 | grep -q "已成功接收并处理访客邀约 CloudEvent"; then
@@ -468,7 +531,7 @@ jobs:
             exit 1
           fi
 
-          # 6. E2E-4：启动 ChromeDriver 并依次跑通本路线配对的 2 套 Flutter Web 端到端测试
+          # 6. E2E-4：安装前端工作区依赖并准备与当前 Chrome 主版本匹配的 ChromeDriver（优先使用 Runner 预装版，缺失时从 Chrome for Testing 官方元数据动态下载）。
           flutter pub get
           CHROMEDRIVER_BIN=$(which chromedriver || true)
           if [ -z "$CHROMEDRIVER_BIN" ]; then
@@ -479,12 +542,15 @@ jobs:
             CHROMEDRIVER_BIN=$(find /tmp/cdriver -name chromedriver -type f | head -n 1)
             chmod +x "$CHROMEDRIVER_BIN"
           fi
+          # 在 4444 端口后台启动 ChromeDriver 供 `flutter drive` 连接，并登记 PID 以便退出时统一回收。
           "$CHROMEDRIVER_BIN" --port=4444 >/tmp/chromedriver.log 2>&1 &
           BG_PIDS+=($!)
           sleep 2
 
+          # 依次对本后端路线配对的 2 套 Flutter Web 应用执行无头 Chrome 端到端测试，通过 `--dart-define=API_BASE_URL` 将请求指向真实单体容器。
           for flutter_app in $(python3 -c "import json, os; print(' '.join(json.loads(os.environ['FLUTTER_APPS_JSON'])))"); do
             echo ">>> E2E-4 运行 Flutter 真 Chrome 端到端测试：${flutter_app} -> ${{ matrix.backend.image_name }}"
+            # 在对应客户端目录运行 `test_driver/integration_test.dart` 与 `integration_test/app_e2e_test.dart`。
             (
               cd "${flutter_app}"
               flutter drive \
@@ -497,6 +563,7 @@ jobs:
             )
           done
 
+      # 仅在本仓库同源 PR 或手动触发（且前面 E2E-1~4 全部通过）时登录 GHCR，准备推送单体候选镜像。
       - name: Login to GHCR (Same-Repo PR Candidate Push Only)
         if: needs.plan-sit.outputs.can_push_ghcr == 'true'
         uses: docker/login-action@v3
@@ -505,6 +572,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # 只推送已通过全栈 E2E 验证的单体启动镜像（同时挂 `:tree-<12>` 供 UAT 零重编核验，以及 `:sha-<7>` 供 PR 审计追踪），绝不推送 `:latest` 或 postgres/redis 辅助镜像。
       - name: Push Verified Monolith Startup Image ONLY to GHCR (:tree-<12> & :sha-<7>)
         if: needs.plan-sit.outputs.can_push_ghcr == 'true'
         shell: bash
@@ -519,11 +587,12 @@ jobs:
           echo "已将通过全栈 E2E 验证的单体启动镜像推送至 GHCR（未动 :latest）：${IMG_TREE}"
 
   # ============================================================================
-  # 【阶段 3B】纯前端改动兜底 E2E（后端未变动时直接拉对应 :latest 单体容器测变动前端）
+  # 【阶段 3B】纯前端改动专项 E2E（后端未变动时跳过重编，直接拉对应 `:latest` 单体容器测变动前端）
   # ============================================================================
   e2e-frontend-only:
     name: "SIT Stage 3 · Frontend-Only Chrome E2E (${{ matrix.fe.flutter_app }})"
     needs: [plan-sit]
+    # 仅在本次 PR 未修改任何后端代码、但修改了前端代码时运行。
     if: >-
       needs.plan-sit.result == 'success'
       && needs.plan-sit.outputs.has_backend == 'false'
@@ -538,6 +607,7 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      # 保留 JDK 与 Gradle 环境，以便仓库首次运行尚无 GHCR `:latest` 镜像时自动回退为本地 `bootJar` 启动后端。
       - name: Setup JDK 25 (Temurin)
         uses: actions/setup-java@v4
         with:
@@ -553,6 +623,7 @@ jobs:
           channel: stable
           cache: true
 
+      # 登录 GHCR 以拉取当前线上已验证的 `:latest` 单体镜像。
       - name: Login to GHCR (Pull Latest Monolith Image)
         uses: docker/login-action@v3
         with:
@@ -560,6 +631,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # 启动 PG 17 + Redis 7 与对应配对后端单体（优先拉 `:latest` 容器，拉取失败时自动退回 `bootJar` 进程），然后运行改动前端的 Chrome E2E。
       - name: Boot Latest Monolith & Run Flutter Chrome E2E
         shell: bash
         run: |
@@ -568,6 +640,7 @@ jobs:
           LATEST_IMG="ghcr.io/${OWNER_LOWER}/${{ matrix.fe.image_name }}:latest"
           BG_PIDS=()
 
+          # 退出时自动清理后台进程、临时单体容器与 Compose 数据卷。
           cleanup() {
             for pid in "${BG_PIDS[@]:-}"; do
               kill "$pid" >/dev/null 2>&1 || true
@@ -577,9 +650,12 @@ jobs:
           }
           trap cleanup EXIT
 
+          # 拉起临时 PG 17 与 Redis 7 服务并等待两者健康。
           docker compose up -d --wait
 
+          # 优先直接拉取并启动 GHCR 上已发布过的 `:latest` 单体容器（免去重新打包耗时）；若仓库尚未首次发布过 `:latest`，则现场打 `bootJar` 启动。
           if docker pull "$LATEST_IMG" >/dev/null 2>&1; then
+            # 使用与 Stage 3A 一致的容器网络与连接参数启动 `:latest` 单体容器。
             docker run -d --name e2e-monolith --network flsp-net \
               -p 8080:8080 \
               -e PORT=8080 \
@@ -595,6 +671,7 @@ jobs:
               -e MESSAGING_PROVIDER=local \
               "$LATEST_IMG"
           else
+            # 首次发布前的冷启动回退分支：编译可执行 JAR 并在宿主机通过 `127.0.0.1` 连接 Compose 暴露出来的 PG 与 Redis 端口。
             ./gradlew ":${{ matrix.fe.app_module }}:bootJar" -x test --no-daemon
             JAR_PATH=$(ls "${{ matrix.fe.app_module }}/build/libs/${{ matrix.fe.app_module }}"-*.jar | grep -v -- '-plain.jar$' | head -n 1)
             (
@@ -613,6 +690,7 @@ jobs:
             BG_PIDS+=($!)
           fi
 
+          # 轮询等待后端单体 `/actuator/health` 报告 UP（最长 60 秒）。
           HEALTHY="false"
           for i in $(seq 1 60); do
             if curl -fsS http://127.0.0.1:8080/actuator/health | grep -q '"status":"UP"'; then
@@ -627,6 +705,7 @@ jobs:
             exit 1
           fi
 
+          # 安装前端依赖并启动匹配版本的 ChromeDriver 监听 4444 端口。
           flutter pub get
           CHROMEDRIVER_BIN=$(which chromedriver || true)
           if [ -z "$CHROMEDRIVER_BIN" ]; then
@@ -641,6 +720,7 @@ jobs:
           BG_PIDS+=($!)
           sleep 2
 
+          # 运行改动的前端客户端在无头 Chrome 下的端到端用例，接口请求直连 `http://127.0.0.1:8080`。
           (
             cd "${{ matrix.fe.flutter_app }}"
             flutter drive \
@@ -653,15 +733,17 @@ jobs:
           )
 
   # ============================================================================
-  # 【收口印章】SIT Gate（必须等全部 ITa/ITb/E2E 且单体镜像推 GHCR 成功后才盖绿标）
+  # 【收口检查】SIT Gate（必须等全部 ITa/ITb/E2E 且单体候选镜像成功推送 GHCR 后才通过）
   # ============================================================================
   sit-gate:
+    # 该任务名称直接用于 GitHub 仓库的 Branch Protection 必过状态检查配置（SIT Gate）。
     name: "SIT Gate"
     needs: [plan-sit, backend-sit-mybatis, backend-sit-jpa, build-e2e-publish-backend, e2e-frontend-only]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # 汇总检查全部 5 个 SIT 上游任务，仅允许 `success` 或 `skipped`，任一失败或取消即阻止 PR 合并入 `main`。
       - name: Verify All SIT Jobs & GHCR Candidate Pushes Succeeded
         shell: bash
         run: |

@@ -1,14 +1,30 @@
 # ==============================================================================
-# 【文件定位】sp_svc_admin_vendor 模块独立测试配置（仅用于 src/test 与 src/integrationTest）
+# 【文件定位】sp_svc_admin_vendor 独立测试基础配置文件（sp_svc_admin_vendor/src/test/resources/application.yaml）
+# ------------------------------------------------------------------------------
+# - 所属层级：后端管理后台 SSR 域（Vendor 路线）-> 测试资源层（仅用于 src/test 与 src/integrationTest，绝不打包进生产 JAR）。
+# - 【作用与原理】
+#   当运行 AdminVendorSecurityTest 或独立模式 AdminVendorPlaywrightIT 时，Spring Boot 自动加载本文件：
+#   1. 关闭 Thymeleaf 模板缓存以便修改模板后立即生效；
+#   2. 提供默认管理员账号口令（并允许被 ADMIN_USERNAME / ADMIN_PASSWORD 环境变量覆盖），
+#      与 config/AdminSecurityConfig.java 的 @Value 占位符及 sit-test 透传的环境变量保持对齐。
+# - 【多对多关联文件】
+#   * 生产环境对应配置：sp_app_flsp_mybatis/src/main/resources/application.yaml
+#   * 读取方：sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/config/AdminSecurityConfig.java
+#   * 环境变量透传方：gradle/build-logic/src/main/kotlin/me.eneisyou.sit-test.gradle.kts
 # ==============================================================================
+
 spring:
   application:
+    # 作用：标识本模块独立测试上下文的应用名称，便于在测试日志中与总装单体 sp-app-flsp-mybatis 区分
     name: sp-svc-admin-vendor-test
   thymeleaf:
+    # 作用：在测试阶段关闭 Thymeleaf 模板缓存（生产 sp_app_flsp_mybatis/src/main/resources/application.yaml 默认为 true 以提高渲染性能）
     cache: false
 
 me:
   eneisyou:
     admin:
+      # 作用：测试用管理员登录账号，被 config/AdminSecurityConfig.java#userDetailsService 通过 @Value 读取；支持环境变量 ADMIN_USERNAME 覆写
       username: ${ADMIN_USERNAME:admin}
+      # 作用：测试用管理员登录口令，启动时立即由 BCryptPasswordEncoder 哈希保存；支持环境变量 ADMIN_PASSWORD 覆写
       password: ${ADMIN_PASSWORD:admin2026}

@@ -1,68 +1,90 @@
 /* ============================================================================
- * 【文件定位】纯原生基础设计变量与全局样式重置（sp_svc_admin_vanilla/src/main/resources/static/css/base.css）
+ * 【文件定位】纯原生基础设计变量与全局样式重置
+ *   （sp_svc_admin_vanilla/src/main/resources/static/css/base.css）
  * ----------------------------------------------------------------------------
- * - 所属层级：前端静态样式层 -> 第一层基础令牌与默认元素重置。
+ * - 所属层级：前端静态样式层 -> 第一层基础颜色变量与浏览器默认样式重置。
  * - 【作用与原理】
- *   使用浏览器原生 CSS 自定义属性（Custom Properties）在 :root 作用域定义全站统一的
- *   深黑底色、科技青与流光橙品牌配色及语义反馈色，为后续加载的 layout.css 与 components.css 提供统一配色来源。
+ *   使用浏览器原生 CSS 自定义属性（Custom Properties）在 :root 全局作用域集中定义
+ *   深空暗黑底色、卡片表面色、科技青与流光橙品牌配色及语义反馈色，作为后两张样式表
+ *   （layout.css 与 components.css）的唯一色板来源，改一处即可全站同步生效。
  * - 【调用链路】
- *   由 templates/common/head.html 作为第一张样式表最先引入（base.css -> layout.css -> components.css），
- *   色板数值与前台 Flutter 主题 fl_pkg_widget/lib/src/theme/flsp_theme.dart 保持一致。
+ *   * 引入顺序：由 sp_svc_admin_vanilla/src/main/resources/templates/common/head.html
+ *     作为第 1 张样式表最先加载（base.css -> layout.css -> components.css）；
+ *   * 匿名放行：路径 /css/** 已在 config/AdminSecurityConfig.java 白名单中匿名放行；
+ *   * 视觉一致：颜色值与前台 Flutter 主题 fl_pkg_widget/lib/src/theme/flsp_theme.dart
+ *     及兄弟模块 sp_svc_admin_vendor/src/main/tailwind/input.css 保持一致。
  * - 【对比学习】
- *   对比 sp_svc_admin_vendor（默认主线）使用 Tailwind CSS v4 实用类来配置主题色，
- *   本文件（sp_svc_admin_vanilla 对照组）完全依赖浏览器原生 CSS 变量，无需任何前端构建工具或编译步骤，改完刷新页面即生效。
+ *   两条管理台路线并行上线：sp_svc_admin_vendor（装入 sp_app_flsp_mybatis 部署 GCP Cloud Run）
+ *   使用 Tailwind CSS v4 预编译实用类；本模块 sp_svc_admin_vanilla（装入 sp_app_flsp_jpa 部署阿里云 FC 3.0）
+ *   完全依赖浏览器原生 CSS 自定义属性，无需任何前端编译步骤，修改后刷新浏览器即生效。
  * ============================================================================ */
 
 /* ============================================================================
- * 【分区】一、全局颜色变量定义（CSS Custom Properties）
+ * 【分区】一、全局颜色变量定义（CSS Custom Properties，供 layout.css 与 components.css 引用）
  * ============================================================================ */
 :root {
-    /* 深空暗黑底色、卡片表面色、悬浮抬升色与分割边框色 */
+    /* 整页深空暗黑底色（被 body 与 .form-control 输入框底色引用） */
     --bg: #080b12;
+    /* 卡片与弹窗主体表面色（被 .card 与 .confirm-dialog 引用） */
     --surface: #111827;
+    /* 悬浮态抬升表面色（被 .nav-link:hover 与 .btn-ghost:hover 引用） */
     --surface-elevated: #172033;
+    /* 统一分割线与描边色（被 .topbar、.card、表格行、输入框与 .confirm-dialog 引用） */
     --border: #24314a;
 
-    /* 冷白主正文色与灰蓝次级辅助文字色 */
+    /* 冷白主正文色（全站默认文字颜色） */
     --text: #e5edf8;
+    /* 灰蓝次级辅助文字色（用于副标题、表头、表单标签与空状态说明） */
     --text-muted: #8fa1bf;
 
-    /* 品牌双主色：科技青用于主操作与导航激活态，流光橙用于新建按钮、精选标签与待审核提醒 */
+    /* 品牌主色科技青（用于链接、主按钮、KPI 数字与导航激活态） */
     --cyan: #06b6d4;
+    /* 科技青半透明浅底色（用于 .nav-link.active、.badge-cyan 与输入框聚焦光环） */
     --cyan-soft: rgba(6, 182, 212, 0.14);
+    /* 品牌强调色流光橙（用于新建按钮、精选标签、待审核状态与模块降级提醒） */
     --orange: #f97316;
+    /* 流光橙半透明浅底色（用于 .badge-orange 徽章背景） */
     --orange-soft: rgba(249, 115, 22, 0.16);
 
-    /* 语义反馈色：成功绿与危险红 */
+    /* 语义成功绿色（用于「已公开」「模块就绪」徽章与成功提示） */
     --success: #10b981;
+    /* 语义危险红色（用于删除按钮与错误提示色板基准） */
     --danger: #ef4444;
 }
 
 /* ============================================================================
  * 【分区】二、盒模型与页面基础排版重置
  * ============================================================================ */
+
+/* 全站统一采用 border-box 盒模型，确保 width: 100% 加 padding/border 时不撑破父容器 */
 * {
     box-sizing: border-box;
 }
 
+/* 清除浏览器默认 body 外边距，设定系统无衬线字体栈、双径向渐变暗黑背景与全屏最小高度 */
 body {
     margin: 0;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", sans-serif;
-    /* 左上角科技青与右下角流光橙双径向渐变叠加在暗黑底色上，形成统一的深色控制台视觉氛围 */
+    /* 左上角科技青与右下角流光橙两层柔和径向光晕叠加在 --bg 暗黑底色上 */
     background:
         radial-gradient(circle at 12% 10%, rgba(6, 182, 212, 0.13), transparent 36%),
         radial-gradient(circle at 88% 85%, rgba(249, 115, 22, 0.11), transparent 36%),
         var(--bg);
+    /* 整页默认文字使用冷白色 */
     color: var(--text);
+    /* 确保内容较少的页面（如独立登录页）背景渐变依然铺满整个视口高度 */
     min-height: 100vh;
+    /* 设置适中行高，提升表格正文与表单标签的可读性 */
     line-height: 1.5;
 }
 
+/* 全站超链接默认使用品牌科技青，平时隐藏下划线以保持界面整洁 */
 a {
     color: var(--cyan);
     text-decoration: none;
 }
 
+/* 鼠标悬停普通文本链接时显示下划线提供交互反馈（按钮样式链接会在 components.css 中单独覆盖关闭下划线） */
 a:hover {
     text-decoration: underline;
 }

@@ -1,9 +1,11 @@
 package me.eneisyou.ja_lib_common.event;
 
+// 导入 Jackson 序列化格式控制注解（来自 ja_lib_common/build.gradle.kts 引入的 jackson-annotations）
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
+// 导入 UTC 时间戳、只读集合包装、保序哈希表、非空校验工具与 UUID 生成器
 import java.time.Instant;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -11,50 +13,64 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
-/// 【文件定位】CNCF CloudEvents 1.0 标准领域事件信封（ja_lib_common/.../event/CloudEventEnvelope.java）
+/// 【文件定位】CNCF CloudEvents 1.0 标准领域事件信封（ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/event/CloudEventEnvelope.java）
 ///
-/// - 所属层级：后端纯 Java 公共库 -> 双云 Serverless 异步事件标准数据契约层（不依赖 Spring 或任何云厂商 SDK）。
+/// - 所属层级：后端纯 Java 公共契约库 -> 双云 Serverless 异步事件统一数据模型（不依赖 Spring 或任何云厂商 SDK）。
 /// - 【作用与原理】
-///   在双云 Serverless 架构（谷歌云 Cloud Run + Pub/Sub Push、阿里云函数计算 FC 3.0 + EventBridge）中，
-///   不同云平台自带的事件外层格式并不完全一致；为了让双模块化单体在本地、谷歌云和阿里云之间保持完全统一的异步事件数据结构，
-///   本类严格遵循 CNCF 开放标准 **CloudEvents 1.0** 定义不可变事件信封：
-///   - `specversion`：固定为 `"1.0"`，声明遵循 CloudEvents 1.0 规范；
-///   - `id`：全局唯一事件编号（默认 UUID），供入站 HTTP Push 回调端点做**幂等去重**，防止云端“至少一次投递（At-Least-Once）”引发重复处理；
-///   - `source`：标识发出该事件的业务模块来源（例如 `"/sp-app-flsp/visitor"` 或 `"/sp-svc-visitor-mybatis"`）；
-///   - `type`：标识业务事件类型（当前生产主链路为 `"me.eneisyou.visitor.invite.created"`），供云端事件总线按规则路由；
-///   - `subject`：可选业务主题键（例如留言 ID）；
-///   - `traceid`：CloudEvents 扩展属性，用来串联上游请求线程与异步回调处理的全链路追踪编号；
-///   - `data`：实际业务负载字段映射（刻意不夹带访客隐私联系方式）。
-/// - 【调用链路】
-///   - 事件构造方：访客业务模块（`VisitorEventPublisher`）在事务提交成功后（`AFTER_COMMIT`）调用静态工厂 [#of] 创建信封；
-///   - 事件发送端口：交给同包 [DomainEventPublisher#publish(CloudEventEnvelope)]；具体走本地日志/直推、谷歌云 Pub/Sub 还是阿里云 EventBridge，由 `sp_lib_config` 按 `MESSAGING_PROVIDER` 自动装配决定；
-///   - 事件接收解码方：`sp_lib_config/.../messaging/CloudEventPushDecoder` 将云端回调 `/internal/events/visitor-invite` 的请求体统一还原回本 `record`，交给 `VisitorInviteEventController` 处理。
-/// - 【规则级别】《工程规范》 在多云或云原生事件驱动架构中，使用厂商中立的 CNCF CloudEvents 1.0 标准作为统一事件信封，可彻底避免业务模型被单一云厂商锁死。
-// 【注解】@JsonInclude(JsonInclude.Include.NON_NULL)（Jackson 序列化注解）：序列化为 JSON 时自动省略值为 null 的可选字段（如 subject、traceid），让发往云端总线的消息体更紧凑。
+///   GCP Pub/Sub Push 与阿里云 EventBridge 各自的外层推送格式不同；为了让 `sp-app-flsp-mybatis`（GCP Cloud Run）
+///   与 `sp-app-flsp-jpa`（阿里云 FC 3.0）以及本地模式使用完全一致的异步事件数据结构，本类严格按 CNCF **CloudEvents 1.0**
+///   开放规范定义不可变事件信封：
+///   - `specversion`：固定 `"1.0"`；
+///   - `id`：全局唯一事件编号（UUID），供接收端幂等去重，防止云端“至少一次投递”导致重复通知；
+///   - `source`：事件来源标识（如 `"/sp-svc-visitor-mybatis"` 或 `"/sp-svc-visitor-jpa"`）；
+///   - `type`：事件业务类型（生产主链路为 `"me.eneisyou.visitor.invite.created"`），供云端事件总线路由；
+///   - `subject`：可选业务主题键（如 `"visitor_message:42"`）；
+///   - `traceid`：CloudEvents 扩展属性，用来串联上游请求与下游异步回调的链路追踪编号；
+///   - `data`：经过防御性不可变拷贝的业务数据键值对（不夹带访客隐私联系方式）。
+/// - 【多对多关联文件】
+///   - 事件构造方：
+///     - sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/event/VisitorEventPublisher.java
+///     - sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/event/VisitorEventPublisher.java
+///   - 事件发送端口与三套适配器：
+///     - ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/event/DomainEventPublisher.java
+///     - sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/{LocalDomainEventPublisher,GcpPubSubRestEventPublisher,AliyunEventBridgeHttpEventPublisher}.java
+///   - 入站解码与接收控制器：
+///     - sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/CloudEventPushDecoder.java
+///     - sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/event/VisitorEventPushController.java
+///     - sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/event/VisitorEventPushController.java
+/// - 【规则级别】《工程规范》 多云事件驱动系统使用厂商中立的 CloudEvents 1.0 契约，避免业务代码被单一云平台绑定。
+// 【注解】@JsonInclude(JsonInclude.Include.NON_NULL)（Jackson 类级序列化注解）：
+//   - 效果：序列化本 Record 为 JSON 时，自动跳过值为 null 的可选字段（如 subject、traceid），输出更紧凑的标准 CloudEvent JSON。
+//   - 等效写法：也可以在单个字段上贴 @JsonInclude(NON_NULL)，或在 application.yaml 里设 spring.jackson.default-property-inclusion=non_null；
+//     贴在类上只影响本信封，不产生全局副作用，语义最清晰。
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record CloudEventEnvelope(
-        // 【作用与原理】CloudEvents 协议版本号，固定为 "1.0"。
+        // CloudEvents 规范版本号，紧凑构造器保证缺省时补齐为 "1.0"
         String specversion,
-        // 【作用与原理】单条事件的全局唯一标识（UUID），消费端依靠它实现幂等防重。
+        // 全局唯一事件 UUID，入站消费端（EventPushGuard）按此值执行幂等防重
         String id,
-        // 【作用与原理】事件发送源标识（遵循 URI 风格，例如 "/sp-svc-resume-jpa" 或 "/sp-svc-visitor-mybatis"）。
+        // 事件发送源 URI 标识（必填，例如 "/sp-svc-visitor-mybatis"）
         String source,
-        // 【作用与原理】事件业务类型（反向域名风格，例如 "me.eneisyou.resume.updated"），用于事件路由与规则过滤。
+        // 事件类型字符串（必填，例如 "me.eneisyou.visitor.invite.created"），供 Pub/Sub 与 EventBridge 路由
         String type,
-        // 【作用与原理】声明 data 字段的媒体类型，固定为 "application/json"。
+        // data 负载的媒体类型，固定为 "application/json"
         String datacontenttype,
-        // 【作用与原理】可选业务对象标识（例如变更原因或留言主键），便于运维快速筛查日志。
+        // 可选业务主题标识（如留言主键），便于日志快速定位对应业务记录
         String subject,
-        // 【注解】@JsonFormat(shape = JsonFormat.Shape.STRING)（Jackson 日期格式注解）：强制把事件产生时间输出为标准 RFC 3339 / ISO-8601 字符串，满足 CloudEvents 1.0 规范。
+        // 【注解】@JsonFormat(shape = JsonFormat.Shape.STRING)（Jackson 时间格式化注解）：
+        //   - 效果：强制把 java.time.Instant 序列化为 RFC 3339 / ISO-8601 字符串（如 "2026-12-01T12:00:00Z"），而非数字时间戳；
+        //   - 原因：CloudEvents 1.0 规范强制要求 time 字段必须是 RFC 3339 字符串，否则 GCP/阿里云事件网关会拒绝接收。
         @JsonFormat(shape = JsonFormat.Shape.STRING) Instant time,
-        // 【注解】@JsonProperty("traceid")（Jackson 字段名映射注解）：CloudEvents 扩展属性名规范要求全小写无下划线，因此把 Java 驼峰字段 traceId 映射为 "traceid"。
+        // 【注解】@JsonProperty("traceid")（Jackson 字段名映射注解）：
+        //   - 效果：将 Java 驼峰字段 traceId 映射为全小写 JSON 键 "traceid"；
+        //   - 原因：CloudEvents 1.0 规范强制要求所有自定义扩展属性名只允许使用小写字母和数字（不允许大写或下划线）。
         @JsonProperty("traceid") String traceId,
-        // 【作用与原理】不可变的业务数据键值对；紧凑构造器会做防御性只读拷贝，防止外部代码修改事件内容引发并发问题。
+        // 业务负载键值对（经紧凑构造器做防御性不可变包装，禁止创建后再修改）
         Map<String, Object> data
 ) {
 
     // =========================================================================
-    // 【分区】一、全仓统一标准常量（避免各业务模块手写字符串拼错）
+    // 【分区】一、全仓统一事件常量（集中定义，避免各业务模块手写字符串拼错）
     // =========================================================================
 
     /// 【作用与原理】CNCF CloudEvents 1.0 规范固定版本号常量。
@@ -63,30 +79,36 @@ public record CloudEventEnvelope(
     /// 【作用与原理】标准 JSON 负载媒体类型常量。
     public static final String JSON_CONTENT_TYPE = "application/json";
 
-    /// 【作用与原理】简历变更标准事件类型常量（历史微服务跨容器教学常量保留；在模块化单体进程中，
-    /// 简历缓存已统一收口到托管 Redis 并由进程内 [ResumeUpdatedLocalEvent] 瞬时清理本地降级快照，不再占用云消息总线）。
+    /// 【作用与原理】简历变更事件类型常量（保留供协议兼容与测试使用；在模块化单体运行期，
+    /// 简历写库后已直接清除云托管 Redis 缓存并发布进程内 [ResumeUpdatedLocalEvent] 刷新同进程降级快照，不再走公有云消息总线）。
     public static final String TYPE_RESUME_UPDATED = "me.eneisyou.resume.updated";
 
-    /// 【作用与原理】访客提交新留言或面试邀约且数据库主事务提交成功（`AFTER_COMMIT`）后发出的标准事件类型；
-    /// 作为模块化单体在 Serverless（Cloud Run / FC 3.0）下保留的耗时异步通知闭环：
-    /// 由云端事件总线（GCP Pub/Sub / 阿里云 EventBridge）以独立 HTTP Push 回调 `/internal/events/visitor-invite` 执行后续外部通知与失败重试。
+    /// 【作用与原理】访客留言或面试邀约在主数据库事务提交成功（`AFTER_COMMIT`）后发出的标准事件类型；
+    /// 供 GCP Pub/Sub（`infra/gcp/messaging.tf`）与阿里云 EventBridge（`infra/aliyun/messaging.tf`）
+    /// 异步 HTTP Push 回调 `/internal/events/visitor-invite` 执行后续耗时外部通知与失败重试。
     public static final String TYPE_VISITOR_INVITE_CREATED = "me.eneisyou.visitor.invite.created";
 
     // =========================================================================
-    // 【分区】二、紧凑构造器（补齐必填默认值与防御性只读拷贝）
+    // 【分区】二、Java 25 Record 紧凑构造器（入参防空校验、默认值补齐与防御性不可变拷贝）
     // =========================================================================
 
-    /// 【作用与原理】Java 25 `record` 紧凑构造器在对象创建时自动执行：
-    /// 1. 强制校验 `source` 和 `type` 非空，避免发出无法路由的残缺事件；
-    /// 2. 自动补齐缺省的 `specversion`、随机 `id`、`datacontenttype` 和 `time`；
-    /// 3. 对传入的 `data` 做不可变防御拷贝，同时兼容其中可能存在的 `null` 值（`Map.copyOf` 遇到 null 值会抛异常，这里改用 `LinkedHashMap` 包装只读视图更稳妥）。
+    /// 【作用与原理】Java `record` 紧凑构造器（省略参数列表，在字段赋值前自动运行）负责 3 项不变式保护：
+    /// 1. 强制 `source` 和 `type` 不为 `null`，避免发出无法路由的残缺事件；
+    /// 2. 为缺失的 `specversion`、`id`、`datacontenttype`、`time` 补齐合法默认值；
+    /// 3. 对 `data` 做防御性不可变拷贝（使用 `LinkedHashMap` 保留插入顺序且允许 value 为 `null`，避免 `Map.copyOf` 遇 `null` 抛异常）。
     public CloudEventEnvelope {
+        // 校验必填路由字段 source 与 type，缺省直接抛出带中文提示的 NullPointerException（由 CloudEventEnvelopeTest 覆盖验证）
         Objects.requireNonNull(source, "CloudEvent source 不能为空");
         Objects.requireNonNull(type, "CloudEvent type 不能为空");
+        // 若调用方未填版本号或传空白串，自动补齐为 "1.0"
         specversion = (specversion == null || specversion.isBlank()) ? SPEC_VERSION : specversion;
+        // 若调用方未指定事件 ID，自动生成全局唯一随机 UUID 供消费端幂等去重
         id = (id == null || id.isBlank()) ? UUID.randomUUID().toString() : id;
+        // 若调用方未指定内容类型，自动补齐为 "application/json"
         datacontenttype = (datacontenttype == null || datacontenttype.isBlank()) ? JSON_CONTENT_TYPE : datacontenttype;
+        // 若调用方未传时间戳，自动填入当前 UTC 时刻
         time = (time == null) ? Instant.now() : time;
+        // 若 data 为空则返回空不可变 Map；否则先复制到新的 LinkedHashMap 断开外部引用，再套不可变只读视图防止外部篡改
         data = (data == null || data.isEmpty())
                 ? Map.of()
                 : Collections.unmodifiableMap(new LinkedHashMap<>(data));
@@ -96,15 +118,21 @@ public record CloudEventEnvelope(
     // 【分区】三、便捷静态工厂方法
     // =========================================================================
 
-    /// 【作用与原理】快速构造一条带随机 UUID 与当前 UTC 时间戳的标准 CloudEvents 1.0 事件信封，
-    /// 省去业务代码每次手动填版本号、时间与内容类型的重复样板。
+    /// 【作用与原理】一键构造带随机 UUID 与当前 UTC 时间戳的标准 CloudEvents 1.0 事件信封，
+    /// 供业务发布器（如 `VisitorEventPublisher`）调用，避免每次重复传 `SPEC_VERSION`、`UUID`、`JSON_CONTENT_TYPE` 与 `Instant.now()`。
     public static CloudEventEnvelope of(
+            // 【参数】事件来源 URI 标识（如 `"/sp-svc-visitor-mybatis"`），由上游业务发布器（如 `VisitorEventPublisher`）传入，不能为空
             String source,
+            // 【参数】事件业务类型（如本类常量 `TYPE_VISITOR_INVITE_CREATED`），供 GCP Pub/Sub 与阿里云 EventBridge 路由过滤，不能为空
             String type,
+            // 【参数】可选业务主题标识（如 `"visitor_message:42"`），由业务发布器传入，便于日志检索具体业务实体
             String subject,
+            // 【参数】链路追踪编号（通常取自 HTTP 请求头 `X-Trace-Id`），用于串联同步写库与下游异步事件回调日志
             String traceId,
+            // 【参数】业务负载键值对（仅含非隐私摘要字段，由业务发布器构造；传入后由紧凑构造器做不可变防御拷贝）
             Map<String, Object> data
     ) {
+        // 委托给规范全参构造器（会自动执行上方紧凑构造器的校验与防御拷贝逻辑）
         return new CloudEventEnvelope(
                 SPEC_VERSION,
                 UUID.randomUUID().toString(),

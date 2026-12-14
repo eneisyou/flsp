@@ -1,26 +1,33 @@
 <!--/*
   ==============================================================================
-  【文件定位】访客留言与面试邀约审核列表页面模板（sp_svc_admin_vanilla/src/main/resources/templates/visitors/list.html）
+  【文件定位】访客留言与面试邀约审核列表页面模板
+    （sp_svc_admin_vanilla/src/main/resources/templates/visitors/list.html）
   ------------------------------------------------------------------------------
-  - 所属层级：Thymeleaf 服务端渲染视图层 -> 访客审核业务域。
+  - 所属层级：Thymeleaf 服务端渲染视图层 -> 访客审核业务域主页面。
   - 【作用与原理】
-    继承公共母版 common/layout.html，展示从同进程访客模块（VisitorModuleApi）读取的全部访客留言与面试邀约；
-    每一条留言的渲染、审核按钮与删除确认表单均委托给同目录的 templates/visitors/visitor-row.html（th:fragment="row(msg)"）。
+    继承公共母版 common/layout.html，展示从同进程访客模块（VisitorModuleApi，在 sp_app_flsp_jpa 中由
+    sp_svc_visitor_jpa/.../VisitorService.java 实现）读取的全部访客留言与面试邀约记录；
+    列表为空时渲染空状态提示，有记录时逐条委托同目录 templates/visitors/visitor-row.html（th:fragment="row(msg)"）输出。
   - 【调用链路】
-    浏览器 GET /admin/visitors -> VisitorAdminController#listVisitors 经 AdminGatewayService（含 @Retryable）拉取留言 ->
-    返回 "visitors/list" -> 循环执行 th:replace="~{visitors/visitor-row :: row(${m})}" 渲染全部记录，
-    页面加载后由 static/js/visitor-actions.js 与 confirm-dialog.js 接管异步审核与删除交互。
+    * 页面加载：GET /admin/visitors -> controller/VisitorAdminController.java（listVisitors）
+      经 service/AdminGatewayService.java（含 @Retryable 自动重试）写入 Model 键 messages ->
+      返回 "visitors/list" -> 循环展开 th:replace="~{visitors/visitor-row :: row(${m})}"；
+    * 页面交互：加载完成后由 static/js/visitor-actions.js、static/js/confirm-dialog.js 与
+      static/js/admin-csrf.js 共同接管原生 fetch() 异步审核与删除流程。
   ==============================================================================
 */-->
 <!DOCTYPE html>
+<!--/* 继承全站公共母版 common/layout.html */-->
 <html lang="zh-CN"
       xmlns:th="http://www.thymeleaf.org"
       xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
       layout:decorate="~{common/layout}">
 <head>
+    <!--/* 最终标题拼装为「访客留言审核 · flsp Admin (Vanilla)」 */-->
     <title>访客留言审核</title>
 </head>
 <body>
+<!--/* 填入母版主内容插槽 */-->
 <div layout:fragment="content">
     <div class="page-header">
         <div>
@@ -30,10 +37,12 @@
     </div>
 
     <div class="card">
+        <!--/* 无留言或访客模块降级为空列表时展示友好占位提示 */-->
         <div th:if="${#lists.isEmpty(messages)}" class="empty-state">
             暂无访客留言或邀约记录。
         </div>
 
+        <!--/* 有留言数据时在横向滚动容器 .table-scroll 内渲染 5 列审核表格 */-->
         <div th:if="${!#lists.isEmpty(messages)}" class="table-scroll">
             <table data-testid="visitors-table">
                 <thead>
@@ -46,6 +55,7 @@
                 </tr>
                 </thead>
                 <tbody>
+                <!--/* 循环遍历 messages，委托同目录 visitors/visitor-row :: row(${m}) 渲染单行内容与双通道操作表单 */-->
                 <th:block th:each="m : ${messages}">
                     <tr th:replace="~{visitors/visitor-row :: row(${m})}"></tr>
                 </th:block>

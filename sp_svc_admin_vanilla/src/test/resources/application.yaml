@@ -1,14 +1,37 @@
 # ==============================================================================
-# 【文件定位】sp_svc_admin_vanilla 模块独立测试配置（仅用于 src/test 与 src/integrationTest）
+# 【文件定位】sp_svc_admin_vanilla 模块独立测试配置文件
+#   （sp_svc_admin_vanilla/src/test/resources/application.yaml）
+# ------------------------------------------------------------------------------
+# - 所属层级：模块测试资源目录（仅在执行 :sp_svc_admin_vanilla:test 与
+#   :sp_svc_admin_vanilla:integrationTest 时生效，绝不会被打包进生产 JAR；
+#   生产运行期配置统一由 sp_app_flsp_jpa/src/main/resources/application.yaml 提供）。
+# - 【作用与原理】
+#   为 AdminVanillaTestApplication 引导的测试上下文提供最小化可运行配置：
+#   关闭 Thymeleaf 模板缓存以便实时渲染最新修改的 HTML，并声明与生产结构一致的
+#   管理员账号/口令配置键，供 config/AdminSecurityConfig.java 通过 @Value 读取。
+# - 【依赖来源】
+#   * spring.application.name：由 Spring Boot 核心读取，用于日志前缀与上下文标识；
+#   * spring.thymeleaf.cache：由 Spring Boot ThymeleafProperties 读取；
+#   * me.eneisyou.admin.{username,password}：由
+#     sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/config/AdminSecurityConfig.java
+#     中的 userDetailsService() 方法读取；同时 AdminVanillaPlaywrightIT.java 也按
+#     ADMIN_USERNAME / ADMIN_PASSWORD 环境变量读取同源凭据执行真实浏览器登录。
 # ==============================================================================
+
 spring:
   application:
+    # 测试期应用名称，区分生产总装应用名 sp-app-flsp-jpa，便于在 Gradle 测试日志中识别上下文
     name: sp-svc-admin-vanilla-test
   thymeleaf:
+    # 关闭模板缓存：确保本地修改 src/main/resources/templates/** 后立即在单测与 Playwright 测试中生效
     cache: false
 
 me:
   eneisyou:
     admin:
+      # 管理员登录账号名：由 AdminSecurityConfig#userDetailsService 的 @Value 读取；
+      # 优先取环境变量 ADMIN_USERNAME，未设置时默认使用 "admin"
       username: ${ADMIN_USERNAME:admin}
+      # 管理员登录口令：由 AdminSecurityConfig#userDetailsService 的 @Value 读取并立刻经 BCrypt 哈希；
+      # 优先取环境变量 ADMIN_PASSWORD，未设置时默认使用测试口令 "admin2026"
       password: ${ADMIN_PASSWORD:admin2026}

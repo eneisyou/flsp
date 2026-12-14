@@ -1,23 +1,36 @@
 # ==============================================================================
-# 【文件定位】纯 MyBatis 简历模块独立集成测试基础配置（sp_svc_resume_mybatis/src/test/resources/application.yaml）
+# 【文件定位】纯 MyBatis 简历模块独立测试基础配置（sp_svc_resume_mybatis/src/test/resources/application.yaml）
 # ------------------------------------------------------------------------------
-# - 【作用与原理】仅在运行本模块独立 Testcontainers PostgreSQL 17 集成测试（无 test Profile）时生效；
-#   生产运行统一由 `sp_app_flsp/src/main/resources/application.yaml` 管控。
+# - 所属层级：测试资源目录（仅存于 src/test/resources，绝不打入本模块生产 JAR）。
+# - 【作用与原理】
+#   1. 运行独立真实数据库容器集成测试 `src/integrationTest/java/me/eneisyou/sp_svc_resume_mybatis/ResumeMybatisSystemIntegrationTest.java`
+#      （不激活 `test` Profile）时，由 Spring Boot 加载本文件，并配合 `@ServiceConnection` 自动接入 Testcontainers PostgreSQL 17；
+#   2. 运行 `src/test` 下的单元测试（贴有 `@ActiveProfiles("test")`）时，先加载本文件再由同目录 `application-test.yaml` 覆盖数据源为 H2；
+#   3. 生产运行及全栈单体运行由总装应用 `sp_app_flsp_mybatis/src/main/resources/application.yaml` 统一配置，不读取本文件。
 # ==============================================================================
+
 spring:
   application:
+    # 独立测试上下文中的应用名称，仅用于测试日志识别
     name: sp-svc-resume-mybatis-test
   liquibase:
+    # 指向本模块独立的简历域 Liquibase 清单（sp_svc_resume_mybatis/src/main/resources/db/changelog/resume/db.changelog-resume.yaml）
     change-log: classpath:db/changelog/resume/db.changelog-resume.yaml
+    # 启用 dev 上下文，使 002-seed-dev-resume-data.yaml 在集成测试库中自动灌入示例数据
     contexts: dev
   cache:
+    # 独立测试不依赖外部 Redis 容器，使用 Spring 内置进程内 ConcurrentMapCache 承载 ResumeCacheManager 的 @Cacheable
     type: simple
 
+# MyBatis 4.0.1 全局运行期映射开关（同时被 ResumeMybatisSystemIntegrationTest 与 4 个 Mapper 接口依赖）
 mybatis:
   configuration:
+    # 开启下划线转驼峰自动映射（例如把 SQL 返回列 full_name、tech_stack_csv、display_order 自动填入对应实体驼峰属性）
     map-underscore-to-camel-case: true
 
+# Spring Boot Actuator 健康检查开关
 management:
   health:
     redis:
+      # 独立模块测试未启动 Redis，关闭 Redis 健康探针避免检查报错
       enabled: false

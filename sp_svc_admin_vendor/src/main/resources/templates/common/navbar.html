@@ -1,18 +1,20 @@
 <!--/*
   ==============================================================================
-  【文件定位】顶部吸顶毛玻璃导航栏碎片（templates/common/navbar.html）
+  【文件定位】顶部吸顶毛玻璃导航栏碎片（sp_svc_admin_vendor/src/main/resources/templates/common/navbar.html）
   ------------------------------------------------------------------------------
   - 所属层级：前端 Thymeleaf 公共组件模板层（common/）。
   - 【作用与原理】
-    展示控制台品牌标识、三个主要业务模块的导航链接（根据控制器传入的 activeNav 变量高亮当前页面）、
-    当前已登录管理员用户名，以及带 CSRF 令牌的 POST 退出登录表单。
-  - 【调用链路】
-    1. 被 templates/common/layout.html 通过 th:replace="~{common/navbar :: navbar}" 嵌入所有已登录页面顶部；
-    2. sec:authorize 与 sec:authentication 由 thymeleaf-extras-springsecurity 方言直接读取当前登录态；
-    3. 点击「退出登录」向 AdminSecurityConfig 配置的 POST /admin/logout 提交请求并清理 Session。
+    统一渲染所有已登录页面的顶部导航栏：左侧显示品牌标识与 Vendor SSR 路线徽章，
+    中部根据控制器写入 Model 的 activeNav（"dashboard" / "projects" / "visitors"）高亮当前菜单，
+    右侧通过 thymeleaf-extras-springsecurity 显示当前登录管理员用户名并提供带 CSRF 令牌的 POST 退出登录表单。
+  - 【多对多关联文件】
+    * 引入方：sp_svc_admin_vendor/src/main/resources/templates/common/layout.html
+    * 传入 activeNav 的控制器：AdminDashboardController.java、ResumeAdminController.java、VisitorAdminController.java
+    * 处理 POST /admin/logout 的安全配置：sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/config/AdminSecurityConfig.java
+    * 依赖方言声明：sp_svc_admin_vendor/build.gradle.kts（thymeleaf-extras-springsecurity）
   - 【避坑提醒】
-    退出登录必须使用 POST 表单配合 th:action="@{/admin/logout}"（自动生成隐藏字段 _csrf），而不能写成普通的 <a href="/admin/logout">，
-    防止外部网页通过图片或链接发起跨站 GET 请求强迫管理员被动登出。
+    退出登录必须写成 POST 表单 + th:action="@{/admin/logout}"（自动生成隐藏 _csrf 令牌），绝不能写成普通 GET 链接，
+    防止第三方站点通过隐藏图片或跨站链接强制把管理员踢下线。
   ==============================================================================
 */-->
 <!DOCTYPE html>
@@ -20,8 +22,10 @@
       xmlns:th="http://www.thymeleaf.org"
       xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
 <body>
+<!--/* 定义公共碎片 navbar：sticky top-0 z-20 实现页面滚动时顶部吸顶，backdrop-blur-md 提供毛玻璃半透明背景 */-->
 <header th:fragment="navbar"
         class="sticky top-0 z-20 flex min-h-16 flex-wrap items-center justify-between gap-4 border-b border-line bg-surface/90 px-6 py-2 backdrop-blur-md">
+    <!--/* 左侧品牌标识区：发光圆点 + 控制台主标识（AdminVendorSecurityTest 断言此文字） + 路线区分徽章 */-->
     <div class="flex items-center gap-3 font-bold tracking-wide text-ink">
         <span class="brand-glow-dot inline-block h-2.5 w-2.5 rounded-full"></span>
         <span>FLSP CONTROL PLANE</span>
@@ -30,8 +34,9 @@
         </span>
     </div>
 
-    <!--/* 仅当当前请求已经通过 Spring Security 登录认证时才输出导航菜单，避免匿名页面暴露内部后台路径 */-->
+    <!--/* 中部主导航菜单：通过 Spring Security 方言 sec:authorize="isAuthenticated()" 保证仅在已登录态渲染 */-->
     <nav class="flex flex-wrap items-center gap-2" sec:authorize="isAuthenticated()">
+        <!--/* 控制台总览入口：当控制器传入 activeNav == 'dashboard' 时附加青色高亮边框与背景 */-->
         <a th:href="@{/admin}"
            data-testid="nav-dashboard"
            class="rounded-lg border px-3.5 py-2 text-sm font-medium transition"
@@ -40,6 +45,7 @@
                : ' border-transparent text-muted hover:bg-surface-elevated hover:text-ink'">
             控制台总览
         </a>
+        <!--/* 作品集管理入口：对应 ResumeAdminController#listProjects，data-testid 供 AdminVendorPlaywrightIT 点击 */-->
         <a th:href="@{/admin/projects}"
            data-testid="nav-projects"
            class="rounded-lg border px-3.5 py-2 text-sm font-medium transition"
@@ -48,6 +54,7 @@
                : ' border-transparent text-muted hover:bg-surface-elevated hover:text-ink'">
             作品集管理
         </a>
+        <!--/* 访客留言审核入口：对应 VisitorAdminController#listVisitors，data-testid 供 AdminVendorPlaywrightIT 点击 */-->
         <a th:href="@{/admin/visitors}"
            data-testid="nav-visitors"
            class="rounded-lg border px-3.5 py-2 text-sm font-medium transition"
@@ -58,9 +65,11 @@
         </a>
     </nav>
 
+    <!--/* 右侧已登录用户信息与安全登出表单 */-->
     <div class="flex items-center gap-3.5 text-xs text-muted" sec:authorize="isAuthenticated()">
+        <!--/* sec:authentication="name" 自动读取当前 SecurityContext 中的登录用户名（默认 "admin"） */-->
         <span>管理员：<strong class="text-ink" sec:authentication="name">admin</strong></span>
-        <!--/* 退出登录必须走 POST + th:action，让 Thymeleaf 自动补齐隐藏的 _csrf 令牌防止跨站强制登出 */-->
+        <!--/* 【规则级别】《框架强制》 登出走 POST + th:action="@{/admin/logout}"，由 Thymeleaf 自动注入隐藏 _csrf 令牌匹配 AdminSecurityConfig */-->
         <form th:action="@{/admin/logout}" method="post" class="m-0">
             <button type="submit"
                     data-testid="nav-logout"

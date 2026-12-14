@@ -3,67 +3,92 @@
 // -----------------------------------------------------------------------------
 // - 所属层级：前端 Data 层 -> 仓储层（repository/），统筹远程请求 `client/` 与本地数据源 `local/`。
 // - 【作用与原理】
-//   统一管理 AI 数字分身的问答通信、会话编号维护、推荐提问拉取，以及当后端数字分身服务未启动时的
-//   本地关键词应答逻辑，避免 Bloc、Cubit、Riverpod 三套前端应用各自重复写一套离线回复代码。
-// - 【依赖来源】
-//   * 构造器参数 `_apiClient`（定义于 `da_pkg_common/lib/src/client/flsp_api_client.dart`）：
-//     - 在 `fl_app_client_bloc/lib/di/injection.dart` 和 `fl_app_client_cubit/lib/di/injection.dart` 中，
-//       由 `NetworkModule.twinRepository(FlspApiClient apiClient)` 传入全局唯一客户端并注册为 `@lazySingleton`；
-//     - 在 `fl_app_client_riverpod/lib/providers/data_providers.dart` 中，
-//       由 `twinRepositoryProvider` 通过 `ref.watch(flspApiClientProvider)` 构造并常驻缓存。
-// - 【调用链路】
-//   * 上游调用方：三个前端应用中的 `AskDigitalTwinUseCase` 与对话状态管理器；
-//   * 下游依赖方：`FlspApiClient`（调用统一后端单体 `API_BASE_URL` 下的 `/api/v1/twin/**` 接口）与本地常量 `DemoResumeData`；
-//   * 界面直接复用的数据对象：`TwinChatEntry` 同时被 `fl_pkg_widget/lib/src/views/twin_chat_section_view.dart` 渲染。
+//   集中管理 AI 数字分身问答通信、多轮会话编号维护、推荐提问拉取，以及后端离线时的本地简历关键词应答逻辑，
+//   让 Bloc / Cubit / Riverpod 三套客户端共用同一份对话模型与离线规则，避免三边重复实现。
+// - 【多对多关联文件】
+//   * 依赖注入创建方（均传入全局唯一 FlspApiClient 单例）：
+//     - fl_app_client_bloc/lib/di/injection.dart（DataDependencyModule.twinRepository，@lazySingleton）
+//     - fl_app_client_cubit/lib/di/injection.dart（DataDependencyModule.twinRepository，@lazySingleton）
+//     - fl_app_client_riverpod/lib/providers/data_providers.dart（twinRepositoryProvider）
+//   * 上游调用方：
+//     - fl_app_client_{bloc,cubit,riverpod}/lib/domain/usecases/ask_digital_twin_use_case.dart
+//     - 三套客户端的 TwinChat 状态管理器（TwinChatBloc / TwinChatCubit / TwinChatController）
+//   * 下游依赖方：
+//     - da_pkg_common/lib/src/client/flsp_api_client.dart（/api/v1/twin/chat 与 /suggestions）
+//     - da_pkg_common/lib/src/local/demo_resume_data.dart（DemoResumeData.profile）
+//   * UI 复用数据类：
+//     - TwinChatEntry 直接被 fl_pkg_widget/lib/src/views/twin_chat_section_view.dart 渲染为对话气泡。
 // =============================================================================
 
+// 导入 Dart 官方不可变检查注解 @immutable
 import 'package:meta/meta.dart';
 
+// 导入同包远程客户端与本地离线演示常量
 import '../client/flsp_api_client.dart';
 import '../local/demo_resume_data.dart';
 
-// 【分区】一、共享聊天气泡与单轮问答结果数据类
+// 【分区】一、共享聊天气泡与单轮问答结果不可变数据类
 
-/// 单条聊天消息不可变数据对象，供三套前端状态管理层与共享界面组件 `TwinChatSectionView` 直接共用。
+/// 单条聊天消息不可变数据对象，供三套状态管理层与共享展示组件 `TwinChatSectionView` 共用。
 ///
-/// 【作用与原理】把这个类放在共享数据包 `da_pkg_common` 里而不是藏在某一个 Bloc 文件里，
-/// 这样 Bloc、Cubit、Riverpod 和 `fl_pkg_widget` 里的聊天气泡组件全都读写同一种类型，不需要来回拷贝转换。
-// 【注解】@immutable（来自 `package:meta`）：确保每条消息对象创建之后字段不可被修改，配合界面列表高效局部刷新。
+/// 【作用与原理】把消息实体下沉到纯 Dart 数据层而不是放在某一个客户端里，
+/// 使 Bloc、Cubit、Riverpod 与 `fl_pkg_widget` 之间直接传递同一强类型对象，零重复映射。
+// 【注解】@immutable（来自 package:meta）：
+//   - 实际效果：静态检查本类全部字段均为 final，允许 const 构造（如 TwinRepository.welcomeEntry）并防止气泡中途被修改。
+//   - 等效写法：贴 @freezed 生成同等值对象。
+//   - 选择原因：本类只在前端流转无需 JSON 序列化，手写零 build_runner 负担。
 @immutable
 final class TwinChatEntry {
   /// 创建一条不可变的聊天记录对象。
+  ///
+  /// 参数说明：
+  /// - [id]：气泡唯一标识（用于列表稳定区分）；
+  /// - [isUser]：`true` 表示访客提问气泡（靠右），`false` 表示 AI 回答气泡（靠左）；
+  /// - [content]：展示在聊天气泡里的纯文本正文；
+  /// - [timestamp]：可选消息生成时间戳；
+  /// - [provider]：可选回答来源标识（如 `'spring-ai-2.0'` / `'spring-ai-degraded'` / `'local-resume-snapshot'`）；
+  /// - [toolsUsed]：本轮回答触发的后端工具名列表（气泡顶部渲染青色徽标，默认空列表）；
+  /// - [isDegraded]：是否经过后端熔断降级或本地离线规则回复（默认 `false`）。
   const TwinChatEntry({
+    // 形参 id：单条消息气泡唯一编号
     required this.id,
+    // 形参 isUser：是否为用户发出的消息（true=用户，false=AI 数字分身）
     required this.isUser,
+    // 形参 content：消息正文文本
     required this.content,
+    // 形参 timestamp：消息创建时间（可选）
     this.timestamp,
+    // 形参 provider：回答来源引擎标识（用户消息为 null）
     this.provider,
+    // 形参 toolsUsed：本轮回答调用的工具名集合（默认空不可变列表）
     this.toolsUsed = const <String>[],
+    // 形参 isDegraded：是否走了降级或离线兜底路径（默认 false）
     this.isDegraded = false,
   });
 
-  /// 当前这条消息的唯一编号，方便区分每条气泡并稳定标识列表项。
+  /// 当前这条消息的唯一编号。
   final String id;
 
-  /// 为 `true` 表示是访客或面试官发出的提问（靠右显示）；为 `false` 表示是 AI 数字分身的回答（靠左显示）。
+  /// 为 `true` 表示访客或面试官提问（靠右）；为 `false` 表示 AI 数字分身回答（靠左）。
   final bool isUser;
 
-  /// 聊天气泡里显示的文字正文。
+  /// 聊天气泡正文内容。
   final String content;
 
-  /// 消息创建时的时间戳（可选），便于排序或调试日志追踪。
+  /// 消息创建时间戳（可选）。
   final DateTime? timestamp;
 
-  /// 回答来源标识（例如 `'spring-ai-2.0'`、`'spring-ai-degraded'` 或 `'local-resume-snapshot'`）。
+  /// 回答来源引擎标识（例如 `'spring-ai-2.0'`、`'spring-ai-degraded'` 或 `'local-resume-snapshot'`）。
   final String? provider;
 
-  /// 本轮回答过程中触发的后端 Spring AI 工具名称列表，聊天气泡会在正文上方显示这些青色小徽标。
+  /// 本轮回答触发的 Spring AI 工具或本地知识模块名称列表。
   final List<String> toolsUsed;
 
-  /// 为 `true` 表示这条回答走过断路器降级或本地离线简历回答，为 `false` 表示正常在线回答。
+  /// 为 `true` 表示走过后端断路器降级或前端本地离线应答，为 `false` 表示在线正常回答。
   final bool isDegraded;
 
-  // 【注解】@override（Dart 内置注解）：覆写基类 `Object.==`，逐字段和逐元素比较两条消息是否完全相同。
+  // 【注解】@override（来自 dart:core）：覆写 Object.==，逐字段及逐元素比对 toolsUsed（Dart 默认 List == 仅比引用）。
+  // 形参 other：参与相等比较的右侧对象。
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
@@ -85,7 +110,7 @@ final class TwinChatEntry {
     return true;
   }
 
-  // 【注解】@override（Dart 内置注解）：与 `==` 配套覆写基类 `Object.hashCode`，混合全部字段与工具列表算出稳定哈希值。
+  // 【注解】@override（来自 dart:core）：与 == 配套覆写 Object.hashCode（使用 Object.hashAll 按顺序混合工具列表）。
   @override
   int get hashCode => Object.hash(
     id,
@@ -97,47 +122,70 @@ final class TwinChatEntry {
     isDegraded,
   );
 
-  // 【注解】@override（Dart 内置注解）：覆写基类 `Object.toString`，方便在控制台和测试报错中迅速看清消息关键属性。
+  // 【注解】@override（来自 dart:core）：覆写 Object.toString 便于日志与测试输出排查。
   @override
   String toString() =>
       'TwinChatEntry(id: $id, isUser: $isUser, provider: $provider, '
       'toolsUsed: $toolsUsed, isDegraded: $isDegraded)';
 }
 
-/// 单轮 AI 问答返回的结构化结果，包含回复文字、会话编号、来源标识、推荐追问与调用过的工具列表。
-// 【注解】@immutable（来自 `package:meta`）：声明单轮问答结果的所有字段都是只读 `final`，避免中途被改写。
+/// 单轮 AI 问答返回的结构化结果，封装回复文本、会话编号、来源引擎、推荐追问与调用工具列表。
+// 【注解】@immutable（来自 package:meta）：保证单轮问答结果全字段只读不可变。
 @immutable
 final class TwinReplyResult {
   /// 创建一个不可变的单轮问答结果对象。
+  ///
+  /// 参数说明：
+  /// - [reply]：AI 生成的回复正文；
+  /// - [sessionId]：本轮及后续多轮对话关联用的会话 ID；
+  /// - [provider]：回答来源引擎标识；
+  /// - [suggestedQuestions]：推荐给面试官继续点击的快捷追问列表；
+  /// - [isDemoMode]：是否为后端降级或本地离线应答；
+  /// - [toolsUsed]：本轮调用到的工具名列表（默认空列表）。
   const TwinReplyResult({
+    // 形参 reply：AI 数字分身生成的回复正文
     required this.reply,
+    // 形参 sessionId：当前对话会话编号
     required this.sessionId,
+    // 形参 provider：回答提供者标识
     required this.provider,
+    // 形参 suggestedQuestions：输入框上方推荐快捷问题集合
     required this.suggestedQuestions,
+    // 形参 isDemoMode：是否处于降级或本地演示应答模式
     required this.isDemoMode,
+    // 形参 toolsUsed：本轮触发的工具名称列表
     this.toolsUsed = const <String>[],
   });
 
   /// AI 数字分身生成的中文回复正文。
   final String reply;
 
-  /// 多轮对话的会话编号；如果调用方第一次提问没有传，仓储层会自动生成一个，后续轮次原样带着继续发给后端关联上下文。
+  /// 多轮对话的会话编号；首次提问未传时由 `TwinRepository.ask` 自动生成并供后续轮次沿用。
   final String sessionId;
 
   /// 本次回答的来源渠道标识（在线 Spring AI、后端降级或前端本地简历快照）。
   final String provider;
 
-  /// 显示在输入框上方的推荐快捷提问列表，方便面试官一键点选继续追问。
+  /// 推荐快捷提问列表，供 `TwinChatSectionView` 渲染可一键点选的提问胶囊。
   final List<String> suggestedQuestions;
 
-  /// 为 `true` 表示本次回答走了后端降级或前端本地离线回复；为 `false` 表示后端大模型正常应答。
+  /// 为 `true` 表示本次回答走了后端降级或前端本地离线回复；为 `false` 表示后端在线正常应答。
   final bool isDemoMode;
 
-  /// 本轮问答实际调用到的后端工具或本地知识模块名称列表。
+  /// 本轮问答实际调用的后端工具或本地知识模块名称列表。
   final List<String> toolsUsed;
 
-  /// 把当前问答结果直接转成一条左侧 AI 气泡对象 `TwinChatEntry`，方便 `AskDigitalTwinUseCase` 组装对话列表。
-  TwinChatEntry toAssistantEntry({String? id, DateTime? timestamp}) {
+  /// 将当前问答结果转换为左侧 AI 气泡对象 [TwinChatEntry]，供 `AskDigitalTwinUseCase` 追加到消息列表。
+  ///
+  /// 参数说明：
+  /// - [id]：可选气泡唯一编号（未传时按微秒时间戳生成 `'a-...'`）；
+  /// - [timestamp]：可选消息时间戳（未传时取当前时间 `DateTime.now()`）。
+  TwinChatEntry toAssistantEntry({
+    // 形参 id：可选自定义消息 ID（单测常传入固定值便于断言）
+    String? id,
+    // 形参 timestamp：可选自定义消息时间
+    DateTime? timestamp,
+  }) {
     final createdAt = timestamp ?? DateTime.now();
     return TwinChatEntry(
       id: id ?? 'a-${createdAt.microsecondsSinceEpoch}',
@@ -150,7 +198,8 @@ final class TwinReplyResult {
     );
   }
 
-  // 【注解】@override（Dart 内置注解）：覆写基类 `Object.==`，按全部字段和列表元素比较两次问答结果是否相等。
+  // 【注解】@override（来自 dart:core）：覆写 Object.==，逐字段与逐列表元素比对两次问答结果。
+  // 形参 other：参与比较的右侧对象。
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
@@ -174,7 +223,7 @@ final class TwinReplyResult {
     return true;
   }
 
-  // 【注解】@override（Dart 内置注解）：与 `==` 配套覆写基类 `Object.hashCode`。
+  // 【注解】@override（来自 dart:core）：与 == 配套覆写 Object.hashCode。
   @override
   int get hashCode => Object.hash(
     reply,
@@ -185,7 +234,7 @@ final class TwinReplyResult {
     Object.hashAll(toolsUsed),
   );
 
-  // 【注解】@override（Dart 内置注解）：覆写基类 `Object.toString`，输出会话号、来源与工具列表便于排查问题。
+  // 【注解】@override（来自 dart:core）：覆写 Object.toString 输出核心诊断字段。
   @override
   String toString() =>
       'TwinReplyResult(sessionId: $sessionId, provider: $provider, '
@@ -194,28 +243,35 @@ final class TwinReplyResult {
 
 // 【分区】二、AI 数字分身数据仓储实现类
 
-/// AI 数字分身数据仓储，负责调用远程问答接口并在后端离线时改由本地简历关键词规则即时回复。
+/// AI 数字分身数据仓储，负责远程问答调用并在后端不可达时通过本地简历关键词规则即时应答。
 class TwinRepository {
-  /// 创建数字分身仓储实例；`offlineThinkingDelay` 控制离线演示时的思考停顿，单元测试可传 `Duration.zero` 跳过等待。
+  /// 创建数字分身仓储实例。
+  ///
+  /// 参数说明：
+  /// - [_apiClient]：全局共享的 [FlspApiClient] 实例（由各 App 的 DI 模块或 Provider 注入）；
+  /// - [offlineThinkingDelay]：离线演示模式下模拟思考停顿的时长（默认 450ms，使左侧 3D 人物思考光环自然过渡；
+  ///   单元测试传 `Duration.zero` 跳过等待加快执行）。
   const TwinRepository(
+    // 形参 _apiClient：由 DataDependencyModule 或 flspApiClientProvider 注入的远程客户端
     this._apiClient, {
+    // 形参 offlineThinkingDelay：离线回复前的人为思考停顿时长（默认 450 毫秒）
     this.offlineThinkingDelay = const Duration(milliseconds: 450),
   });
 
-  /// 远程 HTTP 请求客户端，统一访问模块化单体（`sp_app_flsp_mybatis` / `sp_app_flsp_jpa`）暴露的 `/api/v1/twin/**` 接口（底层由 `sp_svc_twin_vt` 或 `sp_svc_twin_r4j` 实现）。
+  /// 远程 HTTP 客户端，访问双后端单体（`sp_app_flsp_mybatis` / `sp_app_flsp_jpa`）的 `/api/v1/twin/**` 端点。
   final FlspApiClient _apiClient;
 
-  /// 后端未连接进入本地演示模式时模拟的思考延迟时长；留出 450 毫秒可以让左侧 3D 人物的思考光环自然亮起再熄灭。
+  /// 离线模式下的思考过渡时长（默认 450ms）。
   final Duration offlineThinkingDelay;
 
-  /// 默认的面试官快捷提问列表，在首屏初始化或推荐接口连不上时使用。
+  /// 默认面试官快捷提问列表，用于首屏预填及推荐接口离线回退。
   static const List<String> defaultSuggestedQuestions = <String>[
     '介绍一下 flsp 项目的核心架构亮点？',
     '你在 Java 25 和 Spring Boot 4 方面有哪些工程实践？',
     '如何向你发送面试邀约或查看源码？',
   ];
 
-  /// 聊天面板刚打开或点击“重置对话”时展示的第一条欢迎消息常量，三套前端应用共用这一条欢迎语。
+  /// 聊天面板初始化或重置对话后展示的默认欢迎气泡，三套前端应用共用。
   static const TwinChatEntry welcomeEntry = TwinChatEntry(
     id: 'welcome',
     isUser: false,
@@ -226,7 +282,7 @@ class TwinRepository {
     toolsUsed: <String>['resumeBundleReady'],
   );
 
-  /// 拉取后端推荐的快捷提问列表；如果后端连不上或返回空列表，就改用上面的默认提问列表。
+  /// 拉取后端推荐的快捷提问列表；若远端不可达或返回空列表，则回退为 [defaultSuggestedQuestions]。
   Future<List<String>> loadSuggestedQuestions() async {
     try {
       final remote = await _apiClient.fetchTwinSuggestions();
@@ -239,24 +295,30 @@ class TwinRepository {
     }
   }
 
-  /// 向 AI 数字分身发起一轮提问：优先走远程后端接口，断网时自动改用本地简历关键词规则生成回答。
+  /// 向 AI 数字分身发起一轮提问：优先请求远端 `/api/v1/twin/chat`，失败时自动改由本地关键词规则生成回答。
+  ///
+  /// 参数说明：
+  /// - [message]：访客输入的原始提问文本（来自 `AskDigitalTwinUseCase`）；
+  /// - [sessionId]：可选多轮对话会话编号（首次为空时由本方法自动分配微秒级编号）。
   ///
   /// 【数据流向】
-  /// 接收用户提问和可选 `sessionId`
-  /// ──▶ 去掉首尾空白并确保存在有效的 `sessionId`
-  /// ──▶ 尝试调 `FlspApiClient.askDigitalTwin` 访问后端单体 `/api/v1/twin/chat`
-  /// ──▶ 成功则把后端回复和 `toolsUsed` 包装成 `TwinReplyResult` 返回；
-  /// ──▶ 失败则等待短暂的 `offlineThinkingDelay` 后调用 `_buildOfflineDemoReply` 返回本地离线回答。
+  /// 清理输入空白并确定 `activeSessionId` -> 调用 `FlspApiClient.askDigitalTwin` ->
+  /// 成功则封装远端回复与 `toolsUsed` 返回；失败则按 `offlineThinkingDelay` 短暂过渡后调用 `_buildOfflineDemoReply`。
   Future<TwinReplyResult> ask({
+    // 形参 message：用户输入的问题文本
     required String message,
+    // 形参 sessionId：已有会话编号（首轮可传 null 或空串）
     String? sessionId,
   }) async {
+    // 清理首尾空白字符
     final trimmed = message.trim();
+    // 已有有效会话号则继续沿用，否则生成新的唯一会话编号
     final activeSessionId = (sessionId != null && sessionId.isNotEmpty)
         ? sessionId
         : 'twin-${DateTime.now().microsecondsSinceEpoch}';
 
     try {
+      // 向后端单体 /api/v1/twin/chat 发送问题并等待结构化回复
       final response = await _apiClient.askDigitalTwin(question: trimmed);
       return TwinReplyResult(
         reply: response.answer,
@@ -267,9 +329,11 @@ class TwinRepository {
         toolsUsed: List<String>.unmodifiable(response.toolsUsed),
       );
     } catch (_) {
+      // 远端不可达时按配置停顿，让界面思考指示动画平滑过渡
       if (offlineThinkingDelay > Duration.zero) {
         await Future<void>.delayed(offlineThinkingDelay);
       }
+      // 切换本地简历关键词规则生成离线演示回复
       return _buildOfflineDemoReply(
         question: trimmed,
         sessionId: activeSessionId,
@@ -277,16 +341,22 @@ class TwinRepository {
     }
   }
 
-  /// 后端未启动时的本地关键词问答逻辑：根据问题里的关键词结合 `local/demo_resume_data.dart` 返回对应介绍。
+  /// 后端离线时的本地关键词应答逻辑：匹配问题关键词并结合 `DemoResumeData` 生成有针对性的中文回答。
+  ///
+  /// 参数说明：
+  /// - [question]：已去首尾空白的提问文本（来自上方 [ask]）；
+  /// - [sessionId]：当前对话会话编号（原样回传保持多轮连贯）。
   TwinReplyResult _buildOfflineDemoReply({
+    // 形参 question：已清理空白的用户提问
     required String question,
+    // 形参 sessionId：保持不变的会话 ID
     required String sessionId,
   }) {
     final lower = question.toLowerCase();
     final String reply;
     final List<String> tools;
 
-    // 分支 1：询问 flsp 整体架构或项目亮点时，介绍双栈 Monorepo + 双静态模块化单体设计。
+    // 分支 1：询问 flsp 整体架构或项目亮点时，介绍双栈 Monorepo 与双静态模块化单体设计
     if (lower.contains('flsp') ||
         lower.contains('架构') ||
         lower.contains('项目')) {
@@ -300,7 +370,7 @@ class TwinRepository {
     } else if (lower.contains('java') ||
         lower.contains('spring') ||
         lower.contains('技能')) {
-      // 分支 2：询问 Java / Spring 工程技能时，列出核心技术栈实战点。
+      // 分支 2：询问 Java / Spring 工程实践时，概述后端核心技术栈与中间件实践
       reply =
           '在后端工程方面，Eneisyou 深度实践 Java 25 模块化单体与虚拟线程、ScopedValue、Spring Boot 4 自定义 '
           '@AutoConfiguration Starter、MyBatis 与 JPA 双持久层选型、进程内模块契约（ResumeModuleApi / VisitorModuleApi）、'
@@ -310,14 +380,14 @@ class TwinRepository {
         lower.contains('联系') ||
         lower.contains('邀约') ||
         lower.contains('github')) {
-      // 分支 3：询问面试联系或开源地址时，直接给出访客留言指引、邮箱和仓库链接。
+      // 分支 3：询问联系方式或源码仓库时，直接从 DemoResumeData.profile 拼出邮箱与仓库地址
       reply =
           '欢迎直接切换到「03 访客留言与邀约」提交公司与岗位信息，或发送邮件至 '
           '${DemoResumeData.profile.email}。项目完整双栈源码托管在 '
           '${DemoResumeData.profile.githubUrl}，期待与你进一步技术交流！';
       tools = const <String>['queryContactProfile'];
     } else {
-      // 分支 4：其他开放性问题，用本地名片信息给出自我介绍并提示当前处于本地演示模式。
+      // 分支 4：其他通用提问，用本地名片快照输出个人简介并说明当前处于离线演示模式
       reply =
           '${DemoResumeData.profile.fullName}（${DemoResumeData.profile.headline}）'
           '目前位于 ${DemoResumeData.profile.location}，${DemoResumeData.profile.bio} '

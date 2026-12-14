@@ -1,52 +1,65 @@
+// 声明本类所属包路径，位于纯 Spring Data JPA 简历业务模块的持久化实体（Entity）包下
 package me.eneisyou.sp_svc_resume_jpa.entity;
 
+// 引入 JPA 列映射注解
 import jakarta.persistence.Column;
+// 引入 JPA 实体标记注解
 import jakarta.persistence.Entity;
+// 引入 JPA 主键生成策略注解
 import jakarta.persistence.GeneratedValue;
+// 引入 JPA 主键生成策略枚举
 import jakarta.persistence.GenerationType;
+// 引入 JPA 主键字段标记注解
 import jakarta.persistence.Id;
+// 引入 JPA 物理表与 Schema 映射注解
 import jakarta.persistence.Table;
+// 引入 JPA 乐观锁版本号注解，让 Hibernate 自动在 UPDATE 语句附加版本比对与递增
 import jakarta.persistence.Version;
+// 引入 Lombok 相等性与哈希方法生成注解
 import lombok.EqualsAndHashCode;
+// 引入 Lombok getter 代码生成注解
 import lombok.Getter;
+// 引入 Lombok setter 代码生成注解
 import lombok.Setter;
+// 引入 Lombok toString 代码生成注解
 import lombok.ToString;
 
+// 引入 JDK UTC 时间戳类型 Instant，对应数据库 created_at 列
 import java.time.Instant;
 
-/// 【文件定位】精选项目作品 Spring Data JPA 实体类（sp_svc_resume_jpa/.../entity/ProjectEntity.java）
+/// 【文件定位】精选项目作品 Spring Data JPA 持久化实体类（`sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/entity/ProjectEntity.java`）
 ///
-/// - 所属层级：持久层数据库实体（映射物理表 `resume.t_project`）。
+/// - 所属层级：简历业务域模块（JPA 线，静态装入 `sp_app_flsp_jpa`） -> 数据库持久化实体层（映射物理表 `resume.t_project`）。
 /// - 【作用与原理】
-///   映射精选项目作品表的全部字段，并通过 [Version] 注解演示 JPA/Hibernate 原生自动乐观锁：
-///   每当受管实体被修改并刷盘时，Hibernate 会自动把更新语句改写成
-///   `UPDATE t_project SET ..., version = version + 1 WHERE id = ? AND version = ?`；
-///   如果并发期间另一笔请求已抢先改过这条记录，本次 `WHERE` 条件匹配行数为 0，Hibernate 会立即抛出
-///   `ObjectOptimisticLockingFailureException` 阻止后提交的数据静默覆盖先提交的成果。
+///   映射 `resume.t_project` 表的全部 15 个字段，并在 `version` 字段上标注 JPA [Version] 实现 Hibernate 自动乐观锁：
+///   每当受管实体被修改并刷盘（例如 `ProjectRepository#saveAndFlush`）时，Hibernate 会自动生成
+///   `UPDATE resume.t_project SET ..., version = version + 1 WHERE id = ? AND version = ?`；
+///   若并发期间已有另一笔事务改过该记录导致受影响行数为 `0`，Hibernate 会立即抛出 `ObjectOptimisticLockingFailureException`
+///   （并由 `sp_lib_config/.../GlobalExceptionHandler.java` 统一转换为 HTTP 409）阻止旧数据静默覆盖新数据。
 /// - 【对比学习】JPA `@Version` 自动乐观锁 vs MyBatis 手写 CAS 乐观锁：
-///   * 在本 JPA 模块中，只需给 `version` 字段贴上 `@Version`，SQL 条件拼装、版本号加 1 和影响行数检查全由 Hibernate 自动接管；
-///   * 在 `sp_svc_resume_mybatis` 模块中，同样的防并发覆盖需要开发者在 `ProjectMapper#updateWithOptimisticLock`
-///     里手动编写 `SET version = version + 1 WHERE id = #{id} AND version = #{expectedVersion}` 并检查返回值是否为 0。
+///   - 本模块：只需贴 `@Version`，SQL 条件、版本号自增与受影响行数检查由 Hibernate 自动接管；
+///   - 对照组 `sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/mapper/ProjectMapper.java`：
+///     由开发者在 `updateWithOptimisticLock` 中显式手写 `SET ..., version = version + 1 WHERE id = #{id} AND version = #{version}` 并判断返回行数是否为 0。
 /// - 【调用链路】
-///   表结构由 Liquibase `001-init-resume-schema.yaml` 创建，并由 `003-add-project-version-column.yaml` 增量追加 `version` 列 ->
-///   [me.eneisyou.sp_svc_resume_jpa.repository.ProjectRepository] 负责持久化读写 ->
-///   `ResumeJpaService` 转换为 `ResumeContracts.ProjectDto` 返回给上层。
+///   物理表由 `001-init-resume-schema.yaml` 创建并由 `003-add-project-version-column.yaml` 增量追加 `version` 列 ->
+///   [me.eneisyou.sp_svc_resume_jpa.repository.ProjectRepository] 读写本实体 ->
+///   `sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/service/ResumeJpaService.java`
+///   转换为对外只读 `ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/dto/ResumeContracts.java` 中的 `ProjectDto`。
 /// - 【避坑提醒】
-///   JPA 实体严禁使用 Lombok `@Data`！这里显式拆分 `@Getter`、`@Setter`、`@ToString`
-///   与 `@EqualsAndHashCode(onlyExplicitlyIncluded = true)`，并只在主键 `id` 上标记 `@EqualsAndHashCode.Include`，
-///   确保修改标题、摘要或乐观锁版本号递增后，对象在 `Set`/`Map` 中的哈希值依然稳定不变。
-// 【注解】@Getter（来自 Lombok）：编译期为所有字段生成 getter 方法，避开 `@Data` 的全字段判等和懒加载风险。
+///   JPA 实体严禁使用 `@Data`！本类拆分使用 `@Getter` + `@Setter` + `@ToString` + `@EqualsAndHashCode(onlyExplicitlyIncluded = true)`
+///   并仅勾选主键 `id`，确保修改标题、简介或 `@Version` 自动递增后对象哈希值保持稳定。
+// 【注解】@Getter（来自 Lombok）：自动生成全部 15 个字段的 getter（布尔字段为 `isHighlight()`）。
 @Getter
-// 【注解】@Setter（来自 Lombok）：编译期为所有字段生成 setter 方法，供 `ResumeJpaService` 写入入参并触发 Hibernate 脏检查。
+// 【注解】@Setter（来自 Lombok）：自动生成全部 15 个字段的 setter，供 `ResumeJpaService#applyProjectFields` 修改受管实体。
 @Setter
-// 【注解】@EqualsAndHashCode(onlyExplicitlyIncluded = true)（来自 Lombok）：限定仅比较显式勾选的主键 `id`，防止修改普通属性或版本号导致哈希漂移。
-// 【规则级别】《工程规范》 JPA 实体必须只按主键或稳定业务键判等，严禁使用 `@Data`。
+// 【注解】@EqualsAndHashCode(onlyExplicitlyIncluded = true)（来自 Lombok）：仅以主键 `id` 判断相等性与计算哈希值；等效于手工重写 `equals`/`hashCode`。
+// 【规则级别】《工程规范》 JPA 实体严禁对可变业务字段或版本号计算 `equals`/`hashCode`。
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
-// 【注解】@ToString（来自 Lombok）：编译期生成便于排查日志和测试断言的文本输出方法。
+// 【注解】@ToString（来自 Lombok）：自动生成可读的字段文本表示，方便测试断言与日志排查。
 @ToString
-// 【注解】@Entity（来自 Jakarta Persistence）：声明本类为 JPA 受管持久化实体，启动时由 Hibernate 校验与 `t_project` 表的结构一致性。
+// 【注解】@Entity（来自 Jakarta Persistence）：声明本类受 Hibernate 持久化上下文托管。
 @Entity
-// 【注解】@Table(name = "t_project", schema = "resume")（来自 Jakarta Persistence）：显式指定物理表名与所属 Schema，支撑模块化单体单连接池下的多 Schema 隔离。
+// 【注解】@Table(name = "t_project", schema = "resume")（来自 Jakarta Persistence）：显式映射到 `resume.t_project` 表，维持业务域 Schema 隔离。
 @Table(name = "t_project", schema = "resume")
 public class ProjectEntity {
 
@@ -54,80 +67,82 @@ public class ProjectEntity {
     // 【分区】数据库主键定义（同时作为实体唯一相等性基准）
     // =========================================================================
 
-    // 【注解】@Id（来自 Jakarta Persistence）：声明 `id` 为表 `t_project` 的唯一主键列，作为 Hibernate 一级缓存追踪实体的唯一标识。
+    // 【注解】@Id（来自 Jakarta Persistence）：声明 `id` 为表 `resume.t_project` 的主键列。
     @Id
-    // 【注解】@GeneratedValue(strategy = GenerationType.IDENTITY)（来自 Jakarta Persistence）：插入时由 PostgreSQL 或 H2 的自增列自动生成并回填主键。
+    // 【注解】@GeneratedValue(strategy = GenerationType.IDENTITY)（来自 Jakarta Persistence）：使用数据库自增主键策略，对齐建表脚本 `autoIncrement: true`。
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    // 【注解】@EqualsAndHashCode.Include（来自 Lombok）：仅将主键 `id` 纳入 `equals` 和 `hashCode` 计算。
+    // 【注解】@EqualsAndHashCode.Include（来自 Lombok）：仅将主键 `id` 纳入 `equals`/`hashCode`。
     @EqualsAndHashCode.Include
     private Long id;
 
     // =========================================================================
-    // 【分区】项目内容、技术栈与外链字段（与 Liquibase 001 建表定义一一对应）
+    // 【分区】项目内容、技术栈与外链字段（与 001-init-resume-schema.yaml 一一对应）
     // =========================================================================
 
-    // 【注解】@Column（来自 Jakarta Persistence）：将 URL 唯一路径标识 `slug` 映射到非空且带数据库级唯一约束的列（最长 80），与 Service 层的 `existsBySlug` 预检共同防重。
+    // 【注解】@Column（来自 Jakarta Persistence）：映射到非空且带数据库级唯一约束的 `slug` 列（VARCHAR(80)），与 Service 查重共同防重。
     @Column(nullable = false, unique = true, length = 80)
     private String slug;
 
-    // 【注解】@Column（来自 Jakarta Persistence）：将项目主标题映射到非空列 `title`，最大长度 120。
+    // 【注解】@Column（来自 Jakarta Persistence）：映射到非空列 `title`（VARCHAR(120)），记录项目主标题。
     @Column(nullable = false, length = 120)
     private String title;
 
-    // 【注解】@Column（来自 Jakarta Persistence）：将项目副标题映射到选填列 `subtitle`，最大长度 180。
+    // 【注解】@Column（来自 Jakarta Persistence）：映射到可空列 `subtitle`（VARCHAR(180)），记录项目副标题。
     @Column(length = 180)
     private String subtitle;
 
-    // 【注解】@Column（来自 Jakarta Persistence）：将项目所属分类映射到非空列 `category`，最大长度 60。
+    // 【注解】@Column（来自 Jakarta Persistence）：映射到非空列 `category`（VARCHAR(60)），记录项目分类。
     @Column(nullable = false, length = 60)
     private String category;
 
-    // 【注解】@Column（来自 Jakarta Persistence）：将列表卡片简介映射到非空列 `summary`，最大长度 400。
+    // 【注解】@Column（来自 Jakarta Persistence）：映射到非空列 `summary`（VARCHAR(400)），记录卡片简介。
     @Column(nullable = false, length = 400)
     private String summary;
 
-    // 【注解】@Column（来自 Jakarta Persistence）：将详情页长正文映射到 `TEXT` 列 `content`。
+    // 【注解】@Column（来自 Jakarta Persistence）：映射到 `TEXT` 长文本列 `content`，记录项目详情页正文。
     @Column(columnDefinition = "TEXT")
     private String content;
 
-    // 【注解】@Column（来自 Jakarta Persistence）：将封面图链接映射到列 `cover_url`，最大长度 255。
+    // 【注解】@Column（来自 Jakarta Persistence）：把 `coverUrl` 映射到可空列 `cover_url`（VARCHAR(255)）。
     @Column(name = "cover_url", length = 255)
     private String coverUrl;
 
-    // 【注解】@Column（来自 Jakarta Persistence）：将技术栈标签按逗号拼接存入 `tech_stack_csv` 列（最大长度 400），转为 DTO 时再拆回字符串数组。
+    // 【注解】@Column（来自 Jakarta Persistence）：把 `techStackCsv` 映射到可空列 `tech_stack_csv`（VARCHAR(400)），存英文逗号拼接的技术栈标签。
     @Column(name = "tech_stack_csv", length = 400)
     private String techStackCsv;
 
-    // 【注解】@Column（来自 Jakarta Persistence）：将源码仓库链接映射到列 `repo_url`，最大长度 255。
+    // 【注解】@Column（来自 Jakarta Persistence）：把 `repoUrl` 映射到可空列 `repo_url`（VARCHAR(255)）。
     @Column(name = "repo_url", length = 255)
     private String repoUrl;
 
-    // 【注解】@Column（来自 Jakarta Persistence）：将在线演示链接映射到列 `demo_url`，最大长度 255。
+    // 【注解】@Column（来自 Jakarta Persistence）：把 `demoUrl` 映射到可空列 `demo_url`（VARCHAR(255)）。
     @Column(name = "demo_url", length = 255)
     private String demoUrl;
 
-    // 【注解】@Column（来自 Jakarta Persistence）：将精选置顶标记映射到非空布尔列 `highlight`，供 `ProjectRepository#countByHighlightTrue` 统计精选项目数量。
+    // 【注解】@Column（来自 Jakarta Persistence）：映射到非空布尔列 `highlight`，供 `ProjectRepository#countByHighlightTrue` 统计精选作品数。
     @Column(nullable = false)
     private boolean highlight;
 
-    // 【注解】@Column（来自 Jakarta Persistence）：将排序权重映射到非空整数列 `display_order`，配合 Liquibase 001 创建的 `idx_project_display_order` 索引加速排序查询。
+    // 【注解】@Column（来自 Jakarta Persistence）：映射到非空整数列 `display_order`（建有索引 `idx_project_display_order`）。
     @Column(name = "display_order", nullable = false)
     private int displayOrder;
 
-    // 【注解】@Column（来自 Jakarta Persistence）：将创建时间映射到 `created_at` 时间戳列，默认记录对象创建时的 UTC 时刻。
+    // 【注解】@Column（来自 Jakarta Persistence）：映射到时间戳列 `created_at`，新建实例时默认填入当前 UTC 时刻。
     @Column(name = "created_at")
     private Instant createdAt = Instant.now();
 
     // =========================================================================
-    // 【分区】乐观锁并发控制字段（对齐 Liquibase 003 增量加列脚本）
+    // 【分区】乐观锁并发控制字段（对应 003-add-project-version-column.yaml 增量加列）
     // =========================================================================
 
-    // 【注解】@Version（来自 Jakarta Persistence）：声明 `version` 为乐观锁版本号列。
-    // 【作用与原理】每次更新本实体时，Hibernate 自动在 SQL 中加上 `WHERE version = 旧版本号` 并把列值加 1；
-    //   若期间已被其他事务修改导致影响行数为 0，立刻抛出乐观锁冲突异常并回滚，彻底防止并发写覆盖（Lost Update）。
-    // 【避坑提醒】不要在业务代码里手工 `setVersion(version + 1)`，版本号递增必须交给 Hibernate 自己管理，否则容易破坏乐观锁比对基准。
+    // 【注解】@Version（来自 Jakarta Persistence）：
+    //   1. 作用与效果：激活 Hibernate 乐观锁；每次更新本实体时自动生成 `SET ..., version = version + 1 WHERE id = ? AND version = ?`，
+    //      受影响行数为 0 时抛出 `ObjectOptimisticLockingFailureException` 回滚事务，防止并发写覆盖（Lost Update）。
+    //   2. 等效替代：纯 MyBatis 手写带 `AND version = #{version}` 条件的 CAS UPDATE SQL（见 `sp_svc_resume_mybatis/.../ProjectMapper.java`）；
+    //      或数据库悲观行锁 `@Lock(LockModeType.PESSIMISTIC_WRITE)`（`SELECT ... FOR UPDATE`，并发吞吐更低）。
+    // 【避坑提醒】不要在业务代码中手工 `setVersion(version + 1)`，递增由 Hibernate 自动托管。
     @Version
-    // 【注解】@Column（来自 Jakarta Persistence）：映射到 Liquibase 003 增量追加的非空列 `version`，新建记录默认从 `0L` 起步。
+    // 【注解】@Column（来自 Jakarta Persistence）：映射到非空列 `version`（BIGINT NOT NULL DEFAULT 0），新建记录从 `0L` 起步。
     @Column(nullable = false)
     private Long version = 0L;
 }

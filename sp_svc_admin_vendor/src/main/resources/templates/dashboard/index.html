@@ -1,37 +1,47 @@
 <!--/*
   ==============================================================================
-  【文件定位】管理后台控制台总览首页（templates/dashboard/index.html）
+  【文件定位】管理后台控制台总览首页（sp_svc_admin_vendor/src/main/resources/templates/dashboard/index.html）
   ------------------------------------------------------------------------------
   - 所属层级：前端 Thymeleaf 业务页面模板层（dashboard/）。
   - 【作用与原理】
-    继承全站母版 common/layout.html，顶部展示同进程简历模块（ResumeModuleApi）与访客模块（VisitorModuleApi）的实时健康状态徽章，
-    中部复用 4 次 dashboard/stat-card.html 展示核心统计数字，底部嵌入 dashboard/profile-form.html 个人档案编辑表单。
-  - 【调用链路】
-    浏览器请求 GET /admin -> AdminDashboardController#dashboard 通过 AdminGatewayService 进程内聚合数据放入 Model 并返回 "dashboard/index" ->
-    Thymeleaf 组合 common/layout、stat-card 与 profile-form 碎片生成完整 HTML 页面。
+    通过 layout:decorate="~{common/layout}" 继承全站公共母版：
+    1. 顶部展示同进程简历模块（ResumeModuleApi）与访客模块（VisitorModuleApi）的实时就绪/降级状态徽章；
+    2. 中部复用 4 次 dashboard/stat-card.html 展示核心汇总指标；
+    3. 底部嵌入 dashboard/profile-form.html 个人档案快捷编辑表单。
+  - 【多对多关联文件】
+    * 渲染控制器：sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/controller/AdminDashboardController.java#dashboard
+    * 继承母版：sp_svc_admin_vendor/src/main/resources/templates/common/layout.html
+    * 嵌入子碎片：dashboard/stat-card.html、dashboard/profile-form.html
+    * 自动化验收测试：AdminVendorSecurityTest.java#shouldAllowAdminAccessToDashboard
   ==============================================================================
 */-->
 <!DOCTYPE html>
+<!--/* layout:decorate="~{common/layout}" 声明本页面继承 common/layout.html，将下方 <title> 与 layout:fragment="content" 合入母版 */-->
 <html lang="zh-CN"
       xmlns:th="http://www.thymeleaf.org"
       xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
       layout:decorate="~{common/layout}">
 <head>
+    <!--/* 将被母版 layout:title-pattern 拼装为「控制台总览 · flsp Admin (Vendor)」 */-->
     <title>控制台总览</title>
 </head>
 <body>
+<!--/* 填充 common/layout.html 中的主内容插槽 */-->
 <div layout:fragment="content">
+    <!--/* 页面顶栏：左侧展示控制台主标题，右侧以绿色/橙色徽章展示同进程简历域与访客域的就绪状态 */-->
     <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
             <h1 class="text-2xl font-bold text-ink">模块化单体控制台总览</h1>
             <p class="mt-1 text-sm text-muted">同进程聚合简历模块（ResumeModuleApi）与访客模块（VisitorModuleApi）运行状态</p>
         </div>
         <div class="flex flex-wrap items-center gap-2">
+            <!--/* 根据 AdminDashboardController 写入的 resumeOnline 布尔值切换绿/橙样式与状态文案 */-->
             <span class="inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold"
                   th:classappend="${resumeOnline}
                       ? ' border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
                       : ' border-orange-brand/40 bg-orange-brand/15 text-orange-brand'"
                   th:text="${resumeOnline} ? '简历模块就绪' : '简历模块降级'">Resume</span>
+            <!--/* 根据 AdminDashboardController 写入的 visitorOnline 布尔值切换绿/橙样式与状态文案 */-->
             <span class="inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold"
                   th:classappend="${visitorOnline}
                       ? ' border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
@@ -40,15 +50,16 @@
         </div>
     </div>
 
-    <!--/* 复用 dashboard/stat-card 碎片渲染 4 张统计指标卡片 */-->
+    <!--/* 响应式 4 列指标卡网格（手机 1 列 / 平板 2 列 / 桌面 4 列），复用 dashboard/stat-card.html 碎片 */-->
     <div class="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div th:replace="~{dashboard/stat-card :: card('精选项目总数', ${projectCount}, 'cyan')}"></div>
         <div th:replace="~{dashboard/stat-card :: card('经历 / 技能条目', ${experienceCount} + ' / ' + ${skillCount}, 'cyan')}"></div>
+        <!--/* 待审核留言数使用橙色强调色提醒管理员优先处理 */-->
         <div th:replace="~{dashboard/stat-card :: card('待审核访客留言', ${pendingCount} + ' / ' + ${messageCount}, 'orange')}"></div>
         <div th:replace="~{dashboard/stat-card :: card('作品累计获赞', ${totalLikes}, 'cyan')}"></div>
     </div>
 
-    <!--/* 嵌入个人档案快捷编辑碎片 */-->
+    <!--/* 嵌入个人档案快捷编辑表单碎片（提交地址为 POST /admin/profile） */-->
     <section th:replace="~{dashboard/profile-form :: form}"></section>
 </div>
 </body>

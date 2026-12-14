@@ -1,14 +1,15 @@
 <!--/*
   ==============================================================================
-  【文件定位】作品集项目管理列表页（templates/projects/list.html）
+  【文件定位】作品集项目管理列表页（sp_svc_admin_vendor/src/main/resources/templates/projects/list.html）
   ------------------------------------------------------------------------------
   - 所属层级：前端 Thymeleaf 业务页面模板层（projects/）。
   - 【作用与原理】
-    继承全站母版 common/layout.html，展示从 sp_svc_resume 拉取的全部作品集项目表格，
-    并把每一行的具体内容和删除交互交给同目录下的行级碎片 templates/projects/project-row.html 渲染。
-  - 【调用链路】
-    浏览器请求 GET /admin/projects -> ResumeAdminController#listProjects 调用 AdminGatewayService#fetchProjects
-    把项目列表写入 Model("projects") 并返回 "projects/list" -> 循环调用 th:replace="~{projects/project-row :: row(${p})}" 渲染每一行。
+    继承全站公共母版 common/layout.html，展示经同进程 ResumeModuleApi（生产由 sp_svc_resume_mybatis 实现）读取的全部作品集项目表格，
+    并将每行展示与删除交互委托给同目录碎片 templates/projects/project-row.html。
+  - 【多对多关联文件】
+    * 渲染控制器：sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/controller/ResumeAdminController.java#listProjects
+    * 继承母版与行碎片：common/layout.html、projects/project-row.html
+    * 自动化验收测试：AdminVendorSecurityTest.java、AdminVendorPlaywrightIT.java
   ==============================================================================
 */-->
 <!DOCTYPE html>
@@ -20,7 +21,9 @@
     <title>作品集管理</title>
 </head>
 <body>
+<!--/* 填充 common/layout.html 的主内容区插槽 */-->
 <div layout:fragment="content">
+    <!--/* 页头操作栏：左侧标题与技术机制提示，右侧橙色按钮跳转至新建项目表单页 */-->
     <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
             <h1 class="text-2xl font-bold text-ink">作品集项目管理</h1>
@@ -28,6 +31,7 @@
                 通过同进程 ResumeModuleApi + Spring 7 @Retryable 读取项目，删除支持 Alpine 二次确认 + HTMX 局部移除
             </p>
         </div>
+        <!--/* 跳转至 ResumeAdminController#newProjectForm；data-testid 供 AdminVendorPlaywrightIT 点击 */-->
         <a th:href="@{/admin/projects/new}"
            data-testid="projects-new-link"
            class="inline-flex items-center rounded-lg bg-gradient-to-br from-orange-brand to-orange-600 px-4 py-2 text-sm font-semibold text-slate-950 transition hover:brightness-110">
@@ -35,11 +39,14 @@
         </a>
     </div>
 
+    <!--/* 列表主体卡片容器 */-->
     <div class="overflow-hidden rounded-2xl border border-line bg-surface p-5 shadow-xl">
+        <!--/* 空状态提示：当控制器返回的 projects 列表为空（含模块降级兜底空列表）时显示 */-->
         <div th:if="${#lists.isEmpty(projects)}" class="py-8 text-center text-sm text-muted">
             暂无项目数据，可点击右上角「新建项目」添加。
         </div>
 
+        <!--/* 非空列表表格：overflow-x-auto 允许窄屏设备横向滚动避免表格撑破页面 */-->
         <div th:if="${!#lists.isEmpty(projects)}" class="overflow-x-auto">
             <table data-testid="projects-table" class="w-full border-collapse text-left text-sm">
                 <thead>
@@ -53,7 +60,7 @@
                 </tr>
                 </thead>
                 <tbody class="divide-y divide-line">
-                <!--/* 把每一行的渲染交给同目录碎片 projects/project-row.html，保持列表主模板结构清晰 */-->
+                <!--/* 使用无冗余包装标签的 th:block 遍历 projects，逐条替换渲染同目录碎片 projects/project-row :: row(${p}) */-->
                 <th:block th:each="p : ${projects}">
                     <tr th:replace="~{projects/project-row :: row(${p})}"></tr>
                 </th:block>

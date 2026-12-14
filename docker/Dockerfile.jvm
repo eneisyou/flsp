@@ -1,37 +1,48 @@
 # ==============================================================================
 # 【文件定位】双模块化单体精简 JVM 25 分层容器镜像构建脚本（docker/Dockerfile.jvm）
 # ------------------------------------------------------------------------------
-# - 所属层级：仓库根目录 -> 备选手动容器构建方案（与 `bootBuildImage` 默认 JVM 25 模式互为对照）。
+# - 所属层级：仓库 docker/ 目录 -> 备选手动容器构建脚本（与 Gradle Buildpacks 默认方案互为对照）。
 # - 【作用与原理】
-#   采用两阶段构建 + Spring Boot 4.2 官方 `jarmode=tools` 分层解压技术，将指定静态单体入口
-#   （`sp_app_flsp_mybatis` 或 `sp_app_flsp_jpa`）打包为极简、高缓存命中率的 JVM 25 运行时镜像：
-#   1. 阶段 1（builder）：基于 Eclipse Temurin JDK 25，按 `APP_MODULE` 参数执行
-#      `./gradlew :${APP_MODULE}:bootJar` 并拆解出 4 层目录；
-#   2. 阶段 2（runtime）：基于精简 JRE 25 镜像，以非 root 用户运行并配置 `MaxRAMPercentage=75.0`。
-# - 【规则级别】《架构取舍》 容器镜像原则上仅由 `.github/workflows/sit.yaml` 构建并推送至 GHCR；
-#   本地日常预览请直接使用 `docker compose up -d` + `./gradlew :sp_app_flsp_mybatis:bootRun`。
-# - 【调用链路】手动按需构建示例：
-#   docker build -f docker/Dockerfile.jvm --build-arg APP_MODULE=sp_app_flsp_mybatis \
-#     -t ghcr.io/eneisyou/sp-app-flsp-mybatis:jvm .
-#   docker build -f docker/Dockerfile.jvm --build-arg APP_MODULE=sp_app_flsp_jpa \
-#     -t ghcr.io/eneisyou/sp-app-flsp-jpa:jvm .
+#   采用 Docker 两阶段构建（Multi-Stage Build）+ Spring Boot 4.2 官方 jarmode=tools 分层提取技术，
+#   把指定静态单体模块（sp_app_flsp_mybatis 或 sp_app_flsp_jpa）打包成体积精简、Docker 缓存复用率高的
+#   非 root 生产运行时镜像：
+#   1. 阶段 1（builder）：用完整 JDK 25 执行 ./gradlew :${APP_MODULE}:bootJar 并把可执行 JAR 拆成 4 层；
+#   2. 阶段 2（runtime）：只保留精简 JRE 25（不含 javac 编译器与源码），以非 root 用户 65532 运行应用。
+# - 【多对多关联文件】
+#   * 默认容器打包对照方案：gradle/build-logic/src/main/kotlin/me.eneisyou.sit-build.gradle.kts（bootBuildImage）
+#   * 可选原生编译对照脚本：docker/Dockerfile.native
+#   * 可选构建目标模块：
+#     - sp_app_flsp_mybatis/build.gradle.kts（GCP Cloud Run 镜像 sp-app-flsp-mybatis）
+#     - sp_app_flsp_jpa/build.gradle.kts（阿里云 FC 3.0 镜像 sp-app-flsp-jpa）
+#   * CI 镜像构建边界：线上候选镜像统一由 .github/workflows/sit.yaml 构建并推送到 GHCR，本地严禁直接推镜像。
+# - 【手动按需构建示例】
+#   docker build -f docker/Dockerfile.jvm --build-arg APP_MODULE=sp_app_flsp_mybatis -t sp-app-flsp-mybatis:jvm .
+#   docker build -f docker/Dockerfile.jvm --build-arg APP_MODULE=sp_app_flsp_jpa -t sp-app-flsp-jpa:jvm .
 # ==============================================================================
 
 # ------------------------------------------------------------------------------
-# 【分区】阶段 1（builder）：JDK 25 编译打包与 Spring Boot 分层提取
+# 【分区】阶段 1（builder）：使用完整 JDK 25 编译打包并拆解 Spring Boot 分层
 # ------------------------------------------------------------------------------
+# 作用：声明第一阶段基础镜像为 Eclipse Temurin JDK 25（基于 Ubuntu 24.04 Noble），并命名阶段别名为 builder。
+# 目的：本阶段包含完整 javac 与构建工具，仅用于编译；编译完毕后整个 builder 阶段不会进入最终运行时镜像。
 FROM eclipse-temurin:25-jdk-noble AS builder
 
-# 【作用与原理】指定静态总装启动模块：`sp_app_flsp_mybatis`（GCP Cloud Run）或 `sp_app_flsp_jpa`（阿里云 FC 3.0）
+# 作用：声明构建期可覆盖参数 APP_MODULE，默认值为 sp_app_flsp_mybatis（可通过 --build-arg APP_MODULE=sp_app_flsp_jpa 切换）。
+# 等效说明：ARG 只在 docker build 期间有效，不会残留在运行容器环境变量里（ENV 才会保留到运行时）。
 ARG APP_MODULE=sp_app_flsp_mybatis
 
+# 作用：在构建容器内创建并切换到工作目录 /workspace，后续 COPY 与 RUN 指令均相对此目录执行。
 WORKDIR /workspace
 
-# 【作用与原理】`COPY gradle ./gradle` 同时包含 `gradle/libs.versions.toml` 与 `gradle/build-logic/` 5 张功能卡
+# 作用：先复制变动频率最低的根目录构建脚本、Gradle Wrapper、版本目录、build-logic 插件与 SpotBugs 配置，
+# 以便充分利用 Docker 构建层缓存（只改业务 Java 代码时无需重新执行这些层的复制）。
 COPY gradlew settings.gradle.kts build.gradle.kts gradle.properties lombok.config ./
+# 复制 gradle/ 整个目录，同时包含 gradle/wrapper/、gradle/libs.versions.toml 与 gradle/build-logic/ 的 5 个约定插件
 COPY gradle ./gradle
+# 复制 SpotBugs 规则配置目录 config/spotbugs/exclude.xml
 COPY config ./config
 
+# 作用：依次复制全部 12 个后端子模块源码（settings.gradle.kts 的 include 要求 12 个子目录均存在）。
 COPY ja_lib_common ./ja_lib_common
 COPY sp_lib_config ./sp_lib_config
 COPY sp_svc_resume_jpa ./sp_svc_resume_jpa
@@ -45,31 +56,54 @@ COPY sp_svc_admin_vanilla ./sp_svc_admin_vanilla
 COPY sp_app_flsp_mybatis ./sp_app_flsp_mybatis
 COPY sp_app_flsp_jpa ./sp_app_flsp_jpa
 
+# 作用：在单条 RUN 层内完成 4 步操作：
+#   1. chmod +x ./gradlew：确保启动脚本具备可执行权限；
+#   2. ./gradlew :${APP_MODULE}:bootJar -x test --no-daemon：仅打包目标单体的可执行 Fat JAR（跳过已在 CI/PUT 跑过的单测，关闭守护进程节省内存）；
+#   3. 挑出可执行 JAR（排除不带依赖的 -plain.jar）并复制到固定路径 /workspace/app.jar；
+#   4. 调用 Spring Boot 4 官方 -Djarmode=tools extract --layers 将 Fat JAR 拆成 4 个独立目录（第三方依赖、加载器、快照依赖、业务代码）。
 RUN chmod +x ./gradlew \
     && ./gradlew :${APP_MODULE}:bootJar -x test --no-daemon \
     && cp $(ls ${APP_MODULE}/build/libs/${APP_MODULE}-*.jar | grep -v -- '-plain.jar$' | head -n 1) /workspace/app.jar \
     && java -Djarmode=tools -jar /workspace/app.jar extract --layers --destination /workspace/extracted
 
 # ------------------------------------------------------------------------------
-# 【分区】阶段 2（runtime）：精简 JRE 25 无状态生产运行时（非 root + 容器堆自适应）
+# 【分区】阶段 2（runtime）：精简 JRE 25 无状态生产运行时镜像
 # ------------------------------------------------------------------------------
+# 作用：开启第二阶段，换用不含编译器（javac）的精简 JRE 25 镜像，大幅缩小镜像体积并减少潜在攻击面。
 FROM eclipse-temurin:25-jre-noble
 
+# 作用：设置运行容器内的应用根目录为 /app。
 WORKDIR /app
 
+# 作用：创建非 root 系统用户组与用户 appuser（固定 UID/GID = 65532，与 Google Distroless nonroot 标准对齐）。
+# 参数说明：--no-create-home 不建多余家目录；--shell /usr/sbin/nologin 禁止交互式登录容器 Shell，满足云原生最小权限安全要求。
 RUN groupadd --gid 65532 appuser \
     && useradd --uid 65532 --gid 65532 --no-create-home --shell /usr/sbin/nologin appuser
 
+# 作用：按“变动频率从最低到最高”的顺序分 4 层拷贝拆解后的目录，同时将文件属主设为 65532:65532。
+# 目的：日常只改业务代码重新打包时，前 3 层（第三方依赖等上百 MB）直接 100% 命中镜像缓存，只上传几百 KB 的第 4 层 application/。
+# 第 1 层：体积最大、变动最少的稳定第三方依赖 JAR（Spring Boot、PostgreSQL 驱动、MyBatis/JPA 等）
 COPY --from=builder --chown=65532:65532 /workspace/extracted/dependencies/ ./
+# 第 2 层：Spring Boot 启动类加载器（org.springframework.boot.loader.*）
 COPY --from=builder --chown=65532:65532 /workspace/extracted/spring-boot-loader/ ./
+# 第 3 层：带 -SNAPSHOT 后缀的快照依赖（包含本仓编译出的 ja_lib_common、sp_lib_config 与 4 个业务域库 JAR）
 COPY --from=builder --chown=65532:65532 /workspace/extracted/snapshot-dependencies/ ./
+# 第 4 层：最常变动的启动入口自身类与配置文件（application.yaml、db.changelog-master.yaml）
 COPY --from=builder --chown=65532:65532 /workspace/extracted/application/ ./
 
+# 作用：切换后续运行进程的身份为非 root 的 65532:65532（用数字 UID 便于 Kubernetes / Cloud Run 静态校验 runAsNonRoot）。
 USER 65532:65532
 
+# 作用：设置默认监听端口环境变量 PORT=8080（被 sp_app_flsp_*/src/main/resources/application.yaml 的 server.port: ${PORT:8080} 读取；
+#   部署到 GCP Cloud Run 或阿里云 FC 3.0 时云平台可自动覆盖此变量）。
 ENV PORT=8080
+# 作用：配置 JVM 自动按容器 cgroup 内存上限的 75% 计算最大堆内存（剩余 25% 留给元空间、虚拟线程栈与直接内存），
+#   防止在 Cloud Run / FC 3.0 的 1Gi 容器内触发 Linux OOM Killer 强杀（与 infra/gcp/services.tf、infra/aliyun/services.tf 一致）。
 ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75.0"
+# 作用：声明镜像预期监听的容器端口为 8080（仅作为元数据文档与工具提示，实际网络暴露仍由 docker run -p 或云平台控制）。
 EXPOSE 8080
 
-# 【规则级别】《框架强制》 exec 数组形式确保 java 作为 PID 1 直接接收云平台 SIGTERM 优雅停机信号
+# 作用：指定容器启动入口命令，直接运行解压出的启动器入口 /app/app.jar。
+# 【规则级别】《框架强制》 必须采用 JSON exec 数组形式（["java", ...]）而不是 Shell 字符串形式（java ...），
+#   这样 java 进程才是容器内的 PID 1，云平台扩缩容下发 SIGTERM 时才能直接送达 Spring Boot 触发 20 秒优雅停机（server.shutdown=graceful）。
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]

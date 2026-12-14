@@ -1,86 +1,90 @@
 // ==============================================================================
-// 【文件定位】Gradle 9 多模块工程初始化入口（settings.gradle.kts）
+// 【文件定位】Gradle 9 多模块工程初始化配置文件（settings.gradle.kts）
 // ------------------------------------------------------------------------------
-// - 所属层级：仓库根目录 -> 后端构建初始化阶段（在 Gradle 解析任何 build.gradle.kts 之前率先执行）。
+// - 所属层级：仓库根目录 -> Gradle 构建立项初始化阶段（在解析任何 build.gradle.kts 之前率先执行）。
 // - 【作用与原理】
-//   负责决定整个后端多模块工程的 4 件核心事情：
-//   1. 声明根工程逻辑名称；
-//   2. 挂载本地约定插件工程 `gradle/build-logic`（Gradle 9 官方主推 Composite Build，提供 5 张 `me.eneisyou.*` 功能卡）
-//      并配置外部 Gradle 插件下载源（`pluginManagement`）；
-//   3. 统一管控全部 12 个后端子模块的第三方与私有依赖（`dependencyResolutionManagement`）从哪些仓库拉取；
-//   4. 登记平铺在根目录下的全部 12 个后端子模块（2 个公共库 + 8 个业务域库 + 2 个静态模块化单体入口）。
-// - 【调用链路】
-//   * 自动关联 `gradle/libs.versions.toml`（全后端唯一版本号清单）与 `gradle.properties`（Gradle 9 引擎调优）；
-//   * 通过 `includeBuild("gradle/build-logic")` 把 5 张功能卡提供给根目录与 12 个后端子模块显式领取；
-//   * 与前端根目录 `pubspec.yaml`（Dart Pub Workspaces）职责完全对应，共同组成“根目录不放业务代码 + 多模块平铺”的双栈 Monorepo。
+//   本文件在 Gradle 启动后最先运行，专门决定整个后端工程的 4 项基础边界：
+//   1. 指定根工程的固定名称（rootProject.name = "flsp"）；
+//   2. 通过 pluginManagement 挂载本地约定插件工程 gradle/build-logic，并配置外部 Gradle 插件下载仓库；
+//   3. 通过 dependencyResolutionManagement 集中管控全部 12 个后端子模块的第三方依赖下载仓库，禁止子模块私自添加仓库；
+//   4. 通过 include(...) 注册平铺在仓库根目录下的全部 12 个后端子模块（2 个公共库 + 8 个业务域库 + 2 个静态单体启动入口）。
+// - 【多对多关联文件】
+//   * 自动配套读取：
+//     - gradle.properties（Gradle 引擎内存、并行与缓存参数，在读取本文件前先由 Gradle 启动器加载）
+//     - gradle/libs.versions.toml（全后端统一版本目录，Gradle 按固定路径自动发现，无需在本文件手动声明）
+//   * 向下挂载的本地插件工程：
+//     - gradle/build-logic/settings.gradle.kts 与 gradle/build-logic/build.gradle.kts
+//     - gradle/build-logic/src/main/kotlin/me.eneisyou.{put-tool,put-lint,sit-test,sit-build,uat-tool}.gradle.kts
+//   * 向下驱动的根构建脚本与 12 个子模块构建脚本：
+//     - build.gradle.kts（根工程）以及下方 include(...) 列出的 12 个目录内的 build.gradle.kts
+//   * 与另外两条技术栈根配置的对称关系：
+//     - 前端工作区入口：pubspec.yaml（管理 5 个 Dart/Flutter 包）
+//     - Python 工作区入口：pyproject.toml（管理 3 个 uv Python 子项目）
+//     三份根文件共同构成「根目录不放业务源码、20 个子模块平铺在根目录」的三栈 Monorepo 结构。
 // ==============================================================================
 
-// 【作用与原理】定义整个多模块工程的逻辑名称（全仓唯一保留仓库名 `"flsp"` 的配置文件）。
-//   业务 Java 包名（`me.eneisyou.<module>`）、Gradle 约定插件前缀（`me.eneisyou.*`）及容器镜像名均与仓库名解耦，
-//   在长期坚持 Monorepo 多模块开发的同时，也确保通用模块需要对外单独发布或跨项目复用时完全不用改名。
-// 【规则级别】《工程规范》 如果不显式写明，Gradle 默认拿文件夹名当工程名；CI 临时目录名变动时会破坏构建缓存。
+// 作用：显式指定整个 Gradle 工程的逻辑名称为 "flsp"。
+// 目的与原因：如果不写这行，Gradle 默认把当前所在文件夹的名字当作工程名；在 GitHub Actions 或不同开发者的电脑上，
+// 如果克隆目录不叫 flsp，工程名变化会导致 Gradle 本地/远程构建缓存键失效。
+// 注意：全仓只有本文件保留仓库名 "flsp"；Java 包名（me.eneisyou.*）、插件 ID（me.eneisyou.*）和容器镜像名均不绑定仓库名。
+// 【规则级别】《工程规范》
 rootProject.name = "flsp"
 
 // ==============================================================================
-// 【分区】阶段一：本地约定插件工程与外部 Gradle 插件仓库配置（pluginManagement）
+// 【分区】一、本地约定插件工程与外部 Gradle 插件仓库配置（pluginManagement）
 // ------------------------------------------------------------------------------
 // 【作用与原理】
-//   1. `includeBuild("gradle/build-logic")` 收纳 5 张独立功能卡（`me.eneisyou.put-tool`、`put-lint`、
-//      `sit-test`、`sit-build`、`uat-tool`），改动某张卡只失效真正领取它的模块缓存，不污染仓库根目录；
-//   2. 配置外部官方插件源，并保留注释态 GitHub Packages 私有插件仓库参考模板。
-// 【规则级别】《框架强制》 `pluginManagement` 必须写在 `settings.gradle.kts` 顶部（仅次于 `rootProject.name`）。
+//   pluginManagement 块专门告诉 Gradle：当任意 build.gradle.kts 的 plugins { id("...") } 声明插件时，
+//   应该去哪里查找和编译这些插件代码。
+// 【规则级别】《框架强制》 pluginManagement 块必须写在 settings.gradle.kts 文件顶部（只允许排在 rootProject.name 之后），
+//   否则 Gradle Kotlin DSL 编译直接报错。
 //
-// 【对比学习】自研私有 Gradle 插件（`sp_plg_xxx` / `ja_plg_xxx`）如何接入 GitHub Packages (Maven)？
-// 1. 哪些模块适合单独发布到 GitHub Packages (Maven) 供跨项目复用？
-//    - Java / Spring 共享类库（`ja_lib_common`、`sp_lib_config`）和自定义 Gradle 插件（`gradle/build-logic` 或 `sp_plg_xxx`）
-//      本质都是标准的 Maven JAR + POM 文件，即使项目本身长期采用 Monorepo，也可按需单独发布到 GitHub Packages 供外部项目引用。
-//    - 注意：Dart / Flutter 包（`da_pkg_common`、`fl_pkg_widget`）不能发到 GitHub Packages，
-//      因为 GitHub Packages 尚未支持 Dart Pub 协议；外部项目若需复用私有 Dart 包，通常采用「Git URL + 固定 Git Tag（可配合 path 指定子目录）」，
-//      详见 `fl_pkg_widget/pubspec.yaml` 与三套前端应用的 `pubspec.yaml` 注释说明。
-// 2. 为什么接入多个外部 GitHub Packages 仓库时需要分别写 `maven { ... }` 块？
-//    - GitHub Packages (Maven) 的仓库地址按 GitHub 仓库隔离：`https://maven.pkg.github.com/<OWNER>/<REPOSITORY>`。
-//    - 当本仓库需要引入外部已发布的私有插件或组件库时，每个来源仓库都需要单独声明一个 `maven {}` 块，并配上 `content { includeGroup(...) }` 精确分流，
-//      避免 Gradle 跑去 GitHub Packages 盲查 Spring 或 Apache 公共库（既拖慢速度又容易报 401）。
-// 3. 【避坑提醒】即使是 Public 公开仓库，从 GitHub Packages 下载也必须带 Token！
-//    - 这是 GitHub Packages 平台强制规则（不支持匿名拉取）。
-//    - 本地开发：把账号和令牌写进 `~/.gradle/gradle.properties`（千万不要提交到 Git！）：
-//        gpr.user=eneisyou
-//        gpr.key=ghp_你的PersonalAccessToken（至少勾选 read:packages；如需发布再勾选 write:packages）
-//    - GitHub Actions：无需手动填个人令牌，直接读取系统自动提供的 `GITHUB_ACTOR` 与 `GITHUB_TOKEN`。
+// 【对比学习】如果需要把通用插件或公共 Java 库单独发布到 GitHub Packages (Maven) 供外部项目复用：
+//   1. Java / Spring 公共类库（ja_lib_common、sp_lib_config）和自定义 Gradle 插件（gradle/build-logic）
+//      打包产物本质都是标准 Maven JAR + POM 文件，即使本仓库长期采用 Monorepo，也可按需单独发布到 GitHub Packages；
+//   2. Dart / Flutter 包（da_pkg_common、fl_pkg_widget）不能发布到 GitHub Packages，因为 GitHub Packages 尚未支持 Dart Pub 协议；
+//      如需对外分发私有 Dart 包，使用「Git URL + 固定 Git Tag（可配合 path 指定子目录）」，参考 fl_pkg_widget/pubspec.yaml；
+//   3. GitHub Packages 按仓库隔离地址（https://maven.pkg.github.com/<OWNER>/<REPOSITORY>），因此每接入一个外部仓库
+//      都需要单独写一个 maven {} 块，并加 content { includeGroup(...) } 限定只查询本组织坐标，避免把公共插件请求误发过去报 401；
+//   4. 即使目标是公开仓库，从 GitHub Packages 拉取也必须提供认证 Token（本地放 ~/.gradle/gradle.properties 的 gpr.user/gpr.key，
+//      不要提交到 Git；GitHub Actions 直接读取环境变量 GITHUB_ACTOR 与 GITHUB_TOKEN）。
 // ==============================================================================
 pluginManagement {
-    // 挂载 Gradle 9 官方主推的本地约定插件工程（收纳在 gradle/ 下，不占用仓库根目录）
+    // 作用：把本地子工程 gradle/build-logic 作为 Gradle 9 复合构建（Composite Build）纳入插件解析链。
+    // 效果：根目录 build.gradle.kts 和 12 个后端子模块的 build.gradle.kts 可以直接在 plugins {} 里写
+    //   id("me.eneisyou.put-tool")、id("me.eneisyou.put-lint")、id("me.eneisyou.sit-test")、
+    //   id("me.eneisyou.sit-build")、id("me.eneisyou.uat-tool")，且修改某张插件只令使用它的模块失效缓存。
+    // 指向文件：gradle/build-logic/settings.gradle.kts、gradle/build-logic/build.gradle.kts
     includeBuild("gradle/build-logic")
 
+    // 作用：声明查找外部 Gradle 插件（如 Spring Boot、Spotless、SpotBugs、GraalVM 插件）的远程仓库列表，按先后顺序尝试。
     repositories {
-        gradlePluginPortal() // 官方 Gradle 插件门户（托管绝大多数官方和社区插件）
-        mavenCentral()       // 补充拉取发布在 Maven Central 的企业插件
+        // 作用：启用 Gradle 官方插件门户（https://plugins.gradle.org），大多数社区与官方 Gradle 插件托管于此。
+        // 读取方：gradle/build-logic/build.gradle.kts 解析 gradle/libs.versions.toml 中 [plugins] 定义的插件 JAR 时会访问此仓库。
+        gradlePluginPortal()
+        // 作用：补充启用 Maven Central 中央仓库，兜底拉取只发布在 Maven Central 的企业插件及其传递依赖。
+        mavenCentral()
 
         // ----------------------------------------------------------------------
-        // 【分区】注释态参考模板：外部私有 Spring 约定插件仓 sp_plg_xxx（需要接入已发布插件时取消注释）
-        // 操作步骤：
-        //   1. 将下方 URL 末尾替换为目标 GitHub Packages 插件仓库名（例如 eneisyou/sp_plg_conventions）；
-        //   2. 在 ~/.gradle/gradle.properties 配好 gpr.user 和 gpr.key；
-        //   3. 取消注释后即可在 build.gradle.kts 的 plugins {} 里写 `id("me.eneisyou.sp-conventions") version "0.1.0"`。
+        // 【分区】注释态参考模板：外部私有 Spring 约定插件仓 sp_plg_xxx（需要接入外部已发布插件时取消注释）
+        // 使用方式：替换 URL 末尾仓库名 -> 在 ~/.gradle/gradle.properties 配好 gpr.user/gpr.key -> 取消注释即可引用。
         // ----------------------------------------------------------------------
         /*
         maven {
             name = "GitHubPackagesPluginSp"
             url = uri("https://maven.pkg.github.com/eneisyou/sp_plg_xxx")
             credentials {
-                // 优先读取本地 ~/.gradle/gradle.properties，在 CI 环境中自动读取环境变量
                 username = providers.gradleProperty("gpr.user").orNull ?: System.getenv("GITHUB_ACTOR")
                 password = providers.gradleProperty("gpr.key").orNull ?: System.getenv("GITHUB_TOKEN")
             }
             content {
-                // 只针对 me.eneisyou 组织下的私有插件访问该仓库，避免向公共插件发多余认证请求
                 includeGroup("me.eneisyou")
             }
         }
         */
 
         // ----------------------------------------------------------------------
-        // 【分区】注释态参考模板：外部私有纯 Java 代码规范插件仓 ja_plg_xxx（需要接入已发布插件时取消注释）
+        // 【分区】注释态参考模板：外部私有纯 Java 规范插件仓 ja_plg_xxx（需要接入外部已发布插件时取消注释）
         // ----------------------------------------------------------------------
         /*
         maven {
@@ -99,38 +103,42 @@ pluginManagement {
 }
 
 // ==============================================================================
-// 【分区】阶段二：全部 12 个子模块的依赖下载源统一管控（dependencyResolutionManagement）
+// 【分区】二、全部 12 个后端子模块的依赖下载仓库统一管控（dependencyResolutionManagement）
 // ------------------------------------------------------------------------------
-// 【作用与原理】在这里统一声明所有后端子模块允许使用的 Maven 仓库；
-//   `FAIL_ON_PROJECT_REPOS` 强制禁止任意子模块在自己的 `build.gradle.kts` 里私自加 `repositories {}`，
-//   保证依赖来源清晰可控、符合企业供应链安全要求。
-// 【规则级别】《工程规范》 多模块仓库一律在根目录集中声明依赖源。
+// 【作用与原理】
+//   集中定义全部 12 个后端子模块（及 gradle/libs.versions.toml 中的全部第三方依赖）允许从哪些仓库下载 JAR 包。
+//   与 pluginManagement 的区别：
+//   - pluginManagement 管的是“构建插件本身”从哪下；
+//   - dependencyResolutionManagement 管的是“业务代码与测试代码用到的依赖库”从哪下。
 //
-// 【对比学习】Monorepo 内部源码直连 vs 从 GitHub Packages 引入已发布私有库的标准写法对照：
-// - 本仓库长期坚持 Monorepo + 双模块化单体多模块协同开发：
-//   `ja_lib_common` 和 `sp_lib_config` 直接作为平铺子模块通过下方 `include(...)` 纳入构建，
-//   8 个业务模块（`sp_svc_*`）和 2 个静态总装入口（`sp_app_flsp_mybatis` / `sp_app_flsp_jpa`）用
-//   `implementation(project(":ja_lib_common"))` 源码直连，改一行 DTO 立刻生效，无需反复发版；
-//   因此下方两个 GitHub Packages 仓库块默认保持注释参考态。
-// - 当需要将 `ja_lib_common` / `sp_lib_config` 单独发布到 GitHub Packages 供外部项目复用，或在本仓库接入外部私有库时：
-//   1. 启用 `build.gradle.kts` 中的 `maven-publish` 发布对应公共库 JAR 到 GitHub Packages
-//      （注意：GitHub Packages 里的正式版如 `0.1.0` 发布后不可覆盖，开发期可用 `0.1.0-SNAPSHOT` 允许覆盖）；
-//   2. 在消费方项目的 `settings.gradle.kts` 中配置下方对应 `maven { ... }` 块并精准限定 `includeModule(...)`；
-//   3. 消费方依赖写法为 `implementation("me.eneisyou:ja_lib_common:0.1.0")`；
-//   4. 切记：最终由 2 个总装入口各自打包为 1 个容器镜像推到 GHCR / 双云，业务域模块不作为外部 Maven 库发布。
+// 【对比学习】Monorepo 源码直连 vs 从 GitHub Packages 引入已发布私有库：
+//   - 当前仓库采用 Monorepo + 双静态模块化单体：ja_lib_common 与 sp_lib_config 通过下方 include(...) 纳入同一工程，
+//     下游模块使用 implementation(project(":ja_lib_common")) 直接编译源码，修改 DTO 或契约接口立即生效；
+//   - 若未来需要把 ja_lib_common / sp_lib_config 发布到 GitHub Packages 供外部项目复用，先取消 build.gradle.kts 中
+//     maven-publish 模板注释发布制品，再在消费方工程取消下方 maven {} 注释并改为 implementation("me.eneisyou:ja_lib_common:0.1.0")。
 // ==============================================================================
 dependencyResolutionManagement {
+    // 作用：设置仓库模式为 FAIL_ON_PROJECT_REPOS，强制禁止任意子模块在自己的 build.gradle.kts 中单独写 repositories {}。
+    // 目的：避免不同子模块各自偷偷引入不受控的第三方仓库，确保依赖来源统一审计、减少重复网络查询。
+    // 【规则级别】《工程规范》
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+
+    // 作用：配置全部 12 个后端子模块共享的依赖下载源列表，按声明顺序查找。
     repositories {
-        mavenLocal()   // 允许本地调试 `./gradlew publishToMavenLocal` 写入 ~/.m2 的测试包
-        mavenCentral() // 生产稳定版主仓库（Spring Boot 4.2、Spring AI 2.0.3、MyBatis 4.0.1、Resilience4j 2.4 均在此）
+        // 作用：优先查找本机 ~/.m2/repository 本地 Maven 仓库，方便调试执行 ./gradlew publishToMavenLocal 后产出的本地测试包。
+        mavenLocal()
+        // 作用：主依赖仓库 Maven Central，提供 Spring Boot 4.2、Spring AI 2.0.3、MyBatis 4.0.1、Resilience4j 2.4、PostgreSQL 驱动等正式版依赖。
+        mavenCentral()
+        // 作用：补充配置 Spring 官方里程碑仓库，用于在需要验证 Spring 生态前瞻里程碑版本时解析依赖。
         maven {
+            // 仓库逻辑名称，用于 Gradle 构建日志和依赖解析报告中标识来源。
             name = "SpringMilestones"
-            url = uri("https://repo.spring.io/milestone") // 兼容 Spring 生态前瞻里程碑版本仓库
+            // 仓库 HTTPS 根地址，通过 uri(...) 转为 java.net.URI 对象。
+            url = uri("https://repo.spring.io/milestone")
         }
 
         // ----------------------------------------------------------------------
-        // 【分区】注释态参考模板：通过 GitHub Packages 引入已发布的 `ja_lib_common` 私有库
+        // 【分区】注释态参考模板：从 GitHub Packages 引入外部已发布的 ja_lib_common 制品
         // ----------------------------------------------------------------------
         /*
         maven {
@@ -141,14 +149,13 @@ dependencyResolutionManagement {
                 password = providers.gradleProperty("gpr.key").orNull ?: System.getenv("GITHUB_TOKEN")
             }
             content {
-                // 只从该仓库拉取 `me.eneisyou:ja_lib_common`，避免对其他库发起无效请求
                 includeModule("me.eneisyou", "ja_lib_common")
             }
         }
         */
 
         // ----------------------------------------------------------------------
-        // 【分区】注释态参考模板：通过 GitHub Packages 引入已发布的 `sp_lib_config` 私有库
+        // 【分区】注释态参考模板：从 GitHub Packages 引入外部已发布的 sp_lib_config 制品
         // ----------------------------------------------------------------------
         /*
         maven {
@@ -159,7 +166,6 @@ dependencyResolutionManagement {
                 password = providers.gradleProperty("gpr.key").orNull ?: System.getenv("GITHUB_TOKEN")
             }
             content {
-                // 只从该仓库拉取 `me.eneisyou:sp_lib_config`
                 includeModule("me.eneisyou", "sp_lib_config")
             }
         }
@@ -168,26 +174,40 @@ dependencyResolutionManagement {
 }
 
 // ==============================================================================
-// 【分区】阶段三：注册平铺在根目录下的全部 12 个后端子模块（include）
+// 【分区】三、注册仓库根目录平铺的全部 12 个后端子模块（include）
 // ------------------------------------------------------------------------------
-// 【作用与原理】命名按「技术栈前缀 + 角色前缀 + 业务与路线名」统一规范：
-//   - `ja_lib_*` / `sp_lib_*`（2 个）：纯 Java 与 Spring 公共基础设施库（含跨模块契约接口与可选单体安全链）；
-//   - `sp_svc_*`（8 个）：按 4 个业务域 × 2 条技术对照路线拆分的独立业务库（各自可独立跑 UT/ITa，不单独打镜像）；
-//   - `sp_app_flsp_mybatis` & `sp_app_flsp_jpa`（2 个）：双静态模块化单体总装入口，分别静态装配 MyBatis 主线与 JPA 对照线，
-//     在 `sit.yaml` 中并行打包并验证 2 个无状态容器镜像，在 `uat.yaml` 中分别零重编部署至 GCP Cloud Run 与阿里云 FC 3.0。
-// 【规则级别】《框架强制》 只有写进 `include(...)` 的目录才会被 Gradle 识别为子工程。
+// 【作用与原理】
+//   Gradle 只会编译和测试显式写进 include(...) 里的子目录。
+//   全部 12 个模块按「技术栈前缀 + 角色前缀 + 业务与技术路线」命名：
+//   - ja_lib_* / sp_lib_*（2 个）：公共契约与 Spring 自动装配底座；
+//   - sp_svc_*（8 个）：4 个业务域 × 2 条对照路线，全部是 java-library 库，各自独立跑 UT/ITa，不单独产出镜像；
+//   - sp_app_flsp_mybatis / sp_app_flsp_jpa（2 个）：双静态模块化单体可执行入口，由 .github/workflows/sit.yaml 构建并验证镜像，
+//     由 .github/workflows/uat.yaml 分别部署到 GCP Cloud Run 与阿里云 FC 3.0。
+// 【规则级别】《框架强制》 目录名必须与仓库根目录下的实际文件夹名完全一致。
 // ==============================================================================
 include(
-    "ja_lib_common",          // 纯 Java 25 公共数据模型、跨模块契约接口（ResumeModuleApi / VisitorModuleApi）与异常库
-    "sp_lib_config",          // Spring Boot 4 多 @AutoConfiguration 自动配置公共库（统一异常、CORS、审计切面、双云事件、可选单体安全链）
-    "sp_svc_resume_jpa",      // 简历与作品集业务库 · 纯 Spring Data JPA 路线（@Version 乐观锁 + JPQL 聚合 + Spring Cache）
-    "sp_svc_resume_mybatis",  // 简历与作品集业务库 · 纯 MyBatis 4.0.1 主线（手写 CAS SQL 乐观锁 + 动态 SQL + Spring Cache）
-    "sp_svc_visitor_jpa",     // 访客互动业务库 · 纯 JPA 路线（原子更新 + REQUIRES_NEW + AFTER_COMMIT + CloudEvents HTTP Push）
-    "sp_svc_visitor_mybatis", // 访客互动业务库 · 纯 MyBatis 4.0.1 主线（原子点赞 SQL + REQUIRES_NEW + CloudEvents HTTP Push）
-    "sp_svc_twin_r4j",        // AI 数字分身业务库 · Resilience4j 四件套对照路线（StringRedisTemplate + Spring AI 2.0）
-    "sp_svc_twin_vt",         // AI 数字分身业务库 · Java 25 虚拟线程 + Spring 7 主线（ScopedValue + @Retryable/@ConcurrencyLimit + R4j 熔断）
-    "sp_svc_admin_vendor",    // 个人管理后台业务库 · Tailwind v4 + 本地静态 HTMX/Alpine 主线（Spring Security 7 + CSRF）
-    "sp_svc_admin_vanilla",   // 个人管理后台业务库 · 纯原生模块化 CSS + 原生 ES JS 对照路线（Spring Security 7 + CSRF）
-    "sp_app_flsp_mybatis",    // 静态模块化单体总装入口（MyBatis + MyBatis + VT + Vendor，部署 GCP Cloud Run）
-    "sp_app_flsp_jpa"         // 静态模块化单体总装入口（JPA + JPA + R4j + Vanilla，部署阿里云 FC 3.0）
+    // 纯 Java 25 公共契约库（零 Spring 依赖）：见 ja_lib_common/build.gradle.kts
+    "ja_lib_common",
+    // Spring Boot 4.2 自动装配公共基座：见 sp_lib_config/build.gradle.kts
+    "sp_lib_config",
+    // 简历域实现库（纯 Spring Data JPA 路线，装入 sp_app_flsp_jpa）：见 sp_svc_resume_jpa/build.gradle.kts
+    "sp_svc_resume_jpa",
+    // 简历域实现库（纯 MyBatis 4.0.1 路线，装入 sp_app_flsp_mybatis）：见 sp_svc_resume_mybatis/build.gradle.kts
+    "sp_svc_resume_mybatis",
+    // 访客互动域实现库（纯 Spring Data JPA 路线，装入 sp_app_flsp_jpa）：见 sp_svc_visitor_jpa/build.gradle.kts
+    "sp_svc_visitor_jpa",
+    // 访客互动域实现库（纯 MyBatis 4.0.1 路线，装入 sp_app_flsp_mybatis）：见 sp_svc_visitor_mybatis/build.gradle.kts
+    "sp_svc_visitor_mybatis",
+    // AI 数字分身域实现库（Resilience4j 四件套路线，装入 sp_app_flsp_jpa）：见 sp_svc_twin_r4j/build.gradle.kts
+    "sp_svc_twin_r4j",
+    // AI 数字分身域实现库（Java 25 虚拟线程 + Spring 7 原生容错路线，装入 sp_app_flsp_mybatis）：见 sp_svc_twin_vt/build.gradle.kts
+    "sp_svc_twin_vt",
+    // 管理台 SSR 域实现库（Tailwind v4 + 本地 HTMX/Alpine 路线，装入 sp_app_flsp_mybatis）：见 sp_svc_admin_vendor/build.gradle.kts
+    "sp_svc_admin_vendor",
+    // 管理台 SSR 域实现库（纯原生 CSS/ES JS 路线，装入 sp_app_flsp_jpa）：见 sp_svc_admin_vanilla/build.gradle.kts
+    "sp_svc_admin_vanilla",
+    // MyBatis 路线静态模块化单体启动入口（部署 GCP Cloud Run）：见 sp_app_flsp_mybatis/build.gradle.kts
+    "sp_app_flsp_mybatis",
+    // JPA 路线静态模块化单体启动入口（部署阿里云 FC 3.0）：见 sp_app_flsp_jpa/build.gradle.kts
+    "sp_app_flsp_jpa"
 )

@@ -1,54 +1,69 @@
+// 声明本接口所属包路径，位于纯 MyBatis 访客业务模块的数据访问（Mapper）包下
 package me.eneisyou.sp_svc_visitor_mybatis.mapper;
 
+// 引入访客独立审计流水实体类（同模块 entity/VisitorAuditLogEntity.java）
 import me.eneisyou.sp_svc_visitor_mybatis.entity.VisitorAuditLogEntity;
+// 引入 MyBatis 插入 SQL 注解
 import org.apache.ibatis.annotations.Insert;
+// 引入 MyBatis 接口标记注解，通知 mybatis-spring-boot-starter 生成动态代理 Bean
 import org.apache.ibatis.annotations.Mapper;
+// 引入 MyBatis 语句执行选项注解（开启自增主键回填）
 import org.apache.ibatis.annotations.Options;
+// 引入 MyBatis 形参命名注解，绑定参数与 SQL 中的 #{...} 预编译占位符
 import org.apache.ibatis.annotations.Param;
+// 引入 MyBatis 查询 SQL 注解
 import org.apache.ibatis.annotations.Select;
 
+// 引入 JDK List 集合，承载审计流水检索结果
 import java.util.List;
 
-/// 【文件定位】访客独立事务审计流水纯 MyBatis 4.0.1 数据访问映射器（sp_svc_visitor_mybatis/.../mapper/VisitorAuditLogMapper.java）
+/// 【文件定位】访客独立子事务审计流水纯 MyBatis 4.0.1 数据访问接口
+///            （`sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/mapper/VisitorAuditLogMapper.java`）
 ///
-/// - 所属层级：访客互动域模块（纯 MyBatis 默认主线） -> 持久层 SQL 映射接口（对应物理表 `visitor.t_visitor_audit_log`）。
+/// - 所属层级：访客互动域模块（MyBatis 线，静态装入 `sp_app_flsp_mybatis`） -> 数据访问（Mapper）层（操作表 `visitor.t_visitor_audit_log`）。
 /// - 【作用与原理】
-///   专门服务于独立组件 `VisitorAuditManager` 的 `Propagation.REQUIRES_NEW` 子事务，
-///   将访客提交受理（`ACCEPTED`）与 429 限流拦截（`REJECTED_RATE_LIMIT`）记录直接写入审计表，
-///   并提供按追踪编号、客户端来源与结果状态查询审计轨迹的能力。
+///   专门服务于 `sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/manager/VisitorAuditManager.java`
+///   的 `Propagation.REQUIRES_NEW` 独立子事务，负责写入脱敏审计记录并支持按 `trace_id`、`client_key` 与 `outcome` 检索统计。
 /// - 【依赖来源】
-///   本接口标注 `@Mapper`，在启动时由 `MybatisAutoConfiguration` 自动生成动态代理 Bean 并注册到 Spring 容器，
-///   由 `VisitorAuditManager` 通过构造器注入调用；执行时会自动使用当前活跃 JDBC 事务（即 `REQUIRES_NEW` 新借来的独立连接）。
-/// - 【调用链路】
-///   `VisitorService#submitMessage` -> `VisitorAuditManager#recordAudit`（`REQUIRES_NEW` 新事务）
-///   -> [#insert(VisitorAuditLogEntity)] 立即写入并提交；测试或运维排查时调用 [#findByTraceIdOrderByCreatedAtDescIdDesc(String)] 查回证据。
+///   启动时由 `mybatis-spring-boot-starter` 扫描 `@Mapper` 生成 JDK 动态代理 Bean 并注入 `VisitorAuditManager`（以及集成测试
+///   `VisitorMybatisSystemIntegrationTest.java`）；SQL 执行自动挂载到当前活跃的 JDBC 事务连接（即 `REQUIRES_NEW` 新借连接）。
 /// - 【避坑提醒】
-///   所有查询条件与写入值都使用 `#{...}` 预编译占位符，能够安全处理来自外部 HTTP 请求头 `X-Trace-Id` 和
-///   `X-Forwarded-For` 的任意字符串，严禁改用字符串直拼的 `${...}`。
-// 【注解】@Mapper（MyBatis）：让 MyBatis Spring Boot 4 自动为本审计映射接口生成代理实现 Bean，供 VisitorAuditManager 注入使用。
+///   所有参数（尤其是来自外部 HTTP 请求头 `X-Trace-Id` 与 `X-Forwarded-For` 的字符串）一律使用 `#{...}` 预编译占位符，
+///   严禁使用字符串直拼 `${...}` 防止 SQL 注入。
+// 【注解】@Mapper（来自 MyBatis）：由 MyBatis 自动生成动态代理 Bean 并注册进 Spring 容器；等效替代为配置类上的 `@MapperScan`。
 @Mapper
 public interface VisitorAuditLogMapper {
 
     // =========================================================================
-    // 【分区】一、独立子事务审计写入
+    // 【分区】一、独立子事务审计写入（自增主键回填）
     // =========================================================================
 
-    /// 【作用与原理】向 `t_visitor_audit_log` 插入一条脱敏审计流水，并将数据库生成的自增主键回填到 `entity.id`。
-    // 【注解】@Insert（MyBatis）：插入审计表各字段，严禁写入访客联系方式等敏感信息。
+    /// 【作用与原理】向 `visitor.t_visitor_audit_log` 插入一条脱敏审计流水，并把数据库生成的自增主键自动回填到 `entity.id`。
+    ///
+    /// @param entity 待写入的可变审计流水实体（定义于同模块 `entity/VisitorAuditLogEntity.java`，由 `VisitorAuditManager#recordAudit` 构造传入）
+    /// @return 数据库受影响的行数（正常插入成功返回 `1`）
+    // 【注解】@Insert（来自 MyBatis）：执行全字段预编译插入 SQL；等效替代为 XML `<insert id="insert">`。
     @Insert("""
             INSERT INTO visitor.t_visitor_audit_log (action, outcome, client_key, trace_id, detail, created_at)
             VALUES (#{action}, #{outcome}, #{clientKey}, #{traceId}, #{detail}, #{createdAt})
             """)
-    // 【注解】@Options（MyBatis）：开启数据库自增主键回填（useGeneratedKeys = true），让返回的实体立刻携带真实数据库主键 id。
+    // 【注解】@Options（来自 MyBatis）：开启 JDBC 自增键回填（`useGeneratedKeys = true`），插入后自动调用 `entity.setId(...)` 写回主键；
+    //   等效替代为 XML `<insert>` 标签上的同名属性。
     @Options(useGeneratedKeys = true, keyProperty = "id", keyColumn = "id")
-    int insert(VisitorAuditLogEntity entity);
+    int insert(
+            // 待写入 `visitor.t_visitor_audit_log` 的可变审计实体对象，类定义见 `sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/entity/VisitorAuditLogEntity.java`
+            VisitorAuditLogEntity entity
+    );
 
     // =========================================================================
-    // 【分区】二、按追踪编号、客户端与结果状态查询审计流水
+    // 【分区】二、按追踪编号、客户端来源与结果状态检索审计流水
     // =========================================================================
 
-    /// 【作用与原理】按全链路追踪编号倒序查询审计流水，命中 Liquibase 003 脚本创建的联合索引 `idx_visitor_audit_log_trace_created`。
-    // 【注解】@Select（MyBatis）：按 trace_id 检索某次请求留下的全部独立审计记录，测试中用于核验 429 回滚后记录仍真实存在。
+    /// 【作用与原理】按全链路追踪编号倒序查询已提交的审计流水，命中 `003-add-visitor-audit-log.yaml` 创建的联合索引 `idx_visitor_audit_log_trace_created`。
+    ///
+    /// @param traceId 待检索的全链路追踪编号（对应列 `visitor.t_visitor_audit_log.trace_id`，由 `VisitorAuditManager#findByTraceId` 传入）
+    /// @return 按 `created_at DESC, id DESC` 排列的 [VisitorAuditLogEntity] 列表
+    // 【注解】@Select（来自 MyBatis）：执行按 `trace_id` 过滤的预编译查询 SQL；等效替代为 XML `<select id="findByTraceIdOrderByCreatedAtDescIdDesc">`。
     @Select("""
             SELECT id, action, outcome, client_key, trace_id, detail, created_at
             FROM visitor.t_visitor_audit_log
@@ -56,12 +71,16 @@ public interface VisitorAuditLogMapper {
             ORDER BY created_at DESC, id DESC
             """)
     List<VisitorAuditLogEntity> findByTraceIdOrderByCreatedAtDescIdDesc(
-            // 【注解】@Param("traceId")（MyBatis）：将追踪编号参数显式命名为 traceId，经预编译占位符传入，杜绝请求头注入风险。
+            // 全链路追踪编号（对应列 `visitor.t_visitor_audit_log.trace_id`，类型为 JDK String，源自请求头 `X-Trace-Id` 或测试自定义追踪号）
+            // 【注解】@Param("traceId")（来自 MyBatis）：显式绑定为 `"traceId"` 供 `#{traceId}` 预编译占位符安全传参。
             @Param("traceId") String traceId
     );
 
-    /// 【作用与原理】按客户端来源标识倒序查询该访客名下的全部审计流水，方便统计高频刷接口行为。
-    // 【注解】@Select（MyBatis）：按 client_key 过滤并按创建时间与主键倒序返回审计轨迹。
+    /// 【作用与原理】按客户端来源标识倒序查询该访客名下全部审计流水，方便排查高频刷接口行为或由真库集成测试核验拦截条数。
+    ///
+    /// @param clientKey 请求来源客户端标识（对应列 `visitor.t_visitor_audit_log.client_key`，由 `VisitorAuditManager#findByClientKey` 或集成测试传入）
+    /// @return 按 `created_at DESC, id DESC` 排列的 [VisitorAuditLogEntity] 列表
+    // 【注解】@Select（来自 MyBatis）：执行按 `client_key` 过滤的预编译查询 SQL；等效替代为 XML `<select>`。
     @Select("""
             SELECT id, action, outcome, client_key, trace_id, detail, created_at
             FROM visitor.t_visitor_audit_log
@@ -69,15 +88,20 @@ public interface VisitorAuditLogMapper {
             ORDER BY created_at DESC, id DESC
             """)
     List<VisitorAuditLogEntity> findByClientKeyOrderByCreatedAtDescIdDesc(
-            // 【注解】@Param("clientKey")（MyBatis）：将客户端来源标识命名为 clientKey，安全传入 #{clientKey} 预编译占位符。
+            // 请求来源客户端标识（对应列 `visitor.t_visitor_audit_log.client_key`，类型为 JDK String）
+            // 【注解】@Param("clientKey")（来自 MyBatis）：显式绑定为 `"clientKey"` 供 `#{clientKey}` 预编译占位符解析。
             @Param("clientKey") String clientKey
     );
 
-    /// 【作用与原理】按结果状态统计审计流水总数（例如统计全表有多少次 `REJECTED_RATE_LIMIT` 限流拦截）。
-    // 【注解】@Select（MyBatis）：执行按 outcome 条件过滤的 COUNT(*) 聚合查询，直接返回长整型 long。
+    /// 【作用与原理】按结果状态统计审计流水总条数（例如统计全表 `REJECTED_RATE_LIMIT` 限流拦截次数）。
+    ///
+    /// @param outcome 处理结果状态字符串（对应列 `visitor.t_visitor_audit_log.outcome`，如 `"ACCEPTED"` 或 `"REJECTED_RATE_LIMIT"`）
+    /// @return 命中该结果状态的审计记录总数
+    // 【注解】@Select（来自 MyBatis）：执行 `COUNT(*)` 聚合查询直接返回基本类型 `long`；等效替代为 XML `<select id="countByOutcome">`。
     @Select("SELECT COUNT(*) FROM visitor.t_visitor_audit_log WHERE outcome = #{outcome}")
     long countByOutcome(
-            // 【注解】@Param("outcome")（MyBatis）：将结果状态参数命名为 outcome，对应 WHERE outcome = #{outcome}。
+            // 审计处理结果状态（对应列 `visitor.t_visitor_audit_log.outcome`，类型为 JDK String）
+            // 【注解】@Param("outcome")（来自 MyBatis）：显式绑定为 `"outcome"` 供 `#{outcome}` 解析。
             @Param("outcome") String outcome
     );
 }

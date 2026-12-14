@@ -1,51 +1,64 @@
 package me.eneisyou.ja_lib_common.annotation;
 
+// 导入 @Documented 元注解：控制生成的 Javadoc 文档是否展示该注解
 import java.lang.annotation.Documented;
+// 导入 ElementType 枚举：限定自定义注解可以贴在哪些语法位置（方法、类、字段等）
 import java.lang.annotation.ElementType;
+// 导入 @Retention 元注解：控制自定义注解保留到源码期、字节码期还是运行期
 import java.lang.annotation.Retention;
+// 导入 RetentionPolicy 枚举：提供 SOURCE / CLASS / RUNTIME 三种保留期限
 import java.lang.annotation.RetentionPolicy;
+// 导入 @Target 元注解：配合 ElementType 约束注解合法使用位置
 import java.lang.annotation.Target;
 
-/// 【文件定位】自定义操作审计注解声明（ja_lib_common/.../annotation/AuditLog.java）
+/// 【文件定位】自定义业务操作审计注解（ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/annotation/AuditLog.java）
 ///
-/// - 所属层级：后端纯 Java 公共库（不含任何 Spring 依赖）。
+/// - 所属层级：后端纯 Java 公共契约库 -> 横切关注点标记注解（零 Spring 依赖）。
 /// - 【作用与原理】
-///   这个注解用来贴在需要记录操作日志和执行耗时的业务方法上方。贴上它之后，业务代码里就不需要手动写
-///   "开始计时 → 执行业务 → 打印成功或失败日志" 这套重复模板代码，日志记录工作全部交给 Spring AOP 切面在方法外围自动完成。
-/// - 【规则级别】《架构取舍》 把“注解定义”放在纯 Java 库 `ja_lib_common`，把真正干活的“Spring 切面实现”
-///   放在 `sp_lib_config`，这样业务代码只需要依赖轻量注解，不被具体的日志框架或 Spring 切面实现绑死。
-/// - 【调用链路】
-///   - 标注方：各业务模块的 Service 方法（如 `ResumeMyBatisService`、`VisitorService`、`TwinChatService`）；
-///   - 拦截执行方：`sp_lib_config/.../aspect/AuditAspect#logExecution` 通过 `@Around("@annotation(auditLog)")` 拦截并记录耗时；
-///   - 自动注册链：`sp_lib_config/.../autoconfigure/AuditAopAutoConfiguration` 负责创建 `AuditAspect` 实例，
-///     并通过 `AutoConfiguration.imports` 自动装配进双单体入口（`sp_app_flsp_mybatis` / `sp_app_flsp_jpa`）及全部 `sp_svc_*` 测试上下文。
-// 【注解】@Target(ElementType.METHOD)（Java 标准元注解）：限制 `@AuditLog` 只能贴在方法上，不能贴在类、字段或构造器上。
-// 【作用与原理】审计日志记录的是“单次具体业务动作的执行结果与耗时”；如果允许贴在类上，连同简单的辅助方法都会被一并拦截，既浪费性能又制造大量无关日志。
-// 【规则级别】《工程规范》 自定义注解必须显式写明 `@Target` 缩小使用范围，避免团队成员贴错位置。
+///   把本注解贴在核心业务方法上方后，无需在业务方法内手写重复的“记录开始时间 -> 执行业务 -> 打印耗时与结果”日志代码，
+///   Spring AOP 会在运行期于方法外部自动织入统一的耗时统计与成功/失败审计日志。
+///   将“注解声明”放在纯 Java 库 `ja_lib_common`，将“切面实现”放在 `sp_lib_config`，使业务方法只依赖轻量标记，
+///   与具体日志框架和切面实现解耦。
+/// - 【多对多关联文件】
+///   - 标注使用方（多个业务域 Service）：
+///     - sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/service/ResumeMybatisService.java
+///     - sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/service/ResumeJpaService.java
+///     - sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/service/VisitorService.java
+///     - sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/service/VisitorService.java
+///     - sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/service/TwinChatService.java
+///     - sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/service/TwinChatService.java
+///   - 运行期拦截执行方：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/aspect/AuditAspect.java 中的 logExecution()
+///   - 自动装配注册方：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/AuditAopAutoConfiguration.java
+// 【注解】@Target(ElementType.METHOD)（JDK 标准元注解）：
+//   - 效果：限定 @AuditLog 只能标注在方法上；如果误贴在类、字段或参数上，javac 直接报编译错误。
+//   - 等效写法：不写 @Target 时默认允许贴在几乎所有声明位置，显式写 @Target({ElementType.METHOD}) 与单值写法完全等效。
+//   - 为什么限定为 METHOD：审计记录的是单次具体业务动作的耗时与结果，如果允许贴在类上会连带拦截私有/简单辅助方法并增加无关日志。
+// 【规则级别】《工程规范》
 @Target(ElementType.METHOD)
-// 【注解】@Retention(RetentionPolicy.RUNTIME)（Java 标准元注解）：指定这个注解的信息必须保留到程序实际运行阶段（JVM 运行期）。
-// 【作用与原理】Java 注解有三种保留期限：SOURCE（编译完就丢弃，如 `@Override`）、CLASS（写进字节码但运行期读不到）、
-//   RUNTIME（程序运行时可以通过反射读取）。因为 Spring AOP 是在程序运行时检查方法上有没有 `@AuditLog` 并读取 `module` 和 `action` 的，
-//   所以这里必须选 `RUNTIME`。
-// 【规则级别】《框架强制》 供 Spring AOP、Jackson 或参数校验框架在运行期读取的注解，一律必须声明为 `RetentionPolicy.RUNTIME`。
-// 【避坑提醒】如果不小心漏写了 `@Retention`（Java 默认是 `CLASS`），代码能正常编译通过，但运行时 `AuditAspect` 根本拦截不到任何方法，日志会悄无声息地消失！
+// 【注解】@Retention(RetentionPolicy.RUNTIME)（JDK 标准元注解）：
+//   - 效果：把 @AuditLog 及其 module/action 属性值一直保留到 JVM 运行期，使 Spring AOP 可以通过反射读取注解内容。
+//   - 对比与无等效替代：Java 有三种保留期：SOURCE（编译后丢弃，如 @Override）、CLASS（默认值，写入字节码但运行期反射读不到）、RUNTIME（运行期可读）；
+//     这里不能省略也不能换用另外两种，否则代码虽然能编译通过，但运行期 AuditAspect 完全拦截不到任何方法。
+// 【规则级别】《框架强制》
 @Retention(RetentionPolicy.RUNTIME)
-// 【注解】@Documented（Java 标准元注解）：告诉 javadoc 文档生成工具，在生成接口文档时把方法上贴的 `@AuditLog` 也一并展示出来。
-// 【规则级别】《工程规范》 对外公开的公共库注解建议加上此元注解，方便其他开发者通过文档一眼看出哪些方法带审计记录。
+// 【注解】@Documented（JDK 标准元注解）：
+//   - 效果：告诉 javadoc 工具，凡是被 @AuditLog 标注的公开方法，在生成的 HTML 文档签名上方一并显示该注解信息。
+//   - 无等效标准注解；属于公共库 API 文档可读性最佳实践。
+// 【规则级别】《工程规范》
 @Documented
+// 语法说明：public @interface 定义一个注解类型，编译后本质上是一个隐式继承 java.lang.annotation.Annotation 的特殊接口。
 public @interface AuditLog {
 
     // =========================================================================
-    // 【分区】审计注解的必填属性
+    // 【分区】审计注解的必填属性定义（无 default 默认值，强制调用处显式填写）
     // =========================================================================
 
-    /// 【作用与原理】标记当前业务方法属于哪个业务模块（例如 `"resume"`、`"visitor"`、`"twin"`、`"admin"`）。
-    /// 这里刻意不设置 `default` 默认值，强迫开发者每次贴注解时都明确填好模块名，方便后期按模块检索日志。
-    /// 【规则级别】《工程规范》 必填属性，不能为空缺。
+    /// 【作用与原理】声明当前业务方法所属的业务模块标识（例如 `"resume-mybatis"`、`"visitor-jpa"`、`"twin-vt"`）。
+    /// 不提供 `default` 值，确保每次标注时必须明确写出模块名，便于线上日志按模块过滤检索。
+    /// 【读取位置】sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/aspect/AuditAspect.java 中的 logExecution()（auditLog.module()）。
     String module();
 
-    /// 【作用与原理】用通俗的中文短语描述这次业务动作（例如 `"新增项目作品"`、`"提交访客留言"`）。
-    /// 【调用链路】在方法执行前后，`sp_lib_config/.../aspect/AuditAspect#logExecution` 会通过反射读取这个值，
-    /// 并打印到结构化日志的 `action=...` 字段里。
+    /// 【作用与原理】用简明中文短语说明本次业务动作内容（例如 `"加载完整简历聚合数据"`、`"提交访客留言"`）。
+    /// 【读取位置】sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/aspect/AuditAspect.java 中的 logExecution()（auditLog.action()）。
     String action();
 }

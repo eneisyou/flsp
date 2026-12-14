@@ -1,59 +1,67 @@
+// 声明本测试类所属包，与测试引导类 VisitorJpaTestApplication 处于同一根包下以便 @SpringBootTest 自动发现
 package me.eneisyou.sp_svc_visitor_jpa;
 
+// 引入 JUnit 5 中文可读用例名注解
 import org.junit.jupiter.api.DisplayName;
+// 引入 JUnit 5 测试方法标记注解
 import org.junit.jupiter.api.Test;
+// 引入 Spring 依赖注入注解
 import org.springframework.beans.factory.annotation.Autowired;
+// 引入 Spring Boot 完整应用上下文测试启动注解
 import org.springframework.boot.test.context.SpringBootTest;
+// 引入 Spring Boot 4 WebMVC 测试自动配置注解（负责注册 MockMvc）
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+// 引入 HTTP 媒体类型常量类
 import org.springframework.http.MediaType;
+// 引入 Spring Test Profile 激活注解
 import org.springframework.test.context.ActiveProfiles;
+// 引入 Spring MVC 进程内模拟 HTTP 客户端
 import org.springframework.test.web.servlet.MockMvc;
 
+// 静态引入 MockMvc HTTP DELETE / GET / PATCH / POST 请求构造器
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+// 静态引入 JSONPath 响应体断言匹配器与 HTTP 状态码断言匹配器
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-/// 【文件定位】`sp_svc_visitor_jpa` Web 接口层 MockMvc 集成测试（sp_svc_visitor_jpa/.../VisitorControllerTest.java）
+/// 【文件定位】纯 JPA 访客模块 Web 接口层 MockMvc 自动化测试（`sp_svc_visitor_jpa/src/test/java/me/eneisyou/sp_svc_visitor_jpa/VisitorControllerTest.java`）
 ///
-/// - 所属层级：访客互动域模块（纯 JPA 对照组） -> Web 接入层自动化集成测试。
+/// - 所属层级：后端访客互动域模块（JPA 线） -> PUT 阶段离线 Web 接口集成测试（零 Docker 容器，连接随机 H2 内存库）。
 /// - 【作用与原理】
-///   在不占用真实网络端口的情况下，通过 [MockMvc] 将模拟 HTTP 请求送入完整的 Spring MVC 处理链，
-///   端到端验证 URL 路由、蛇形 JSON 字段反序列化与输出、`X-Trace-Id` 原样传递、`@Valid` 参数校验拦截（400）、
-///   `GlobalExceptionHandler` 不存在资源错误包装（404），以及点赞浏览接口的完整返回格式。
-/// - 【依赖来源】
-///   [MockMvc] 由类顶部的 `@AutoConfigureMockMvc`（Spring Boot 4 位于 `org.springframework.boot.webmvc.test.autoconfigure` 包下）
-///   自动装配进测试 Spring 容器，再由 `@Autowired` 注入本测试类。
+///   通过内存 [MockMvc] 端到端走完完整 Spring MVC + JPA 请求链路：路由匹配 -> Jackson 3 蛇形反序列化 -> `@Valid` 参数校验 ->
+///   `sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/controller/VisitorController.java`（含 `ScopedValue` 作用域） ->
+///   `sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/service/VisitorService.java` ->
+///   3 个 JPA Repository + H2 内存库 -> `sp_lib_config/.../web/GlobalExceptionHandler.java` 统一错误包装与蛇形 JSON 响应。
 /// - 【对比学习】
-///   本测试类中的全部请求路径、状态码和 JSON 字段断言与 `sp_svc_visitor_mybatis` 的控制器测试保持完全一致，
-///   用自动化测试保证纯 JPA 版与纯 MyBatis 版对外 HTTP 接口行为零差异。
-// 【注解】@SpringBootTest（来自 Spring Boot Test）：启动完整的 `sp_svc_visitor_jpa` 应用上下文，串联控制器、业务层、
-//   JPA 仓储、公共库 `GlobalExceptionHandler` 以及 H2 内存测试库。
+///   全部请求路径、状态码与 JSONPath 断言与对照组 `sp_svc_visitor_mybatis/src/test/java/me/eneisyou/sp_svc_visitor_mybatis/VisitorControllerTest.java` 100% 一致。
+// 【注解】@SpringBootTest（来自 Spring Boot Test）：启动完整纯 JPA 应用上下文，串联 Controller、Service、Repository、Liquibase 与 GlobalExceptionHandler。
 @SpringBootTest
-// 【注解】@AutoConfigureMockMvc（来自 Spring Boot 4 WebMvc Test）：向测试容器自动注册 `MockMvc` Bean，
-//   支持模拟 GET/POST/PATCH/DELETE 请求并逐项断言 HTTP 状态码与 JSONPath 字段。
+// 【注解】@AutoConfigureMockMvc（来自 Spring Boot 4 WebMVC Test）：向测试容器自动注册 `MockMvc` Bean，在内存中直接模拟 HTTP 请求；
+//   等效替代为手工注入 `WebApplicationContext` 后通过 `MockMvcBuilders` 构造。
 @AutoConfigureMockMvc
-// 【注解】@ActiveProfiles("test")（来自 Spring Test）：激活 `src/test/resources/application-test.yaml`，
-//   将数据源切换为随机隔离的 H2 内存库并保持 MESSAGING_PROVIDER=local 本地事件模式。
+// 【注解】@ActiveProfiles("test")（来自 Spring Test）：启用 `sp_svc_visitor_jpa/src/test/resources/application-test.yaml`，
+//   使用随机隔离 H2 内存库并将每分钟限流压低为 3 次；等效替代为 `@SpringBootTest(properties = "spring.profiles.active=test")`。
 @ActiveProfiles("test")
 class VisitorControllerTest {
 
-    // 【注解】@Autowired（来自 Spring Framework）：从测试容器按类型注入由 `@AutoConfigureMockMvc` 自动创建的 `MockMvc` 实例。
-    // 【规则级别】《工程规范》 生产代码坚持构造器注入，而 JUnit 5 测试类允许使用字段注入以简化测试代码结构。
+    // 【注解】@Autowired（来自 Spring Framework）：按类型注入由 `@AutoConfigureMockMvc` 自动创建的 `MockMvc` 客户端。
+    // 【规则级别】《工程规范》 生产代码坚持构造器注入，JUnit 5 测试类允许使用字段注入。
     @Autowired
     private MockMvc mockMvc;
 
     // =========================================================================
-    // 【分区】一、留言墙与管理后台审核接口测试（公开列表、创建审核删除全流程、400 与 404 校验）
+    // 【分区】一、访客留言查询、提交（含 X-Trace-Id）、审核、删除与异常拦截验证
     // =========================================================================
 
-    // 【注解】@Test（来自 JUnit 5）：标记本方法为独立自动化测试用例。
+    // 【注解】@Test（来自 JUnit 5）：验证公开留言列表返回 HTTP 200 及蛇形 JSON 种子记录。
     @Test
-    // 【注解】@DisplayName（来自 JUnit 5）：在测试报告中显示清晰的中文测试场景说明。
+    // 【注解】@DisplayName（来自 JUnit 5）：在测试报告中说明本用例验证 `GET /api/v1/visitor/messages`。
     @DisplayName("GET /api/v1/visitor/messages 应返回已审核公开留言的蛇形 JSON 列表")
     void shouldReturnApprovedMessages() throws Exception {
+        // 发起 GET 公开留言查询，断言仅返回 `approved=true` 的种子记录（Alex Chen）
         mockMvc.perform(get("/api/v1/visitor/messages"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
@@ -62,11 +70,12 @@ class VisitorControllerTest {
                 .andExpect(jsonPath("$.data[0].approved").value(true));
     }
 
-    // 【注解】@Test（来自 JUnit 5）：端到端验证 POST 创建留言（携带 X-Trace-Id）-> PATCH 审核通过 -> DELETE 删除留言的完整流程。
+    // 【注解】@Test（来自 JUnit 5）：验证 POST 提交留言（带 `X-Trace-Id`）、PATCH 审核通过与 DELETE 删除闭环。
     @Test
-    // 【注解】@DisplayName（来自 JUnit 5）：在测试报告中说明本用例检验留言创建、审核与删除全流程及追踪编号回传。
+    // 【注解】@DisplayName（来自 JUnit 5）：说明本用例检验留言三大写接口及 `trace_id` 原样透传。
     @DisplayName("接口全流程：POST 提交（传递 X-Trace-Id）-> PATCH 审核通过 -> DELETE 删除留言")
     void shouldSubmitApproveAndDeleteViaHttpApi() throws Exception {
+        // 1. 构造蛇形字段 JSON 请求体，验证 `CreateVisitorMessageRequest` 的 `@JsonAlias` 兼容蛇形键名
         String payload = """
                 {
                   "visitor_name": "Haruto Sato",
@@ -78,6 +87,7 @@ class VisitorControllerTest {
                 }
                 """;
 
+        // 发起 POST 提交并断言 `trace_id` 与请求头一致、初始状态为 `approved=false`（先审后发）
         String responseBody = mockMvc.perform(post("/api/v1/visitor/messages")
                         .header("X-Trace-Id", "mvc-jpa-trace-001")
                         .header("X-Forwarded-For", "198.51.100.10")
@@ -93,23 +103,27 @@ class VisitorControllerTest {
                 .getResponse()
                 .getContentAsString();
 
+        // 提取刚落库记录的自增主键 ID
         String idStr = responseBody.replaceAll(".*\"id\"\\s*:\\s*(\\d+).*", "$1");
 
+        // 2. 发起 PATCH 审核通过，断言返回的 `approved` 字段变为 `true`
         mockMvc.perform(patch("/api/v1/visitor/messages/" + idStr + "/approve"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.data.approved").value(true));
 
+        // 3. 发起 DELETE 删除刚才创建的测试留言，还原测试环境
         mockMvc.perform(delete("/api/v1/visitor/messages/" + idStr))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200));
     }
 
-    // 【注解】@Test（来自 JUnit 5）：验证提交空白姓名和空白正文时，`@Valid` 与 `GlobalExceptionHandler` 是否返回标准 400 错误响应。
+    // 【注解】@Test（来自 JUnit 5）：验证空白必填字段触发 `@Valid` 校验并由 `GlobalExceptionHandler` 返回 HTTP 400。
     @Test
-    // 【注解】@DisplayName（来自 JUnit 5）：说明本用例验证必填参数校验失败时的 400 统一错误返回格式。
+    // 【注解】@DisplayName（来自 JUnit 5）：说明本用例验证非法空白留言请求体返回 400。
     @DisplayName("POST /api/v1/visitor/messages 传入空白必填字段应返回 400 统一错误响应")
     void shouldRejectInvalidMessagePayload() throws Exception {
+        // 构造姓名纯空格、正文为空串的非法 JSON 请求体
         String invalidBody = """
                 {
                   "visitor_name": "   ",
@@ -117,6 +131,7 @@ class VisitorControllerTest {
                 }
                 """;
 
+        // 发起 POST 并断言返回 HTTP 400 与业务码 400
         mockMvc.perform(post("/api/v1/visitor/messages")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(invalidBody))
@@ -124,25 +139,27 @@ class VisitorControllerTest {
                 .andExpect(jsonPath("$.code").value(400));
     }
 
-    // 【注解】@Test（来自 JUnit 5）：验证审核不存在的留言主键时，业务层 404 异常是否被全局异常处理器包装成标准 404 JSON。
+    // 【注解】@Test（来自 JUnit 5）：验证审核不存在的留言 ID 时抛出 404 并由全局异常处理器包装为标准 404 JSON。
     @Test
-    // 【注解】@DisplayName（来自 JUnit 5）：说明本用例检验审核未知主键返回 404 统一错误响应的行为。
+    // 【注解】@DisplayName（来自 JUnit 5）：说明本用例验证审核未知主键返回 404 统一错误响应。
     @DisplayName("PATCH /api/v1/visitor/messages/{id}/approve 对不存在留言应返回 404 统一错误响应")
     void shouldReturn404WhenApprovingUnknownMessage() throws Exception {
+        // 使用不存在的主键 999999 发起审核请求，断言返回 HTTP 404 与业务码 404
         mockMvc.perform(patch("/api/v1/visitor/messages/999999/approve"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value(404));
     }
 
     // =========================================================================
-    // 【分区】二、作品点赞、浏览递增与统计榜单接口测试
+    // 【分区】二、作品原子点赞、原子浏览与统计榜单接口验证
     // =========================================================================
 
-    // 【注解】@Test（来自 JUnit 5）：端到端验证项目点赞、浏览递增与榜单查询三个接口的返回值与蛇形 JSON 字段名。
+    // 【注解】@Test（来自 JUnit 5）：验证新作品首次点赞建行、浏览递增以及榜单查询三个接口与蛇形 JSON 输出。
     @Test
-    // 【注解】@DisplayName（来自 JUnit 5）：说明本用例校验作品点赞、浏览累加与统计榜单接口的返回结构。
+    // 【注解】@DisplayName（来自 JUnit 5）：说明本用例校验作品点赞、浏览累加与统计榜单接口。
     @DisplayName("项目互动统计接口：POST 点赞与浏览递增 + GET 查询统计榜单")
     void shouldLikeViewAndListStatsViaHttpApi() throws Exception {
+        // 1. 对全新作品执行首次点赞，断言自动建行返回 like_count=1, view_count=0
         mockMvc.perform(post("/api/v1/visitor/stats/mvc-jpa-project/like"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
@@ -150,12 +167,14 @@ class VisitorControllerTest {
                 .andExpect(jsonPath("$.data.like_count").value(1))
                 .andExpect(jsonPath("$.data.view_count").value(0));
 
+        // 2. 对同一作品执行浏览递增，断言已有行原子更新为 like_count=1, view_count=1
         mockMvc.perform(post("/api/v1/visitor/stats/mvc-jpa-project/view"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.data.like_count").value(1))
                 .andExpect(jsonPath("$.data.view_count").value(1));
 
+        // 3. 查询全量作品统计榜单，断言返回数组结构
         mockMvc.perform(get("/api/v1/visitor/stats"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))

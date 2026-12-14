@@ -1,32 +1,34 @@
 package me.eneisyou.ja_lib_common.event;
 
-/// 【文件定位】云厂商中立的领域事件发布端口接口（ja_lib_common/.../event/DomainEventPublisher.java）
+/// 【文件定位】云厂商中立的领域事件发布端口接口（ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/event/DomainEventPublisher.java）
 ///
-/// - 所属层级：后端纯 Java 公共库 -> 六边形架构「出站端口（Outbound Port）」定义。
+/// - 所属层级：后端纯 Java 公共契约库 -> 六边形架构（端口与适配器）出站端口定义（零 Spring 依赖、零云 SDK 依赖）。
 /// - 【作用与原理】
-///   本接口把“业务服务想要发出一条领域事件”这个业务意图，与“底层究竟发给本地日志/本机直推、谷歌云 Pub/Sub 还是阿里云 EventBridge”
-///   彻底隔离开：
-///   - 业务模块（如 `VisitorEventPublisher`）只面向本接口编程，代码里完全不出现任何云厂商类名或配置判断；
-///   - 具体适配器实现全部集中在自动配置库 `sp_lib_config/.../messaging/` 中，并通过单一环境变量
-///     `MESSAGING_PROVIDER`（`local` / `gcp-pubsub` / `aliyun-eventbridge`）按条件自动切换；
-///   - 同一个编译好的单体容器镜像 `sp-app-flsp`，无需修改代码或重新打包，只需在谷歌云 Cloud Run 与阿里云函数计算 FC 3.0 分别注入不同环境变量即可运行。
-/// - 【对比学习】为什么在双云 Serverless 场景下推荐「端口与适配器 + `@ConditionalOnProperty`」，而不是把两套云 SDK 写死在业务模块里？
-///   因为把云厂商协议收口在公共自动配置库的适配器中，既能保持业务代码零污染、单元测试可轻松替换为内存替身，
-///   又能避免把庞大的第三方云 SDK 扩散到业务模块里拖慢编译与 GraalVM 原生构建。
-/// - 【调用链路】
-///   访客模块事件发布器 → 调用 [#publish(CloudEventEnvelope)] → Spring 容器按 `me.eneisyou.sp-lib-config.messaging.provider`
-///   路由到 `LocalDomainEventPublisher`、`GcpPubSubRestEventPublisher` 或 `AliyunEventBridgeHttpEventPublisher`。
+///   将“业务代码需要发出一条异步领域事件”与“底层具体发往本地日志/本机 HTTP、GCP Pub/Sub 还是阿里云 EventBridge”彻底分离：
+///   1. 访客域事件发布器只依赖本接口，代码里不出现任何云厂商类名或环境判断；
+///   2. 3 套具体云适配器全部集中在 `sp_lib_config` 模块，按环境变量 `MESSAGING_PROVIDER`
+///      （`local` / `gcp-pubsub` / `aliyun-eventbridge`）自动注册唯一生效的实现 Bean；
+///   3. 两个静态模块化单体镜像（`sp-app-flsp-mybatis` 部署 GCP Cloud Run、`sp-app-flsp-jpa` 部署阿里云 FC 3.0）
+///      共享同一套业务代码，仅靠云端注入的环境变量即可切换到对应的云消息总线。
+/// - 【多对多关联文件】
+///   - 全部适配器实现类（3 个，按配置条件三选一激活）：
+///     1. sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/LocalDomainEventPublisher.java（默认 local）
+///     2. sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/GcpPubSubRestEventPublisher.java（gcp-pubsub）
+///     3. sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/AliyunEventBridgeHttpEventPublisher.java（aliyun-eventbridge）
+///   - 条件自动装配入口：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/CloudMessagingAutoConfiguration.java
+///   - 业务调用方：
+///     - sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/event/VisitorEventPublisher.java
+///     - sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/event/VisitorEventPublisher.java
 public interface DomainEventPublisher {
 
-    /// 【作用与原理】发布一条标准 CloudEvents 1.0 领域事件。
+    /// 【作用与原理】发布一条符合 CNCF CloudEvents 1.0 规范的不可变领域事件信封。
+    /// 【规则级别】《工程规范》 事件通知属于主业务写库之外的异步副链路，实现类必须具备弱依赖容错能力：
+    /// 当外部消息总线临时抖动或未配置目标地址时，应记录告警日志而不能抛出未捕获异常阻断或回滚已提交的主业务。
     ///
-    /// 【规则级别】《工程规范》 事件通知属于主业务写库之外的异步副链路，具体实现应保证弱依赖保护：
-    /// 当外部事件总线临时抖动或未配置目标地址时，应记录清晰告警日志而非阻断或回滚已经提交的主业务数据。
-    ///
-    /// @param event 符合 CNCF CloudEvents 1.0 规范的不可变领域事件信封
+    /// @param event 不可变 CloudEvents 1.0 事件信封，见 [CloudEventEnvelope]
     void publish(CloudEventEnvelope event);
 
-    /// 【作用与原理】返回当前激活的消息适配器名称（`"local"`、`"gcp-pubsub"` 或 `"aliyun-eventbridge"`），
-    /// 方便启动日志排查、监控打标以及自动配置单元测试断言。
+    /// 【作用与原理】返回当前生效的事件适配器标识名称（`"local"`、`"gcp-pubsub"` 或 `"aliyun-eventbridge"`），
+    /// 供启动排查日志打印、可观测性打标以及 `sp_lib_config/.../AutoConfigurationTest.java` 断言验证当前装配的适配器。
     String providerName();
 }

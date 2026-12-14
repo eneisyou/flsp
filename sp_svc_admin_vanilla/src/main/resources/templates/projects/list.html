@@ -1,40 +1,50 @@
 <!--/*
   ==============================================================================
-  【文件定位】作品集项目管理列表页面模板（sp_svc_admin_vanilla/src/main/resources/templates/projects/list.html）
+  【文件定位】作品集项目管理列表页面模板
+    （sp_svc_admin_vanilla/src/main/resources/templates/projects/list.html）
   ------------------------------------------------------------------------------
-  - 所属层级：Thymeleaf 服务端渲染视图层 -> 作品集管理业务域。
+  - 所属层级：Thymeleaf 服务端渲染视图层 -> 作品集管理业务域主页面。
   - 【作用与原理】
-    继承公共母版 common/layout.html，展示从下游 sp_svc_resume 拉取的作品集项目表格；
-    列表为空时渲染友好空状态提示，有数据时在 <tbody> 中循环调用同目录的
-    templates/projects/project-row.html（th:fragment="row(project)"）渲染每一行。
+    继承公共母版 common/layout.html，展示经同进程 ResumeModuleApi（在 sp_app_flsp_jpa 中由
+    sp_svc_resume_jpa/.../ResumeJpaService.java 实现）拉取的全部作品集项目表格；
+    列表为空时渲染友好空状态提示，有数据时在 <tbody> 中循环委托同目录的
+    templates/projects/project-row.html（th:fragment="row(project)"）逐行输出。
   - 【调用链路】
-    浏览器 GET /admin/projects -> ResumeAdminController#listProjects 通过 AdminGatewayService（含 @Retryable）查出项目 ->
-    返回 "projects/list" -> Thymeleaf 循环执行 th:replace="~{projects/project-row :: row(${p})}" 拼出完整表格。
+    * 页面加载：GET /admin/projects -> controller/ResumeAdminController.java（listProjects）
+      经 service/AdminGatewayService.java（含 @Retryable 自动重试）填充 Model 键 projects ->
+      返回 "projects/list" -> 循环执行 th:replace="~{projects/project-row :: row(${p})}" 渲染表格；
+    * 新建跳转：右上角「+ 新建项目」链接指向 GET /admin/projects/new（ResumeAdminController#newProjectForm）。
   ==============================================================================
 */-->
 <!DOCTYPE html>
+<!--/* 继承全站公共母版 common/layout.html */-->
 <html lang="zh-CN"
       xmlns:th="http://www.thymeleaf.org"
       xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
       layout:decorate="~{common/layout}">
 <head>
+    <!--/* 最终标题拼装为「作品集管理 · flsp Admin (Vanilla)」 */-->
     <title>作品集管理</title>
 </head>
 <body>
+<!--/* 填入母版主内容插槽 */-->
 <div layout:fragment="content">
     <div class="page-header">
         <div>
             <h1 class="page-title">作品集项目管理</h1>
             <p class="page-subtitle">通过同进程 ResumeModuleApi + Spring 7 @Retryable 读取项目，删除使用原生 &lt;dialog&gt; 确认与 fetch() 渐进增强</p>
         </div>
+        <!--/* 右上角新建项目按钮，data-testid="projects-new-link" 供 Playwright 点击进入新建表单页 */-->
         <a th:href="@{/admin/projects/new}" data-testid="projects-new-link" class="btn btn-orange">+ 新建项目</a>
     </div>
 
     <div class="card">
+        <!--/* 当 Model 中的 projects 为空列表（含降级空兜底）时显示空状态说明 */-->
         <div th:if="${#lists.isEmpty(projects)}" class="empty-state">
             暂无项目数据，可点击右上角「新建项目」添加。
         </div>
 
+        <!--/* 有项目数据时在横向可滚动包装器 .table-scroll 内渲染完整 6 列表格 */-->
         <div th:if="${!#lists.isEmpty(projects)}" class="table-scroll">
             <table data-testid="projects-table">
                 <thead>
@@ -48,6 +58,7 @@
                 </tr>
                 </thead>
                 <tbody>
+                <!--/* 使用 th:block 循环遍历 projects 列表，避免在 <tbody> 中产生非法包装标签，逐行展开 project-row :: row(${p}) */-->
                 <th:block th:each="p : ${projects}">
                     <tr th:replace="~{projects/project-row :: row(${p})}"></tr>
                 </th:block>

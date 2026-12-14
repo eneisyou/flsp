@@ -1,93 +1,117 @@
 <!--/*
   ==============================================================================
-  【文件定位】新建作品集项目表单页面模板（sp_svc_admin_vanilla/src/main/resources/templates/projects/form.html）
+  【文件定位】新建作品集项目表单页面模板
+    （sp_svc_admin_vanilla/src/main/resources/templates/projects/form.html）
   ------------------------------------------------------------------------------
-  - 所属层级：Thymeleaf 服务端渲染视图层 -> 作品集管理业务域。
+  - 所属层级：Thymeleaf 服务端渲染视图层 -> 作品集管理业务域表单页。
   - 【作用与原理】
-    继承公共母版 common/layout.html，渲染新建作品集项目的完整表单；
-    借助 Thymeleaf 的 th:object="${projectForm}"、th:field="*{...}" 与 #fields.hasErrors / th:errors，
-    在后端 Jakarta Bean Validation 校验失败时原样回显已填写字段，并在对应输入框下方输出红色校验错误文案。
+    继承公共母版 common/layout.html，渲染新建作品集项目的全部字段表单；
+    借助 th:object="${projectForm}"、th:field="*{...}" 以及 #fields.hasErrors / th:errors，
+    在后端 Jakarta Bean Validation（dto/ProjectForm.java）校验失败时原样保留用户刚填的内容，
+    并在对应字段正下方输出 .field-error 红色错误文案。
   - 【调用链路】
-    * 打开页面：GET /admin/projects/new -> ResumeAdminController#newProjectForm 准备空 ProjectForm 并渲染本页；
-    * 提交保存：POST /admin/projects（自动携带隐藏域 _csrf）-> ResumeAdminController#createProject 校验 ->
-      失败原地回显本页；成功写入 Flash 提示并 302 重定向到 /admin/projects（PRG 模式防止刷新重复创建）。
+    * 打开表单：GET /admin/projects/new -> controller/ResumeAdminController.java（newProjectForm）
+      放入空白 ProjectForm 并渲染本页；
+    * 提交创建：POST /admin/projects（th:action 自动生成隐藏域 _csrf）-> ResumeAdminController#createProject
+      执行 @Valid 校验 -> 失败原地返回本页标红；成功直调同进程 ResumeModuleApi#createProject
+      （sp_svc_resume_jpa）入库，写入 Flash 成功横幅并 PRG 302 跳转至 /admin/projects；
+    * 自动化验收：AdminVanillaSecurityTest 与 AdminVanillaPlaywrightIT 通过 data-testid="project-*" 填写并提交。
   ==============================================================================
 */-->
 <!DOCTYPE html>
+<!--/* 继承全站公共母版 common/layout.html */-->
 <html lang="zh-CN"
       xmlns:th="http://www.thymeleaf.org"
       xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
       layout:decorate="~{common/layout}">
 <head>
+    <!--/* 最终标题拼装为「新建项目 · flsp Admin (Vanilla)」 */-->
     <title>新建项目</title>
 </head>
 <body>
+<!--/* 填入母版主内容插槽 */-->
 <div layout:fragment="content">
     <div class="page-header">
         <div>
             <h1 class="page-title">新建作品集项目</h1>
             <p class="page-subtitle">采用 PRG（Post-Redirect-Get）模式与 Jakarta Bean Validation 后端校验</p>
         </div>
+        <!--/* 返回项目列表页链接 */-->
         <a th:href="@{/admin/projects}" class="btn btn-ghost">返回项目列表</a>
     </div>
 
     <div class="card">
+        <!--/* th:action 自动补齐隐藏域 _csrf；th:object="${projectForm}" 绑定 Model 中的 dto/ProjectForm.java 实例 */-->
         <form th:action="@{/admin/projects}" th:object="${projectForm}" method="post" data-testid="project-form">
+            <!--/* .grid-2（static/css/layout.css）将 8 个短文本/数字字段排成双栏网格 */-->
             <div class="grid-2">
                 <div class="form-group">
                     <label for="slug">项目标识 Slug *</label>
+                    <!--/* 绑定 ProjectForm.slug（@NotBlank + @Pattern("^[a-z0-9-]+$") + @Size(max = 80)） */-->
                     <input id="slug" type="text" th:field="*{slug}" data-testid="project-field-slug" class="form-control" placeholder="my-awesome-project">
+                    <!--/* 校验失败时从 BindingResult 读取 slug 字段错误并渲染红字提示 */-->
                     <div class="field-error" th:if="${#fields.hasErrors('slug')}" th:errors="*{slug}"></div>
                 </div>
                 <div class="form-group">
                     <label for="title">项目标题 *</label>
+                    <!--/* 绑定 ProjectForm.title（@NotBlank + @Size(max = 120)） */-->
                     <input id="title" type="text" th:field="*{title}" data-testid="project-field-title" class="form-control" placeholder="云原生实时引擎">
                     <div class="field-error" th:if="${#fields.hasErrors('title')}" th:errors="*{title}"></div>
                 </div>
                 <div class="form-group">
                     <label for="subtitle">副标题</label>
+                    <!--/* 绑定 ProjectForm.subtitle（选填，@Size(max = 180)） */-->
                     <input id="subtitle" type="text" th:field="*{subtitle}" class="form-control">
                 </div>
                 <div class="form-group">
                     <label for="category">项目分类 *</label>
+                    <!--/* 绑定 ProjectForm.category（@NotBlank + @Size(max = 60)） */-->
                     <input id="category" type="text" th:field="*{category}" data-testid="project-field-category" class="form-control" placeholder="全栈架构 / AI 工程 / 云原生">
                     <div class="field-error" th:if="${#fields.hasErrors('category')}" th:errors="*{category}"></div>
                 </div>
                 <div class="form-group">
                     <label for="techStackText">技术栈（英文逗号分隔）</label>
+                    <!--/* 绑定 ProjectForm.techStackText，后端在 ProjectForm#toCommand() 中按逗号清洗拆分为 List<String> */-->
                     <input id="techStackText" type="text" th:field="*{techStackText}" data-testid="project-field-techstack" class="form-control"
                            placeholder="Java 25, Spring Boot 4, Flutter Web">
                 </div>
                 <div class="form-group">
                     <label for="displayOrder">排序权重</label>
+                    <!--/* 绑定 ProjectForm.displayOrder（新建表单默认值 10，数值越小前台排序越靠前） */-->
                     <input id="displayOrder" type="number" th:field="*{displayOrder}" class="form-control">
                 </div>
                 <div class="form-group">
                     <label for="repoUrl">代码仓库 URL</label>
+                    <!--/* 绑定 ProjectForm.repoUrl（选填，@Size(max = 255)） */-->
                     <input id="repoUrl" type="text" th:field="*{repoUrl}" class="form-control" placeholder="https://github.com/...">
                 </div>
                 <div class="form-group">
                     <label for="demoUrl">演示链接 URL</label>
+                    <!--/* 绑定 ProjectForm.demoUrl（选填，@Size(max = 255)） */-->
                     <input id="demoUrl" type="text" th:field="*{demoUrl}" class="form-control" placeholder="https://...">
                 </div>
             </div>
 
             <div class="form-group">
                 <label for="summary">一句话简介 *</label>
+                <!--/* 绑定 ProjectForm.summary（@NotBlank + @Size(max = 400)） */-->
                 <input id="summary" type="text" th:field="*{summary}" data-testid="project-field-summary" class="form-control">
                 <div class="field-error" th:if="${#fields.hasErrors('summary')}" th:errors="*{summary}"></div>
             </div>
 
             <div class="form-group">
                 <label for="content">详细介绍</label>
+                <!--/* 绑定 ProjectForm.content（选填长文本说明） */-->
                 <textarea id="content" th:field="*{content}" data-testid="project-field-content" class="form-control"></textarea>
             </div>
 
             <div class="checkbox-row">
+                <!--/* 绑定 ProjectForm.highlight（Thymeleaf 自动生成隐藏域 _highlight 正确传递未勾选状态） */-->
                 <input id="highlight" type="checkbox" th:field="*{highlight}">
                 <label for="highlight">标记为首页精选项目</label>
             </div>
 
+            <!--/* 底部提交与取消操作条 */-->
             <div class="inline-actions" style="margin-top: 20px;">
                 <button type="submit" data-testid="project-submit" class="btn btn-primary">提交并保存</button>
                 <a th:href="@{/admin/projects}" class="btn btn-ghost">取消</a>

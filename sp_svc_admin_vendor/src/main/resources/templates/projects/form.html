@@ -1,14 +1,16 @@
 <!--/*
   ==============================================================================
-  【文件定位】新建作品集项目服务端渲染表单页（templates/projects/form.html）
+  【文件定位】新建作品集项目服务端渲染表单页（sp_svc_admin_vendor/src/main/resources/templates/projects/form.html）
   ------------------------------------------------------------------------------
   - 所属层级：前端 Thymeleaf 业务页面模板层（projects/）。
   - 【作用与原理】
-    演示 Spring MVC @Valid + BindingResult 与 Thymeleaf th:object / th:field / th:errors 配合完成的服务端表单校验：
-    校验不通过时留在当前页原样回显输入内容并在字段下方显示红字错误，校验通过后执行 PRG 重定向防止刷新重复提交。
-  - 【调用链路】
-    1. GET /admin/projects/new -> ResumeAdminController#newProjectForm 准备空 ProjectForm 并渲染本页；
-    2. POST /admin/projects -> ResumeAdminController#createProject 校验、转为 CreateProjectCommand 经同进程 ResumeModuleApi 落库并 302 跳回 /admin/projects。
+    演示 Spring MVC @Valid + BindingResult 与 Thymeleaf th:object / th:field / th:errors 协同工作的标准服务端表单校验流程：
+    提交不合法数据时留在当前页原样回显已填写字段并在对应输入框下方展示红字错误提示，校验通过后落库并执行 PRG 302 跳转防止 F5 重复提交。
+  - 【多对多关联文件】
+    * 控制器入口：sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/controller/ResumeAdminController.java（newProjectForm / createProject）
+    * 表单模型与校验规则：sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/dto/ProjectForm.java
+    * 继承母版：sp_svc_admin_vendor/src/main/resources/templates/common/layout.html
+    * 自动化验收测试：AdminVendorSecurityTest.java、AdminVendorPlaywrightIT.java（通过 data-testid 填表提交）
   ==============================================================================
 */-->
 <!DOCTYPE html>
@@ -20,6 +22,7 @@
     <title>新建项目</title>
 </head>
 <body>
+<!--/* 填充 common/layout.html 的主内容插槽 */-->
 <div layout:fragment="content">
     <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -33,19 +36,22 @@
     </div>
 
     <div class="rounded-2xl border border-line bg-surface p-6 shadow-xl">
-        <!--/* th:action 自动生成隐藏的 _csrf 令牌；th:object 把 ProjectForm 设为下方 *{...} 星号表达式的对象作用域 */-->
+        <!--/* th:action="@{/admin/projects}" 自动追加隐藏 _csrf 令牌；th:object="${projectForm}" 将 ProjectForm 设为星号表达式 *{...} 的根对象 */-->
         <form th:action="@{/admin/projects}" th:object="${projectForm}" method="post" data-testid="project-form" class="space-y-4">
+            <!--/* 双列网格排布 8 个短字段 */-->
             <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <div>
                     <label for="slug" class="mb-1.5 block text-xs font-medium text-muted">项目标识 Slug *</label>
+                    <!--/* 绑定 ProjectForm.slug（@NotBlank + @Pattern("^[a-z0-9-]+$") + @Size(max = 80)） */-->
                     <input id="slug" type="text" th:field="*{slug}" data-testid="project-field-slug" placeholder="my-awesome-project"
                            class="w-full rounded-lg border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder-muted/60 focus:border-cyan-brand focus:ring-2 focus:ring-cyan-brand/25 focus:outline-none">
-                    <!--/* 当 ProjectForm 上 @NotBlank 或 @Pattern 校验失败时，在对应输入框下方显示红字错误提示 */-->
+                    <!--/* 字段级错误回显：读取 BindingResult 中关于 slug 的校验失败文案 */-->
                     <div class="mt-1 text-xs text-red-300" th:if="${#fields.hasErrors('slug')}" th:errors="*{slug}"></div>
                 </div>
 
                 <div>
                     <label for="title" class="mb-1.5 block text-xs font-medium text-muted">项目标题 *</label>
+                    <!--/* 绑定 ProjectForm.title（@NotBlank + @Size(max = 120)） */-->
                     <input id="title" type="text" th:field="*{title}" data-testid="project-field-title" placeholder="云原生实时引擎"
                            class="w-full rounded-lg border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder-muted/60 focus:border-cyan-brand focus:ring-2 focus:ring-cyan-brand/25 focus:outline-none">
                     <div class="mt-1 text-xs text-red-300" th:if="${#fields.hasErrors('title')}" th:errors="*{title}"></div>
@@ -53,12 +59,14 @@
 
                 <div>
                     <label for="subtitle" class="mb-1.5 block text-xs font-medium text-muted">副标题</label>
+                    <!--/* 绑定 ProjectForm.subtitle（选填，@Size(max = 180)） */-->
                     <input id="subtitle" type="text" th:field="*{subtitle}"
                            class="w-full rounded-lg border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-cyan-brand focus:ring-2 focus:ring-cyan-brand/25 focus:outline-none">
                 </div>
 
                 <div>
                     <label for="category" class="mb-1.5 block text-xs font-medium text-muted">项目分类 *</label>
+                    <!--/* 绑定 ProjectForm.category（@NotBlank + @Size(max = 60)） */-->
                     <input id="category" type="text" th:field="*{category}" data-testid="project-field-category" placeholder="全栈架构 / AI 工程 / 云原生"
                            class="w-full rounded-lg border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder-muted/60 focus:border-cyan-brand focus:ring-2 focus:ring-cyan-brand/25 focus:outline-none">
                     <div class="mt-1 text-xs text-red-300" th:if="${#fields.hasErrors('category')}" th:errors="*{category}"></div>
@@ -66,6 +74,7 @@
 
                 <div>
                     <label for="techStackText" class="mb-1.5 block text-xs font-medium text-muted">技术栈（英文逗号分隔）</label>
+                    <!--/* 绑定 ProjectForm.techStackText，后端在 ProjectForm#toCommand() 中按逗号拆分并清洗为空白过滤后的 List<String> */-->
                     <input id="techStackText" type="text" th:field="*{techStackText}" data-testid="project-field-techstack"
                            placeholder="Java 25, Spring Boot 4, Flutter Web"
                            class="w-full rounded-lg border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder-muted/60 focus:border-cyan-brand focus:ring-2 focus:ring-cyan-brand/25 focus:outline-none">
@@ -73,18 +82,21 @@
 
                 <div>
                     <label for="displayOrder" class="mb-1.5 block text-xs font-medium text-muted">排序权重</label>
+                    <!--/* 绑定 ProjectForm.displayOrder（默认 10，数值越小展示越靠前） */-->
                     <input id="displayOrder" type="number" th:field="*{displayOrder}"
                            class="w-full rounded-lg border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-cyan-brand focus:ring-2 focus:ring-cyan-brand/25 focus:outline-none">
                 </div>
 
                 <div>
                     <label for="repoUrl" class="mb-1.5 block text-xs font-medium text-muted">代码仓库 URL</label>
+                    <!--/* 绑定 ProjectForm.repoUrl（选填，@Size(max = 255)） */-->
                     <input id="repoUrl" type="text" th:field="*{repoUrl}" placeholder="https://github.com/..."
                            class="w-full rounded-lg border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder-muted/60 focus:border-cyan-brand focus:ring-2 focus:ring-cyan-brand/25 focus:outline-none">
                 </div>
 
                 <div>
                     <label for="demoUrl" class="mb-1.5 block text-xs font-medium text-muted">演示链接 URL</label>
+                    <!--/* 绑定 ProjectForm.demoUrl（选填，@Size(max = 255)） */-->
                     <input id="demoUrl" type="text" th:field="*{demoUrl}" placeholder="https://..."
                            class="w-full rounded-lg border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder-muted/60 focus:border-cyan-brand focus:ring-2 focus:ring-cyan-brand/25 focus:outline-none">
                 </div>
@@ -92,6 +104,7 @@
 
             <div>
                 <label for="summary" class="mb-1.5 block text-xs font-medium text-muted">一句话简介 *</label>
+                <!--/* 绑定 ProjectForm.summary（@NotBlank + @Size(max = 400)） */-->
                 <input id="summary" type="text" th:field="*{summary}" data-testid="project-field-summary"
                        class="w-full rounded-lg border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-cyan-brand focus:ring-2 focus:ring-cyan-brand/25 focus:outline-none">
                 <div class="mt-1 text-xs text-red-300" th:if="${#fields.hasErrors('summary')}" th:errors="*{summary}"></div>
@@ -99,10 +112,12 @@
 
             <div>
                 <label for="content" class="mb-1.5 block text-xs font-medium text-muted">详细介绍</label>
+                <!--/* 绑定 ProjectForm.content（选填，对应数据库 TEXT 长文本列） */-->
                 <textarea id="content" th:field="*{content}" data-testid="project-field-content" rows="5"
                           class="w-full rounded-lg border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-cyan-brand focus:ring-2 focus:ring-cyan-brand/25 focus:outline-none"></textarea>
             </div>
 
+            <!--/* 复选框绑定 ProjectForm.highlight（th:field 自动补隐藏字段 _highlight 确保取消勾选时提交 false） */-->
             <label for="highlight" class="flex cursor-pointer items-center gap-2.5 text-sm text-ink">
                 <input id="highlight" type="checkbox" th:field="*{highlight}"
                        class="h-4 w-4 rounded border-line bg-canvas accent-cyan-brand">
@@ -110,6 +125,7 @@
             </label>
 
             <div class="flex flex-wrap items-center gap-3 pt-2">
+                <!--/* 提交表单按钮，data-testid 供 AdminVendorPlaywrightIT 触发 */-->
                 <button type="submit"
                         data-testid="project-submit"
                         class="cursor-pointer rounded-lg bg-gradient-to-br from-cyan-brand to-cyan-600 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:brightness-110">

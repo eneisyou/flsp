@@ -1,24 +1,32 @@
+// 声明 MyBatis 路线模块化单体可执行启动类所属包路径
 package me.eneisyou.sp_app_flsp_mybatis;
 
+// 导入 SpringApplication 启动引导器，用于初始化应用上下文并启动内嵌 Tomcat 容器
 import org.springframework.boot.SpringApplication;
+// 导入 @AutoConfigurationPackage 注解，显式扩展自动配置根扫描包，使 MyBatis 能跨子模块发现所有 @Mapper 接口
 import org.springframework.boot.autoconfigure.AutoConfigurationPackage;
+// 导入 @SpringBootApplication 组合注解，开启 Spring Boot 自动装配与跨模块组件扫描
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
-/// 【文件定位】MyBatis 路线模块化单体可执行启动类（sp_app_flsp_mybatis/.../FlspMybatisApplication.java）
+/// 【文件定位】MyBatis 路线模块化单体可执行启动类（`sp_app_flsp_mybatis/src/main/java/me/eneisyou/sp_app_flsp_mybatis/FlspMybatisApplication.java`）
 ///
-/// - 所属层级：后端模块化单体总装入口层（打包输出 `sp-app-flsp-mybatis` OCI 镜像，默认部署至 GCP Cloud Run）。
+/// - 所属层级：后端模块化单体总装入口层（打包输出无状态 OCI 镜像 `sp-app-flsp-mybatis`，部署至 GCP Cloud Run）。
 /// - 【作用与原理】
-///   按照日本 SIer 主流模块化单体（モジュラーモノリス）实践，将 4 个 MyBatis/VT/Vendor 业务域库与 2 个公共底座库
-///   装配进同一个无状态 JVM 25 进程内运行：
+///   按照日本 SIer 主流模块化单体（モジュラーモノリス）工程架构，把 4 个 MyBatis / VT / Vendor 业务域库
+///   与 2 个公共底座库（`ja_lib_common`、`sp_lib_config`）静态装配进同一个无状态 JVM 25 进程运行：
 ///   1. `@SpringBootApplication(scanBasePackages = "me.eneisyou")`：
-///      扫描静态装入的 `sp_svc_resume_mybatis`、`sp_svc_visitor_mybatis`、`sp_svc_twin_vt` 与 `sp_svc_admin_vendor`；
+///      扫描类路径中静态装入的 `sp_svc_resume_mybatis`、`sp_svc_visitor_mybatis`、`sp_svc_twin_vt`、
+///      `sp_svc_admin_vendor` 以及 `sp_lib_config` 下的全部 Spring 组件；
 ///   2. `@AutoConfigurationPackage(basePackages = "me.eneisyou")`：
-///      扩大自动配置根包范围，确保 MyBatis 4.0.1 能够扫描并注册全部业务域 `@Mapper` 接口代理；
-///   3. 公共 `@Order(1)` API 安全链由 `sp_lib_config` 中的 `MonolithApiSecurityAutoConfiguration` 按配置自动激活。
+///      把 Spring Boot 自动配置默认扫描根包从 `me.eneisyou.sp_app_flsp_mybatis` 扩大到整个 `me.eneisyou`，
+///      确保 MyBatis Spring Boot Starter 4.0.1 的自动扫描器能够跨子模块发现并代理全部 `@Mapper` 接口；
+///   3. 公共 `@Order(1)` REST API 安全链由 `sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/MonolithApiSecurityAutoConfiguration.java`
+///      读取 `sp_app_flsp_mybatis/src/main/resources/application.yaml` 的开关后自动装配，与管理台 `@Order(2)` 安全链互补。
 /// - 【依赖来源】
-///   - 静态模块清单：`sp_app_flsp_mybatis/build.gradle.kts`；
-///   - 运行期配置：`sp_app_flsp_mybatis/src/main/resources/application.yaml`；
-///   - 生产云编排：`infra/gcp/services.tf`（Cloud Run 服务名与镜像名均为 `sp-app-flsp-mybatis`）。
+///   - 静态模块装配清单：`sp_app_flsp_mybatis/build.gradle.kts`；
+///   - 运行期主配置：`sp_app_flsp_mybatis/src/main/resources/application.yaml`；
+///   - 数据库迁移清单：`sp_app_flsp_mybatis/src/main/resources/db/changelog/db.changelog-master.yaml`；
+///   - 生产云编排：`infra/gcp/services.tf`（Cloud Run 服务名与容器镜像名统一为 `sp-app-flsp-mybatis`）。
 /*
 【调用链路】MyBatis 路线模块化单体内部协作全景（部署于 GCP Cloud Run）
 @startuml
@@ -65,14 +73,32 @@ VisitorMod --> Bus : visitor.invite.created
 Bus --> ApiSec : HTTP Push /internal/events/visitor-invite
 @enduml
 */
+// 【注解】@SpringBootApplication(scanBasePackages = "me.eneisyou")（来自 Spring Boot）：
+//   - 实际效果：组合开启 @SpringBootConfiguration + @EnableAutoConfiguration + @ComponentScan("me.eneisyou")，
+//     由于本启动类位于 me.eneisyou.sp_app_flsp_mybatis 子包下，若不显式指定 scanBasePackages = "me.eneisyou"，
+//     Spring 默认只扫描当前子包而漏掉同级的 4 个 sp_svc_* 业务域包。
+//   - 等效写法：分别标注 @SpringBootConfiguration、@EnableAutoConfiguration 与 @ComponentScan(basePackages = "me.eneisyou")。
+//   - 选择原因：一行组合注解即可声明单体总装扫描根路径，与兄弟总装入口 FlspJpaApplication 保持严格对称。
 @SpringBootApplication(scanBasePackages = "me.eneisyou")
+// 【注解】@AutoConfigurationPackage(basePackages = "me.eneisyou")（来自 Spring Boot）：
+//   - 实际效果：覆写 Spring Boot 自动配置默认记录的包路径列表（AutoConfigurationPackages），让 MyBatis AutoConfiguration
+//     在跨模块包名下自动扫描注册 sp_svc_resume_mybatis/mapper/* 与 sp_svc_visitor_mybatis/mapper/* 的全部 @Mapper 代理。
+//   - 等效写法：在启动类上显式使用 MyBatis 专有注解 @MapperScan({"me.eneisyou.sp_svc_resume_mybatis.mapper", "me.eneisyou.sp_svc_visitor_mybatis.mapper"})。
+//   - 选择原因：@AutoConfigurationPackage 不与具体 ORM 框架注解耦合，且同时兼容未来任意依赖 AutoConfigurationPackages 的 Starter。
 @AutoConfigurationPackage(basePackages = "me.eneisyou")
 public class FlspMybatisApplication {
 
-    /// 【作用与原理】JVM 进程启动入口：启动内嵌虚拟线程 Tomcat、执行 Liquibase 双 Schema 迁移、
-    /// 连接托管 PostgreSQL 17 与托管 Redis，并初始化 4 个静态装配的 MyBatis/VT/Vendor 业务域模块。
-    /// 【调用链路】生产由 `bootBuildImage` / `docker/Dockerfile.jvm` 启动；本地预览由 `./gradlew :sp_app_flsp_mybatis:bootRun` 启动。
-    public static void main(String[] args) {
+    /// 【作用与原理】JVM 进程标准启动入口：拉起 Spring Boot 4.2 应用上下文、启用 Java 25 虚拟线程 Tomcat、
+    /// 执行 Liquibase 双 Schema 迁移、建立云托管 PostgreSQL 17 与 Redis 连接，并对外暴露 REST API 与 Vendor SSR 管理台。
+    /// 【调用链路】生产镜像由 `bootBuildImage`（`.github/workflows/sit.yaml`）或备选 `docker/Dockerfile.jvm` 启动；
+    /// 本地按需预览可执行 `./gradlew :sp_app_flsp_mybatis:bootRun`。
+    ///
+    /// @param args 由容器入口命令或 `./gradlew :sp_app_flsp_mybatis:bootRun --args=...` 传入的命令行启动参数数组
+    ///             （例如 `--spring.profiles.active=...`），将原样转交 `SpringApplication.run(...)` 解析。
+    public static void main(
+            // 形参 args：由 JVM 进程命令行传入的启动参数数组，交由 SpringApplication 解析命令行属性覆盖
+            String[] args) {
+        // 引导并启动 MyBatis 路线模块化单体 Spring 容器
         SpringApplication.run(FlspMybatisApplication.class, args);
     }
 }

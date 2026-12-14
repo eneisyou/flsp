@@ -3,307 +3,376 @@
 // -----------------------------------------------------------------------------
 // - 所属层级：前端 Data 层 -> 数据模型（model/）。
 // - 【作用与原理】
-//   本文件用 Freezed 3.x 定义了前端与后端单体中 3 个 REST 业务域模块之间交换的全部 11 个不可变数据类
-//   （个人名片、履历、技能、技能统计、全局报表、项目、首屏简历包、访客留言、提交留言请求、项目统计、AI 回复）。
-//   所有字段名与类型都和后端 `ja_lib_common/.../ResumeContracts.java` 输出的 JSON 一一对应。
+//   使用 Freezed 3.x + json_serializable 定义前端与后端模块化单体 3 个 REST 业务域之间交换的全部
+//   11 个不可变数据类（个人名片、履历、技能、技能统计、全局报表、项目、首屏简历包、访客留言、
+//   提交留言请求、项目统计、AI 回答）。全部字段名与类型与后端
+//   ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/dto/ResumeContracts.java
+//   输出的 JSON 蛇形契约严格对齐。
 // - 【对比学习】
-//   后端用 Java 25 的 `record` 保证数据不可变并自动生成 `equals`/`hashCode`/`toString`；
-//   前端用 Dart 地道的 `@freezed` 代码生成获得同等不可变性，并额外得到 `copyWith(...)` 局部拷贝能力。
-// - 【调用链路】
-//   * 对应后端文件：`ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/dto/ResumeContracts.java`；
-//   * 远程反序列化方：`da_pkg_common/lib/src/client/flsp_api_client.dart`；
-//   * 本地离线数据方：`da_pkg_common/lib/src/local/demo_resume_data.dart`；
-//   * 下游消费方：三大仓储、共享界面包 `fl_pkg_widget` 以及 `fl_app_client_{bloc,cubit,riverpod}` 全部用例和状态层。
+//   后端用 Java 25 record 一次获得不可变性 + equals/hashCode/toString；
+//   前端用 Dart 的 @freezed 编译期代码生成获得同等不可变性与按值比较，并额外获得 copyWith(...)
+//   局部复制能力（便于在 Bloc / Cubit / Riverpod 中无副作用地更新局部状态）。
+// - 【多对多关联文件】
+//   * 对应后端契约：ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/dto/ResumeContracts.java；
+//   * 远程反序列化方：da_pkg_common/lib/src/client/flsp_api_client.dart；
+//   * 本地离线数据源：da_pkg_common/lib/src/local/demo_resume_data.dart；
+//   * 编译期生成文件（严禁手改）：同目录 resume_models.freezed.dart 与 resume_models.g.dart；
+//   * 下游消费方：三大仓储、fl_pkg_widget 视图层以及 fl_app_client_{bloc,cubit,riverpod} 全部用例与状态层。
 // =============================================================================
 
-// 【作用与原理】下面这行指令告诉 Dart 静态分析器，不要对写在 Freezed 工厂构造器参数上的 `@JsonKey` 报错。
-//   因为 `@JsonKey` 原本设计是贴在类字段上的，但 Freezed 会在编译期把这些参数注解原样搬到
-//   `resume_models.freezed.dart` 里生成的真实字段上，再交给 `json_serializable` 处理。
-// 【规则级别】《框架强制》 在 Freezed 工厂构造器参数里写 `@JsonKey` 时，官方要求在文件顶部加上这一行忽略指令。
+// 【作用与原理】文件级分析器忽略指令：告诉 Dart Analyzer 不要对写在 Freezed 工厂构造器形参上的
+// @JsonKey 发出 invalid_annotation_target 告警——因为 @JsonKey 原本声明只允许贴在字段或 getter 上，
+// 而 Freezed 会在编译期把工厂参数上的 @JsonKey 原样搬运到 resume_models.freezed.dart 的真实字段上。
+// 【规则级别】《框架强制》在 Freezed 工厂构造器参数里写 @JsonKey 时官方要求添加本指令。
 // ignore_for_file: invalid_annotation_target
 
+// 导入 Freezed 3 与 json_annotation 合并导出包（freezed_annotation 内部已重新导出 @JsonKey）
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 // 【分区】编译期双代码生成器产物声明
-// 【作用与原理】本文件同时配合两个代码生成器工作：
-//   1. `part 'resume_models.freezed.dart';` 由 `freezed` 生成，负责产出不可变实现类（如 `_ProfileDto`）、
-//      `copyWith(...)`、按值比较的 `==` 和 `hashCode` 以及可读的 `toString()`；
-//   2. `part 'resume_models.g.dart';` 由 `json_serializable` 生成，负责产出零反射的 `fromJson` 和 `toJson`。
-// 【规则级别】《框架强制》 严禁手动修改这两个自动生成的文件；以后增删字段只需在 `da_pkg_common/` 目录运行 `dart run build_runner build`。
+// 【作用与原理】本文件同时接入两个代码生成器并经 part 指令合并为同一库单元：
+//   1. resume_models.freezed.dart（freezed 生成）：提供不可变私有实现类（如 _ProfileDto）、copyWith、==、hashCode 与 toString；
+//   2. resume_models.g.dart（json_serializable 生成）：提供零反射的 _$*FromJson / _$*ToJson 编解码函数。
+// 【规则级别】《框架强制》严禁手改这两个生成文件；修改字段后在 da_pkg_common/ 目录执行 dart run build_runner build。
 part 'resume_models.freezed.dart';
 part 'resume_models.g.dart';
 
-// 【分区】一、简历与作品集领域模型（对应后端 `sp_svc_resume_mybatis` / `sp_svc_resume_jpa`）
+// 【分区】一、简历与作品集领域模型（对应后端 sp_svc_resume_mybatis / sp_svc_resume_jpa）
 
-/// 个人名片与 3D 形象路径模型，字段结构与后端 `ResumeContracts.ProfileDto` 及表 `t_profile` 一一对应。
-// 【注解】@freezed（来自 `package:freezed_annotation`）：告诉 Freezed 3 代码生成器自动为当前抽象类生成
-//   不可变实现类 `_ProfileDto`、按字段值比较的 `==`/`hashCode`、`copyWith` 以及 JSON 转换辅助代码。
-// 【规则级别】《框架强制》 Freezed 3 规定单个构造器的数据类必须写成 `abstract class 类名 with _$类名`。
+/// 个人名片与 3D 形象路径模型，字段与后端 `ResumeContracts.ProfileDto` 及 `resume.t_profile` 一一对应。
+// 【注解】@freezed（来自 package:freezed_annotation）：
+//   - 实际效果：触发 Freezed 3 生成不可变实现类 _ProfileDto、值语义 ==/hashCode、深度 copyWith 与 toJson 桥接。
+//   - 等效写法：手写全 final 字段类 + 手写 ==/hashCode/copyWith + 类上贴 @JsonSerializable()；
+//     或用 @Freezed(copyWith: true, equal: true) 显式定制开关（@freezed 即其默认常量实例）。
+//   - 选择原因：11 个 DTO 若全部手写 ==/hashCode/copyWith 代码冗长且新增字段极易漏改。
+// 【规则级别】《框架强制》Freezed 3 要求单构造器数据类声明为 `abstract class 类名 with _$类名`。
 @freezed
 abstract class ProfileDto with _$ProfileDto {
-  // 【作用与原理】`const factory` 把构造调用转交给生成文件里的 `_ProfileDto`，这样 `DemoResumeData.profile`
-  //   就能在编译期作为常量定型，运行期间无需重复在堆内存里分配新对象。
+  /// 构造不可变个人名片实例（`const factory` 转发给生成类 `_ProfileDto`，允许 `DemoResumeData.profile` 编译期常量化）。
   const factory ProfileDto({
+    // 形参 id：数据库主键编号（来自 resume.t_profile.id）
     required int id,
-    // 【注解】@JsonKey(name: 'full_name')（来自 `package:json_annotation`）：
-    //   后端 Java 接口按蛇形命名输出 `"full_name"`，这里明确告诉代码生成器把它读进 Dart 驼峰字段 `fullName`。
+    // 【注解】@JsonKey(name: 'full_name')（来自 package:json_annotation）：
+    //   - 实际效果：把后端蛇形 JSON 键 'full_name' 双向映射到 Dart 驼峰字段 fullName。
+    //   - 等效写法：在 build.yaml 或 @JsonSerializable(fieldRename: FieldRename.snake) 全局开启蛇形转换。
+    //   - 选择原因：在每个字段旁显式标明 JSON 键名，对照后端 ResumeContracts.java 核查字段时无需查全局配置。
+    // 形参 fullName：候选人显示姓名（来自 JSON full_name）
     @JsonKey(name: 'full_name') required String fullName,
+    // 形参 headline：一句核心职业定位标题（来自 JSON headline）
     required String headline,
-    // 【注解】@Default('')（来自 `package:freezed_annotation`）：当后端没有返回个人简介或值为 `null` 时，
-    //   自动给 `bio` 填入空字符串，这样界面直接显示文本时不会遇到空指针问题。
+    // 【注解】@Default('')（来自 package:freezed_annotation）：
+    //   - 实际效果：同时为构造器参数和 JSON 反序列化提供默认值 ''，当后端省略或传 null 时自动兜底，避免 UI 空指针。
+    //   - 等效写法：手工改为 String? 可空类型并在每个展示组件写 bio ?? ''。
+    //   - 选择原因：在反序列化入口一次性收口空值，让下游展示组件拿到保证非空的字符串。
+    // 形参 bio：个人简介正文，后端缺失时默认空字符串
     @Default('') String bio,
-    // 【注解】@Default('')（来自 `package:freezed_annotation`）：当后端没有返回所在城市或值为 `null` 时，
-    //   自动填入空字符串，省去各个展示组件反复判空的麻烦。
+    // 形参 location：常驻城市，后端缺失时默认空字符串
     @Default('') String location,
-    // 【注解】@Default('')（来自 `package:freezed_annotation`）：当后端没有配置联系邮箱或值为 `null` 时，
-    //   自动填入空字符串，供名片区和数字分身安全读取。
+    // 形参 email：对外联系邮箱，后端缺失时默认空字符串
     @Default('') String email,
-    // 【注解】@JsonKey(name: 'github_url')（来自 `package:json_annotation`）：把后端 JSON 里的 `github_url`
-    //   对应到 Dart 驼峰属性 `githubUrl`，供顶部导航栏的源码外链按钮使用。
+    // 形参 githubUrl：可选 GitHub 主页链接（映射自 JSON github_url），供导航栏外链按钮使用
     @JsonKey(name: 'github_url') String? githubUrl,
-    // 【注解】@JsonKey(name: 'avatar_model_url')（来自 `package:json_annotation`）：把后端 JSON 里的
-    //   `avatar_model_url` 对应到 `avatarModelUrl`，预留给远程 3D 形象资产加载使用。
+    // 形参 avatarModelUrl：可选 3D 模型或序列帧资产路径（映射自 JSON avatar_model_url）
     @JsonKey(name: 'avatar_model_url') String? avatarModelUrl,
-    // 【注解】@JsonKey(name: 'open_to_work') 与 @Default(true)：把后端蛇形键 `open_to_work` 对应到求职状态开关，
-    //   如果接口漏传该字段则默认设为 `true`（开放工作机会）。
+    // 形参 openToWork：当前是否开放求职与面试邀约（映射自 JSON open_to_work，缺省为 true）
     @JsonKey(name: 'open_to_work') @Default(true) bool openToWork,
   }) = _ProfileDto;
 
-  /// 把 JSON Map 转为 `ProfileDto`，实际解析函数 `_$ProfileDtoFromJson` 由 `json_serializable` 在 `resume_models.g.dart` 生成。
-  factory ProfileDto.fromJson(Map<String, dynamic> json) =>
-      _$ProfileDtoFromJson(json);
+  /// 将 JSON Map 反序列化为 [ProfileDto]（形参 [json] 为后端响应体中的名片对象 Map）。
+  factory ProfileDto.fromJson(
+    // 形参 json：来自后端 /api/v1/resume/profile 或 /bundle 的 JSON Map
+    Map<String, dynamic> json,
+  ) => _$ProfileDtoFromJson(json);
 }
 
-/// 个人成长履历节点模型，字段结构与后端 `ResumeContracts.ExperienceDto` 及表 `t_experience` 一一对应。
+/// 个人成长履历节点模型，字段与后端 `ResumeContracts.ExperienceDto` 及 `resume.t_experience` 一一对应。
 ///
-/// 【调用链路】在 `PortfolioShellView` 的 Stage 2 履历时间线中展示，每条节点的 `cameraPreset` 会通知左侧 3D 舞台切换特写视角。
-// 【注解】@freezed（来自 `package:freezed_annotation`）：为履历节点生成不可变实现类 `_ExperienceDto`、值相等比较和 `copyWith`。
+/// 【调用链路】在 `fl_pkg_widget/lib/src/components/resume_timeline_overlay.dart` 的 Stage 2 居中时间线中渲染，
+/// 每条节点的 `cameraPreset` 用于通知 `AvatarStage` 切换到对应 3D 特写机位。
+// 【注解】@freezed（来自 package:freezed_annotation）：生成不可变实现类 _ExperienceDto、copyWith 与 JSON 编解码。
 @freezed
 abstract class ExperienceDto with _$ExperienceDto {
+  /// 构造不可变成长履历节点实例。
   const factory ExperienceDto({
+    // 形参 id：数据库主键编号（来自 resume.t_experience.id）
     required int id,
+    // 形参 period：起止时间段文案（例如 '2024 - 至今'）
     required String period,
+    // 形参 organization：所属院校或公司/团队名称
     required String organization,
+    // 形参 role：担任职位或研究方向
     required String role,
-    // 【注解】@Default('work')（来自 `package:freezed_annotation`）：当后端没有指定图标代号时默认使用 `'work'`，
-    //   保证前端时间线图标选择器一定能匹配到合法图标。
+    // 形参 icon：前端图标代号（如 'school' / 'cloud' / 'auto_awesome'，缺省为 'work'）
     @Default('work') String icon,
-    // 【注解】@Default(<String>[])（来自 `package:freezed_annotation`）：当该段经历没有亮点条目时默认给一个空列表，
-    //   方便界面直接用 `for` 循环渲染而不需要先判空。
+    // 形参 highlights：该阶段关键成果亮点列表（缺省为空列表，避免模板遍历判空）
     @Default(<String>[]) List<String> highlights,
-    // 【注解】@JsonKey(name: 'camera_preset')（来自 `package:json_annotation`）：把后端 JSON 里的 `camera_preset`
-    //   对应到 Dart 字段 `cameraPreset`，用来告诉 3D 舞台该把镜头移向哪个方位。
+    // 形参 cameraPreset：3D 舞台特写镜头预设（映射自 JSON camera_preset，缺省 'closeup_left'）
     @JsonKey(name: 'camera_preset')
-    // 【注解】@Default('closeup_left')（来自 `package:freezed_annotation`）：如果后端未填写机位预设，默认使用左侧特写视角。
     @Default('closeup_left')
     String cameraPreset,
-    // 【注解】@JsonKey(name: 'display_order') 与 @Default(0)：把后端排序字段 `display_order` 对应到 `displayOrder`，
-    //   缺省为 0，前端 `LoadResumeOverviewUseCase` 会按这个数字从小到大排列履历。
+    // 形参 displayOrder：前端展示排序权重（映射自 JSON display_order，数字越小越靠前，缺省 0）
     @JsonKey(name: 'display_order') @Default(0) int displayOrder,
   }) = _ExperienceDto;
 
-  factory ExperienceDto.fromJson(Map<String, dynamic> json) =>
-      _$ExperienceDtoFromJson(json);
+  /// 将 JSON Map 反序列化为 [ExperienceDto]（形参 [json] 为后端返回的单条履历 JSON Map）。
+  factory ExperienceDto.fromJson(
+    // 形参 json：单条履历节点 JSON Map
+    Map<String, dynamic> json,
+  ) => _$ExperienceDtoFromJson(json);
 }
 
-/// 单项技术技能模型，字段结构与后端 `ResumeContracts.SkillDto` 及表 `t_skill` 一一对应。
-// 【注解】@freezed（来自 `package:freezed_annotation`）：为技能模型生成不可变实现类 `_SkillDto` 与零反射 JSON 编解码方法。
+/// 单项技术技能模型，字段与后端 `ResumeContracts.SkillDto` 及 `resume.t_skill` 一一对应。
+// 【注解】@freezed（来自 package:freezed_annotation）：生成不可变实现类 _SkillDto 与零反射 JSON 编解码。
 @freezed
 abstract class SkillDto with _$SkillDto {
+  /// 构造不可变单项技能实例。
   const factory SkillDto({
+    // 形参 id：数据库主键编号（来自 resume.t_skill.id）
     required int id,
+    // 形参 category：技能所属技术大类（如 'Java / Spring'、'Flutter / Dart'），供 FilterSkillsByCategoryUseCase 筛选
     required String category,
+    // 形参 name：具体技能名称
     required String name,
+    // 形参 proficiency：熟练度百分制分数（0-100），用于渲染技能进度条
     required int proficiency,
-    // 【注解】@Default('')（来自 `package:freezed_annotation`）：当某项技能没有填写补充说明或后端返回 `null` 时，
-    //   自动填入空字符串，让技能卡片可以直接安全渲染文本。
+    // 形参 summary：技能实践要点简介（缺省为空字符串）
     @Default('') String summary,
-    // 【注解】@JsonKey(name: 'display_order') 与 @Default(0)：把后端排序字段 `display_order` 对应到 `displayOrder`，缺省为 0。
+    // 形参 displayOrder：展示排序权重（映射自 JSON display_order，缺省 0）
     @JsonKey(name: 'display_order') @Default(0) int displayOrder,
   }) = _SkillDto;
 
-  factory SkillDto.fromJson(Map<String, dynamic> json) =>
-      _$SkillDtoFromJson(json);
+  /// 将 JSON Map 反序列化为 [SkillDto]（形参 [json] 为后端返回的单条技能 JSON Map）。
+  factory SkillDto.fromJson(
+    // 形参 json：单条技能记录 JSON Map
+    Map<String, dynamic> json,
+  ) => _$SkillDtoFromJson(json);
 }
 
-/// 按技能分类汇总后的单条统计数据，字段结构与后端 `ResumeContracts.SkillCategoryStatDto` 一一对应。
+/// 按技能分类汇总后的单条统计数据，字段与后端 `ResumeContracts.SkillCategoryStatDto` 一一对应。
 ///
-/// 【调用链路】后端在 `sp_svc_resume_jpa` 里用 JPQL `GROUP BY`、在 `sp_svc_resume_mybatis` 里用原生 SQL `GROUP BY` 计算，
-/// 返回给前端后展示在 `SkillsSectionView` 顶部的统计摘要区。
-// 【注解】@freezed（来自 `package:freezed_annotation`）：为分类统计项生成不可变实现类 `_SkillCategoryStatDto` 与 JSON 解析方法。
+/// 【调用链路】后端在 `sp_svc_resume_jpa` 用 JPQL `GROUP BY`、在 `sp_svc_resume_mybatis` 用原生 SQL `GROUP BY` 聚合计算，
+/// 前端在 `fl_pkg_widget/lib/src/views/skills_section_view.dart` 顶部统计卡片展示。
+// 【注解】@freezed（来自 package:freezed_annotation）：生成不可变实现类 _SkillCategoryStatDto 与 JSON 编解码。
 @freezed
 abstract class SkillCategoryStatDto with _$SkillCategoryStatDto {
+  /// 构造不可变技能分类统计项实例。
   const factory SkillCategoryStatDto({
+    // 形参 category：技能分类名
     required String category,
-    // 【注解】@JsonKey(name: 'skill_count') 与 @Default(0)：把后端 JSON 里的 `skill_count` 对应到 `skillCount`，记录该分类下共有几项技能。
+    // 形参 skillCount：该分类下的技能条目总数（映射自 JSON skill_count，缺省 0）
     @JsonKey(name: 'skill_count') @Default(0) int skillCount,
-    // 【注解】@JsonKey(name: 'avg_proficiency') 与 @Default(0.0)：把后端 JSON 里的 `avg_proficiency` 对应到 `avgProficiency`，记录平均熟练度分数。
+    // 形参 avgProficiency：该分类的平均熟练度分值（映射自 JSON avg_proficiency，缺省 0.0）
     @JsonKey(name: 'avg_proficiency') @Default(0.0) double avgProficiency,
-    // 【注解】@JsonKey(name: 'max_proficiency') 与 @Default(0)：把后端 JSON 里的 `max_proficiency` 对应到 `maxProficiency`，记录该分类最高熟练度。
+    // 形参 maxProficiency：该分类的最高熟练度分值（映射自 JSON max_proficiency，缺省 0）
     @JsonKey(name: 'max_proficiency') @Default(0) int maxProficiency,
   }) = _SkillCategoryStatDto;
 
-  factory SkillCategoryStatDto.fromJson(Map<String, dynamic> json) =>
-      _$SkillCategoryStatDtoFromJson(json);
+  /// 将 JSON Map 反序列化为 [SkillCategoryStatDto]（形参 [json] 为单条分组统计 JSON Map）。
+  factory SkillCategoryStatDto.fromJson(
+    // 形参 json：单条分类统计 JSON Map
+    Map<String, dynamic> json,
+  ) => _$SkillCategoryStatDtoFromJson(json);
 }
 
-/// 简历全局统计报表模型，字段结构与后端 `GET /api/v1/resume/analytics` 返回的 `ResumeAnalyticsDto` 一一对应。
-// 【注解】@freezed（来自 `package:freezed_annotation`）：为全局统计报表生成不可变实现类 `_ResumeAnalyticsDto` 与 JSON 解析代码。
+/// 简历全局统计报表模型，字段与后端 `GET /api/v1/resume/analytics` 返回的 `ResumeAnalyticsDto` 一一对应。
+// 【注解】@freezed（来自 package:freezed_annotation）：生成不可变实现类 _ResumeAnalyticsDto 与 JSON 编解码。
 @freezed
 abstract class ResumeAnalyticsDto with _$ResumeAnalyticsDto {
+  /// 构造不可变简历统计报表实例。
   const factory ResumeAnalyticsDto({
-    // 【注解】@JsonKey(name: 'total_skills') 与 @Default(0)：把后端 JSON 里的 `total_skills` 对应到 `totalSkills`，记录全部技能总数。
+    // 形参 totalSkills：全部技能条目总数（映射自 JSON total_skills，缺省 0）
     @JsonKey(name: 'total_skills') @Default(0) int totalSkills,
-    // 【注解】@JsonKey(name: 'total_projects') 与 @Default(0)：把后端 JSON 里的 `total_projects` 对应到 `totalProjects`，记录全部作品总数。
+    // 形参 totalProjects：全部作品集项目总数（映射自 JSON total_projects，缺省 0）
     @JsonKey(name: 'total_projects') @Default(0) int totalProjects,
-    // 【注解】@JsonKey(name: 'highlighted_projects') 与 @Default(0)：把后端 JSON 里的 `highlighted_projects` 对应到 `highlightedProjects`，记录精选作品数量。
+    // 形参 highlightedProjects：首页精选项目总数（映射自 JSON highlighted_projects，缺省 0）
     @JsonKey(name: 'highlighted_projects') @Default(0) int highlightedProjects,
-    // 【注解】@JsonKey(name: 'category_stats')（来自 `package:json_annotation`）：把后端 JSON 数组 `category_stats` 对应到 `categoryStats`。
+    // 形参 categoryStats：各技能分类的聚合统计数组（映射自 JSON category_stats，缺省空列表）
     @JsonKey(name: 'category_stats')
-    // 【注解】@Default(<SkillCategoryStatDto>[])（来自 `package:freezed_annotation`）：当统计列表为空或缺失时默认使用空列表，防止界面遍历报空。
     @Default(<SkillCategoryStatDto>[])
     List<SkillCategoryStatDto> categoryStats,
   }) = _ResumeAnalyticsDto;
 
-  factory ResumeAnalyticsDto.fromJson(Map<String, dynamic> json) =>
-      _$ResumeAnalyticsDtoFromJson(json);
+  /// 将 JSON Map 反序列化为 [ResumeAnalyticsDto]（形参 [json] 为 `/api/v1/resume/analytics` 返回体）。
+  factory ResumeAnalyticsDto.fromJson(
+    // 形参 json：简历统计报表 JSON Map
+    Map<String, dynamic> json,
+  ) => _$ResumeAnalyticsDtoFromJson(json);
 }
 
-/// 精选作品集项目模型，字段结构与后端 `ResumeContracts.ProjectDto` 及表 `t_project` 一一对应。
+/// 精选作品集项目模型，字段与后端 `ResumeContracts.ProjectDto` 及 `resume.t_project` 一一对应。
 ///
-/// 【调用链路】在 `ProjectsSectionView` 展示列表与悬停封面；用户点击某一行后，路由携带本类的 `slug` 跳转到 `/projects/:slug` 详情页。
-// 【注解】@freezed（来自 `package:freezed_annotation`）：为作品集项目生成不可变实现类 `_ProjectDto`、按值比较和 JSON 编解码方法。
+/// 【调用链路】在 `fl_pkg_widget/lib/src/views/projects_section_view.dart` 展示作品列表，
+/// 点击某一项后以本类的 `slug` 触发右侧局域路由 `/projects/:slug` 渲染 `ScopedProjectDetailView`。
+// 【注解】@freezed（来自 package:freezed_annotation）：生成不可变实现类 _ProjectDto 与 JSON 编解码。
 @freezed
 abstract class ProjectDto with _$ProjectDto {
+  /// 构造不可变作品集项目实例。
   const factory ProjectDto({
+    // 形参 id：数据库主键编号（来自 resume.t_project.id）
     required int id,
+    // 形参 slug：URL 安全唯一项目标识（同时作为点赞统计表关联键和详情路由参数）
     required String slug,
+    // 形参 title：项目主标题
     required String title,
-    // 【注解】@Default('')（来自 `package:freezed_annotation`）：当项目没有填写副标题或后端返回 `null` 时默认给空字符串，确保列表和详情页安全展示。
+    // 形参 subtitle：可选副标题（缺省为空字符串）
     @Default('') String subtitle,
-    // 【注解】@Default('全栈架构')（来自 `package:freezed_annotation`）：当后端未指定项目所属分类时默认归为 `'全栈架构'`，防止界面分类徽章显示空白。
+    // 形参 category：项目所属领域分类（缺省归类为 '全栈架构'）
     @Default('全栈架构') String category,
+    // 形参 summary：列表卡片用一句话核心简介
     required String summary,
-    // 【注解】@Default('')（来自 `package:freezed_annotation`）：当项目暂未填写详细正文时默认给空字符串，保证详情页正文区域不报错。
+    // 形参 content：详情页详细介绍长正文（缺省为空字符串）
     @Default('') String content,
-    // 【注解】@JsonKey(name: 'cover_url')（来自 `package:json_annotation`）：把后端 JSON 里的 `cover_url` 对应到 `coverUrl`，预留给自定义封面图地址。
+    // 形参 coverUrl：可选封面图片链接（映射自 JSON cover_url）
     @JsonKey(name: 'cover_url') String? coverUrl,
-    // 【注解】@JsonKey(name: 'tech_stack') 与 @Default(<String>[])：把后端技术标签数组 `tech_stack` 对应到 `techStack`，缺省为空列表。
+    // 形参 techStack：技术栈标签数组（映射自 JSON tech_stack，缺省为空列表）
     @JsonKey(name: 'tech_stack') @Default(<String>[]) List<String> techStack,
-    // 【注解】@JsonKey(name: 'repo_url')（来自 `package:json_annotation`）：把后端源码仓库地址 `repo_url` 对应到 `repoUrl`。
+    // 形参 repoUrl：可选源码仓库地址（映射自 JSON repo_url）
     @JsonKey(name: 'repo_url') String? repoUrl,
-    // 【注解】@JsonKey(name: 'demo_url')（来自 `package:json_annotation`）：把后端线上演示地址 `demo_url` 对应到 `demoUrl`。
+    // 形参 demoUrl：可选在线演示地址（映射自 JSON demo_url）
     @JsonKey(name: 'demo_url') String? demoUrl,
-    // 【注解】@Default(false)（来自 `package:freezed_annotation`）：标记该项目是否属于首页重点推荐作品，后端未传时默认为 `false`。
+    // 形参 highlight：是否属于首页精选推荐项目（缺省 false）
     @Default(false) bool highlight,
-    // 【注解】@JsonKey(name: 'display_order') 与 @Default(0)：把后端排序权重 `display_order` 对应到 `displayOrder`，缺省为 0。
+    // 形参 displayOrder：展示排序权重（映射自 JSON display_order，缺省 0）
     @JsonKey(name: 'display_order') @Default(0) int displayOrder,
   }) = _ProjectDto;
 
-  factory ProjectDto.fromJson(Map<String, dynamic> json) =>
-      _$ProjectDtoFromJson(json);
+  /// 将 JSON Map 反序列化为 [ProjectDto]（形参 [json] 为单条作品集项目 JSON Map）。
+  factory ProjectDto.fromJson(
+    // 形参 json：单条项目记录 JSON Map
+    Map<String, dynamic> json,
+  ) => _$ProjectDtoFromJson(json);
 }
 
-/// 首屏简历打包数据模型，字段结构与后端 `GET /api/v1/resume/bundle` 返回的 `ResumeBundleDto` 一一对应。
+/// 首屏简历聚合数据包模型，字段与后端 `GET /api/v1/resume/bundle` 返回的 `ResumeBundleDto` 一一对应。
 ///
-/// 【作用与原理】把个人名片、履历列表、技能列表和项目列表合并成一次 HTTP 请求一起拉回前端，
-/// 避免网页刚打开时连续发 4 次零散请求拖慢首屏出现速度。
-// 【注解】@freezed（来自 `package:freezed_annotation`）：为首屏聚合包生成不可变实现类 `_ResumeBundleDto`，供状态层和 `LoadResumeOverviewUseCase` 传递使用。
+/// 【作用与原理】将个人名片、履历、技能和项目 4 类首屏数据合并在一次 HTTP 往返中返回，
+/// 避免网页初始化时发出 4 个串行/零散请求增加首屏延迟。
+// 【注解】@freezed（来自 package:freezed_annotation）：生成不可变实现类 _ResumeBundleDto 与 JSON 编解码。
 @freezed
 abstract class ResumeBundleDto with _$ResumeBundleDto {
+  /// 构造不可变首屏简历聚合数据包实例。
   const factory ResumeBundleDto({
+    // 形参 profile：个人名片快照（必填）
     required ProfileDto profile,
-    // 【注解】@Default(<ExperienceDto>[])（来自 `package:freezed_annotation`）：当履历数组缺失时默认给空列表，保证时间线组件安全遍历。
+    // 形参 experiences：成长履历节点列表（缺省为空列表）
     @Default(<ExperienceDto>[]) List<ExperienceDto> experiences,
-    // 【注解】@Default(<SkillDto>[])（来自 `package:freezed_annotation`）：当技能数组缺失时默认给空列表，保证技能矩阵和筛选用例安全遍历。
+    // 形参 skills：技能条目列表（缺省为空列表）
     @Default(<SkillDto>[]) List<SkillDto> skills,
-    // 【注解】@Default(<ProjectDto>[])（来自 `package:freezed_annotation`）：当项目数组缺失时默认给空列表，保证作品集列表安全遍历。
+    // 形参 projects：作品集项目列表（缺省为空列表）
     @Default(<ProjectDto>[]) List<ProjectDto> projects,
   }) = _ResumeBundleDto;
 
-  factory ResumeBundleDto.fromJson(Map<String, dynamic> json) =>
-      _$ResumeBundleDtoFromJson(json);
+  /// 将 JSON Map 反序列化为 [ResumeBundleDto]（形参 [json] 为 `/api/v1/resume/bundle` 返回体）。
+  factory ResumeBundleDto.fromJson(
+    // 形参 json：首屏简历聚合包 JSON Map
+    Map<String, dynamic> json,
+  ) => _$ResumeBundleDtoFromJson(json);
 }
 
-// 【分区】二、访客留言与项目点赞领域模型（对应后端 `sp_svc_visitor_mybatis` / `sp_svc_visitor_jpa`）
+// 【分区】二、访客留言与项目点赞领域模型（对应后端 sp_svc_visitor_mybatis / sp_svc_visitor_jpa）
 
-/// 访客留言或面试邀约展示模型，字段结构与后端 `ResumeContracts.VisitorMessageDto` 及表 `t_visitor_message` 一一对应。
-// 【注解】@freezed（来自 `package:freezed_annotation`）：为访客留言记录生成不可变实现类 `_VisitorMessageDto`，并自动解析 ISO-8601 时间字符串。
+/// 访客留言或面试邀约展示模型，字段与后端 `ResumeContracts.VisitorMessageDto` 及 `visitor.t_visitor_message` 一一对应。
+// 【注解】@freezed（来自 package:freezed_annotation）：生成不可变实现类 _VisitorMessageDto 并自动解析 ISO-8601 时间戳。
 @freezed
 abstract class VisitorMessageDto with _$VisitorMessageDto {
+  /// 构造不可变访客留言展示实例。
   const factory VisitorMessageDto({
+    // 形参 id：留言主键编号（后端数据库生成，离线演示模式下由 VisitorRepository 用毫秒时间戳生成）
     required int id,
-    // 【注解】@JsonKey(name: 'visitor_name')（来自 `package:json_annotation`）：把后端 JSON 里的 `visitor_name` 对应到 Dart 驼峰属性 `visitorName`。
+    // 形参 visitorName：访客姓名或称呼（映射自 JSON visitor_name）
     @JsonKey(name: 'visitor_name') required String visitorName,
+    // 形参 company：可选访客所属公司或组织名
     String? company,
+    // 形参 role：可选访客职位或头衔
     String? role,
+    // 形参 contact：可选联系方式（邮箱或社交账号）
     String? contact,
-    // 【注解】@JsonKey(name: 'message_type') 与 @Default('GUESTBOOK')：把后端消息类型 `message_type` 对应到 `messageType`，缺省归为普通公开留言。
+    // 形参 messageType：消息类型（'GUESTBOOK' 普通留言 或 'INTERVIEW_INVITE' 面试邀约，映射自 message_type，缺省 'GUESTBOOK'）
     @JsonKey(name: 'message_type') @Default('GUESTBOOK') String messageType,
+    // 形参 content：访客留言正文内容
     required String content,
-    // 【注解】@Default(true)（来自 `package:freezed_annotation`）：标记这条留言是否已审核通过可以公开显示，后端缺省不传时默认按已审核处理。
+    // 形参 approved：是否已通过后台审核可公开展示（缺省为 true）
     @Default(true) bool approved,
-    // 【注解】@JsonKey(name: 'created_at')（来自 `package:json_annotation`）：把后端 ISO-8601 时间字符串 `created_at` 自动解析进 `DateTime? createdAt`。
+    // 形参 createdAt：留言提交 UTC 时间（映射自 JSON ISO-8601 字符串 created_at）
     @JsonKey(name: 'created_at') DateTime? createdAt,
   }) = _VisitorMessageDto;
 
-  factory VisitorMessageDto.fromJson(Map<String, dynamic> json) =>
-      _$VisitorMessageDtoFromJson(json);
+  /// 将 JSON Map 反序列化为 [VisitorMessageDto]（形参 [json] 为单条访客留言 JSON Map）。
+  factory VisitorMessageDto.fromJson(
+    // 形参 json：单条访客留言 JSON Map
+    Map<String, dynamic> json,
+  ) => _$VisitorMessageDtoFromJson(json);
 }
 
-/// 访客提交留言或面试邀约的请求体模型，经 `POST /api/v1/visitor/messages` 发给后端进行参数校验并写入数据库。
-// 【注解】@freezed（来自 `package:freezed_annotation`）：为表单提交入参生成不可变实现类与 `toJson()` 方法，供 `SubmitVisitorInquiryUseCase` 构造后发送。
+/// 访客提交留言或面试邀约的请求体模型，经 `POST /api/v1/visitor/messages` 发送至后端做校验并入库。
+// 【注解】@freezed（来自 package:freezed_annotation）：生成不可变请求对象与 toJson()，供 SubmitVisitorInquiryUseCase 组装提交。
 @freezed
 abstract class SubmitVisitorMessageRequest with _$SubmitVisitorMessageRequest {
+  /// 构造不可变提交留言请求载荷。
   const factory SubmitVisitorMessageRequest({
-    // 【注解】@JsonKey(name: 'visitor_name')（来自 `package:json_annotation`）：转成 JSON 时输出蛇形键名 `visitor_name`，匹配后端接收格式。
+    // 形参 visitorName：必填访客姓名（序列化为 JSON 键 visitor_name）
     @JsonKey(name: 'visitor_name') required String visitorName,
+    // 形参 company：可选公司名称
     String? company,
+    // 形参 role：可选职位名称
     String? role,
+    // 形参 contact：可选联系方式
     String? contact,
-    // 【注解】@JsonKey(name: 'message_type')（来自 `package:json_annotation`）：转成 JSON 时输出 `message_type`，区分普通留言还是面试邀约。
+    // 形参 messageType：提交消息类型（序列化为 message_type，未指定时默认 'INTERVIEW_INVITE'）
     @JsonKey(name: 'message_type')
-    // 【注解】@Default('INTERVIEW_INVITE')（来自 `package:freezed_annotation`）：未显式指定类型时默认当作面试邀约提交。
     @Default('INTERVIEW_INVITE')
     String messageType,
+    // 形参 content：必填留言或面试邀约正文
     required String content,
   }) = _SubmitVisitorMessageRequest;
 
-  factory SubmitVisitorMessageRequest.fromJson(Map<String, dynamic> json) =>
-      _$SubmitVisitorMessageRequestFromJson(json);
+  /// 将 JSON Map 反序列化为 [SubmitVisitorMessageRequest]（形参 [json] 为待解析的提交载荷 Map）。
+  factory SubmitVisitorMessageRequest.fromJson(
+    // 形参 json：访客提交载荷 JSON Map
+    Map<String, dynamic> json,
+  ) => _$SubmitVisitorMessageRequestFromJson(json);
 }
 
-/// 单个项目的点赞数与浏览量统计模型，字段结构与后端 `ResumeContracts.ProjectLikeStatsDto` 及表 `t_project_stats` 一一对应。
-// 【注解】@freezed（来自 `package:freezed_annotation`）：为项目统计模型生成不可变实现类与 `copyWith`，方便 `ToggleProjectLikeUseCase` 计算本地先加一的乐观数值。
+/// 单个项目的点赞数与浏览量统计模型，字段与后端 `ResumeContracts.ProjectLikeStatsDto` 及 `visitor.t_project_stats` 一一对应。
+// 【注解】@freezed（来自 package:freezed_annotation）：生成不可变统计类与 copyWith，便于 ToggleProjectLikeUseCase 先做乐观加一。
 @freezed
 abstract class ProjectLikeStatsDto with _$ProjectLikeStatsDto {
+  /// 构造不可变项目点赞与浏览统计实例。
   const factory ProjectLikeStatsDto({
-    // 【注解】@JsonKey(name: 'project_slug')（来自 `package:json_annotation`）：把后端项目路由标识 `project_slug` 对应到 `projectSlug`。
+    // 形参 projectSlug：关联的项目路由 slug（映射自 JSON project_slug）
     @JsonKey(name: 'project_slug') required String projectSlug,
-    // 【注解】@JsonKey(name: 'like_count') 与 @Default(0)：把后端累计点赞数 `like_count` 对应到 `likeCount`，缺省为 0。
+    // 形参 likeCount：累计获赞次数（映射自 JSON like_count，缺省 0）
     @JsonKey(name: 'like_count') @Default(0) int likeCount,
-    // 【注解】@JsonKey(name: 'view_count') 与 @Default(0)：把后端累计浏览数 `view_count` 对应到 `viewCount`，缺省为 0。
+    // 形参 viewCount：累计浏览次数（映射自 JSON view_count，缺省 0）
     @JsonKey(name: 'view_count') @Default(0) int viewCount,
   }) = _ProjectLikeStatsDto;
 
-  factory ProjectLikeStatsDto.fromJson(Map<String, dynamic> json) =>
-      _$ProjectLikeStatsDtoFromJson(json);
+  /// 将 JSON Map 反序列化为 [ProjectLikeStatsDto]（形参 [json] 为单条项目统计 JSON Map）。
+  factory ProjectLikeStatsDto.fromJson(
+    // 形参 json：单条项目统计 JSON Map
+    Map<String, dynamic> json,
+  ) => _$ProjectLikeStatsDtoFromJson(json);
 }
 
-// 【分区】三、AI 数字分身领域模型（对应后端 `sp_svc_twin_vt` / `sp_svc_twin_r4j`）
+// 【分区】三、AI 数字分身领域模型（对应后端 sp_svc_twin_vt / sp_svc_twin_r4j）
 
-/// AI 数字分身单轮回答模型，字段结构与后端 `ResumeContracts.TwinChatResponseDto` 一一对应。
-// 【注解】@freezed（来自 `package:freezed_annotation`）：为 AI 回复结果生成不可变实现类 `_TwinChatResponseDto`，方便展示本次调用了哪些工具以及是否走了降级路径。
+/// AI 数字分身单轮回答模型，字段与后端 `ResumeContracts.TwinChatResponseDto` 一一对应。
+// 【注解】@freezed（来自 package:freezed_annotation）：生成不可变 AI 回答类，便于展示调用过的工具徽标与降级状态。
 @freezed
 abstract class TwinChatResponseDto with _$TwinChatResponseDto {
+  /// 构造不可变 AI 单轮回答实例。
   const factory TwinChatResponseDto({
+    // 形参 answer：后端 AI 数字分身生成的中文回答正文
     required String answer,
-    // 【注解】@JsonKey(name: 'tools_used') 与 @Default(<String>[])：把后端触发的 Spring AI 工具名数组 `tools_used` 对应到 `toolsUsed`，缺省为空列表。
+    // 形参 toolsUsed：本轮回答中后端触发的工具名称列表（映射自 JSON tools_used，缺省空列表）
     @JsonKey(name: 'tools_used') @Default(<String>[]) List<String> toolsUsed,
-    // 【注解】@Default(false)（来自 `package:freezed_annotation`）：标识本次回答是否走过断路器降级或本地规则回复，默认 `false`。
+    // 形参 degraded：是否走过断路器降级或规则兜底分支（缺省 false）
     @Default(false) bool degraded,
   }) = _TwinChatResponseDto;
 
-  factory TwinChatResponseDto.fromJson(Map<String, dynamic> json) =>
-      _$TwinChatResponseDtoFromJson(json);
+  /// 将 JSON Map 反序列化为 [TwinChatResponseDto]（形参 [json] 为 `/api/v1/twin/chat` 返回体）。
+  factory TwinChatResponseDto.fromJson(
+    // 形参 json：AI 问答响应 JSON Map
+    Map<String, dynamic> json,
+  ) => _$TwinChatResponseDtoFromJson(json);
 }

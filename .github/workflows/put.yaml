@@ -3,68 +3,96 @@
 # ------------------------------------------------------------------------------
 # - 所属层级：仓库根目录 -> V 字模型第 4 阶段（PUT：実装・単体テスト / 对应 DDD 详细设计书）。
 # - 【作用与原理】
-#   坚持「0 Docker 容器、几分钟极速反馈、全员一视同仁」原则，服务于长期复用的 `dev` 分支：
-#   1. 您在 `dev` 分支日常改代码 `git push origin dev`，或外部贡献者 Fork 提 PR 到 `dev` 时自动触发；
-#   2. 仅执行零容器的静态门禁、单元测试、覆盖率校验、AOT 预检与前端 Web 预编译（不拉 PG/Redis/Chromium 容器，不打生产镜像）；
-#   3. 末尾由收口任务 `PUT Gate` 统一盖上绿色合格印章，作为 `dev -> main` PR 合并保护的必过检查项之一。
+#   在长期复用的 `dev` 分支上执行「0 Docker 容器、分钟级反馈、内外贡献者统一标准」的静态检查与单元测试：
+#   1. 触发时机：向 `dev` 分支推送提交、向 `dev` 发起 Pull Request，或在 GitHub Actions 页面手动触发时执行；
+#   2. 增量计算：按 20 模块依赖图自动识别本次改动影响哪些技术栈与子模块，未受影响的并行任务自动跳过；
+#   3. 四路并行校验：后端零容器 PUT 与 AOT 预检、前端代码生成防漂移与 Web 预编译、双云 Terraform 离线校验、
+#      Python `uv` 工作区格式化与轻量单测（全程不启动 PostgreSQL / Redis / Chromium 容器，也不构建或推送镜像）；
+#   4. 统一汇总：最后由 `put-gate`（检查名 `PUT Gate`）汇总全部上游任务状态，作为 `dev -> main` PR 合并保护必过检查项之一。
 # - 【调用链路】
-#   * 后端引擎：调用 `gradle/build-logic/` 中的 `me.eneisyou.put-tool`、`me.eneisyou.put-lint`、
-#     `me.eneisyou.sit-build`（`processAot`）与 `me.eneisyou.uat-tool`（`testCodeCoverageReport`）；
-#   * 前端引擎：调用根目录 `pubspec.yaml` 的 `build_runner`、`dart format`、`dart analyze`、`dart/flutter test` 与 `flutter build web`；
-#   * Python 引擎：调用根目录 `pyproject.toml` 的 `ruff` 与轻量组（`--group ci`）`pytest`；
-#   * IaC 引擎：调用双云 `infra/{gcp,aliyun}` 的零凭据 `terraform fmt -check` 与 `terraform validate`；
-#   * 下游衔接：发起 `dev -> main` PR 时，由 `.github/workflows/sit.yaml` 接棒执行 ITa / ITb / 真容器 E2E。
-# - 【规则级别】《工程规范》 本流水线仅申请 `contents: read` 最小只读权限，绝不接触任何容器推送或云密钥。
+#   * 后端构建插件：调用 `gradle/build-logic/src/main/kotlin/me.eneisyou.put-tool.gradle.kts`、
+#     `me.eneisyou.put-lint.gradle.kts`、`me.eneisyou.sit-test.gradle.kts`（仅编译集成测试源码）、
+#     `me.eneisyou.sit-build.gradle.kts`（`processAot`）与 `me.eneisyou.uat-tool.gradle.kts`（`testCodeCoverageReport`）；
+#   * 前端工作区：读取根目录 `pubspec.yaml`、`analysis_options.yaml` 与 5 个前端包配置；
+#   * Python 工作区：读取根目录 `pyproject.toml`、`uv.lock` 与 `.python-version`；
+#   * 基础设施配置：校验 `infra/gcp/` 与 `infra/aliyun/` 两个 Terraform 根模块；
+#   * 下游衔接：发起 `dev -> main` PR 时，由 `.github/workflows/sit.yaml` 接续执行 ITa / ITb 与真容器端到端测试。
+# - 【规则级别】《工程规范》 本流水线仅申请 `contents: read` 最小只读权限，不接触容器仓库推送或云厂商部署密钥。
 # ==============================================================================
 
+# GitHub Actions 界面中展示的流水线名称。
 name: flsp PUT (Static Gates, UT & AOT)
 
+# 流水线触发事件配置：仅绑定 `dev` 开发分支及手动全量触发入口。
 on:
+  # 日常在 `dev` 分支执行 `git push origin dev` 时自动触发增量 PUT 检查。
   push:
     branches: [dev]
+  # 外部 Fork 或特性分支向 `dev` 发起或更新 Pull Request 时自动触发相同检查。
   pull_request:
     branches: [dev]
+  # 允许在 GitHub Actions 页面手动点击运行，手动触发会强制执行全仓 20 模块与双云 Terraform 的全量校验。
   workflow_dispatch:
 
+# 并发控制：防止同一分支或同一 PR 短时间连续多次推送导致旧任务占用 Runner 资源。
 concurrency:
+  # PR 事件按 PR 编号分组，push 事件按分支引用分组，保证不同分支或 PR 互不干扰。
   group: put-${{ github.event.pull_request.number || github.ref }}
+  # 同组出现新提交时自动取消仍在运行的旧 PUT 流水线，以最新提交为准。
   cancel-in-progress: true
 
+# 最小权限原则：本流水线只读代码并上传测试报告，不修改仓库内容、不推送镜像、不申请云 OIDC 令牌。
 permissions:
   contents: read
 
 jobs:
   # ============================================================================
-  # 【阶段 1】按 20 模块依赖图计算受影响范围（detect-changes）
+  # 【阶段 1】按 20 模块依赖图计算本次受影响的模块范围（detect-changes）
   # ============================================================================
   detect-changes:
+    # 任务显示名：所有并行检验任务的前置决策节点。
     name: "PUT · Detect Affected Modules"
     runs-on: ubuntu-latest
+    # 纯 Git diff 计算通常几秒完成，设置 5 分钟超时防止异常卡死。
     timeout-minutes: 5
+    # 向后续 4 个技术栈任务暴露的布尔开关和模块空格分隔列表。
     outputs:
+      # 是否需要执行全仓回归（手动触发、首次推送或历史重写时为 true）。
       full_regression: ${{ steps.plan.outputs.full_regression }}
+      # 后端 12 个 Gradle 模块中是否有任一模块受影响。
       run_backend: ${{ steps.plan.outputs.run_backend }}
+      # 前端 5 个 Dart/Flutter 包中是否有任一包受影响。
       run_frontend: ${{ steps.plan.outputs.run_frontend }}
+      # Python 3 个 uv 子项目中是否有任一包受影响。
       run_python: ${{ steps.plan.outputs.run_python }}
+      # 双云 `infra/` Terraform 目录是否发生变更。
       run_terraform: ${{ steps.plan.outputs.run_terraform }}
+      # 本次需要执行 PUT 门禁的后端 Gradle 模块列表（空格分隔）。
       backend_modules: ${{ steps.plan.outputs.backend_modules }}
+      # 本次需要执行 PUT 门禁的前端包目录列表（空格分隔）。
       frontend_packages: ${{ steps.plan.outputs.frontend_packages }}
+      # 本次需要执行 PUT 门禁的 Python 子项目目录列表（空格分隔）。
       python_packages: ${{ steps.plan.outputs.python_packages }}
     steps:
+      # 拉取完整提交历史（fetch-depth: 0），确保 `git diff BASE_SHA HEAD` 能找到对比基线提交。
       - name: Checkout Repository (Full History for Diff)
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
+      # 解析变更文件列表，并按模块依赖关系向下游传递受影响的总装应用或全部同栈模块。
       - name: Compute Affected Modules via Dependency Graph
         id: plan
         shell: bash
         run: |
+          # 开启严格错误处理：命令失败、未定义变量或管道任一段出错立即中止脚本。
           set -euo pipefail
+          # 登记全仓 12 个后端模块、5 个前端包、3 个 Python 子项目的完整清单（对应根目录平铺拓扑）。
           ALL_BACKEND="ja_lib_common sp_lib_config sp_svc_resume_jpa sp_svc_resume_mybatis sp_svc_visitor_jpa sp_svc_visitor_mybatis sp_svc_twin_r4j sp_svc_twin_vt sp_svc_admin_vendor sp_svc_admin_vanilla sp_app_flsp_mybatis sp_app_flsp_jpa"
           ALL_FRONTEND="da_pkg_common fl_pkg_widget fl_app_client_riverpod fl_app_client_bloc fl_app_client_cubit"
           ALL_PYTHON="py_lib_common py_model_blend py_algo_duckrl"
 
+          # 手动触发时跳过 diff 裁剪，强制执行全仓 20 模块 + 双云 Terraform 全量校验。
           if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
             echo "手动触发 PUT 全仓 20 模块 + 双云 Terraform 全量校验。"
             echo "full_regression=true" >> "$GITHUB_OUTPUT"
@@ -78,12 +106,14 @@ jobs:
             exit 0
           fi
 
+          # PR 事件以目标分支基准提交为对比起点；push 事件以推送前的旧提交 SHA 为对比起点。
           if [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
             BASE_SHA="${{ github.event.pull_request.base.sha }}"
           else
             BASE_SHA="${{ github.event.before }}"
           fi
 
+          # 新建分支首次推送时 before 为全零 SHA，强制推送（force-push）可能导致旧提交不可达；此类情况回退为全量校验。
           if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
             echo "检测到首次推送或历史重写，安全回退为全量 PUT 校验。"
             echo "full_regression=true" >> "$GITHUB_OUTPUT"
@@ -97,10 +127,12 @@ jobs:
             exit 0
           fi
 
+          # 提取基线提交到当前 HEAD 之间所有发生新增、修改、重命名或删除的文件路径。
           CHANGED=$(git diff --name-only "$BASE_SHA" HEAD)
           echo "本次变更文件列表："
           echo "$CHANGED"
 
+          # 初始化各技术栈全量开关与增量模块集合（关联数组用于自动去重）。
           BACKEND_ALL=false
           FRONTEND_ALL=false
           PYTHON_ALL=false
@@ -109,52 +141,64 @@ jobs:
           declare -A F_SET=()
           declare -A P_SET=()
 
+          # 逐行匹配变更文件路径，按单向依赖图推导所有可能受影响的下游模块。
           while IFS= read -r file; do
             [ -z "$file" ] && continue
             case "$file" in
+              # 根 Gradle 配置、约定插件、SpotBugs 规则或两大公共后端库变更时，所有 12 个后端模块均受影响。
               build.gradle.kts|settings.gradle.kts|gradle.properties|lombok.config|gradle/*|config/spotbugs/*|ja_lib_common/*|sp_lib_config/*)
                 BACKEND_ALL=true
                 ;;
+              # PUT 流水线定义文件本身变更时，触发全仓四条技术栈完整校验以验证流水线改动正确性。
               .github/workflows/put.yaml)
                 BACKEND_ALL=true
                 FRONTEND_ALL=true
                 PYTHON_ALL=true
                 RUN_TERRAFORM=true
                 ;;
+              # MyBatis 路线任一业务域库变更时，同时把该模块与其固定装配入口 `sp_app_flsp_mybatis` 加入检查范围。
               sp_svc_resume_mybatis/*|sp_svc_visitor_mybatis/*|sp_svc_twin_vt/*|sp_svc_admin_vendor/*)
                 mod="${file%%/*}"
                 B_SET["$mod"]=1
                 B_SET["sp_app_flsp_mybatis"]=1
                 ;;
+              # JPA 路线任一业务域库变更时，同时把该模块与其固定装配入口 `sp_app_flsp_jpa` 加入检查范围。
               sp_svc_resume_jpa/*|sp_svc_visitor_jpa/*|sp_svc_twin_r4j/*|sp_svc_admin_vanilla/*)
                 mod="${file%%/*}"
                 B_SET["$mod"]=1
                 B_SET["sp_app_flsp_jpa"]=1
                 ;;
+              # 直接修改总装入口模块时，仅需验证对应的总装入口（包含其 AOT 预检）。
               sp_app_flsp_mybatis/*|sp_app_flsp_jpa/*)
                 mod="${file%%/*}"
                 B_SET["$mod"]=1
                 ;;
+              # 前端工作区根配置或两个公共底层包变更时，全部 5 个前端包均需重新校验。
               pubspec.yaml|pubspec.lock|analysis_options.yaml|da_pkg_common/*|fl_pkg_widget/*)
                 FRONTEND_ALL=true
                 ;;
+              # 单个 Flutter Web 客户端变更时，仅检查对应的客户端目录。
               fl_app_client_*/*)
                 pkg="${file%%/*}"
                 F_SET["$pkg"]=1
                 ;;
+              # Python 工作区根配置、锁文件或公共底座 `py_lib_common` 变更时，全部 3 个 Python 子项目均需重新校验。
               pyproject.toml|uv.lock|.python-version|py_lib_common/*)
                 PYTHON_ALL=true
                 ;;
+              # 单个 Python 上层应用变更时，仅检查对应子项目。
               py_model_blend/*|py_algo_duckrl/*)
                 pkg="${file%%/*}"
                 P_SET["$pkg"]=1
                 ;;
+              # 双云 Terraform 配置目录任一文件变更时，开启 Terraform 格式与语法校验任务。
               infra/*)
                 RUN_TERRAFORM=true
                 ;;
             esac
           done <<< "$CHANGED"
 
+          # 将各技术栈的全量标志或增量集合整理为空格分隔的最终列表。
           if [ "$BACKEND_ALL" = "true" ]; then
             B_LIST="$ALL_BACKEND"
           else
@@ -173,6 +217,7 @@ jobs:
             P_LIST="${!P_SET[*]:-}"
           fi
 
+          # 将计算结果写入 GITHUB_OUTPUT，供后续并行任务的 `if:` 条件与脚本消费。
           echo "full_regression=false" >> "$GITHUB_OUTPUT"
           echo "run_backend=$([ -n "$B_LIST" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "run_frontend=$([ -n "$F_LIST" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
@@ -187,40 +232,50 @@ jobs:
   # 【阶段 2A】后端 PUT 零容器质量门禁（Spotless / SpotBugs / Javadoc / UT / JaCoCo / AOT）
   # ============================================================================
   backend-put-ut-aot:
+    # 任务显示名：全程运行于纯 JDK 25 JVM，不启动任何 Docker 容器。
     name: "PUT · Backend Static Gates, UT & AOT (Zero Docker)"
     needs: [detect-changes]
+    # 仅在后端有变更或全量回归时执行，否则干净跳过（skipped）。
     if: needs.detect-changes.outputs.run_backend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      # 检出当前提交代码（构建校验无需历史 diff，使用默认浅克隆以提速）。
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      # 安装 Eclipse Temurin JDK 25，与 `gradle/build-logic/src/main/kotlin/me.eneisyou.put-tool.gradle.kts` 工具链版本保持一致。
       - name: Setup JDK 25 (Temurin)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "25"
 
+      # 配置 Gradle 缓存（自动缓存 ~/.gradle/caches 与 wrapper），显著缩短依赖下载时间。
       - name: Setup Gradle & Dependency Cache
         uses: gradle/actions/setup-gradle@v4
 
+      # 执行零容器后端质量门禁：全量模式额外生成 12 模块 JaCoCo 聚合覆盖率报告，增量模式按需执行受影响模块任务。
       - name: Run Backend Zero-Docker PUT Gates
         shell: bash
         run: |
           set -euo pipefail
           if [ "${{ needs.detect-changes.outputs.full_regression }}" = "true" ]; then
             echo ">>> 全量执行 12 个后端模块 PUT 门禁（Spotless + SpotBugs + UT + Javadoc + IT 编译校验 + JaCoCo + 双总装 AOT）..."
+            # 与 `AGENTS.md` §2 本地后端 PUT 校验命令完全一致：`compileIntegrationTestJava` 只编译集成测试代码以提前发现签名破坏，但不启动容器执行测试。
             ./gradlew spotlessCheck spotbugsMain test javadoc compileIntegrationTestJava jacocoTestCoverageVerification testCodeCoverageReport :sp_app_flsp_mybatis:processAot :sp_app_flsp_jpa:processAot --no-daemon
           else
             TASKS=()
+            # 遍历受影响的后端模块，逐个组装静态检查、单测、文档检查、覆盖率校验（>= 50%）任务。
             for mod in ${{ needs.detect-changes.outputs.backend_modules }}; do
               TASKS+=(":${mod}:spotlessCheck" ":${mod}:spotbugsMain" ":${mod}:test" ":${mod}:javadoc" ":${mod}:jacocoTestCoverageVerification")
+              # 只有挂载了 `me.eneisyou.sit-test` 的业务域库与总装模块拥有 `integrationTest` 源码集，仅检查其编译是否通过。
               case "$mod" in
                 sp_svc_*|sp_app_flsp_*)
                   TASKS+=(":${mod}:compileIntegrationTestJava")
                   ;;
               esac
+              # 只有挂载了 `me.eneisyou.sit-build` 的两个可执行单体总装模块具备 Spring AOT 预检任务。
               case "$mod" in
                 sp_app_flsp_*)
                   TASKS+=(":${mod}:processAot")
@@ -228,9 +283,11 @@ jobs:
               esac
             done
             echo ">>> 增量执行后端 PUT 门禁：${TASKS[*]}"
+            # CI 一次性容器环境下加 `--no-daemon` 避免后台常驻守护进程浪费内存。
             ./gradlew "${TASKS[@]}" --no-daemon
           fi
 
+      # 无论单测是否通过都上传 JaCoCo 覆盖率与 SpotBugs 缺陷报告，便于在 Actions 页面下载排查失败原因。
       - name: Upload Backend PUT Coverage & SpotBugs Reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -247,6 +304,7 @@ jobs:
   # 【阶段 2B】前端 PUT 门禁（build_runner 防漂移 / Format / Analyze / UT / Web 预编译）
   # ============================================================================
   frontend-put-ut:
+    # 任务显示名：验证 Dart/Flutter 代码生成一致性、格式、静态分析、单测与 Release 预编译。
     name: "PUT · Frontend Format, Analyze, UT & Web Dry-Run"
     needs: [detect-changes]
     if: needs.detect-changes.outputs.run_frontend == 'true'
@@ -256,30 +314,36 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      # 安装稳定版 Flutter SDK（内含对应 Dart SDK）并缓存工具链。
       - name: Setup Flutter (Stable)
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
 
+      # 在仓库根目录执行一次 `flutter pub get`，解析根目录 `pubspec.yaml` 声明的 5 包 Dart Pub Workspace 依赖。
       - name: Install Dart Pub Workspace Dependencies
         run: flutter pub get
 
+      # 代码生成防漂移检验：重新运行 `build_runner` 后用 `git diff` 确认仓库里提交的 `*.g.dart` / `*.freezed.dart` / `*.config.dart` 是最新的。
       - name: Verify Code Generation Drift (build_runner + git diff)
         shell: bash
         run: |
           set -euo pipefail
+          # `fl_pkg_widget` 不使用代码生成器，其余 4 个前端包均包含 Freezed / JSON / Riverpod / Injectable 生成物。
           for pkg in da_pkg_common fl_app_client_bloc fl_app_client_cubit fl_app_client_riverpod; do
             if echo " ${{ needs.detect-changes.outputs.frontend_packages }} " | grep -q " ${pkg} "; then
               echo ">>> 校验 ${pkg} 代码生成物..."
               (cd "$pkg" && dart run build_runner build)
             fi
           done
+          # 若重新生成后与 Git 跟踪文件产生差异，说明开发者修改了源码但忘记重新生成并提交生成物，直接报错拦截。
           git diff --exit-code -- '*.g.dart' '*.freezed.dart' '*.config.dart' || {
             echo "::error::检测到自动生成代码与源码不同步，请在本地运行 build_runner 并提交更新后的生成文件。"
             exit 1
           }
 
+      # 校验 Dart 代码格式（不修改文件，存在格式差异即返回非零退出码）及 `analysis_options.yaml` 定义的静态分析规则。
       - name: Verify Dart Formatting & Static Analysis
         shell: bash
         run: |
@@ -288,16 +352,19 @@ jobs:
           dart format --output=none --set-exit-if-changed "${PKGS[@]}"
           dart analyze "${PKGS[@]}"
 
+      # 逐包执行单元测试或组件测试，并统计排除自动生成文件后的手写代码行覆盖率。
       - name: Run Frontend Unit & Widget Tests with Coverage
         shell: bash
         run: |
           set -euo pipefail
           for pkg in ${{ needs.detect-changes.outputs.frontend_packages }}; do
             echo ">>> 运行 ${pkg} 单元测试并统计覆盖率..."
+            # `da_pkg_common` 是零 Flutter 依赖的纯 Dart 数据包，必须用 `dart test` 而不是 `flutter test`。
             if [ "$pkg" = "da_pkg_common" ]; then
               (cd "$pkg" && dart test --coverage=coverage)
             else
               (cd "$pkg" && flutter test --coverage)
+              # 解析 LCOV 报告并跳过 `*.g.dart` / `*.freezed.dart` / `*.config.dart`，打印真实手写代码行覆盖率。
               if [ -f "${pkg}/coverage/lcov.info" ]; then
                 awk '
                   /^SF:/ { skip = ($0 ~ /\.(g|freezed|config)\.dart$/) }
@@ -311,6 +378,7 @@ jobs:
             fi
           done
 
+      # 提前验证受影响的 Flutter Web 客户端能否完成 Release 模式编译（不上传云端，只防生产编译期树摇或类型错误）。
       - name: Build Affected Flutter Web Release Bundles (Dry-Run Verify)
         shell: bash
         run: |
@@ -322,6 +390,7 @@ jobs:
             fi
           done
 
+      # 归档前端 LCOV 覆盖率文件，保留 7 天以便查阅。
       - name: Upload Frontend PUT Coverage Reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -335,6 +404,7 @@ jobs:
   # 【阶段 2C】双云 Terraform IaC 离线格式与语法体检
   # ============================================================================
   terraform-validate:
+    # 任务显示名：不连接 GCP 或阿里云远端状态后端，仅做离线格式检查与 HCL 语义校验。
     name: "PUT · Terraform Format & Validate (GCP & Aliyun)"
     needs: [detect-changes]
     if: needs.detect-changes.outputs.run_terraform == 'true'
@@ -344,12 +414,14 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      # 安装固定版本 1.9.8 的 Terraform CLI（满足 `infra/{gcp,aliyun}/versions.tf` 的 `>= 1.9.0` 约束），关闭包装脚本以便获取原始退出码。
       - name: Setup Terraform CLI
         uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: "1.9.8"
           terraform_wrapper: false
 
+      # 递归检查 `infra/` 下全部 `.tf` 文件是否符合 `terraform fmt` 标准排版（包含 `=` 等号对齐与缩进）。
       - name: Check Terraform Formatting
         shell: bash
         run: |
@@ -359,6 +431,7 @@ jobs:
             exit 1
           }
 
+      # 分别在 `infra/gcp` 与 `infra/aliyun` 执行无远端后端初始化与配置语义校验，提前拦截变量引用错误或属性拼写错误。
       - name: Validate GCP & Aliyun Root Modules
         shell: bash
         run: |
@@ -375,6 +448,7 @@ jobs:
   # 【阶段 2D】Python uv Workspace 静态检查与轻量单测
   # ============================================================================
   python-put-ut:
+    # 任务显示名：在无 GPU 环境下验证 3 个 Python 子项目的 Ruff 格式/规则与 CPU 轻量单测。
     name: "PUT · Python Ruff & Pytest (uv Workspace)"
     needs: [detect-changes]
     if: needs.detect-changes.outputs.run_python == 'true'
@@ -384,15 +458,18 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
+      # 安装 `uv` 包管理器与 Python 3.13（与根目录 `.python-version` 和 `pyproject.toml` 保持一致）。
       - name: Setup uv & Python 3.13
         uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
           python-version: "3.13"
 
+      # 仅同步根 `pyproject.toml` 的 `ci` 轻量依赖组（包含 ruff、pytest、numpy、mujoco 等 CPU 依赖，不安装 Blender `bpy` 或 PyTorch GPU 依赖），`--frozen` 确保锁文件 `uv.lock` 无漂移。
       - name: Sync Lightweight CI Dependencies
         run: uv sync --all-packages --no-dev --group ci --frozen
 
+      # 使用 `--no-sync` 复用上一步已同步好的虚拟环境，检查受影响 Python 子项目的 Ruff 代码格式与 lint 规则。
       - name: Verify Python Formatting & Lint (Ruff)
         shell: bash
         run: |
@@ -401,6 +478,7 @@ jobs:
           uv run --no-sync ruff format --check "${PKGS[@]}"
           uv run --no-sync ruff check "${PKGS[@]}"
 
+      # 运行受影响子项目的 `tests/` 目录单测，通过 `-m` 跳过依赖本机 Blender（bpy）、远端训练（train）与显卡（gpu）的用例。
       - name: Run Python Unit & MuJoCo Physics Tests
         shell: bash
         run: |
@@ -412,15 +490,18 @@ jobs:
           uv run --no-sync pytest -m "not bpy and not train and not gpu" "${TEST_DIRS[@]}"
 
   # ============================================================================
-  # 【收口印章】PUT Gate（始终执行，汇总全部并行 PUT 任务供分支保护检查）
+  # 【收口检查】PUT Gate（始终执行，汇总全部并行 PUT 任务供分支保护规则校验）
   # ============================================================================
   put-gate:
+    # 该任务名称直接用于 GitHub 仓库的 Branch Protection 必过状态检查配置（PUT Gate）。
     name: "PUT Gate"
     needs: [detect-changes, backend-put-ut-aot, frontend-put-ut, terraform-validate, python-put-ut]
+    # 即使前置任务中有部分被增量规则跳过或失败，`put-gate` 也必须运行，才能准确向 GitHub 上报总状态。
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      # 逐项核查 5 个前置任务状态：仅允许 `success`（通过）或 `skipped`（未受影响跳过），出现 `failure` 或 `cancelled` 则令总门禁失败。
       - name: Verify All PUT Jobs Passed or Cleanly Skipped
         shell: bash
         run: |

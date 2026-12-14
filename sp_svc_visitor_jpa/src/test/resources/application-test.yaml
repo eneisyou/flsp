@@ -1,48 +1,56 @@
 # ==============================================================================
-# 【文件定位】sp_svc_visitor_jpa 自动化测试专属配置文件（sp_svc_visitor_jpa/src/test/resources/application-test.yaml）
-# - 所属层级：访客互动域模块（纯 JPA 对照组）测试配置层（由测试类上的 `@ActiveProfiles("test")` 激活）。
+# 【文件定位】纯 JPA 访客模块离线单元测试专用配置（sp_svc_visitor_jpa/src/test/resources/application-test.yaml）
+# ------------------------------------------------------------------------------
+# - 所属层级：测试资源目录（由测试类上的 `@ActiveProfiles("test")` 激活，在同目录 `application.yaml` 基础上追加/覆盖配置）。
+# - 【谁激活了本文件】
+#   - `sp_svc_visitor_jpa/src/test/java/me/eneisyou/sp_svc_visitor_jpa/VisitorControllerTest.java`
+#   - `sp_svc_visitor_jpa/src/test/java/me/eneisyou/sp_svc_visitor_jpa/VisitorServiceTest.java`
 # - 【作用与原理】
-#   把生产 PostgreSQL 切换为每次启动随机命名的 H2 内存数据库，保持本地零依赖 CloudEvents 模式，
-#   并将每分钟防刷限流阈值压低为 3 次，让全部业务与事务集成测试在不启动 Docker 的情况下毫秒级运行通过。
+#   为 PUT 阶段零容器离线单元测试提供按 `${random.uuid}` 隔离的 H2 内存数据库（PostgreSQL 兼容模式），
+#   保持本地零依赖 CloudEvents 模式，并把每分钟防刷限流阈值压低为 3 次，
+#   使测试中连续提交第 4 次即可快速精准触发 HTTP 429 与 `REQUIRES_NEW` 独立审计验证。
 # ==============================================================================
 
 # ==============================================================================
-# 【分区】一、H2 内存数据源、Liquibase 迁移与 Hibernate 测试配置
+# 【分区】一、隔离 H2 内存数据源、Liquibase 迁移与 Hibernate 测试配置
 # ==============================================================================
 spring:
-  # 【作用与原理】使用 `random.uuid` 为每个 Spring 测试上下文分配独立内存库，防止不同测试类之间数据互相干扰；
-  # `MODE=PostgreSQL` 开启 PostgreSQL 语法兼容，`DATABASE_TO_LOWER=TRUE` 统一小写表名，`DEFAULT_NULL_ORDERING=HIGH` 对齐空值排序行为。
   datasource:
+    # 随机库名避免多个 Spring 测试上下文相互冲突；MODE=PostgreSQL + DATABASE_TO_LOWER=TRUE + DEFAULT_NULL_ORDERING=HIGH 对齐真实 PG 行为
     url: jdbc:h2:mem:visitor_test_${random.uuid};MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH
+    # H2 JDBC 驱动类（由 sp_svc_visitor_jpa/build.gradle.kts 的 testRuntimeOnly(libs.h2) 引入）
     driver-class-name: org.h2.Driver
+    # H2 默认测试用户名
     username: sa
+    # H2 默认空密码
     password: ""
-  # 【作用与原理】测试启动时照常执行完整 Liquibase 迁移清单（001 建表 + 002 示例数据 + 003 审计表），端到端验证建表脚本正确性。
   liquibase:
+    # 执行访客域完整迁移清单（000 Schema + 001 核心表 + 002 dev 种子 + 003 审计表）
     change-log: classpath:db/changelog/visitor/db.changelog-visitor.yaml
+    # 激活 dev 上下文导入示例数据供测试断言
     contexts: dev
-    # 【避坑提醒】显式指定 Liquibase 两张元数据表为小写名称，避免在 H2 大小写敏感模式下出现元数据表找不到的报错。
+    # 显式指定小写迁移记录表名，配合 H2 DATABASE_TO_LOWER=TRUE
     database-change-log-table: databasechangelog
+    # 显式指定小写迁移锁表名
     database-change-log-lock-table: databasechangeloglock
   jpa:
     hibernate:
-      # 【避坑提醒】为什么生产环境 `application.yaml` 用 `ddl-auto: validate`，而 H2 测试环境必须改为 `ddl-auto: none`？
-      # 生产环境直连真实 PostgreSQL 17，`validate` 会严格核对每个实体的列定义；但在 H2 内存库中，H2 会把 Liquibase 建表语句里的
-      # `TEXT` 列映射为 `CLOB`，而 Hibernate 7.4 的 H2 方言按 `VARCHAR` 校验时会报列类型不匹配！
-      # 测试库表结构已由上方 Liquibase 完整创建，所有 JPA 读写测试依然会真实操作每一张表和每一列，因此测试环境设为 `none` 最稳妥。
+      # 覆盖 application.yaml 中的 validate 为 none：测试库表结构已由 Liquibase 全权创建；
+      # 在 H2 中 `TEXT` 列会被映射成 `CLOB`，与 Hibernate H2 方言按 `VARCHAR` 校验存在元数据差异；
+      # 严格的 `ddl-auto: validate` 留给 `VisitorJpaSystemIntegrationTest.java` 在真实 PostgreSQL 17 容器中核验
       ddl-auto: none
-    # 【作用与原理】与生产环境保持一致，关闭视图层保持数据库连接（OSIV），避免测试掩盖潜在的延迟加载问题。
+    # 与生产保持一致关闭 OSIV
     open-in-view: false
 
 # ==============================================================================
-# 【分区】二、测试环境业务开关（本地 CloudEvents 模式 + 压低限流阈值）
+# 【分区】二、测试环境本地事件模式与低阈值防刷限流配置
 # ==============================================================================
 me:
   eneisyou:
     sp-lib-config:
       messaging:
-        # 【作用与原理】测试环境保持 local 适配器，使提交留言后的 AFTER_COMMIT 异步事件走本地虚拟线程日志路径。
+        # 保持 local 适配器（由 sp_lib_config/.../LocalDomainEventPublisher.java 实现），确保 AFTER_COMMIT 异步事件离线可测
         provider: local
     sp-svc-visitor:
-      # 【作用与原理】把单客户端每分钟允许提交的上限从 10 次压低到 3 次，让 `VisitorServiceTest` 连续提交 4 次即可触发 429 限流并验证 `REQUIRES_NEW` 审计留存。
+      # 压低每分钟提交上限为 3 次，让 VisitorServiceTest.java 在第 4 次提交时精准触发 429 拦截与 REQUIRES_NEW 独立审计留存
       rate-limit-per-minute: 3

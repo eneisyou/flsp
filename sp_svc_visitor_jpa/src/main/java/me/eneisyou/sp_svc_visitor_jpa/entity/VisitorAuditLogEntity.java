@@ -1,79 +1,88 @@
+// 声明本类所属包路径，位于纯 Spring Data JPA 访客业务模块的持久化实体（Entity）包下
 package me.eneisyou.sp_svc_visitor_jpa.entity;
 
+// 引入 JPA 列映射注解
 import jakarta.persistence.Column;
+// 引入 JPA 实体标记注解
 import jakarta.persistence.Entity;
+// 引入 JPA 主键生成策略注解
 import jakarta.persistence.GeneratedValue;
+// 引入 JPA 主键生成策略枚举
 import jakarta.persistence.GenerationType;
+// 引入 JPA 主键字段标记注解
 import jakarta.persistence.Id;
+// 引入 JPA 物理表与 Schema 映射注解
 import jakarta.persistence.Table;
+// 引入 Lombok 相等性与哈希方法生成注解
 import lombok.EqualsAndHashCode;
+// 引入 Lombok getter 代码生成注解
 import lombok.Getter;
+// 引入 Lombok setter 代码生成注解
 import lombok.Setter;
+// 引入 Lombok toString 代码生成注解
 import lombok.ToString;
 
+// 引入 JDK UTC 时间戳类型 Instant，对应数据库非空 created_at 列
 import java.time.Instant;
 
-/// 【文件定位】访客独立子事务审计流水 JPA 实体类（sp_svc_visitor_jpa/.../entity/VisitorAuditLogEntity.java）
+/// 【文件定位】访客独立子事务审计流水 Spring Data JPA 持久化实体类
+///            （`sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/entity/VisitorAuditLogEntity.java`）
 ///
-/// - 所属层级：访客互动域模块（纯 JPA 对照组） -> 数据持久层（映射 PostgreSQL 表 `visitor.t_visitor_audit_log`）。
+/// - 所属层级：访客互动域模块（JPA 线，静态装入 `sp_app_flsp_jpa`） -> 数据库持久化实体层（映射表 `visitor.t_visitor_audit_log`）。
 /// - 【作用与原理】
-///   专门存放由 `VisitorAuditManager` 在 `Propagation.REQUIRES_NEW` 独立子事务中写入的风控与操作审计流水。
-///   当外层主业务方法 `VisitorService#submitMessage` 因为触发每分钟防刷限流抛出 429 异常并回滚外层数据库事务时，
-///   写入本表的拦截审计记录运行在另一条独立数据库连接与事务上，已经提前提交保存，不会随着外层主事务一起撤销。
+///   映射 Liquibase 增量变更集 `sp_svc_visitor_jpa/src/main/resources/db/changelog/visitor/003-add-visitor-audit-log.yaml`
+///   创建的独立审计流水表，由 `manager/VisitorAuditManager.java` 在 `Propagation.REQUIRES_NEW` 独立子事务中提交写入；
+///   由于与留言主表 `t_visitor_message` 物理分离，外层主事务与内层审计子事务并行写入时互不争夺行锁，且外层回滚不影响本表记录留存。
 /// - 【调用链路】
-///   由 `VisitorAuditManager#recordAudit` 创建并经 `VisitorAuditLogRepository` 写入数据库，
-///   测试与运维排查时可通过 `traceId` 或 `clientKey` 反查完整风控留痕。
+///   `VisitorAuditManager#recordAudit` 实例化并经 `VisitorAuditLogRepository#saveAndFlush` 落盘 ->
+///   运维排查与 `VisitorServiceTest.java` 按 `traceId` / `clientKey` 检索验证。
 /// - 【避坑提醒】
-///   1. 遵循全项目 JPA 实体规范，严禁在实体上直接使用 Lombok `@Data`，应显式拆开并仅按主键 `id` 计算 `equals/hashCode`；
-///   2. 隐私保护底线：本审计表只记录动作类型、结果状态、脱敏客户端标识、追踪编号和简要说明，严禁把访客联系方式 `contact` 拼进 `detail`。
-// 【注解】@Getter（来自 Lombok）：自动生成所有审计字段的读取方法，供业务查询与单元测试断言使用。
+///   1. 严格遵守 JPA 实体规范：严禁使用 `@Data`，拆写 `@Getter`/`@Setter`/`@ToString` 与 `@EqualsAndHashCode(onlyExplicitlyIncluded = true)`；
+///   2. 隐私保护底线：本表刻意不设 `contact` 列，`detail` 中严禁拼接访客手机号或邮箱。
+// 【注解】@Getter（来自 Lombok）：自动生成全部 7 个字段的 getter。
 @Getter
-// 【注解】@Setter（来自 Lombok）：自动生成可变字段的赋值方法，供 `VisitorAuditManager` 填充审计内容以及 Hibernate 反射还原实体。
+// 【注解】@Setter（来自 Lombok）：自动生成全部 7 个字段的 setter，供 `VisitorAuditManager` 填充与 Hibernate 反射赋值。
 @Setter
-// 【注解】@EqualsAndHashCode(onlyExplicitlyIncluded = true)（来自 Lombok）：仅允许标有 `@EqualsAndHashCode.Include` 的主键 `id`
-//   参与对象相等和哈希计算，避免把可变业务文本混进哈希值。
-// 【规则级别】《工程规范》 JPA 实体统一只按主键判等，严禁使用 `@Data`。
+// 【注解】@EqualsAndHashCode(onlyExplicitlyIncluded = true)（来自 Lombok）：限定仅以主键 `id` 判等；等效于手工重写 `equals`/`hashCode`。
+// 【规则级别】《工程规范》 JPA 实体严禁对可变业务字段计算 `equals`/`hashCode`。
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
-// 【注解】@ToString（来自 Lombok）：生成清晰的字符串格式便于日志排查与测试失败定位；本实体不包含隐私联系方式，可安全输出。
+// 【注解】@ToString（来自 Lombok）：自动生成清晰文本摘要（本表无隐私列，可安全全字段输出）。
 @ToString
-// 【注解】@Entity（来自 Jakarta Persistence）：声明本类为 Hibernate 管理的 JPA 持久化实体。
-// 【作用与原理】由于本表与留言主表 `t_visitor_message` 物理分离，外层主事务与内层 `REQUIRES_NEW` 审计子事务同时写入各自的表时不会互相争夺行锁。
+// 【注解】@Entity（来自 Jakarta Persistence）：声明本类受 Hibernate 托管，在真实库启动时接受 `ddl-auto: validate` 校验。
 @Entity
-// 【注解】@Table(name = "t_visitor_audit_log", schema = "visitor")（来自 Jakarta Persistence）：显式指定表名与所属 Schema，支持单体单数据源下的多 Schema 隔离。
+// 【注解】@Table(name = "t_visitor_audit_log", schema = "visitor")（来自 Jakarta Persistence）：显式指定表名与 `visitor` Schema。
 @Table(name = "t_visitor_audit_log", schema = "visitor")
 public class VisitorAuditLogEntity {
 
-    // 【注解】@Id（来自 Jakarta Persistence）：声明 `id` 为审计流水表的主键列。
+    // 【注解】@Id（来自 Jakarta Persistence）：声明 `id` 为表 `visitor.t_visitor_audit_log` 的主键列。
     @Id
-    // 【注解】@GeneratedValue(strategy = GenerationType.IDENTITY)（来自 Jakarta Persistence）：交由数据库自增列分配主键，
-    //   与变更集 `003-add-visitor-audit-log.yaml` 中的 `autoIncrement: true` 严格一致。
+    // 【注解】@GeneratedValue(strategy = GenerationType.IDENTITY)（来自 Jakarta Persistence）：交由数据库自增列分配主键并回填，对齐 `003-add-visitor-audit-log.yaml`。
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    // 【注解】@EqualsAndHashCode.Include（来自 Lombok）：显式将主键 `id` 加入判等白名单。
+    // 【注解】@EqualsAndHashCode.Include（来自 Lombok）：将主键 `id` 纳入判等白名单。
     @EqualsAndHashCode.Include
     private Long id;
 
-    // 【注解】@Column（来自 Jakarta Persistence）：映射到非空列 `action`（最长 64 字符），记录业务动作代码（如 `SUBMIT_MESSAGE`）。
+    // 【注解】@Column（来自 Jakarta Persistence）：映射到非空列 `action`（VARCHAR(64)），记录业务动作代码（如 `"SUBMIT_MESSAGE"`）。
     @Column(name = "action", nullable = false, length = 64)
     private String action;
 
-    // 【注解】@Column（来自 Jakarta Persistence）：映射到非空列 `outcome`（最长 32 字符），记录处理结果（如 `ACCEPTED` 或 `REJECTED_RATE_LIMIT`）。
+    // 【注解】@Column（来自 Jakarta Persistence）：映射到非空列 `outcome`（VARCHAR(32)），记录处理结果（如 `"ACCEPTED"` 或 `"REJECTED_RATE_LIMIT"`）。
     @Column(name = "outcome", nullable = false, length = 32)
     private String outcome;
 
-    // 【注解】@Column（来自 Jakarta Persistence）：映射到可空列 `client_key`（最长 120 字符），存放请求来源客户端地址，便于排查高频刷接口来源。
+    // 【注解】@Column（来自 Jakarta Persistence）：映射到可空列 `client_key`（VARCHAR(120)），记录请求来源客户端标识。
     @Column(name = "client_key", length = 120)
     private String clientKey;
 
-    // 【注解】@Column（来自 Jakarta Persistence）：映射到可空列 `trace_id`（最长 64 字符），存放从 Java 25 `ScopedValue` 读取的请求追踪编号。
-    // 【作用与原理】该列建有联合索引 `idx_visitor_audit_log_trace_created`，可将 HTTP 响应、应用日志与数据库审计流水精准串联起来。
+    // 【注解】@Column（来自 Jakarta Persistence）：映射到带索引列 `trace_id`（VARCHAR(64)），保存来自 Java 25 `ScopedValue` 的全链路追踪号。
     @Column(name = "trace_id", length = 64)
     private String traceId;
 
-    // 【注解】@Column（来自 Jakarta Persistence）：映射到可空列 `detail`（最长 500 字符），存放脱敏后的简短说明，严禁拼接访客隐私联系方式。
+    // 【注解】@Column（来自 Jakarta Persistence）：映射到可空列 `detail`（VARCHAR(500)），存脱敏说明摘要，严禁拼接访客联系方式。
     @Column(name = "detail", length = 500)
     private String detail;
 
-    // 【注解】@Column（来自 Jakarta Persistence）：映射到非空列 `created_at`，默认记录审计生成时的 UTC 零时区绝对时间，兼容 H2 与 PostgreSQL。
+    // 【注解】@Column（来自 Jakarta Persistence）：映射到非空时间戳列 `created_at`，默认填入当前 UTC 零时区时刻。
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 }

@@ -1,36 +1,58 @@
 package me.eneisyou.ja_lib_common.event;
 
+// 导入 UTC 时间戳类型，记录简历变更事件发生时刻
 import java.time.Instant;
+// 导入标准非空校验工具类，在紧凑构造器中校验 sourceModule 非空
 import java.util.Objects;
 
-/// 【文件定位】简历变更进程内轻量领域事件（ja_lib_common/.../event/ResumeUpdatedLocalEvent.java）
+/// 【文件定位】简历变更进程内轻量领域事件（ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/event/ResumeUpdatedLocalEvent.java）
 ///
-/// - 所属层级：后端纯 Java 公共库 -> 模块化单体进程内事件契约（纯 Java `record`，不依赖 Spring）。
+/// - 所属层级：后端纯 Java 公共契约库 -> 模块化单体进程内事件模型（纯 Java 25 `record`，不依赖 Spring `ApplicationEvent` 父类）。
 /// - 【作用与原理】
-///   在模块化单体架构（`sp_app_flsp`）中，简历域写库后会立即清除云端托管 Redis 缓存（`@CacheEvict`），
-///   无需再绕公有云消息总线通知同进程内的 AI 数字分身清空兜底内存快照；
-///   而是由简历服务通过 Spring `ApplicationEventPublisher` 发布本轻量进程内事件，
-///   同进程内的 AI 数字分身通过 `@EventListener` 零网络延迟接收并清理内存降级快照。
-/// - 【对比学习】
-///   - 本事件用于**零耗时、进程内可瞬时完成的缓存失效通知**；
-///   - 而访客留言/面试邀约后续通知（发邮件、推 Webhook、AI 审核）属于 **1~10 秒慢 I/O 外部耗时任务**，
-///     在 Cloud Run / FC 3.0 响应后 CPU 冻结的 Serverless 环境下依然走 [CloudEventEnvelope#TYPE_VISITOR_INVITE_CREATED]
-///     对接 GCP Pub/Sub / 阿里云 EventBridge 完成可靠异步回调与自动重试。
+///   在双静态模块化单体（`sp_app_flsp_mybatis` 与 `sp_app_flsp_jpa`）中，简历域写库后除了通过 `@CacheEvict`
+///   清除云托管 Redis 缓存外，还需要通知同进程内的 AI 数字分身清空本地内存降级快照。
+///   因为两个模块在同一个 JVM 进程里，直接由 Spring `ApplicationEventPublisher` 发布本普通 Java `record` 对象，
+///   同进程的监听器用 `@EventListener` 同步/零网络延迟接收即可，不需要绕道公有云消息总线。
+/// - 【多对多关联文件】
+///   - 事件发布方（2 个简历实现模块写库后发布）：
+///     1. sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/service/ResumeMybatisService.java
+///     2. sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/service/ResumeJpaService.java
+///   - 事件监听消费方（2 个 AI 数字分身模块清空本地降级快照）：
+///     1. sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/service/TwinKnowledgeService.java 中的 onResumeUpdated()
+///     2. sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/service/TwinKnowledgeService.java 中的 onResumeUpdated()
+///   - 单元测试覆盖方：ja_lib_common/src/test/java/me/eneisyou/ja_lib_common/ModuleContractsTest.java
+/// - 【架构对比】
+///   - 本事件专门处理进程内微秒级内存快照刷新；
+///   - 访客留言/面试邀约后续通知（邮件、Webhook 等 1~10 秒外部慢 I/O）在 Serverless 环境下仍走 [CloudEventEnvelope#TYPE_VISITOR_INVITE_CREATED]
+///     对接 GCP Pub/Sub 或阿里云 EventBridge 完成可靠异步回调与自动重试。
+// 语法说明：Spring Framework 4.2+ 支持直接发布任意 POJO / Java record 作为事件，无需继承旧版 ApplicationEvent 父类，
+// 从而保证 ja_lib_common 保持零 Spring 依赖。
 public record ResumeUpdatedLocalEvent(
+        // 触发本次变更的来源模块名（例如 "sp_svc_resume_mybatis" 或 "sp_svc_resume_jpa"），必填
         String sourceModule,
+        // 本次简历变更的具体原因标识（例如 "profile_updated"、"project_created:1"），缺省时由紧凑构造器补为 "unknown"
         String reason,
+        // 事件产生的 UTC 时间戳，缺省时由紧凑构造器自动填入 Instant.now()
         Instant occurredAt
 ) {
 
-    /// 【作用与原理】紧凑构造器补齐默认发生时间并校验来源模块非空。
+    /// 【作用与原理】Java 25 `record` 紧凑构造器：在字段正式赋值前校验来源模块非空，并把空白 `reason` 和空 `occurredAt` 规整为合法默认值。
     public ResumeUpdatedLocalEvent {
+        // 校验来源模块名不能为 null，防止日志与监控排查不到触发源头
         Objects.requireNonNull(sourceModule, "sourceModule 不能为空");
+        // 若 reason 为 null 或纯空格，规整为 "unknown"，保证下游日志打印不会出现空白原因
         reason = (reason == null || reason.isBlank()) ? "unknown" : reason;
+        // 若未传入时间，自动补齐当前 UTC 时刻
         occurredAt = (occurredAt == null) ? Instant.now() : occurredAt;
     }
 
-    /// 【作用与原理】便捷工厂方法：按当前 UTC 时刻创建简历变更进程内事件。
-    public static ResumeUpdatedLocalEvent of(String sourceModule, String reason) {
+    /// 【作用与原理】便捷静态工厂方法：自动填入当前 UTC 时间创建事件实例，供简历 Service 层在写操作成功后一行代码调用。
+    public static ResumeUpdatedLocalEvent of(
+            // 【参数】触发本次简历变更的来源模块名（如 `"sp_svc_resume_mybatis"` 或 `"sp_svc_resume_jpa"`），由对应 `Resume*Service` 传入，不能为空
+            String sourceModule,
+            // 【参数】本次变更的具体动作原因（如 `"profile_updated"`、`"project_created:1"`），供 `TwinKnowledgeService#onResumeUpdated` 记录刷新日志
+            String reason
+    ) {
         return new ResumeUpdatedLocalEvent(sourceModule, reason, Instant.now());
     }
 }

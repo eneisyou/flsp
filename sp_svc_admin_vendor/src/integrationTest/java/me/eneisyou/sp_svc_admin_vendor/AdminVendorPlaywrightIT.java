@@ -1,5 +1,6 @@
 package me.eneisyou.sp_svc_admin_vendor;
 
+// 导入微软官方 Playwright for Java 浏览器自动化核心类型（纯 Java 驱动无头 Chromium，零 Node.js 依赖）
 import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.BrowserContext;
 import com.microsoft.playwright.BrowserType;
@@ -7,6 +8,7 @@ import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Playwright;
 import com.microsoft.playwright.assertions.PlaywrightAssertions;
+// 导入纯 Java 公共契约库中的跨模块接口、命令与不可变 DTO（定义于 ja_lib_common）
 import me.eneisyou.ja_lib_common.api.ResumeModuleApi;
 import me.eneisyou.ja_lib_common.api.ResumeModuleApi.CreateProjectCommand;
 import me.eneisyou.ja_lib_common.api.VisitorModuleApi;
@@ -14,16 +16,19 @@ import me.eneisyou.ja_lib_common.dto.ResumeContracts.ProfileDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ProjectDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ResumeBundleDto;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.VisitorMessageDto;
+// 导入 AssertJ 断言库与 JUnit 5 生命周期/测试注解
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+// 导入 Spring Boot 真实端口容器测试注解与 Boot 4 官方 MockitoBean 注解
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
+// 导入 JDK 11+ 标准 HttpClient 与并发容器工具（用于在全栈容器 E2E 模式下向真实单体接口投递和校验公开留言）
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -35,45 +40,64 @@ import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 
+// 静态导入 Mockito 参数匹配器与动态回调打桩工具
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
-/// 【文件定位】现代 SSR 管理后台 Playwright for Java 真实浏览器端到端集成测试（sp_svc_admin_vendor/src/integrationTest/java/.../AdminVendorPlaywrightIT.java）
+/// 【文件定位】Vendor 路线管理后台 Playwright for Java 真实浏览器端到端验收测试（sp_svc_admin_vendor/src/integrationTest/java/me/eneisyou/sp_svc_admin_vendor/AdminVendorPlaywrightIT.java）
 ///
-/// - 所属层级：Gradle `jvm-test-suite` 独立集成测试套件（`src/integrationTest/java`），零 Node.js、纯 Java 25 + JUnit 5 驱动真实 Chromium。
+/// - 所属层级：后端 SIT 阶段独立集成测试套件（`src/integrationTest/java`，通过 `me.eneisyou.sit-test` 与轻量单测物理隔离）。
 /// - 【作用与原理】
-///   本测试同时支持两种运行模式，一份代码复用在 SIT ITa 与 SIT E2E 两个阶段：
-///   1. **独立集成模式（ITa，默认未设置 `APP_URL` 环境变量）**：
-///      由 `@SpringBootTest(RANDOM_PORT)` 在随机端口拉起真实 Tomcat + Spring Security 7 + Thymeleaf +
-///      Tailwind/HTMX/Alpine 静态资产，并用有状态内存列表支撑 `@MockitoBean` 契约接口替身，秒级验证整条浏览器交互；
-///   2. **全栈容器联调模式（E2E，设置 `APP_URL=http://127.0.0.1:8080`）**：
-///      直接访问 `sit.yaml` 中启动的真实 `sp-app-flsp-mybatis` 模块化单体 Docker 容器，通过 JDK [HttpClient] 向同一容器的
-///      `/api/v1/visitor/messages` 提交留言并核验审核公开、删除落库以及端到端数据一致性。
-/// - 【调用链路】
-///   首次在干净机器上执行 `./gradlew installPlaywrightChromium` 下载 Chromium，
-///   再执行 `./gradlew :sp_svc_admin_vendor:integrationTest --no-daemon` 即可运行。
+///   同一份真实 Chromium 浏览器测试代码同时兼容两种执行模式，分别服务于 SIT 的 ITa 与 E2E 两个子阶段：
+///   1. **独立集成模式（ITa，未设置 `APP_URL` 环境变量）**：
+///      通过 `@SpringBootTest(webEnvironment = RANDOM_PORT)` 在随机端口拉起真实内嵌 Tomcat + Spring Security 7 + Thymeleaf +
+///      Tailwind/HTMX/Alpine 本地静态资产，并用线程安全内存列表支撑 `@MockitoBean` 契约接口替身，脱离数据库验证整条浏览器交互；
+///   2. **全栈真容器联调模式（E2E，由 `.github/workflows/sit.yaml` 传入 `APP_URL=http://127.0.0.1:8080`）**：
+///      浏览器直接访问已启动的 `sp-app-flsp-mybatis` 单体 Docker 容器，并通过 JDK [HttpClient] 向该容器的
+///      `POST /api/v1/visitor/messages`（底层由 `sp_svc_visitor_mybatis` 写入真实 PostgreSQL 17）投递待审核留言，
+///      再于后台完成 HTMX 审核后核验公开接口 `GET /api/v1/visitor/messages` 确实可见，删除后核验确实消失。
+/// - 【多对多关联文件】
+///   * 浏览器内核安装任务：`gradle/build-logic/src/main/kotlin/me.eneisyou.uat-tool.gradle.kts`（`./gradlew installPlaywrightChromium`）
+///   * 环境变量透传白名单：`gradle/build-logic/src/main/kotlin/me.eneisyou.sit-test.gradle.kts`（透传 `APP_URL`、`ADMIN_USERNAME`、`ADMIN_PASSWORD`、`PLAYWRIGHT_*`）
+///   * 页面 `data-testid` 定位锚点：`templates/auth/login.html`、`common/navbar.html`、`projects/{list,form,project-row}.html`、`visitors/visitor-row.html`
+///   * 流水线调用方：`.github/workflows/sit.yaml`
+///   * 对照组镜像测试：`sp_svc_admin_vanilla/src/integrationTest/java/me/eneisyou/sp_svc_admin_vanilla/AdminVanillaPlaywrightIT.java`
+// 【注解】@SpringBootTest(webEnvironment = RANDOM_PORT)（来自 Spring Boot Test）：
+//   作用与效果：在随机空闲 TCP 端口上启动真实内嵌 Tomcat 服务器，供真实 Chromium 浏览器通过 HTTP 访问本模块的 HTML、CSS、JS 与表单接口。
+//   等效说明：区别于默认的 MOCK 环境（MockMvc 仅进程内模拟，无法驱动真实浏览器执行 Alpine.js / HTMX 脚本与 Cookie 跳转）。
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class AdminVendorPlaywrightIT {
 
+    // =========================================================================
+    // 【分区】一、Chromium 浏览器类级复用句柄、随机端口与独立模式有状态内存替身
+    // =========================================================================
+
+    // 作用：类级共享 Playwright 引擎与 Chromium 浏览器进程（每条用例独立创建隔离的 BrowserContext，避免重复启动浏览器的开销）
     private static Playwright playwright;
     private static Browser browser;
 
+    // 【注解】@LocalServerPort（来自 Spring Boot Test）：
+    //   作用与效果：将 RANDOM_PORT 模式下内嵌 Tomcat 实际绑定的随机端口号自动注入本字段（等效于 @Value("${local.server.port}")）。
     @LocalServerPort
     private int localPort;
 
+    // 【注解】@MockitoBean（来自 Spring Framework 6.2+ / Boot 4）：独立模式下模拟同进程简历模块契约（E2E 外部容器模式下浏览器访问 APP_URL，不走本地 Tomcat）。
     @MockitoBean
     private ResumeModuleApi resumeModuleApi;
 
+    // 【注解】@MockitoBean（来自 Spring Framework 6.2+ / Boot 4）：独立模式下模拟同进程访客模块契约。
     @MockitoBean
     private VisitorModuleApi visitorModuleApi;
 
-    // 独立集成模式下使用的线程安全内存存储，确保新建、审核、删除在页面刷新后仍能看到状态变化
+    // 作用：独立模式下的线程安全内存列表，让浏览器执行新建、审核、删除并在页面跳转/刷新后真实观察到状态持久化变化
     private final CopyOnWriteArrayList<ProjectDto> stubProjects = new CopyOnWriteArrayList<>();
     private final CopyOnWriteArrayList<VisitorMessageDto> stubMessages = new CopyOnWriteArrayList<>();
+    // 作用：为内存替身生成单调递增的模拟数据库主键（从 101 起步，避免与种子 ID 1 冲突）
     private final AtomicLong idGenerator = new AtomicLong(100);
 
+    // 【注解】@BeforeAll（来自 JUnit 5）：整类测试执行前仅启动一次 Chromium 进程；默认无头模式，本地调试可设 PLAYWRIGHT_HEADLESS=false 观察浏览器窗口。
     @BeforeAll
     static void launchBrowser() {
         boolean headless = !"false".equalsIgnoreCase(System.getenv("PLAYWRIGHT_HEADLESS"));
@@ -81,6 +105,7 @@ class AdminVendorPlaywrightIT {
         browser = playwright.chromium().launch(new BrowserType.LaunchOptions().setHeadless(headless));
     }
 
+    // 【注解】@AfterAll（来自 JUnit 5）：整类测试结束后安全关闭浏览器与 Playwright 进程，防止残留僵尸 Chromium 进程。
     @AfterAll
     static void closeBrowser() {
         if (browser != null) {
@@ -91,14 +116,17 @@ class AdminVendorPlaywrightIT {
         }
     }
 
+    // 【注解】@BeforeEach（来自 JUnit 5）：在独立 ITa 模式下重置内存列表并挂载有状态 Mockito 回调，模拟完整增删改查行为。
     @BeforeEach
     void initStubsForStandaloneMode() {
+        // 当存在 APP_URL 时属于外部真容器 E2E 模式，不需要本地内存打桩
         if (isExternalStackMode()) {
             return;
         }
         stubProjects.clear();
         stubMessages.clear();
 
+        // 准备默认个人资料与 1 条初始种子项目
         ProfileDto profile = new ProfileDto(
                 1L, "Eneisyou", "Full-Stack Engineer", "Bio", "Tokyo",
                 "hello@eneisyou.me", "https://github.com/eneisyou/flsp", "assets/models/avatar.glb", true
@@ -109,10 +137,12 @@ class AdminVendorPlaywrightIT {
                 "https://github.com/eneisyou/flsp", "https://eneisyou.me", true, 1
         ));
 
+        // 动态返回当前最新内存项目列表，使新建/删除后的列表刷新立即生效
         when(resumeModuleApi.getBundle()).thenAnswer(inv ->
                 new ResumeBundleDto(profile, List.of(), List.of(), List.copyOf(stubProjects))
         );
         when(resumeModuleApi.listProjects()).thenAnswer(inv -> List.copyOf(stubProjects));
+        // 模拟新建项目入库：生成新主键、追加进 stubProjects 并返回完整 ProjectDto
         when(resumeModuleApi.createProject(any(CreateProjectCommand.class))).thenAnswer(inv -> {
             CreateProjectCommand command = inv.getArgument(0);
             ProjectDto created = new ProjectDto(
@@ -133,12 +163,14 @@ class AdminVendorPlaywrightIT {
             stubProjects.add(created);
             return created;
         });
+        // 模拟按主键删除项目：从 stubProjects 移除对应条目
         doAnswer(inv -> {
             Long id = inv.getArgument(0);
             stubProjects.removeIf(p -> p.id().equals(id));
             return null;
         }).when(resumeModuleApi).deleteProject(anyLong());
 
+        // 模拟访客留言列表查询、统计查询、审核置 approved=true 与按主键删除
         when(visitorModuleApi.listAllMessages()).thenAnswer(inv -> List.copyOf(stubMessages));
         when(visitorModuleApi.listProjectStats()).thenReturn(List.of());
         when(visitorModuleApi.approveMessage(anyLong())).thenAnswer(inv -> {
@@ -163,33 +195,41 @@ class AdminVendorPlaywrightIT {
         }).when(visitorModuleApi).deleteMessage(anyLong());
     }
 
+    // =========================================================================
+    // 【分区】二、真实 Chromium 全流程端到端浏览器验收用例
+    // =========================================================================
+
+    // 【注解】@Test（来自 JUnit 5）：驱动真实 Chromium 跑通登录鉴权、作品 CRUD、HTMX 无刷新审核、Alpine 二次确认删除与安全退出全流程。
     @Test
+    // 【注解】@DisplayName（来自 JUnit 5）：说明本用例覆盖的全部前端交互与安全边界。
     @DisplayName("真实 Chromium 浏览器应跑通 Vendor SSR 登录鉴权、作品 CRUD、HTMX 无刷新审核、Alpine 二次确认删除与安全退出")
     void shouldCompleteVendorAdminBrowserJourney() throws Exception {
+        // 确定本次目标地址与管理员登录凭据，并生成随机后缀防止并发或重复运行数据冲突
         String baseUrl = resolveAdminBaseUrl();
         String username = envOrDefault("ADMIN_USERNAME", "admin");
         String password = envOrDefault("ADMIN_PASSWORD", "admin2026");
         String uniqueSuffix = UUID.randomUUID().toString().substring(0, 8);
 
+        // 为本次测试创建独立无痕 BrowserContext（独立 Cookie / Session），try-with-resources 结束自动回收
         try (BrowserContext context = browser.newContext(); Page page = context.newPage()) {
-            // 1. 未登录访问 /admin 必须被 Spring Security 7 重定向到 /admin/login
+            // 1. 未登录访问 /admin 必须被 Spring Security 7 重定向到 /admin/login 并展示登录表单
             page.navigate(baseUrl + "/admin");
             PlaywrightAssertions.assertThat(page).hasURL(baseUrl + "/admin/login");
             PlaywrightAssertions.assertThat(page.getByTestId("login-form")).isVisible();
 
-            // 2. 错误密码必须停留在登录页并展示红色错误提示横幅
+            // 2. 提交错误密码必须停留在登录页并展示红色错误提示横幅（data-testid="login-error-banner"）
             page.getByTestId("login-username").fill(username);
             page.getByTestId("login-password").fill("wrong-password-123");
             page.getByTestId("login-submit").click();
             PlaywrightAssertions.assertThat(page.getByTestId("login-error-banner")).isVisible();
 
-            // 3. 正确账号密码登录后应进入控制台总览
+            // 3. 输入正确凭据登录，自动提交隐藏 _csrf 令牌并进入控制台总览页
             page.getByTestId("login-username").fill(username);
             page.getByTestId("login-password").fill(password);
             page.getByTestId("login-submit").click();
             PlaywrightAssertions.assertThat(page.getByTestId("nav-projects")).isVisible();
 
-            // 4. 作品集管理：新建项目（PRG 重定向）-> Alpine 二次确认 + HTMX 无刷新删除
+            // 4. 作品集管理：新建项目（PRG 重定向）-> Alpine 行内二次确认 + HTMX 带 CSRF 请求头无刷新删除
             String projectSlug = "pw-vendor-" + uniqueSuffix;
             String projectTitle = "Playwright Vendor 验收项目 " + uniqueSuffix;
             page.getByTestId("nav-projects").click();
@@ -203,17 +243,18 @@ class AdminVendorPlaywrightIT {
             page.getByTestId("project-field-content").fill("用于端到端验证表单提交、CSRF 与无刷新删除流程。");
             page.getByTestId("project-submit").click();
 
+            // 通过自定义属性 data-project-slug 精准定位刚新建的项目行并验证标题渲染正确
             Locator projectRow = page.locator("tr[data-project-slug='" + projectSlug + "']");
             PlaywrightAssertions.assertThat(projectRow).isVisible();
             PlaywrightAssertions.assertThat(projectRow).containsText(projectTitle);
 
-            // 点击行内删除按钮，验证 Alpine.js 展开「确认删除」，再点击触发 HTMX 移除该行
+            // 点击「删除」验证 Alpine.js 展开「确认删除」，再点击触发 HTMX 移除整行（hasCount(0)）
             projectRow.getByTestId("project-delete-trigger").click();
             PlaywrightAssertions.assertThat(projectRow.getByTestId("project-delete-confirm")).isVisible();
             projectRow.getByTestId("project-delete-confirm").click();
             PlaywrightAssertions.assertThat(projectRow).hasCount(0);
 
-            // 5. 访客留言审核：准备一条待审核留言 -> HTMX 无刷新单行审核通过 -> Alpine + HTMX 无刷新删除
+            // 5. 访客留言审核：注入一条待审核留言 -> HTMX 无刷新单行替换审核通过 -> Alpine + HTMX 无刷新删除
             String visitorMarker = "PW-Vendor-Visitor-" + uniqueSuffix;
             seedPendingVisitorMessage(visitorMarker);
 
@@ -224,34 +265,44 @@ class AdminVendorPlaywrightIT {
             PlaywrightAssertions.assertThat(visitorRow).isVisible();
             PlaywrightAssertions.assertThat(visitorRow.getByTestId("visitor-status")).containsText("待审核");
 
+            // 点击「审核通过」，验证 HTMX 用返回的单个 <tr> 碎片原地替换并更新状态徽章为“已公开”、隐藏审核按钮
             visitorRow.getByTestId("visitor-approve-btn").click();
             PlaywrightAssertions.assertThat(visitorRow.getByTestId("visitor-status")).containsText("已公开");
             PlaywrightAssertions.assertThat(visitorRow.getByTestId("visitor-approve-btn")).hasCount(0);
 
+            // 在外部真容器 E2E 模式下，进一步调用公开 GET /api/v1/visitor/messages 确认审核结果已真实落库可见
             if (isExternalStackMode()) {
                 assertPublicVisitorApiContains(visitorMarker, true);
             }
 
+            // 展开 Alpine 二次确认并触发 HTMX 无刷新删除该访客留言行
             visitorRow.getByTestId("visitor-delete-trigger").click();
             PlaywrightAssertions.assertThat(visitorRow.getByTestId("visitor-delete-confirm")).isVisible();
             visitorRow.getByTestId("visitor-delete-confirm").click();
             PlaywrightAssertions.assertThat(visitorRow).hasCount(0);
 
+            // 在外部真容器 E2E 模式下，验证删除后公开接口中不再包含该条留言
             if (isExternalStackMode()) {
                 assertPublicVisitorApiContains(visitorMarker, false);
             }
 
-            // 6. 点击 POST 退出登录按钮，确认安全跳回 /admin/login?logout 并展示退出提示
+            // 6. 点击导航栏带 CSRF 的 POST 退出登录按钮，确认安全跳回 /admin/login?logout 并显示绿色退出横幅
             page.getByTestId("nav-logout").click();
             PlaywrightAssertions.assertThat(page.getByTestId("login-logout-banner")).isVisible();
         }
     }
 
+    // =========================================================================
+    // 【分区】三、运行模式判定与外部容器 HTTP 联调辅助方法
+    // =========================================================================
+
+    // 作用：判断是否由外部流水线（如 sit.yaml）传入了 APP_URL，用以区分全栈真容器 E2E 模式与独立随机端口 ITa 模式。
     private boolean isExternalStackMode() {
         String appUrl = System.getenv("APP_URL");
         return appUrl != null && !appUrl.isBlank();
     }
 
+    // 作用：解析管理后台基础访问地址（外部模式去掉末尾斜杠后使用 APP_URL，独立模式指向本地随机端口 Tomcat）。
     private String resolveAdminBaseUrl() {
         String appUrl = System.getenv("APP_URL");
         if (appUrl != null && !appUrl.isBlank()) {
@@ -260,6 +311,7 @@ class AdminVendorPlaywrightIT {
         return "http://localhost:" + localPort;
     }
 
+    // 作用：解析同一模块化单体的公开访客 API 地址（在外部模式下与管理台同源共用 APP_URL，对应 sp-app-flsp-mybatis）。
     private String resolveVisitorApiBaseUrl() {
         String appUrl = System.getenv("APP_URL");
         if (appUrl != null && !appUrl.isBlank()) {
@@ -268,7 +320,12 @@ class AdminVendorPlaywrightIT {
         return "http://localhost:8080";
     }
 
-    private void seedPendingVisitorMessage(String visitorMarker) throws Exception {
+    // 作用：构造一条带唯一标记的待审核访客面试邀约——独立模式直接写入内存替身列表，外部 E2E 模式向真实容器 POST /api/v1/visitor/messages 落库。
+    private void seedPendingVisitorMessage(
+            // 参数含义：带有本次用例随机后缀的唯一访客姓名标记，便于后续在表格和公开接口响应中精准检索
+            String visitorMarker
+    ) throws Exception {
+        // 独立模式：直接往内存替身列表追加一条 approved = false 的留言
         if (!isExternalStackMode()) {
             stubMessages.add(new VisitorMessageDto(
                     idGenerator.incrementAndGet(),
@@ -284,6 +341,7 @@ class AdminVendorPlaywrightIT {
             return;
         }
 
+        // 全栈 E2E 模式：用标准 JDK HttpClient 向真实 sp-app-flsp-mybatis 容器公开接口 POST 留言（由 sp_svc_visitor_mybatis 写入 PostgreSQL）
         String visitorApiUrl = resolveVisitorApiBaseUrl();
         String body = """
                 {
@@ -308,7 +366,13 @@ class AdminVendorPlaywrightIT {
                 .isIn(200, 201);
     }
 
-    private void assertPublicVisitorApiContains(String visitorMarker, boolean expectedPresent) throws Exception {
+    // 作用：在外部真容器 E2E 模式下查询公开 GET /api/v1/visitor/messages，断言后台审核通过/删除操作已真实反映到公开前台数据。
+    private void assertPublicVisitorApiContains(
+            // 参数含义：待检索的唯一访客姓名标记（与 seedPendingVisitorMessage 写入的值一致）
+            String visitorMarker,
+            // 参数含义：期望结果标志——true 表示审核后必须出现在公开列表中，false 表示删除后必须从公开列表中消失
+            boolean expectedPresent
+    ) throws Exception {
         String visitorApiUrl = resolveVisitorApiBaseUrl();
         HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
         HttpRequest request = HttpRequest.newBuilder()
@@ -324,7 +388,13 @@ class AdminVendorPlaywrightIT {
         }
     }
 
-    private String envOrDefault(String key, String fallback) {
+    // 作用：读取由 me.eneisyou.sit-test 透传进来的环境变量，未配置或空白时返回指定默认值。
+    private String envOrDefault(
+            // 参数含义：目标环境变量名（如 "ADMIN_USERNAME"、"ADMIN_PASSWORD"）
+            String key,
+            // 参数含义：环境变量缺失或为空白时的回退默认值
+            String fallback
+    ) {
         String val = System.getenv(key);
         return (val == null || val.isBlank()) ? fallback : val;
     }

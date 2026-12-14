@@ -1,37 +1,51 @@
 # ==============================================================================
-# 【文件定位】UAT 阶段双云零重编晋升发布、UAT-0 探活与失败自动安全回退流水线（.github/workflows/uat.yaml）
+# 【文件定位】UAT 阶段双云零重编晋升发布、UAT-0 探活与失败自动回退流水线（.github/workflows/uat.yaml）
 # ------------------------------------------------------------------------------
-# - 所属层级：仓库根目录 -> V 字模型第 6 阶段（UAT-0 发布前哨 / 对应 RDD 需求定义书）。
+# - 所属层级：仓库根目录 -> V 字模型第 6 阶段（UAT-0 线上探活与发布守卫 / 对应 RDD 需求定义书）。
 # - 【作用与原理】
-#   坚持「零镜像构建、最小只读代码权限、双云 1:1 固定对称、探活失败自动回退与清理坏镜像」原则：
-#   1. 触发时机：配合 `main` 分支保护（禁止直接 `git push main`），`on: push: branches: [main]`
-#      实际只在您点击绿色 Merge Pull Request 按钮把 `dev` 正式合入 `main` 时触发；
-#      另保留精简 3 参数 `workflow_dispatch` 供手动单云发布、回滚历史镜像或前进测试（**手动操作绝不删除任何已上传镜像**）；
+#   遵循「零镜像构建、双云 1:1 固定对称、探活失败自动回退、仅正常发版失败时清理坏镜像」原则：
+#   1. 触发时机：配合 `main` 分支保护（禁止直接 `git push main`），`on: push: branches: [main]` 仅在点击
+#      Merge Pull Request 把 `dev` 合入 `main` 时触发；另提供 3 参数 `workflow_dispatch` 用于单云发布、
+#      历史版本回滚或前进测试（手动触发绝不删除任何已上传的云端或 GHCR 镜像）；
 #   2. Stage 1 · `plan-and-verify-ghcr`：
-#      - 严格原子预检 GHCR 中是否已存在 `sit.yaml` 验真的内容指纹镜像 `:tree-<12>`（缺任何一个立刻报错退出，绝不现编）；
-#      - 仅补挂不可变 `:sha-<main7>` 标签，**暂不推进 `:latest`**；
-#   3. Stage 2 · 双云 1:1 对称部署 + UAT-0 线上探活 + 探活失败自动安全回退：
-#      - GCP Cloud Run（`sp-app-flsp-mybatis`）：快照部署前 `PREV_REV`（含首次占位版本）→ 同步 GAR → 滚动更新
-#        → UAT-0 探活 `/actuator/health` & `/api/v1/resume/bundle`；
-#        若失败：立刻秒切 100% 流量回 `PREV_REV`，且仅在正常 `push: [main]` 发版失败时删掉新 Revision 与 GAR 坏 `:sha-<7>`；
-#      - 阿里云 FC 3.0（`sp-app-flsp-jpa`）：快照部署前 `PREV_IMG`（含首次占位镜像）→ 同步 ACR → 滚动更新
-#        → UAT-0 探活；
-#        若失败：立刻切回 `PREV_IMG`，且仅在正常 `push: [main]` 发版失败时删掉 ACR 坏 `:sha-<7>` 标签；
-#      - 双云前端：3 套 Flutter Web 分别同步至 GCS / OSS 并刷新双云 CDN；
-#   4. Stage 3 · `uat-gate`（`UAT Gate`）：
-#      - 若全部成功：推进 GHCR `:latest` 指针至 `:sha-<main7>` 并盖章 **`UAT Gate`**；
-#      - 若正常 `push: [main]` 发版中某朵云失败：作为清理现场的一环，自动调 GHCR API 删除对应失败镜像的 `:sha-<7>`
-#        （连同同 digest 的 `:tree-<12>`）包版本，保持 `:latest` 指向旧健康版本并标红告警！
-#      - 版本里程碑（Git Tag / GitHub Release）由站主在确认人工 UAT-1 满意后于 GitHub 网页纯手工发布。
+#      - 在触碰双云之前，一次性原子校验 GHCR 中是否已存在 `.github/workflows/sit.yaml` 推送的 `:tree-<12>` 验真镜像
+#        （缺失任意一个立即报错退出，严禁在 UAT 流水线中现场重编镜像）；
+#      - 通过 `docker buildx imagetools create` 零拷贝补挂不可变 `:sha-<main7>` 标签，此时暂不更新 `:latest`；
+#   3. Stage 2 · 双云对称部署 + UAT-0 线上探活 + 失败自动回退：
+#      - GCP Cloud Run（`sp-app-flsp-mybatis`）：记录部署前正在提供流量的旧 Revision（包含首次部署时的占位版本）
+#        -> 同步镜像至 GAR -> 滚动更新 -> 探测 `/actuator/health` 与 `/api/v1/resume/bundle`；
+#        失败时立即将 100% 流量切回旧 Revision，且仅在正常 `push: [main]` 发版失败时删除失败 Revision 与 GAR 坏镜像；
+#      - 阿里云 FC 3.0（`sp-app-flsp-jpa`）：记录部署前函数配置的旧镜像（包含首次占位镜像）
+#        -> 同步镜像至 ACR -> 滚动更新（仅替换 `.customContainerConfig.image`，保留 Terraform 注入的全部环境变量）-> 探活；
+#        失败时立即切回旧镜像，且仅在正常 `push: [main]` 发版失败时删除 ACR 坏标签；
+#      - 双云前端：按三档 `Cache-Control` 缓存策略将 3 套 Flutter Web Release 产物分别同步至 GCS / OSS，并触发双云 CDN 刷新；
+#   4. Stage 3 · `uat-gate`（检查名 `UAT Gate`）：
+#      - 全部成功：正常发版时将 GHCR `:latest` 推进至本次 `:sha-<main7>`，并输出 Markdown 发布汇总；
+#      - 正常 `push: [main]` 发版中某朵云失败：通过 `gh api -X DELETE` 删除 GHCR 中对应的失败包版本（同 digest 的 `:sha-<7>` 与 `:tree-<12>`），
+#        使 `:latest` 始终指向最后一个健康版本；Git Tag 与 GitHub Release 由站主完成人工 UAT-1 验收后手工发布。
+# - 【调用链路】
+#   * 上游制品来源：`.github/workflows/sit.yaml` 推送至 GHCR 的 `ghcr.io/<owner>/sp-app-flsp-{mybatis,jpa}:tree-<12>`；
+#   * GCP 基础设施对照：`infra/gcp/apis_and_iam.tf`（OIDC 身份池）、`infra/gcp/services.tf`（Cloud Run 服务名与环境变量）、
+#     `infra/gcp/frontend_cdn.tf`（GCS 桶与 Cloud CDN URL Map）；
+#   * 阿里云基础设施对照：`infra/aliyun/services.tf`（FC 3.0 函数名与 VPC ACR 镜像路径）、
+#     `infra/aliyun/frontend_cdn.tf`（OSS 桶与 CDN 域名）；
+#   * 前端构建注入参数：向 `da_pkg_common/lib/src/client/flsp_api_client.dart` 及 3 套客户端 DI/Provider
+#     注入 `--dart-define=FLSP_ENV=prod` 与 `--dart-define=API_BASE_URL=<云端入口>`。
+# - 【规则级别】《工程规范》 本流水线严禁执行任何 Docker build；任何手动 `workflow_dispatch` 均严禁删除已有镜像。
 # ==============================================================================
 
+# GitHub Actions 界面中展示的流水线名称。
 name: flsp UAT (Promote, Dual-Cloud Deploy & Auto-Rollback)
 
+# 流水线触发事件配置：PR 合入 `main` 自动发版 + 3 参数手动运维入口。
 on:
+  # 仅在 `main` 分支产生新提交（即 `dev -> main` PR 正式合并后）触发自动双云晋升发布。
   push:
     branches: [main]
+  # 手动触发入口：支持指定单个模块、单个云目标及历史镜像标签（用于紧急回滚或定点验证）。
   workflow_dispatch:
     inputs:
+      # 选择本次操作对象：全仓或单个后端单体 / 单个 Flutter Web 客户端。
       module:
         description: "要发布或回滚的模块（all / 单个后端单体 / 单个前端应用）"
         required: true
@@ -44,6 +58,7 @@ on:
           - fl_app_client_riverpod
           - fl_app_client_bloc
           - fl_app_client_cubit
+      # 选择目标云平台：严格校验后端模块与云厂商的 1:1 绑定关系（mybatis -> gcp-gar，jpa -> ali-acr）。
       target:
         description: "目标平台（all=按双云开关全推；gcp-gar 仅对应 mybatis；ali-acr 仅对应 jpa；gcp-gcs/ali-oss 对应前端）"
         required: true
@@ -55,16 +70,19 @@ on:
           - ali-acr
           - gcp-gcs
           - ali-oss
+      # 可选历史镜像标签（例如 `sha-a1b2c3d`）；留空则按当前 `HEAD^{tree}` 指纹正常晋升。
       image_tag:
         description: "可选镜像标签（留空默认按当前代码树指纹晋升；填历史 sha-<7> 可安全回滚或前进测试，绝不删任何已上传镜像）"
         required: false
         default: ""
         type: string
 
+# 并发控制：生产发布必须严格串行排队执行（`cancel-in-progress: false`），严禁中途打断正在进行的云端滚动更新或回滚。
 concurrency:
   group: uat-main-release
   cancel-in-progress: false
 
+# 权限声明：只读代码；`packages: write` 用于零重编补挂 GHCR 标签、推进 `:latest` 及失败清理；`id-token: write` 用于向 GCP Workload Identity 换取无密钥 OIDC 凭证。
 permissions:
   contents: read
   packages: write
@@ -72,32 +90,46 @@ permissions:
 
 jobs:
   # ============================================================================
-  # 【阶段 1】发布计划 + 原子校验 GHCR 指纹镜像 + 仅打不可变 :sha-<7>（绝不构建镜像、暂不动 :latest）
+  # 【阶段 1】发布计划 + 原子校验 GHCR 指纹镜像 + 补挂不可变 :sha-<7>（零构建、暂不动 :latest）
   # ============================================================================
   plan-and-verify-ghcr:
     name: "UAT Stage 1 · Verify SIT Fingerprint & Tag Immutable SHA"
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # 向双云部署与最终 Gate 任务传递的发布计划参数。
     outputs:
+      # 是否为手动 `workflow_dispatch` 触发（为 true 时禁止自动推进 `:latest` 且禁止失败删镜像）。
       is_manual: ${{ steps.plan.outputs.is_manual }}
+      # 当前 `main` 提交对应的代码树内容指纹 `tree-<12>`（用于从 GHCR 定位 SIT 验真镜像）。
       tree_tag: ${{ steps.plan.outputs.tree_tag }}
+      # 本次实际发布到云端的不可变镜像标签（正常发版为 `sha-<main7>`，手动指定时为 `inputs.image_tag`）。
       deploy_tag: ${{ steps.plan.outputs.deploy_tag }}
+      # 本次发布范围是否包含 MyBatis 后端单体（`sp-app-flsp-mybatis`）。
       deploy_mybatis: ${{ steps.plan.outputs.deploy_mybatis }}
+      # 本次发布范围是否包含 JPA 后端单体（`sp-app-flsp-jpa`）。
       deploy_jpa: ${{ steps.plan.outputs.deploy_jpa }}
+      # 结合双云总开关后，最终是否执行 GCP Cloud Run 后端部署任务。
       run_deploy_gcp_backend: ${{ steps.plan.outputs.run_deploy_gcp_backend }}
+      # 结合双云总开关后，最终是否执行阿里云 FC 3.0 后端部署任务。
       run_deploy_ali_backend: ${{ steps.plan.outputs.run_deploy_ali_backend }}
+      # 结合双云总开关后，最终是否执行 GCP GCS + Cloud CDN 前端部署任务。
       run_deploy_gcp_frontend: ${{ steps.plan.outputs.run_deploy_gcp_frontend }}
+      # 结合双云总开关后，最终是否执行阿里云 OSS + CDN 前端部署任务。
       run_deploy_ali_frontend: ${{ steps.plan.outputs.run_deploy_ali_frontend }}
+      # 供双云前端部署任务消费的矩阵 JSON（包含各客户端目录及对应的双云存储桶与 CDN 参数）。
       frontend_matrix: ${{ steps.plan.outputs.frontend_matrix }}
     steps:
+      # 完整克隆提交历史，确保 `git diff before head_sha` 在合并提交场景下准确计算本次发版改动范围。
       - name: Checkout Repository (Full History for Diff)
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
+      # 解析手动输入或 `main` 合并差异，结合仓库级双云发布总开关（`vars.DEPLOY_GCP_ENABLED` / `vars.DEPLOY_ALIYUN_ENABLED`）生成精准执行计划。
       - name: Compute UAT Release Plan
         id: plan
         shell: bash
+        # 将手动输入与 GitHub Repository Variables 映射为环境变量供 Python 读取（桶名与 CDN 参数来自 `infra/{gcp,aliyun}/outputs.tf`）。
         env:
           INPUT_MODULE: ${{ inputs.module }}
           INPUT_TARGET: ${{ inputs.target }}
@@ -121,25 +153,30 @@ jobs:
           python3 - <<'PY'
           import json, os, subprocess
 
+          # 判断本次是自动合并发版还是手动运维触发，并读取三项手动参数。
           event = os.environ["GITHUB_EVENT_NAME"]
           is_manual = (event == "workflow_dispatch")
           inp_module = os.environ.get("INPUT_MODULE") or "all"
           inp_target = os.environ.get("INPUT_TARGET") or "all"
           inp_tag = (os.environ.get("INPUT_TAG") or "").strip()
 
+          # 计算当前 `main` 提交 SHA 与目录树哈希：目录树哈希与 `sit.yaml` 在 PR 合并前算出的 `tree-<12>` 必然完全一致。
           head_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
           tree_sha = subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True).strip()
           tree_tag = f"tree-{tree_sha[:12]}"
           deploy_tag = inp_tag if inp_tag else f"sha-{head_sha[:7]}"
 
+          # 读取双云自动发布总开关（未在仓库 Variables 显式设为 true 时默认不触碰对应云端）。
           gcp_switch = os.environ.get("DEPLOY_GCP_ENABLED", "").lower() == "true"
           ali_switch = os.environ.get("DEPLOY_ALIYUN_ENABLED", "").lower() == "true"
 
+          # 汇总 3 套 Flutter Web 客户端及其对应的双云对象存储桶与 CDN 刷新配置。
           ALL_FRONTEND = [
               {"app_dir": "fl_app_client_riverpod", "gcp_bucket": os.environ.get("VAR_GCP_BUCKET_RIVERPOD", ""), "gcp_url_map": os.environ.get("VAR_GCP_URLMAP_RIVERPOD", ""), "ali_bucket": os.environ.get("VAR_ALI_BUCKET_RIVERPOD", ""), "ali_cdn_domain": os.environ.get("VAR_ALI_CDN_RIVERPOD", "")},
               {"app_dir": "fl_app_client_bloc", "gcp_bucket": os.environ.get("VAR_GCP_BUCKET_BLOC", ""), "gcp_url_map": os.environ.get("VAR_GCP_URLMAP_BLOC", ""), "ali_bucket": os.environ.get("VAR_ALI_BUCKET_BLOC", ""), "ali_cdn_domain": os.environ.get("VAR_ALI_CDN_BLOC", "")},
               {"app_dir": "fl_app_client_cubit", "gcp_bucket": os.environ.get("VAR_GCP_BUCKET_CUBIT", ""), "gcp_url_map": os.environ.get("VAR_GCP_URLMAP_CUBIT", ""), "ali_bucket": os.environ.get("VAR_ALI_BUCKET_CUBIT", ""), "ali_cdn_domain": os.environ.get("VAR_ALI_CDN_CUBIT", "")},
           ]
+          # 后端两条技术路线的模块集合，用于把模块级代码变更映射到对应云端的单体部署开关。
           MYBATIS_MODS = {"sp_svc_resume_mybatis", "sp_svc_visitor_mybatis", "sp_svc_twin_vt", "sp_svc_admin_vendor", "sp_app_flsp_mybatis"}
           JPA_MODS = {"sp_svc_resume_jpa", "sp_svc_visitor_jpa", "sp_svc_twin_r4j", "sp_svc_admin_vanilla", "sp_app_flsp_jpa"}
 
@@ -148,6 +185,7 @@ jobs:
           selected_frontend = []
 
           if is_manual:
+              # 手动触发模式：按 `module` 与 `target` 组合严格校验跨云防误配规则（例如禁止把 MyBatis 发往阿里云或把前端发往容器仓库）。
               if inp_module == "all":
                   if inp_target in ("all", "gcp-gar"):
                       deploy_mybatis = True
@@ -168,6 +206,7 @@ jobs:
                       raise SystemExit(f"::error::前端 Flutter 包 [{inp_module}] 不支持后端容器目标 [{inp_target}]！")
                   selected_frontend = [f for f in ALL_FRONTEND if f["app_dir"] == inp_module]
           else:
+              # 自动 `push: [main]` 模式：对比合并前后的 `before..head_sha` 差异，仅发布实际受影响的后端单体与前端应用。
               before = "${{ github.event.before }}"
               zero = "0" * 40
               all_f = False
@@ -188,6 +227,7 @@ jobs:
                           if not line:
                               continue
                           top = line.split("/")[0]
+                          # 公共构建/底座/UAT 流水线变更时，两套后端单体均需发布更新。
                           if (
                               line in ("build.gradle.kts", "settings.gradle.kts", "gradle.properties", "lombok.config", "docker-compose.yaml", ".github/workflows/uat.yaml")
                               or top in ("gradle", "config", "docker", "ja_lib_common", "sp_lib_config")
@@ -205,11 +245,13 @@ jobs:
               selected_frontend = list(ALL_FRONTEND) if all_f else [f for f in ALL_FRONTEND if f["app_dir"] in f_names]
 
           has_frontend = len(selected_frontend) > 0
+          # 最终决定四条云端部署任务是否启动：手动指定具体目标平台时直接放行，否则需满足对应云总开关为 true。
           run_deploy_gcp_backend = deploy_mybatis and ((is_manual and inp_target == "gcp-gar") or (gcp_switch and (not is_manual or inp_target == "all")))
           run_deploy_ali_backend = deploy_jpa and ((is_manual and inp_target == "ali-acr") or (ali_switch and (not is_manual or inp_target == "all")))
           run_deploy_gcp_frontend = has_frontend and ((is_manual and inp_target == "gcp-gcs") or (gcp_switch and (not is_manual or inp_target == "all")))
           run_deploy_ali_frontend = has_frontend and ((is_manual and inp_target == "ali-oss") or (ali_switch and (not is_manual or inp_target == "all")))
 
+          # 辅助函数：向 GitHub Actions 输出变量文件追加一行 `key=value`。
           def emit(k, v):
               with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
                   fh.write(f"{k}={v}\n")
@@ -231,6 +273,7 @@ jobs:
           print(f"  Frontend({len(selected_frontend)}): {[f['app_dir'] for f in selected_frontend]}")
           PY
 
+      # 仅在本次计划涉及任一后端单体镜像时才登录 GHCR，纯前端发版直接跳过镜像核验。
       - name: Login to GHCR
         if: steps.plan.outputs.deploy_mybatis == 'true' || steps.plan.outputs.deploy_jpa == 'true'
         uses: docker/login-action@v3
@@ -239,6 +282,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # 原子预检 GHCR 目标指纹镜像是否完整存在，并在不重编、不拉取镜像层的情况下直接服务端打标 `:sha-<main7>`。
       - name: Atomic Pre-Flight Verify SIT Fingerprint & Tag Immutable SHA (Zero Build)
         if: steps.plan.outputs.deploy_mybatis == 'true' || steps.plan.outputs.deploy_jpa == 'true'
         shell: bash
@@ -250,11 +294,12 @@ jobs:
           DEPLOY_TAG="${{ steps.plan.outputs.deploy_tag }}"
           CUSTOM_TAG="${{ inputs.image_tag }}"
 
+          # 收集本次计划需要核验的全部单体镜像名（最多 2 个）。
           IMAGES=()
           [ "${{ steps.plan.outputs.deploy_mybatis }}" = "true" ] && IMAGES+=("sp-app-flsp-mybatis")
           [ "${{ steps.plan.outputs.deploy_jpa }}" = "true" ] && IMAGES+=("sp-app-flsp-jpa")
 
-          # 【原子预检】在修改任何 GHCR 标签或触碰双云之前，一次性核实所有目标镜像均已存在！
+          # 【原子预检】在修改任何 GHCR 标签或触碰双云之前，一次性核实所有目标镜像均已存在于 GHCR（任一缺失则全部中止，避免单边发版）。
           MISSING=()
           for img in "${IMAGES[@]}"; do
             if [ -n "$CUSTOM_TAG" ]; then
@@ -263,6 +308,7 @@ jobs:
               SRC_REF="ghcr.io/${OWNER_LOWER}/${img}:${TREE_TAG}"
             fi
             echo ">>> 核验 GHCR 验真镜像存在性：${SRC_REF}"
+            # `docker manifest inspect` 仅查询远程 Manifest 元数据，不下载镜像层，速度极快。
             if ! docker manifest inspect "${SRC_REF}" >/dev/null 2>&1; then
               MISSING+=("${SRC_REF}")
             fi
@@ -275,18 +321,19 @@ jobs:
             exit 1
           fi
 
-          # 【零重编打标】仅对非自定义历史标签的正常晋升补挂不可变 :sha-<main7>（绝不提前推进 :latest）
+          # 【零重编打标】仅对非自定义历史标签的正常晋升补挂不可变 `:sha-<main7>` 标签（此时绝不提前推进 `:latest`）。
           if [ -z "$CUSTOM_TAG" ]; then
             for img in "${IMAGES[@]}"; do
               SRC_REF="ghcr.io/${OWNER_LOWER}/${img}:${TREE_TAG}"
               SHA_REF="ghcr.io/${OWNER_LOWER}/${img}:${DEPLOY_TAG}"
               echo ">>> 零重编补挂不可变标签：${SRC_REF} -> ${SHA_REF}（:latest 留待双云探活全绿后推进）"
+              # `docker buildx imagetools create` 直接在 GHCR 服务端复用原有 digest 附加新标签，零下载零重构。
               docker buildx imagetools create --tag "${SHA_REF}" "${SRC_REF}"
             done
           fi
 
   # ============================================================================
-  # 【阶段 2A】GCP GAR + Cloud Run (sp-app-flsp-mybatis) + UAT-0 探活 + 失败自动回退与删坏镜像
+  # 【阶段 2A】GCP GAR + Cloud Run (sp-app-flsp-mybatis) + UAT-0 探活 + 失败自动回退与清理
   # ============================================================================
   deploy-backend-gcp:
     name: "UAT Stage 2 · GCP Cloud Run (sp-app-flsp-mybatis) & UAT-0 Probe"
@@ -295,6 +342,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      # 前置校验谷歌云必需的 3 个 GitHub Secrets（对应 `infra/gcp/apis_and_iam.tf` 输出的 OIDC 配置），缺项时立即给出明确提示。
       - name: Check Required GCP Secrets
         shell: bash
         env:
@@ -311,6 +359,7 @@ jobs:
             exit 1
           fi
 
+      # 登录 GHCR 拉取已核验的 `sp-app-flsp-mybatis:<deploy_tag>` 镜像。
       - name: Login to GHCR
         uses: docker/login-action@v3
         with:
@@ -318,15 +367,18 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # 使用 GitHub OIDC Workload Identity Federation 无密钥换取临时 GCP 身份凭证（无需长期 JSON 私钥文件）。
       - name: Authenticate to Google Cloud (OIDC Keyless)
         uses: google-github-actions/auth@v2
         with:
           workload_identity_provider: ${{ secrets.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ secrets.GCP_SERVICE_ACCOUNT }}
 
+      # 安装并配置 `gcloud` CLI 供后续同步 GAR、更新 Cloud Run 与故障回滚使用。
       - name: Setup Google Cloud CLI
         uses: google-github-actions/setup-gcloud@v2
 
+      # 完整执行 GCP 后端发布闭环：快照旧版本 -> 镜像同步 GAR -> 滚动更新 -> UAT-0 探活 -> 失败自动切回旧版本并按规则清理坏镜像。
       - name: Sync Image, Rollout Cloud Run, UAT-0 Probe & Auto-Rollback on Failure
         shell: bash
         run: |
@@ -335,30 +387,32 @@ jobs:
           PROJECT_ID="${{ secrets.GCP_PROJECT_ID }}"
           GCP_REGION="${{ vars.GCP_REGION || 'asia-northeast1' }}"
           GCP_GAR_REPO="${{ vars.GCP_GAR_REPO || 'eneisyou-services' }}"
+          # 服务名默认与 `infra/gcp/services.tf` 中 `google_cloud_run_v2_service.monolith` 保持同名。
           SVC_NAME="${{ vars.GCP_CLOUD_RUN_SERVICE || 'sp-app-flsp-mybatis' }}"
           DEPLOY_TAG="${{ needs.plan-and-verify-ghcr.outputs.deploy_tag }}"
           IS_MANUAL="${{ needs.plan-and-verify-ghcr.outputs.is_manual }}"
           GHCR_IMG="ghcr.io/${OWNER_LOWER}/sp-app-flsp-mybatis:${DEPLOY_TAG}"
           GAR_IMG="${GCP_REGION}-docker.pkg.dev/${PROJECT_ID}/${GCP_GAR_REPO}/sp-app-flsp-mybatis:${DEPLOY_TAG}"
 
+          # 确认目标 Cloud Run 服务已通过 Terraform 建好（Terraform 负责托管数据库/Redis/密钥/VPC 连接配置，CI 仅替换镜像）。
           if ! gcloud run services describe "${SVC_NAME}" --region="${GCP_REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
             echo "::error::Cloud Run 服务 [${SVC_NAME}] 尚未在谷歌云创建！请先执行 'cd infra/gcp && terraform apply'。"
             exit 1
           fi
 
-          # 1. 快照部署前当前正在接客的旧 Revision（包含首次部署时的占位 Revision）
+          # 1. 快照部署前当前已就绪并承接流量的旧 Revision 名称（首次发布时即为 Terraform 创建的占位 Revision），供探活失败时立即切回。
           PREV_REV=$(gcloud run services describe "${SVC_NAME}" \
             --region="${GCP_REGION}" --project="${PROJECT_ID}" \
             --format="value(status.latestReadyRevisionName)")
           echo ">>> 部署前快照 Cloud Run 旧 Revision：${PREV_REV:-无}"
 
-          # 2. 同步 GHCR 验真镜像至 GCP GAR
+          # 2. 配置本地 Docker 对 GAR 的鉴权，将 GHCR 验真镜像原封不动拉取、重打标签并推送至同区域 GAR（避免 Cloud Run 跨云拉取超时）。
           gcloud auth configure-docker "${GCP_REGION}-docker.pkg.dev" --quiet
           docker pull "${GHCR_IMG}"
           docker tag "${GHCR_IMG}" "${GAR_IMG}"
           docker push "${GAR_IMG}"
 
-          # 3. 滚动更新新镜像（保留 Terraform 注入的全部环境变量与密钥配置）
+          # 3. 滚动更新 Cloud Run 容器镜像（`services update --image` 仅更新镜像 URI，完整保留 Terraform 注入的全部环境变量、VPC 连接器与 Secret Manager 挂载）。
           ROLLOUT_OK=true
           gcloud run services update "${SVC_NAME}" \
             --project="${PROJECT_ID}" \
@@ -366,6 +420,7 @@ jobs:
             --image="${GAR_IMG}" \
             --quiet || ROLLOUT_OK=false
 
+          # 记录本次新建的 Revision 名称与实际探活入口 URL（优先取仓库自定义域名 `vars.GCP_API_BASE_URL`，否则读取 Cloud Run 默认服务地址）。
           NEW_REV=$(gcloud run services describe "${SVC_NAME}" \
             --region="${GCP_REGION}" --project="${PROJECT_ID}" \
             --format="value(status.latestCreatedRevisionName)" || true)
@@ -377,7 +432,7 @@ jobs:
           fi
           SVC_URL="${SVC_URL%/}"
 
-          # 4. UAT-0 线上探活（/actuator/health 返回 UP 且 /api/v1/resume/bundle 返回 200）
+          # 4. UAT-0 线上探活：最多重试 12 次（间隔 5 秒，共 60 秒），要求 `/actuator/health` 返回 UP 且 `/api/v1/resume/bundle` 返回 HTTP 200。
           PROBE_OK=false
           if [ "${ROLLOUT_OK}" = "true" ] && [ -n "${SVC_URL}" ]; then
             echo ">>> UAT-0 线上探活：${SVC_URL}"
@@ -393,15 +448,17 @@ jobs:
             done
           fi
 
+          # 若滚动更新或探活失败，立即将 100% 线上流量切回部署前旧 Revision；并仅在正常发版失败时删除失败 Revision 与 GAR 坏镜像。
           if [ "${PROBE_OK}" != "true" ]; then
             echo "::error::谷歌云 Cloud Run [${SVC_NAME}] 滚动更新或 UAT-0 探活失败，启动自动安全回退！"
             if [ -n "${PREV_REV}" ]; then
               echo ">>> 秒级切回部署前旧 Revision（含首次占位版本）：${PREV_REV}"
+              # 将全部生产流量恢复至部署前健康版本。
               gcloud run services update-traffic "${SVC_NAME}" \
                 --project="${PROJECT_ID}" --region="${GCP_REGION}" \
                 --to-revisions="${PREV_REV}=100" --quiet || true
             fi
-            # 【安全铁律】仅正常 push:[main] 发版失败时清理失败新 Revision 与 GAR 坏镜像；手动 workflow_dispatch 绝不删任何镜像！
+            # 【安全铁律】仅正常 `push: [main]` 发版失败时清理失败新 Revision 与 GAR 坏镜像；手动 `workflow_dispatch` 绝不删任何已上传镜像。
             if [ "${IS_MANUAL}" != "true" ]; then
               if [ -n "${NEW_REV}" ] && [ "${NEW_REV}" != "${PREV_REV}" ]; then
                 echo ">>> 清理失败新 Revision：${NEW_REV}"
@@ -414,7 +471,7 @@ jobs:
           fi
 
   # ============================================================================
-  # 【阶段 2B】阿里云 ACR + FC 3.0 (sp-app-flsp-jpa) + UAT-0 探活 + 失败自动回退与删坏镜像
+  # 【阶段 2B】阿里云 ACR + FC 3.0 (sp-app-flsp-jpa) + UAT-0 探活 + 失败自动回退与清理
   # ============================================================================
   deploy-backend-aliyun:
     name: "UAT Stage 2 · Aliyun FC 3.0 (sp-app-flsp-jpa) & UAT-0 Probe"
@@ -423,6 +480,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      # 前置校验阿里云 ACR 推送凭据与 RAM API 密钥是否完整配置。
       - name: Check Required Aliyun Secrets
         shell: bash
         env:
@@ -448,6 +506,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # 登录阿里云容器镜像服务（ACR 公网推送域名），用于上传从 GHCR 同步来的 JPA 单体镜像。
       - name: Login to Aliyun Container Registry (ACR)
         uses: docker/login-action@v3
         with:
@@ -455,6 +514,7 @@ jobs:
           username: ${{ secrets.ALI_ACR_USERNAME }}
           password: ${{ secrets.ALI_ACR_PASSWORD }}
 
+      # 安装并初始化阿里云官方 CLI，后续调用 FC 3.0 与 ACR 管理接口。
       - name: Setup Aliyun CLI
         uses: aliyun/setup-aliyun-cli@v1
         with:
@@ -462,15 +522,18 @@ jobs:
           access-key-secret: ${{ secrets.ALI_ACCESS_KEY_SECRET }}
           region: ${{ vars.ALI_REGION || 'cn-hangzhou' }}
 
+      # 完整执行阿里云 FC 3.0 后端发布闭环：快照旧镜像 -> 同步 ACR -> 更新 VPC 镜像地址 -> UAT-0 探活 -> 失败自动回退并按规则删除 ACR 坏标签。
       - name: Sync Image, Rollout FC 3.0, UAT-0 Probe & Auto-Rollback on Failure
         shell: bash
         run: |
           set -euo pipefail
           OWNER_LOWER="${GITHUB_REPOSITORY_OWNER,,}"
           ALI_REGION="${{ vars.ALI_REGION || 'cn-hangzhou' }}"
+          # 公网 ACR 地址用于 GitHub Runner 推送镜像；VPC 内网 ACR 地址写入 FC 3.0 配置以实现内网高速免流量费拉取。
           ACR_REG="${{ vars.ALI_ACR_REGISTRY || 'registry.cn-hangzhou.aliyuncs.com' }}"
           ACR_VPC="${{ vars.ALI_ACR_VPC_REGISTRY || 'registry-vpc.cn-hangzhou.aliyuncs.com' }}"
           ACR_NS="${{ vars.ALI_ACR_NAMESPACE || 'eneisyou' }}"
+          # 函数名默认与 `infra/aliyun/services.tf` 中 `alicloud_fcv3_function.monolith` 保持同名。
           FN_NAME="${{ vars.ALI_FC_FUNCTION_APP || 'sp-app-flsp-jpa' }}"
           DEPLOY_TAG="${{ needs.plan-and-verify-ghcr.outputs.deploy_tag }}"
           IS_MANUAL="${{ needs.plan-and-verify-ghcr.outputs.is_manual }}"
@@ -478,7 +541,7 @@ jobs:
           ACR_IMG="${ACR_REG}/${ACR_NS}/sp-app-flsp-jpa:${DEPLOY_TAG}"
           ACR_VPC_IMG="${ACR_VPC}/${ACR_NS}/sp-app-flsp-jpa:${DEPLOY_TAG}"
 
-          # 1. 快照部署前当前 FC 3.0 配置与正在运行的旧镜像（含首次部署占位镜像）
+          # 1. 查询当前 FC 3.0 函数完整配置并提取旧容器镜像 URI（包含首次部署时的占位镜像），同时确认函数已由 Terraform 创建。
           CURRENT_FN=$(aliyun fc GetFunction --region "${ALI_REGION}" --functionName "${FN_NAME}") || {
             echo "::error::阿里云 FC 3.0 函数 [${FN_NAME}] 不存在！请先执行 'cd infra/aliyun && terraform apply'。"
             exit 1
@@ -486,12 +549,12 @@ jobs:
           PREV_IMG=$(echo "${CURRENT_FN}" | jq -r '.customContainerConfig.image // empty')
           echo ">>> 部署前快照 FC 3.0 旧镜像：${PREV_IMG:-无}"
 
-          # 2. 同步 GHCR 验真镜像至阿里云 ACR
+          # 2. 将 GHCR 验真镜像同步推送至阿里云 ACR 公网地址。
           docker pull "${GHCR_IMG}"
           docker tag "${GHCR_IMG}" "${ACR_IMG}"
           docker push "${ACR_IMG}"
 
-          # 3. 滚动更新 FC 3.0 容器镜像（仅替换 .image，完整保留 Terraform 环境变量）
+          # 3. 仅替换 `customContainerConfig.image` 为新 VPC 内网镜像地址并调用 `UpdateFunction`，完整保留端口、健康检查及 Terraform 注入的全部环境变量。
           PATCH_BODY=$(echo "${CURRENT_FN}" | jq -c --arg img "${ACR_VPC_IMG}" '{customContainerConfig: ((.customContainerConfig // {}) | .image = $img)}')
           ROLLOUT_OK=true
           aliyun fc UpdateFunction \
@@ -500,7 +563,7 @@ jobs:
             --header "Content-Type=application/json" \
             --body "${PATCH_BODY}" || ROLLOUT_OK=false
 
-          # 4. UAT-0 线上探活
+          # 4. UAT-0 线上探活：若配置了 `vars.ALI_API_BASE_URL` 自定义域名，则最多重试 12 次验证健康检查与简历接口均正常响应。
           PROBE_URL="${{ vars.ALI_API_BASE_URL }}"
           PROBE_URL="${PROBE_URL%/}"
           PROBE_OK=false
@@ -523,6 +586,7 @@ jobs:
             fi
           fi
 
+          # 若函数更新或探活失败，立即切回部署前快照的旧镜像；且仅在正常发版失败时删除刚推送的 ACR 坏标签。
           if [ "${PROBE_OK}" != "true" ]; then
             echo "::error::阿里云 FC 3.0 [${FN_NAME}] 滚动更新或 UAT-0 探活失败，启动自动安全回退！"
             if [ -n "${PREV_IMG}" ] && [ "${PREV_IMG}" != "${ACR_VPC_IMG}" ]; then
@@ -534,7 +598,7 @@ jobs:
                 --header "Content-Type=application/json" \
                 --body "${ROLLBACK_BODY}" || true
             fi
-            # 【安全铁律】仅正常 push:[main] 发版失败时清理 ACR 坏标签；手动 workflow_dispatch 绝不删任何镜像！
+            # 【安全铁律】仅正常 `push: [main]` 发版失败时清理 ACR 坏标签；手动 `workflow_dispatch` 绝不删任何已上传镜像。
             if [ "${IS_MANUAL}" != "true" ]; then
               echo ">>> 删除 ACR 中刚上传的失败镜像标签：${ACR_NS}/sp-app-flsp-jpa:${DEPLOY_TAG}"
               aliyun cr DeleteRepoTag \
@@ -551,6 +615,7 @@ jobs:
   # ============================================================================
   deploy-frontend-gcp:
     name: "UAT Stage 2 · GCP GCS + Cloud CDN (${{ matrix.app.app_dir }})"
+    # 等谷歌云后端部署完成（或未改后端而跳过）后再发谷歌云前端，防止新前端先于新后端上线调用到尚未部署的新接口。
     needs: [plan-and-verify-ghcr, deploy-backend-gcp]
     if: >-
       always()
@@ -563,6 +628,7 @@ jobs:
       matrix:
         app: ${{ fromJson(needs.plan-and-verify-ghcr.outputs.frontend_matrix) }}
     steps:
+      # 核对 OIDC 凭据与目标应用对应的 GCS 存储桶名称（来自 `infra/gcp/outputs.tf`）。
       - name: Check Required GCP Frontend Config
         shell: bash
         env:
@@ -588,12 +654,14 @@ jobs:
           channel: stable
           cache: true
 
+      # 编译生产版 Flutter Web 静态包，并注入 `FLSP_ENV=prod` 与谷歌云单体后端统一基址 `API_BASE_URL`（被 `da_pkg_common/lib/src/client/flsp_api_client.dart` 及三套客户端 DI/Provider 读取）。
       - name: Build Production Flutter Web Bundle (GCP Monolith API_BASE_URL)
         shell: bash
         run: |
           set -euo pipefail
           API_URL="${{ vars.GCP_API_BASE_URL || vars.PROD_API_BASE_URL || 'https://api.eneisyou.me' }}"
           flutter pub get
+          # 先确保生成代码就绪，再产出优化后的 Web Release 静态文件至 `<app_dir>/build/web`。
           (
             cd "${{ matrix.app.app_dir }}"
             dart run build_runner build
@@ -611,6 +679,7 @@ jobs:
       - name: Setup Google Cloud CLI
         uses: google-github-actions/setup-gcloud@v2
 
+      # 零停机顺序同步至 GCS 源站并按文件类型施加 3 档 `Cache-Control` 缓存策略（先上传新资源 -> 覆盖不缓存的入口文件 -> 最后再删除旧残留文件，避免切换窗口出现 404）。
       - name: Zero-Downtime Sync to GCS Origin Bucket (3-Tier Cache-Control)
         shell: bash
         run: |
@@ -618,10 +687,12 @@ jobs:
           WEB_DIR="${{ matrix.app.app_dir }}/build/web"
           BUCKET_URI="gs://${{ matrix.app.gcp_bucket }}"
 
+          # 第 1 档（通用静态资源与主 JS 包）：浏览器缓存 60 秒并强制协商校验，CDN 边缘长缓存 1 年（发版后会主动触发 CDN 失效）。
           gcloud storage rsync "${WEB_DIR}" "${BUCKET_URI}" \
             --recursive \
             --cache-control="public, max-age=60, s-maxage=31536000, must-revalidate"
 
+          # 第 2 档（CanvasKit 渲染引擎与图标目录）：内容变动频率极低，允许浏览器缓存 30 天（2592000 秒）。
           for SUB in canvaskit icons; do
             if [ -d "${WEB_DIR}/${SUB}" ]; then
               gcloud storage rsync "${WEB_DIR}/${SUB}" "${BUCKET_URI}/${SUB}" \
@@ -629,6 +700,7 @@ jobs:
                 --cache-control="public, max-age=2592000"
             fi
           done
+          # 显式为所有 `.wasm` 文件设置正确的 `application/wasm` MIME 类型，确保浏览器支持 WebAssembly 流式编译。
           while IFS= read -r -d '' wasm_file; do
             rel="${wasm_file#${WEB_DIR}/}"
             gcloud storage cp "${wasm_file}" "${BUCKET_URI}/${rel}" \
@@ -636,6 +708,7 @@ jobs:
               --cache-control="public, max-age=60, s-maxage=31536000, must-revalidate"
           done < <(find "${WEB_DIR}" -type f -name '*.wasm' -print0)
 
+          # 第 3 档（SPA 入口与版本清单）：禁用浏览器与代理缓存，保证用户每次刷新都能立即加载最新入口文件。
           for ENTRY in index.html flutter_bootstrap.js flutter_service_worker.js version.json; do
             if [ -f "${WEB_DIR}/${ENTRY}" ]; then
               gcloud storage cp "${WEB_DIR}/${ENTRY}" "${BUCKET_URI}/${ENTRY}" \
@@ -643,11 +716,13 @@ jobs:
             fi
           done
 
+          # 最后按校验和清理已下线的旧版本孤立文件（不覆写上一步设置好的 Cache-Control 元数据）。
           gcloud storage rsync "${WEB_DIR}" "${BUCKET_URI}" \
             --recursive \
             --delete-unmatched-destination-objects \
             --checksums-only
 
+      # 异步触发 Cloud CDN 全局边缘节点全路径缓存失效，使新发版静态文件尽快对全球访客生效（URL Map 名对应 `infra/gcp/frontend_cdn.tf`）。
       - name: Invalidate Google Cloud CDN Edge Cache
         if: matrix.app.gcp_url_map != ''
         shell: bash
@@ -661,6 +736,7 @@ jobs:
   # ============================================================================
   deploy-frontend-aliyun:
     name: "UAT Stage 2 · Aliyun OSS + CDN (${{ matrix.app.app_dir }})"
+    # 等阿里云后端部署完成（或未改后端而跳过）后再发布阿里云前端，保证前后端版本顺序一致。
     needs: [plan-and-verify-ghcr, deploy-backend-aliyun]
     if: >-
       always()
@@ -673,6 +749,7 @@ jobs:
       matrix:
         app: ${{ fromJson(needs.plan-and-verify-ghcr.outputs.frontend_matrix) }}
     steps:
+      # 核对阿里云 RAM 密钥与目标应用对应的 OSS 桶名称（来自 `infra/aliyun/outputs.tf`）。
       - name: Check Required Aliyun Frontend Config
         shell: bash
         env:
@@ -698,6 +775,7 @@ jobs:
           channel: stable
           cache: true
 
+      # 编译生产版 Flutter Web 静态包，并将 `API_BASE_URL` 指向阿里云 FC 3.0 后端入口域名。
       - name: Build Production Flutter Web Bundle (Aliyun Monolith API_BASE_URL)
         shell: bash
         run: |
@@ -719,6 +797,7 @@ jobs:
           access-key-secret: ${{ secrets.ALI_ACCESS_KEY_SECRET }}
           region: ${{ vars.ALI_REGION || 'cn-hangzhou' }}
 
+      # 使用阿里云官方 `ossutil v2` 按与 GCP 完全对称的 3 档 `Cache-Control` 缓存策略完成零停机同步（通过 `OSS_*` 环境变量自动鉴权，不在命令行明文暴露密钥）。
       - name: Zero-Downtime Sync to Aliyun OSS Origin Bucket (3-Tier Cache-Control via ossutil v2)
         shell: bash
         env:
@@ -728,19 +807,23 @@ jobs:
           OSS_ENDPOINT: ${{ vars.ALI_OSS_ENDPOINT || 'oss-cn-hangzhou.aliyuncs.com' }}
         run: |
           set -euo pipefail
+          # 安装阿里云官方对象存储命令行工具 ossutil v2。
           curl -fsSL https://gosspublic.alicdn.com/ossutil/v2/install.sh | sudo bash
           WEB_DIR="${{ matrix.app.app_dir }}/build/web"
           BUCKET_URI="oss://${{ matrix.app.ali_bucket }}/"
 
+          # 第 1 档：上传全部静态资源，设置浏览器 60 秒校验 + CDN 1 年边缘缓存。
           ossutil sync "${WEB_DIR}/" "${BUCKET_URI}" --force \
             --cache-control "public, max-age=60, s-maxage=31536000, must-revalidate"
 
+          # 第 2 档：CanvasKit 与图标目录设置 30 天浏览器缓存。
           for SUB in canvaskit icons; do
             if [ -d "${WEB_DIR}/${SUB}" ]; then
               ossutil sync "${WEB_DIR}/${SUB}/" "${BUCKET_URI}${SUB}/" --force \
                 --cache-control "public, max-age=2592000"
             fi
           done
+          # 显式修正所有 `.wasm` 文件的 Content-Type 为 `application/wasm`。
           while IFS= read -r -d '' wasm_file; do
             rel="${wasm_file#${WEB_DIR}/}"
             ossutil cp "${wasm_file}" "${BUCKET_URI}${rel}" --force \
@@ -748,6 +831,7 @@ jobs:
               --cache-control "public, max-age=60, s-maxage=31536000, must-revalidate"
           done < <(find "${WEB_DIR}" -type f -name '*.wasm' -print0)
 
+          # 第 3 档：SPA 入口与版本文件禁止缓存，确保立即切换新版本。
           for ENTRY in index.html flutter_bootstrap.js flutter_service_worker.js version.json; do
             if [ -f "${WEB_DIR}/${ENTRY}" ]; then
               ossutil cp "${WEB_DIR}/${ENTRY}" "${BUCKET_URI}${ENTRY}" --force \
@@ -755,8 +839,10 @@ jobs:
             fi
           done
 
+          # 最后清理远端已下线的旧孤立文件（`--update` 避免重复覆盖刚才已设置好缓存头的文件）。
           ossutil sync "${WEB_DIR}/" "${BUCKET_URI}" --force --delete --update
 
+      # 调用阿里云 CDN 刷新接口按目录刷新全站边缘节点缓存（域名对应 `infra/aliyun/frontend_cdn.tf`）。
       - name: Refresh Aliyun CDN Directory Cache
         if: matrix.app.ali_cdn_domain != ''
         shell: bash
@@ -766,15 +852,18 @@ jobs:
             --ObjectType "Directory"
 
   # ============================================================================
-  # 【阶段 3 · 收口印章】UAT Gate（全绿才推进 :latest；正常发版失败则作为清理现场一环删除 GHCR 坏镜像）
+  # 【阶段 3 · 收口检查】UAT Gate（全绿才推进 :latest；正常发版失败则清理 GHCR 失败包版本）
   # ============================================================================
   uat-gate:
+    # 该任务名称作为 UAT 阶段的对称收口状态标识（UAT Gate）。
     name: "UAT Gate"
     needs: [plan-and-verify-ghcr, deploy-backend-gcp, deploy-backend-aliyun, deploy-frontend-gcp, deploy-frontend-aliyun]
+    # 即使任一云端部署失败也必须执行，才能在正常发版失败时触发 GHCR 坏镜像清理并生成汇总报告。
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      # 登录 GHCR，用于全部成功时零重编推进 `:latest` 标签。
       - name: Login to GHCR
         uses: docker/login-action@v3
         with:
@@ -782,9 +871,11 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # 根据全部上游任务结果执行二选一收尾：全绿推进 `:latest`；正常发版后端失败则调用 GitHub Packages REST API 删除对应 GHCR 失败包版本，最后写入 Actions Step Summary。
       - name: Promote :latest on Success OR Purge Failed GHCR Image on Normal Release Failure
         shell: bash
         env:
+          # 提供给 `gh api` 调用 GitHub Packages API 的仓库令牌（依赖本文件顶层声明的 `packages: write` 权限）。
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
@@ -794,16 +885,21 @@ jobs:
           DEPLOY_MYBATIS="${{ needs.plan-and-verify-ghcr.outputs.deploy_mybatis }}"
           DEPLOY_JPA="${{ needs.plan-and-verify-ghcr.outputs.deploy_jpa }}"
 
+          # 收集全部 5 个上游任务的状态供统一判定与汇报。
           R_PLAN="${{ needs.plan-and-verify-ghcr.result }}"
           R_GCP_BE="${{ needs.deploy-backend-gcp.result }}"
           R_ALI_BE="${{ needs.deploy-backend-aliyun.result }}"
           R_GCP_FE="${{ needs.deploy-frontend-gcp.result }}"
           R_ALI_FE="${{ needs.deploy-frontend-aliyun.result }}"
 
+          # 辅助函数：按包名与失败标签查找 GHCR Package Version ID 并删除该版本（同一 digest 上的 `:sha-<7>` 与 `:tree-<12>` 会一并清除，绝不影响旧版本 `:latest`）。
+          # 参数 `$1`（pkg）：GHCR 容器包名（`sp-app-flsp-mybatis` 或 `sp-app-flsp-jpa`）；
+          # 参数 `$2`（bad_tag）：本次失败发布所使用的不可变标签（`sha-<main7>`）。
           purge_ghcr_failed_version() {
             local pkg="$1"
             local bad_tag="$2"
             echo ">>> [清理现场] 删除 GHCR 失败包版本：${pkg}:${bad_tag}（连同同 digest 的 :tree-<12>）..."
+            # 先按个人账号端点查询，未命中时自动兼容组织账号端点（`/orgs/<owner>/...`）。
             local api_base="/user/packages/container/${pkg}/versions"
             local ver_id
             ver_id=$(gh api "${api_base}?per_page=100" --jq ".[] | select(.metadata.container.tags | index(\"${bad_tag}\")) | .id" 2>/dev/null | head -n 1 || true)
@@ -818,6 +914,7 @@ jobs:
             fi
           }
 
+          # 仅当全部上游任务均为 `success` 或 `skipped` 时判定本次发布整体通过。
           ALL_OK=true
           for r in "$R_PLAN" "$R_GCP_BE" "$R_ALI_BE" "$R_GCP_FE" "$R_ALI_FE"; do
             if [ "$r" != "success" ] && [ "$r" != "skipped" ]; then
@@ -826,7 +923,7 @@ jobs:
           done
 
           if [ "${ALL_OK}" = "true" ]; then
-            # 仅正常 push:[main] 全部绿灯后才将 GHCR :latest 推进至本次不可变 :sha-<7>
+            # 仅正常 `push: [main]` 全部绿灯后才将 GHCR `:latest` 推进至本次不可变 `:sha-<main7>`（手动回滚或前进测试不擅自修改 `:latest`）。
             if [ "${IS_MANUAL}" != "true" ] && [ -n "${DEPLOY_TAG}" ]; then
               if [ "${DEPLOY_MYBATIS}" = "true" ]; then
                 docker buildx imagetools create \
@@ -840,7 +937,7 @@ jobs:
               fi
             fi
           else
-            # 【安全铁律】仅正常 push:[main] 发版失败时才清理对应坏镜像；workflow_dispatch 手动回滚/前进绝不删任何已上传镜像！
+            # 【安全铁律】仅正常 `push: [main]` 发版且 Stage 1 通过、但云端后端发布失败时才清理对应坏镜像；手动 `workflow_dispatch` 绝不删任何已上传镜像。
             if [ "${IS_MANUAL}" != "true" ] && [ "${R_PLAN}" = "success" ] && [ -n "${DEPLOY_TAG}" ]; then
               if [ "${R_GCP_BE}" = "failure" ]; then
                 purge_ghcr_failed_version "sp-app-flsp-mybatis" "${DEPLOY_TAG}"
@@ -851,6 +948,7 @@ jobs:
             fi
           fi
 
+          # 将本次双云发布各阶段结果写入 GitHub Actions 运行摘要页（GITHUB_STEP_SUMMARY），便于可视化审查。
           {
             echo "## flsp UAT 双云发布汇总（\`${DEPLOY_TAG:-无}\`）"
             echo ""
@@ -863,6 +961,7 @@ jobs:
             echo "| Stage 2D · 阿里云前端 (OSS+CDN) | \`${R_ALI_FE}\` | 3 档缓存头同步 |"
           } >> "$GITHUB_STEP_SUMMARY"
 
+          # 若存在失败阶段则返回非零退出码标红本次运行，阻止误判为发布成功。
           if [ "${ALL_OK}" != "true" ]; then
             echo "::error::UAT 发布流水线存在失败阶段，未推进 :latest，已触发自动回退与现场清理！"
             exit 1

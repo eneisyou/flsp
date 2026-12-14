@@ -1,66 +1,71 @@
+// 声明本记录类所属包路径，位于纯 Spring Data JPA 访客业务模块的请求传输对象（DTO）包下
 package me.eneisyou.sp_svc_visitor_jpa.dto;
 
+// 引入 Jackson 反序列化别名注解，使同一 record 字段同时兼容蛇形与驼峰 JSON 键名
 import com.fasterxml.jackson.annotation.JsonAlias;
+// 引入 Jakarta Bean Validation 非空白字符串校验注解
 import jakarta.validation.constraints.NotBlank;
+// 引入 Jakarta Bean Validation 字符串长度限制注解
 import jakarta.validation.constraints.Size;
 
-/// 【文件定位】访客提交留言或面试邀约的 HTTP 请求体对象（sp_svc_visitor_jpa/.../dto/CreateVisitorMessageRequest.java）
+/// 【文件定位】访客提交留言或面试邀约的 HTTP 请求入参对象（`sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/dto/CreateVisitorMessageRequest.java`）
 ///
-/// - 所属层级：访客互动域模块（纯 JPA 对照组） -> Web 入参 DTO 层（Java 25 不可变 `record`）。
+/// - 所属层级：访客互动域模块（JPA 线，静态装入 `sp_app_flsp_jpa`） -> Web 请求模型（DTO）层（Java 25 不可变 `record`）。
 /// - 【作用与原理】
-///   接收外部 HTTP 请求体 JSON，并在进入业务层之前借助 Jakarta Validation 注解完成非空与最大长度检查。
-///   通过 `@JsonAlias` 同时兼容蛇形字段名（`visitor_name`、`message_type`）和驼峰字段名
-///   （`visitorName`、`messageType`），让不同命名风格的调用方都能直接调用同一个接口。
-/// - 【数据流向】
-///   Flutter 前端 `da_pkg_common`（发送蛇形 JSON）或 REST 调试工具（发送驼峰 JSON）
-///   -> `VisitorController#submitMessage` 通过 `@Valid @RequestBody` 反序列化并校验
-///   -> 校验不通过直接由 `sp_lib_config/.../GlobalExceptionHandler` 返回 400 错误响应；
-///      校验通过则交给 `VisitorService#submitMessage` 转为 `VisitorMessageEntity` 写入数据库。
-/// - 【对比学习】为什么这里使用 Java 25 原生 `record`，而不再用旧版 Lombok `@Value`？
-///   在 Java 16 之前，为了让不可变 DTO 自动拥有 `private final` 字段、全参构造器、读取方法以及 `equals/hashCode/toString`，
-///   通常要写成 Lombok `@Value public class CreateVisitorMessageRequest { ... }`。
-///   在 Java 25 中，语言原生 `record` 已经把不可变数据载体做成标准语法，不需要 Lombok 修改字节码，
-///   而且 Spring Boot 4 默认使用的 Jackson 3 与 GraalVM 原生编译对 `record` 支持更加直接稳定。
+///   定义 `POST /api/v1/visitor/messages` 的 JSON 请求体结构与校验规则，并借助 `@JsonAlias` 同时兼容：
+///   - Flutter 前端 `da_pkg_common/lib/src/client/flsp_api_client.dart` 发送的蛇形键名（`visitor_name`、`message_type`）；
+///   - Swagger UI 或调试工具发送的驼峰键名（`visitorName`、`messageType`）。
+///   同时彻底隔离外部入参与内部持久化实体 `VisitorMessageEntity` 的 `id`/`approved`/`createdAt` 字段，防止伪造审核通过状态。
+/// - 【调用链路】
+///   1. 外部 HTTP 请求：JSON -> `sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/controller/VisitorController.java`
+///      的 `@Valid @RequestBody` 反序列化并校验（非法由 `sp_lib_config/.../GlobalExceptionHandler.java` 返回 HTTP 400）
+///      -> `sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/service/VisitorService.java`；
+///   2. 同进程直调：`sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/ai/TwinResumeAiTools.java` 经
+///      `ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/VisitorModuleApi.java` 传入 `SubmitVisitorMessageCommand` ->
+///      `VisitorService#submitMessage(SubmitVisitorMessageCommand, String)` 转为本 `record` 复用同一套写入流程。
+/// - 【对比学习】
+///   - 与对照组 `sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/dto/CreateVisitorMessageRequest.java` 100% 一致；
+///   - 使用 Java 25 原生 `record` 替代旧版 Lombok `@Value`，零字节码改写且对 Jackson 3 与 GraalVM AOT 更加友好。
 public record CreateVisitorMessageRequest(
-        // 【注解】@JsonAlias("visitor_name")（来自 Jackson）：在反序列化 JSON 时，除了默认的驼峰字段名 `visitorName` 外，
-        //   也能识别 Flutter 前端发送的蛇形字段名 `visitor_name`。
-        // 【规则级别】《工程规范》 对外 REST 入参兼容蛇形与驼峰命名，减少前端与外部调试工具之间的字段名转换成本。
+        // 【参数】访客显示姓名；兼容 JSON 键 `visitorName` 与 `visitor_name`，写入表列 `visitor.t_visitor_message.visitor_name`（VARCHAR(64) NOT NULL）
+        // 【注解】@JsonAlias("visitor_name")（来自 Jackson）：反序列化时同时识别蛇形键 `visitor_name` 与驼峰键 `visitorName`；
+        //   相比 `@JsonProperty("visitor_name")` 会拒绝驼峰键，`@JsonAlias` 可同时服务两类调用方。
         @JsonAlias("visitor_name")
-        // 【注解】@NotBlank（来自 Jakarta Validation）：要求访客姓名不能为 null，且去掉首尾空格后长度必须大于 0。
-        // 【作用与原理】由控制器形参上的 `@Valid` 触发校验，不通过时会抛出参数校验异常并由全局异常处理器转为 400 JSON。
+        // 【注解】@NotBlank（来自 Jakarta Bean Validation）：禁止 null、空串及纯空白，不合法时转 HTTP 400。
         @NotBlank(message = "访客姓名不能为空")
-        // 【注解】@Size(max = 64)（来自 Jakarta Validation）：限制访客姓名最多 64 个字符，与数据库列 `visitor_name VARCHAR(64)` 严格对齐。
-        // 【避坑提醒】把长度校验放在控制层入口，可以避免超长文本流到数据库层才触发 SQL 字段截断报错。
+        // 【注解】@Size(max = 64)（来自 Jakarta Bean Validation）：限制最大 64 字符，对齐 `001-init-visitor-schema.yaml` 列宽；等效于 Hibernate 专有 `@Length(max = 64)`。
         @Size(max = 64, message = "访客姓名不能超过 64 字符")
         String visitorName,
 
-        // 【注解】@Size(max = 120)（来自 Jakarta Validation）：访客所在公司为选填项，填写时限制最长 120 个字符，
-        //   与数据库表 `t_visitor_message.company VARCHAR(120)` 保持一致。
+        // 【参数】访客所属公司名称，选填项；纯空白由 `VisitorService#trimToNull` 转为 `null`，写入 `visitor.t_visitor_message.company`（VARCHAR(120)）
+        // 【注解】@Size(max = 120)：非 null 时限制最大 120 字符，对齐 `t_visitor_message.company VARCHAR(120)`。
         @Size(max = 120)
         String company,
 
-        // 【注解】@Size(max = 80)（来自 Jakarta Validation）：访客职位为选填项，填写时限制最长 80 个字符，
-        //   与数据库表 `t_visitor_message.role VARCHAR(80)` 保持一致。
+        // 【参数】访客岗位或头衔，选填项；写入 `visitor.t_visitor_message.role`（VARCHAR(80)）
+        // 【注解】@Size(max = 80)：非 null 时限制最大 80 字符，对齐 `t_visitor_message.role VARCHAR(80)`。
         @Size(max = 80)
         String role,
 
-        // 【注解】@Size(max = 120)（来自 Jakarta Validation）：访客隐私联系方式（邮箱或微信号）为选填项，最长 120 个字符，
-        //   与数据库表 `t_visitor_message.contact VARCHAR(120)` 保持一致；写入实体后会在 `toString()` 中屏蔽以防日志泄漏。
+        // 【参数】访客私密联系方式（邮箱/微信号/电话），选填项；写入 `visitor.t_visitor_message.contact`（VARCHAR(120)），
+        // 已在 `VisitorMessageEntity` 通过 `@ToString(exclude = "contact")` 屏蔽，绝不进入审计表或外部事件
+        // 【注解】@Size(max = 120)：非 null 时限制最大 120 字符，对齐 `t_visitor_message.contact VARCHAR(120)`。
         @Size(max = 120)
         String contact,
 
-        // 【注解】@JsonAlias("message_type")（来自 Jackson）：反序列化时同时接受蛇形键名 `message_type` 与驼峰键名 `messageType`。
+        // 【参数】留言业务类型（如 `"GUESTBOOK"`、`"INTERVIEW_INVITE"`），选填项；缺省时由 `VisitorService` 补为 `"GUESTBOOK"`，写入 `visitor.t_visitor_message.message_type`（VARCHAR(32)）
+        // 【注解】@JsonAlias("message_type")（来自 Jackson）：同时识别蛇形键 `message_type` 与驼峰键 `messageType`。
         @JsonAlias("message_type")
-        // 【注解】@Size(max = 32)（来自 Jakarta Validation）：限制留言类型标识（如 `GUESTBOOK` 或 `INTERVIEW_INVITE`）最多 32 个字符，
-        //   留空时由 `VisitorService` 自动补全为默认的 `GUESTBOOK`。
+        // 【注解】@Size(max = 32)：限制最大 32 字符，对齐 `t_visitor_message.message_type VARCHAR(32)`。
         @Size(max = 32)
         String messageType,
 
-        // 【注解】@NotBlank（来自 Jakarta Validation）：强制要求留言或面试邀约正文不能为空白，防止提交无意义的空记录。
+        // 【参数】留言或面试邀约正文长文本；写入 `visitor.t_visitor_message.content`（TEXT NOT NULL）
+        // 【注解】@NotBlank：强制正文不能为空白。
         @NotBlank(message = "留言或邀约内容不能为空")
-        // 【注解】@Size(max = 2000)（来自 Jakarta Validation）：限制正文长度在 2000 个字符以内，
-        //   既足够写清面试邀约详情，也能防止恶意请求发送超大文本消耗服务内存和数据库存储空间。
+        // 【注解】@Size(max = 2000)：限制正文不超过 2000 字符，防止超大请求体消耗内存与存储。
         @Size(max = 2000, message = "内容长度不能超过 2000 字符")
         String content
 ) {
+    // Java record 自动生成全参规范构造器与字段访问器，无需额外方法体
 }

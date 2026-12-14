@@ -1,34 +1,48 @@
 package me.eneisyou.sp_svc_twin_vt.manager;
 
+// 导入 Java 8+ 时间类型 Instant，表示与时区无关的 UTC 时间点（Jackson 3 默认按 ISO-8601 字符串读写）
 import java.time.Instant;
 
-/// 【文件定位】数字分身短期会话快照值对象（sp_svc_twin_vt/.../manager/TwinSessionSnapshot.java）
+/// 【文件定位】数字分身短期会话快照不可变值对象（sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/manager/TwinSessionSnapshot.java）
 ///
-/// - 所属层级：后端通用能力管理层值对象（manager/）。
+/// - 所属层级：后端 AI 数字分身域（虚拟线程路线）-> 通用能力管理层值对象（`manager/`）。
 /// - 【作用与原理】
-///   以不可变 Java 25 `record` 记录单个访客在数字分身中的最近提问、回答摘要、累计对话轮次、
-///   写入本轮快照时的 `ScopedValue` 请求追踪号 `lastTraceId`，以及最后活跃时间；
-///   由 [TwinSessionManager] 通过 Jackson 3 序列化成标准 JSON 写入 Redis 键 `twin:session:<sessionId>`。
+///   使用 Java 25 原生不可变 `record` 封装单个访客最近一轮问答的持久化快照数据，
+///   包含会话标识、最近提问、回答摘要、累计轮次、来自 [ScopedValue] 的请求追踪号 `lastTraceId` 以及 UTC 更新时间；
+///   由 [TwinSessionManager] 通过 Jackson 3（`tools.jackson.databind.json.JsonMapper`）序列化为明文 UTF-8 JSON，
+///   写入 Redis 键 `twin:session:<sessionId>`（或降级保存在本地 `ConcurrentHashMap` 中）。
 /// - 【对比学习】
-///   1. **相比 `sp_svc_twin_r4j` 的同名快照**：本模块多记录了一个 `lastTraceId` 字段，
-///      直观展示 Java 25 `ScopedValue` 无需层层传参就能把入口追踪号一路保存到持久化快照中；
-///   2. **相比老项目常用的 Lombok `@Value`**：Java 25 原生 `record` 直接从语言和字节码层面保证不可变，
-///      免去了写 getter、构造器、`equals/hashCode` 的样板代码，也无需依赖编译期注解插件，对 Jackson 3 与 GraalVM 原生编译更加友好。
-/// - 【数据流向】
-///   [TwinSessionManager#recordTurn] 创建本快照并序列化写入 Redis（30 分钟滑动续期）→
-///   [TwinSessionManager#findById] 反序列化还原供后续对话轮次与集成测试核对。
+///   1. **对比对照组 `sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/manager/TwinSessionSnapshot.java`**：
+///      本类多出 `lastTraceId` 字段，用来验证 `TwinSessionManager#recordTurn` 在不增加方法形参的前提下，
+///      可以直接从 Java 25 `ScopedValue`（`context/TwinTraceContext.java`）读取追踪号并落盘到 Redis；
+///   2. **对比 Lombok `@Value`**：Java 25 `record` 由语言原生提供 `final` 类、规范构造器、访问器、`equals/hashCode/toString`，
+///      不依赖注解处理器生成字节码，Jackson 3 与 GraalVM AOT 均原生支持。
+/// - 【多对多关联文件】
+///   * 构造与序列化写入方：`sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/manager/TwinSessionManager.java`（`recordTurn()`、`findById()`）
+///   * `lastTraceId` 数值来源：`sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/context/TwinTraceContext.java`
+///   * 测试断言方：
+///     - `sp_svc_twin_vt/src/test/java/me/eneisyou/sp_svc_twin_vt/TwinVtChatServiceTest.java`
+///     - `sp_svc_twin_vt/src/test/java/me/eneisyou/sp_svc_twin_vt/TwinVtResilienceIntegrationTest.java`
+///     - `sp_svc_twin_vt/src/integrationTest/java/me/eneisyou/sp_svc_twin_vt/TwinVtRedisIntegrationTest.java`
+///
+/// @param sessionId         规范化后的会话业务标识后缀（由 `TwinChatService#resolveSessionKey` 按“联系方式 → 姓名 → web-guest”计算，并经 `TwinSessionManager#normalizeSessionId` 兜底为 `"anonymous"`）
+/// @param lastQuestion      访客在最近一轮对话提交的原始提问文本（来自 `dto/TwinChatRequest.java#question`）
+/// @param lastAnswerPreview 数字分身最近一次回复的精简预览（由 `TwinSessionManager#recordTurn` 对超过 120 字符的内容截断并追加 `"..."`，避免 Redis 单键体积过大）
+/// @param turnCount         当前会话累计完成的问答轮次总数（首次为 1，每调用一次 `recordTurn` 递增 1）
+/// @param lastTraceId       写入本轮快照时从 `context/TwinTraceContext.java#currentTraceId()` 读取到的请求追踪号，便于从 Redis 反查后端日志
+/// @param updatedAt         本轮快照写入时的 UTC 时间戳（由 `TwinSessionManager#recordTurn` 通过 `Instant.now()` 生成）
 public record TwinSessionSnapshot(
-        // 会话唯一业务键后缀（优先取访客联系方式，其次取访客姓名，匿名访客统一归入 "web-guest"）
+        // 参数含义：规范化后的会话键后缀，对应 Redis 键名 twin:session:<sessionId> 中的后缀部分（由 manager/TwinSessionManager.java 传入）
         String sessionId,
-        // 访客在最近一轮对话中输入的原始提问文本，供后续多轮上下文扩展使用
+        // 参数含义：最近一轮问答中访客输入的完整问题文本（源头为 dto/TwinChatRequest.java 的 question 字段）
         String lastQuestion,
-        // 数字分身最近一次回复的精简预览（超过 120 字符自动截断），防止大段文本占用过多 Redis 内存
+        // 参数含义：最近一轮回答的精简预览文本（最长 120 字符加省略号，由 manager/TwinSessionManager.java#recordTurn 截断生成）
         String lastAnswerPreview,
-        // 当前会话累计完成的问答轮次计数，每轮对话递增 1 并同步续期 30 分钟有效期
+        // 参数含义：该会话累计已完成的问答轮次（从 1 开始，每轮递增 1，并触发 30 分钟过期时间滑动续期）
         int turnCount,
-        // 写入本轮快照时从 Java 25 ScopedValue（TwinTraceContext）读取到的请求追踪号，便于线上从 Redis 反向定位日志
+        // 参数含义：写入本轮快照时的链路追踪号（由 manager/TwinSessionManager.java 直接从 context/TwinTraceContext.java 读取）
         String lastTraceId,
-        // 本轮会话记录的 UTC 更新时间戳，由 Jackson 3 自动按 ISO-8601 格式完成序列化与反序列化
+        // 参数含义：本轮会话写入的 UTC 时间点，Jackson 3 序列化为 ISO-8601 字符串写入 Redis JSON
         Instant updatedAt
 ) {
 }

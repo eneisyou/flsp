@@ -1,31 +1,48 @@
 # ==============================================================================
-# 【文件定位】JPA 路线模块化单体零容器单测配置（sp_app_flsp_jpa/src/test/resources/application-test.yaml）
+# 【文件定位】JPA 路线模块化单体零容器单测 Profile 覆盖配置
+#   （sp_app_flsp_jpa/src/test/resources/application-test.yaml）
 # ------------------------------------------------------------------------------
-# - 【作用与原理】供 `JpaMonolithWiringTest` 在零 Docker 环境下秒级运行：
-#   使用 H2 PostgreSQL 兼容模式执行双 Schema Liquibase 迁移，关闭 Hibernate 重复校验并切回内存缓存。
+# - 所属层级：PUT 阶段测试配置（仅当测试类标注 @ActiveProfiles("test") 时叠加覆盖主
+#   src/main/resources/application.yaml，绝不会被打包进生产镜像，也不影响真容器 ITb 测试）。
+# - 【作用与原理】
+#   让 src/test/java/me/eneisyou/sp_app_flsp_jpa/JpaMonolithWiringTest.java
+#   在 0 Docker 容器环境下秒级启动完整单体上下文：
+#   1. 把 PostgreSQL 17 数据源切换为 H2 PostgreSQL 兼容内存库并运行 Liquibase 三 Schema 迁移；
+#   2. 在 H2 内存库上将 Hibernate ddl-auto 调为 none，避免 H2 与 PG 专有列类型（如 TIMESTAMPTZ / TEXT）
+#      差异触发误报（真实 PostgreSQL 17 的 ddl-auto: validate 强校验由 JpaMonolithFullStackIT 负责）；
+#   3. 把 Spring Cache 切回本地 simple 缓存，排除 Redis Spring Session 自动装配并关闭 Redis 健康探针。
 # ==============================================================================
 spring:
   datasource:
+    # H2 内存库开启 PostgreSQL 兼容模式与小写表名列名，DB_CLOSE_DELAY=-1 保证测试全程内存表不丢失
     url: jdbc:h2:mem:flsp_jpa_test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
+    # 使用 build.gradle.kts 中 testRuntimeOnly(libs.h2) 提供的 H2 内存驱动
     driver-class-name: org.h2.Driver
+    # H2 默认账号与空密码
     username: sa
     password: ""
   jpa:
     hibernate:
+      # 零容器 H2 单测跳过 Hibernate DDL 校验，真正面向 PostgreSQL 17 的 validate 强校验在 SIT ITb 真容器里执行
       ddl-auto: none
   liquibase:
+    # 保持 dev 上下文灌入演示种子，使 JpaMonolithWiringTest 查出非空档案与作品列表
     contexts: dev
   cache:
+    # 覆盖主配置的 redis，改用 JVM 进程内 ConcurrentMapCache 避免连接外部 Redis
     type: simple
   autoconfigure:
+    # 排除 Spring Session Data Redis 自动装配，零容器单测回退使用 MockHttpSession
     exclude:
       - org.springframework.boot.session.data.redis.autoconfigure.RedisSessionAutoConfiguration
       - org.springframework.boot.session.autoconfigure.SessionAutoConfiguration
 
 me:
   eneisyou:
+    # 【读取方】sp_svc_twin_r4j/.../manager/TwinSessionManager.java：关闭 Redis 会话写入，仅用内存会话
     sp-svc-twin:
       redis-enabled: false
+    # 【读取方】sp_lib_config/.../properties/SpLibConfigProperties.java：锁定本地消息模式并注入测试验签令牌
     sp-lib-config:
       messaging:
         provider: local
@@ -33,5 +50,6 @@ me:
 
 management:
   health:
+    # 关闭 Actuator Redis 健康检查器，避免 /actuator/health 在无 Redis 容器时返回 DOWN
     redis:
       enabled: false

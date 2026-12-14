@@ -1,30 +1,32 @@
 <!--/*
   ==============================================================================
-  【文件定位】全局一次性 Flash 成功与错误提示横幅碎片（templates/common/alerts.html）
+  【文件定位】全局一次性 Flash 成功与错误提示横幅碎片（sp_svc_admin_vendor/src/main/resources/templates/common/alerts.html）
   ------------------------------------------------------------------------------
   - 所属层级：前端 Thymeleaf 公共组件模板层（common/）。
   - 【作用与原理】
-    展示各控制器通过 RedirectAttributes.addFlashAttribute(...) 或 Model 传入的 successMessage 与 errorMessage，
-    并借助 Alpine.js 提供点击「关闭」按钮即可原地隐藏横幅的轻量前端交互，不需要再发请求给后端。
-  - 【调用链路】
-    1. 控制器在 PRG 重定向前写入 Flash 提示消息 -> 目标页面加载时由 templates/common/layout.html 通过
-       th:replace="~{common/alerts :: alerts}" 引入本碎片；
-    2. 浏览器加载 templates/common/head.html 引入的本地 static/js/vendor/alpine.min.js 后，激活 x-data / x-show / @click。
-  - 【对比学习】
-    在 sp_svc_admin_vanilla 中，同样的关闭提示条效果需要单独写原生 JS 事件监听；而这里只需几条声明式 Alpine 属性即可完成。
+    统一渲染各控制器通过 RedirectAttributes.addFlashAttribute(...) 或 Model 传入的 successMessage 与 errorMessage，
+    并借助本地加载的 Alpine.js（x-data / x-show / x-transition / @click）实现纯前端一键收起横幅，不发任何后端请求。
+  - 【多对多关联文件】
+    * 引入本碎片的公共母版：sp_svc_admin_vendor/src/main/resources/templates/common/layout.html
+    * 写入提示消息的控制器：ResumeAdminController.java、VisitorAdminController.java
+    * 加载 Alpine.js 脚本的位置：sp_svc_admin_vendor/src/main/resources/templates/common/head.html
   ==============================================================================
 */-->
 <!DOCTYPE html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
 <body>
+<!--/* 定义公共碎片 alerts，被 common/layout.html 嵌入在主内容区最顶部 */-->
 <div th:fragment="alerts">
-    <!--/* Alpine.js 本地交互：x-data 维护提示条开关状态，点击按钮把 open 设为 false 即可带过渡动画收起提示 */-->
+    <!--/* 成功提示横幅：仅当 Model 或 FlashAttributes 存在非空 successMessage 时输出；
+           Alpine.js 声明本地状态 open = true，x-show 控制显隐，x-transition 提供默认渐隐动画 */-->
     <div th:if="${successMessage}"
          x-data="{ open: true }"
          x-show="open"
          x-transition
          class="mb-4 flex items-center justify-between gap-4 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-3 text-sm text-emerald-200">
+        <!--/* th:text 自动对后端消息执行 HTML 转义，防止恶意内容引发 XSS */-->
         <span th:text="${successMessage}">操作成功</span>
+        <!--/* 点击「关闭」仅在浏览器内存把 open 置为 false，原地平滑隐藏横幅 */-->
         <button type="button"
                 @click="open = false"
                 aria-label="关闭提示"
@@ -33,6 +35,7 @@
         </button>
     </div>
 
+    <!--/* 错误提示横幅：仅当存在 errorMessage 时渲染（例如下游重试耗尽降级、创建项目失败或表单校验失败重定向），同样支持 Alpine 一键关闭 */-->
     <div th:if="${errorMessage}"
          x-data="{ open: true }"
          x-show="open"

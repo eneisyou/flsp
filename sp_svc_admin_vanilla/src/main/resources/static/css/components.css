@@ -1,23 +1,34 @@
 /* ============================================================================
- * 【文件定位】纯原生可复用交互组件样式库（sp_svc_admin_vanilla/src/main/resources/static/css/components.css）
+ * 【文件定位】纯原生可复用交互组件样式库
+ *   （sp_svc_admin_vanilla/src/main/resources/static/css/components.css）
  * ----------------------------------------------------------------------------
- * - 所属层级：前端静态样式层 -> 第三层具体界面组件。
+ * - 所属层级：前端静态样式层 -> 第三层具体界面组件样式。
  * - 【作用与原理】
- *   集中编写后台全部通用组件的样式，涵盖卡片容器、KPI 统计数字、语义状态徽章、可关闭提示横幅、
- *   多变体按钮体系、数据表格与行淡出过渡、表单控件与字段错误提示，以及 HTML5 原生 <dialog> 二次确认弹窗。
+ *   集中定义后台全部可复用组件的视觉规范，按 7 个分区组织：
+ *   1. 卡片容器与仪表盘 KPI 指标数字（.card / .stat-*）；
+ *   2. 语义状态徽章（.badge / .badge-{cyan,orange,success,muted}）；
+ *   3. 可关闭操作提示横幅（.alert / .alert-{success,error,close}）；
+ *   4. 多变体按钮体系（.btn / .btn-{primary,orange,ghost,danger,sm}）；
+ *   5. 数据表格、空状态与删除行淡出动效（table / .row-removing / .empty-state）；
+ *   6. 表单控件、聚焦态与字段级错误文案（.form-group / .form-control / .field-error）；
+ *   7. HTML5 原生 <dialog> 二次确认模态弹窗（.confirm-dialog / ::backdrop）。
  * - 【依赖来源】
- *   依赖 base.css 定义的颜色变量，由 templates/common/head.html 作为第三张样式表引入。
+ *   颜色全部引用自同目录 base.css，由 templates/common/head.html 作为第 3 张样式表引入。
  * - 【调用链路】
- *   与 static/js/confirm-dialog.js（控制 .confirm-dialog 打开与遮罩层）和
- *   static/js/visitor-actions.js（删除行时追加 .row-removing 触发淡出过渡）密切配合。
+ *   * static/js/confirm-dialog.js 控制 <dialog id="flsp-confirm-dialog" class="confirm-dialog"> 的开关；
+ *   * static/js/visitor-actions.js 在异步删除成功后向 <tr> 添加 .row-removing 触发 200ms 透明淡出，
+ *     并动态创建 .alert.alert-success / .alert.alert-error 横幅插入 #vanilla-alert-region；
+ *   * static/js/admin-csrf.js 监听 .alert-close[data-dismiss-alert] 点击并移除对应 .alert。
  * - 【对比学习】
- *   对比 sp_svc_admin_vendor 的 Tailwind + Alpine 样式写法，本文件借助浏览器原生 <dialog>::backdrop
- *   伪元素就能零依赖实现带毛玻璃遮罩的模态确认框，没有任何第三方 UI 组件库开销。
+ *   对比 sp_svc_admin_vendor 的 Tailwind + Alpine 样式方案，本文件借助浏览器原生
+ *   <dialog>::backdrop 伪元素即可零第三方 UI 库实现带毛玻璃遮罩层的模态二次确认弹窗。
  * ============================================================================ */
 
 /* ============================================================================
- * 【分区】一、卡片容器与仪表盘 KPI 统计指标
+ * 【分区】一、卡片容器与仪表盘 KPI 统计指标（用于 dashboard/stat-card.html 等全站卡片）
  * ============================================================================ */
+
+/* 通用暗黑圆角卡片容器，配细描边与柔和底部投影 */
 .card {
     background: var(--surface);
     border: 1px solid var(--border);
@@ -26,6 +37,7 @@
     box-shadow: 0 12px 30px rgba(0, 0, 0, 0.28);
 }
 
+/* KPI 指标卡片顶部小号英文大写感标题（用于 dashboard/stat-card.html） */
 .stat-label {
     font-size: 12px;
     text-transform: uppercase;
@@ -33,6 +45,7 @@
     color: var(--text-muted);
 }
 
+/* KPI 指标主数字，默认使用品牌科技青高亮 */
 .stat-value {
     margin-top: 8px;
     font-size: 30px;
@@ -40,13 +53,16 @@
     color: var(--cyan);
 }
 
+/* 待审核数量等需醒目提醒的 KPI 数字变体（由 stat-card.html 根据 accent == 'orange' 动态追加） */
 .stat-value.accent-orange {
     color: var(--orange);
 }
 
 /* ============================================================================
- * 【分区】二、语义状态徽章（Badge）
+ * 【分区】二、语义状态徽章（胶囊形标签，用于模块状态、分类、技术栈、精选与审核态）
  * ============================================================================ */
+
+/* 徽章基础几何造型：全圆角胶囊形与紧凑内边距 */
 .badge {
     display: inline-flex;
     align-items: center;
@@ -56,24 +72,28 @@
     font-weight: 600;
 }
 
+/* 科技青徽章：用于项目分类与普通访客留言类型（GUESTBOOK） */
 .badge-cyan {
     background: var(--cyan-soft);
     color: var(--cyan);
     border: 1px solid rgba(6, 182, 212, 0.35);
 }
 
+/* 流光橙徽章：用于 Vanilla 身份标识、精选项目、面试邀约、待审核与模块降级状态 */
 .badge-orange {
     background: var(--orange-soft);
     color: var(--orange);
     border: 1px solid rgba(249, 115, 22, 0.35);
 }
 
+/* 成功绿徽章：用于「模块就绪」与留言「已公开」状态（含 visitor-actions.js 异步审核后动态生成的徽章） */
 .badge-success {
     background: rgba(16, 185, 129, 0.15);
     color: var(--success);
     border: 1px solid rgba(16, 185, 129, 0.35);
 }
 
+/* 灰蓝中性徽章：用于技术栈列表与非精选的「普通」标签 */
 .badge-muted {
     background: rgba(143, 161, 191, 0.14);
     color: var(--text-muted);
@@ -81,8 +101,10 @@
 }
 
 /* ============================================================================
- * 【分区】三、可关闭 Flash 提示横幅（Alert）
+ * 【分区】三、可关闭操作反馈横幅（用于 templates/common/alerts.html 与 visitor-actions.js）
  * ============================================================================ */
+
+/* 提示横幅基础容器：左侧显示消息文本、右侧对齐关闭按钮 */
 .alert {
     display: flex;
     align-items: center;
@@ -94,18 +116,21 @@
     font-size: 14px;
 }
 
+/* 成功反馈横幅（用于创建/更新/审核/删除/安全退出成功提示） */
 .alert-success {
     background: rgba(16, 185, 129, 0.14);
     border: 1px solid rgba(16, 185, 129, 0.4);
     color: #6ee7b7;
 }
 
+/* 错误反馈横幅（用于登录失败、表单校验不通过、模块降级或异步请求失败提示） */
 .alert-error {
     background: rgba(239, 68, 68, 0.14);
     border: 1px solid rgba(239, 68, 68, 0.4);
     color: #fca5a5;
 }
 
+/* 横幅右侧纯文字关闭按钮（点击由 static/js/admin-csrf.js 监听 [data-dismiss-alert] 移除整条横幅） */
 .alert-close {
     background: transparent;
     border: 0;
@@ -118,14 +143,17 @@
     border-radius: 6px;
 }
 
+/* 悬停关闭按钮时提亮并给出浅白圆角底反馈 */
 .alert-close:hover {
     opacity: 1;
     background: rgba(255, 255, 255, 0.08);
 }
 
 /* ============================================================================
- * 【分区】四、多变体按钮体系
+ * 【分区】四、多变体按钮体系（同时兼容 <button> 与 <a class="btn">）
  * ============================================================================ */
+
+/* 按钮基础样式：居中行内弹性盒、圆角与统一过渡动画 */
 .btn {
     display: inline-flex;
     align-items: center;
@@ -140,65 +168,78 @@
     transition: all 0.15s ease;
 }
 
+/* 禁用状态：visitor-actions.js 在 fetch() 发出期间把提交按钮置为 disabled 防止连点重复提交 */
 .btn:disabled {
     opacity: 0.6;
     cursor: not-allowed;
 }
 
+/* 主操作青色渐变按钮（登录、保存档案、提交新建、审核通过） */
 .btn-primary {
     background: linear-gradient(135deg, var(--cyan), #0891b2);
     color: #04131c;
 }
 
+/* 主按钮悬停提亮并抑制 <a> 默认下划线 */
 .btn-primary:hover {
     filter: brightness(1.08);
     text-decoration: none;
 }
 
+/* 橙色高亮动作按钮（仪表盘与项目列表右上角的「+ 新建项目」） */
 .btn-orange {
     background: linear-gradient(135deg, var(--orange), #ea580c);
     color: #160a02;
 }
 
+/* 橙色按钮悬停提亮并抑制 <a> 默认下划线 */
 .btn-orange:hover {
     filter: brightness(1.08);
     text-decoration: none;
 }
 
+/* 幽灵次级按钮（返回、取消、退出登录） */
 .btn-ghost {
     background: transparent;
     border-color: var(--border);
     color: var(--text);
 }
 
+/* 幽灵按钮悬停填充浅抬升底色 */
 .btn-ghost:hover {
     background: var(--surface-elevated);
     text-decoration: none;
 }
 
+/* 危险红按钮（表格行删除按钮与原生 <dialog> 中的「确认删除」按钮） */
 .btn-danger {
     background: rgba(239, 68, 68, 0.16);
     border-color: rgba(239, 68, 68, 0.4);
     color: #fca5a5;
 }
 
+/* 危险按钮悬停加深红色半透明底色 */
 .btn-danger:hover {
     background: rgba(239, 68, 68, 0.28);
 }
 
+/* 紧凑小号按钮修饰类（用于表格操作列、导航退出按钮和确认弹窗底部按钮） */
 .btn-sm {
     padding: 5px 11px;
     font-size: 12px;
 }
 
 /* ============================================================================
- * 【分区】五、数据表格样式与删除行平滑淡出动效
+ * 【分区】五、数据表格样式与删除行平滑淡出动效（用于 projects/list.html 与 visitors/list.html）
  * ============================================================================ */
+
+/* 表格铺满容器并合并相邻单元格边框 */
 table {
     width: 100%;
     border-collapse: collapse;
 }
 
+/* 统一单元格内边距、底部细分割线与顶部对齐（多行简介时排版更工整） */
 th, td {
     padding: 13px 12px;
     border-bottom: 1px solid var(--border);
@@ -207,6 +248,7 @@ th, td {
     vertical-align: top;
 }
 
+/* 表头使用灰蓝小号字与轻微字距区分正文行 */
 th {
     color: var(--text-muted);
     font-size: 12px;
@@ -214,18 +256,22 @@ th {
     letter-spacing: 0.6px;
 }
 
+/* 表格行同时声明背景与透明度过渡，支撑悬停高亮以及下方 200ms 异步删除淡出 */
 tbody tr {
     transition: background-color 0.15s ease, opacity 0.2s ease;
 }
 
+/* 鼠标移入数据行时轻微加亮背景，辅助横向扫读多列数据 */
 tbody tr:hover {
     background: rgba(23, 32, 51, 0.45);
 }
 
+/* 异步删除淡出态：static/js/visitor-actions.js 在删除成功后添加本类并在 200ms 后调用 row.remove() */
 tbody tr.row-removing {
     opacity: 0;
 }
 
+/* 列表为空时的居中友好占位提示 */
 .empty-state {
     padding: 28px 0;
     color: var(--text-muted);
@@ -233,12 +279,14 @@ tbody tr.row-removing {
     font-size: 14px;
 }
 
+/* 表格主标题下方的灰蓝辅助说明行（如项目 slug、简介、访客公司与职位） */
 .meta-subtext {
     font-size: 12px;
     color: var(--text-muted);
     margin-top: 3px;
 }
 
+/* 访客联系方式高亮小字（使用科技青与次级说明区分） */
 .meta-contact {
     font-size: 12px;
     color: var(--cyan);
@@ -246,12 +294,15 @@ tbody tr.row-removing {
 }
 
 /* ============================================================================
- * 【分区】六、表单控件与字段级校验错误提示
+ * 【分区】六、表单控件与字段级校验错误提示（用于 auth/login.html、profile-form.html、projects/form.html）
  * ============================================================================ */
+
+/* 单个表单项外层间距包装 */
 .form-group {
     margin-bottom: 15px;
 }
 
+/* 输入框上方说明标签，独占一行与输入框保持 6px 间距 */
 .form-group label {
     display: block;
     margin-bottom: 6px;
@@ -260,6 +311,7 @@ tbody tr.row-removing {
     font-weight: 500;
 }
 
+/* 统一文本输入框、邮箱框、数字框与多行文本框的暗黑表面与圆角边框样式 */
 .form-control {
     width: 100%;
     padding: 10px 12px;
@@ -270,23 +322,27 @@ tbody tr.row-removing {
     font-size: 14px;
 }
 
+/* 输入框聚焦态：取消浏览器默认丑陋外轮廓，改为科技青边框与 3px 柔和发光外环 */
 .form-control:focus {
     outline: none;
     border-color: var(--cyan);
     box-shadow: 0 0 0 3px var(--cyan-soft);
 }
 
+/* 多行简介/详细介绍文本框设最小高度并只允许垂直拖拽调整高度，防止横向撑破网格 */
 textarea.form-control {
     min-height: 96px;
     resize: vertical;
 }
 
+/* Jakarta Bean Validation 后端字段级校验失败时由 th:errors 输出的浅红提示文案 */
 .field-error {
     margin-top: 5px;
     font-size: 12px;
     color: #fca5a5;
 }
 
+/* 复选框与右侧文字标签的水平居中对齐行（如「开放求职」「标记为精选」） */
 .checkbox-row {
     display: flex;
     align-items: center;
@@ -294,6 +350,7 @@ textarea.form-control {
     margin-top: 8px;
 }
 
+/* 复选框右侧说明文字点击可切换勾选状态 */
 .checkbox-row label {
     margin: 0;
     font-size: 14px;
@@ -301,13 +358,16 @@ textarea.form-control {
     cursor: pointer;
 }
 
+/* 表格操作列和顶部退出按钮内的 <form> 清除默认外边距，防止撑高行高 */
 .inline-form {
     margin: 0;
 }
 
 /* ============================================================================
- * 【分区】七、浏览器原生 <dialog> 二次确认弹窗（零第三方弹窗库）
+ * 【分区】七、浏览器原生 <dialog> 二次确认弹窗（用于 templates/common/layout.html 与 confirm-dialog.js）
  * ============================================================================ */
+
+/* HTML5 原生模态确认框主体：移动端自动收缩至视口减 32px，桌面端固定 400px 宽 */
 .confirm-dialog {
     padding: 0;
     border: 1px solid var(--border);
@@ -318,27 +378,32 @@ textarea.form-control {
     box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
 }
 
+/* 原生 <dialog>.showModal() 自动渲染的顶层背景遮罩伪元素：暗色半透明 + 4px 背景模糊 */
 .confirm-dialog::backdrop {
     background: rgba(4, 8, 16, 0.72);
     backdrop-filter: blur(4px);
 }
 
+/* 确认弹窗内部表单留白容器 */
 .confirm-dialog-body {
     padding: 22px;
 }
 
+/* 弹窗顶部标题（默认文本「确认执行危险操作」） */
 .confirm-dialog-title {
     margin: 0 0 8px;
     font-size: 17px;
     font-weight: 700;
 }
 
+/* 弹窗动态提示正文（由 static/js/confirm-dialog.js 按 data-confirm 属性写入 textContent） */
 .confirm-dialog-message {
     margin: 0 0 20px;
     font-size: 14px;
     color: var(--text-muted);
 }
 
+/* 弹窗底部「取消 / 确认删除」按钮右对齐操作条 */
 .confirm-dialog-actions {
     display: flex;
     justify-content: flex-end;

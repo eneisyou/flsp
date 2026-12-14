@@ -1,23 +1,37 @@
 # ==============================================================================
 # 【文件定位】纯 Cubit 应用静态代码分析配置（fl_app_client_cubit/analysis_options.yaml）
 # ------------------------------------------------------------------------------
-# - 所属层级：前端代码质量配置层（analysis_options.yaml），控制 `dart analyze` 的检查规则与忽略目录。
+# - 所属层级：前端代码质量配置层（analysis_options.yaml），在本地 IDE 与 CI 执行
+#   `dart analyze` 时控制本应用包的语法校验、风格 lint 规则与排除扫描范围。
 # - 【作用与原理】
-#   直接继承仓库根目录统一维护的 `../analysis_options.yaml` 静态检查规则，
-#   同时把编译输出目录、网页静态目录以及 `build_runner` 自动生成的文件排除在检查范围之外，
-#   让静态分析只聚焦在手写业务源码与测试源码上，既严格又避免对生成文件产生误报。
+#   1. 通过 `include` 直接复用仓库根目录统一维护的 `../analysis_options.yaml`，保证全仓
+#      5 个前端包采用完全一致的空安全、类型严格度与 `flutter_lints` 检查标准；
+#   2. 通过 `analyzer.exclude` 显式排除编译输出目录、浏览器宿主静态目录以及 `build_runner`
+#      自动生成的代码文件，避免静态分析器对自动生成产物产生无关告警或重复扫描。
 # - 【调用链路】
-#   * 上游规则源：仓库根目录 `../analysis_options.yaml`；
-#   * 生效范围：检查 `fl_app_client_cubit/lib/**` 和 `fl_app_client_cubit/test/**` 下全部手写 Dart 文件。
+#   * 上游规则源：仓库根目录 `analysis_options.yaml`（通过相对路径 `../analysis_options.yaml` 引入）；
+#   * 触发方：IDE Dart Analyzer 插件、本地命令 `dart analyze fl_app_client_cubit` 以及
+#     `.github/workflows/put.yaml` 中的前端 PUT 静态检查作业；
+#   * 生效范围：校验 `fl_app_client_cubit/lib/**`、`fl_app_client_cubit/test/**`、
+#     `fl_app_client_cubit/integration_test/**` 与 `fl_app_client_cubit/test_driver/**`
+#     下的全部手写 Dart 源码。
 # ==============================================================================
 
+# 继承仓库根目录 `analysis_options.yaml` 中统一定义的 Dart 与 Flutter 静态分析规则。
 include: ../analysis_options.yaml
 
+# 【分区】静态分析器（Analyzer）扫描范围定制
 analyzer:
-  # 【作用与原理】跳过构建产物、浏览器静态目录与代码生成器产物，避免静态分析对生成代码重复告警。
+  # 【作用与原理】列举不需要 `dart analyze` 扫描的文件和目录通配模式；仅跳过构建产物、
+  # 非 Dart 网页静态目录及代码生成器产物，确保所有手写业务与测试源码都接受完整检查。
   exclude:
+    # 跳过 Flutter 构建输出目录（如 `build/web/` 等临时与发布编译产物）。
     - build/**
+    # 跳过浏览器宿主静态资源目录（`web/index.html`、`web/manifest.json` 与图标文件）。
     - web/**
+    # 跳过 `freezed` 生成的不可变状态类文件（`resume_cubit.freezed.dart` 等 3 个文件）。
     - "**/*.freezed.dart"
+    # 跳过其他代码生成器可能产出的 `*.g.dart` 文件（与全仓其余前端包保持对称排除规则）。
     - "**/*.g.dart"
+    # 跳过 `injectable_generator` 生成的依赖注入注册表（`lib/di/injection.config.dart`）。
     - "**/*.config.dart"

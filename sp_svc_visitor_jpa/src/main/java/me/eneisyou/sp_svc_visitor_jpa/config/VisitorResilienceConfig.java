@@ -1,38 +1,41 @@
+// 声明本类所属包路径，位于纯 Spring Data JPA 访客业务模块的基础设施配置包下
 package me.eneisyou.sp_svc_visitor_jpa.config;
 
+// 引入 Spring 配置类声明注解
 import org.springframework.context.annotation.Configuration;
+// 引入 Spring Framework 7 内置韧性方法开关注解，激活 @ConcurrencyLimit 与 @Retryable
 import org.springframework.resilience.annotation.EnableResilientMethods;
+// 引入 Spring 异步方法执行开关注解，激活 @Async
 import org.springframework.scheduling.annotation.EnableAsync;
 
-/// 【文件定位】异步执行与并发上限保护配置类（sp_svc_visitor_jpa/.../config/VisitorResilienceConfig.java）
+/// 【文件定位】虚拟线程异步执行与 Spring Framework 7 并发保护配置类（`sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/config/VisitorResilienceConfig.java`）
 ///
-/// - 所属层级：访客互动域模块（纯 JPA 对照组） -> 基础配置层。
+/// - 所属层级：访客互动域模块（JPA 线，静态装入 `sp_app_flsp_jpa`） -> 基础设施开关配置层（`config`）。
 /// - 【作用与原理】
-///   专门用来集中开启两项框架级代理能力，而不把它们直接贴在主启动类 `VisitorJpaApplication` 上：
-///   1. [EnableAsync]：激活 `VisitorEventPublisher#onVisitorMessageSubmitted` 上的 `@Async`，
-///      再结合 `application.yaml` 中的 `spring.threads.virtual.enabled=true`，让 Spring Boot 4 自动使用
-///      Java 25 虚拟线程执行事务提交后的异步消息投递，不阻塞 HTTP 主请求返回；
-///   2. [EnableResilientMethods]：激活 Spring Framework 7 原生内置的韧性拦截器（无需引入 Resilience4j 等外部库），
-///      让 `VisitorService#submitMessage` 上的 `@ConcurrencyLimit(20)` 真正起到并发限流作用。
-/// - 【调用链路】
-///   Spring 容器启动扫描到本配置类后，自动向容器注册异步代理后置处理器与韧性方法拦截器，
-///   进而分别增强 `VisitorEventPublisher` 的异步回调和 `VisitorService` 的写接口并发保护。
+///   将两项全局横切代理开关从启动类（生产 `FlspJpaApplication` / 测试 `VisitorJpaTestApplication`）独立出来集中声明：
+///   1. [EnableAsync]：激活 `sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/event/VisitorEventPublisher.java`
+///      方法上的 `@Async`；结合 `spring.threads.virtual.enabled: true`，由 Spring Boot 4 自动使用 Java 25 虚拟线程异步发布 CloudEvents；
+///   2. [EnableResilientMethods]：激活 Spring Framework 7 原生韧性方法拦截器（无需第三方 Resilience4j），
+///      让 `sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/service/VisitorService.java` 上的
+///      `@ConcurrencyLimit(20)` 真正限制高并发写库请求数。
+/// - 【依赖来源】
+///   生产环境由 `sp_app_flsp_jpa/src/main/java/me/eneisyou/sp_app_flsp_jpa/FlspJpaApplication.java`（独立测试由
+///   `sp_svc_visitor_jpa/src/test/java/me/eneisyou/sp_svc_visitor_jpa/VisitorJpaTestApplication.java`）自动扫描注册。
 /// - 【避坑提醒】
-///   在 Java 25 虚拟线程模式下，Tomcat 单机可以轻松同时放进上万个并发 HTTP 请求，但底层 PostgreSQL 数据库连接池通常只有十几个连接。
-///   如果忘记写 `@EnableResilientMethods`，业务方法上的 `@ConcurrencyLimit(20)` 会被 Spring 静默忽略，
-///   高并发流量可能瞬间打满数据库连接池导致大量请求超时。
-// 【注解】@Configuration（来自 Spring Framework）：声明这是一个 Spring 配置类，容器启动时会自动解析类上的功能开关注解。
-// 【规则级别】《工程规范》 将异步与并发保护等全局代理开关独立成配置类，便于切片测试按需隔离，避免污染主启动类。
+///   开启虚拟线程后 Tomcat 可同时接入大量并发连接，但底层 PostgreSQL 与 HikariCP 连接池仍有限；
+///   如果遗漏 `@EnableResilientMethods`，业务方法上的 `@ConcurrencyLimit(20)` 会被静默忽略，高并发写入会瞬间打满连接池。
+// 【注解】@Configuration（来自 Spring Framework）：声明基础设施配置类，便于在切片测试中按需隔离而不污染启动类；
+//   若无内部互调 `@Bean` 方法，等效于 `@Configuration(proxyBeanMethods = false)`。
+// 【规则级别】《工程规范》 全局代理开关注解应拆入专用 `@Configuration` 类。
 @Configuration
-// 【注解】@EnableAsync（来自 Spring Framework）：开启基于代理的 `@Async` 异步方法执行能力。
-// 【作用与原理】当 `VisitorService` 提交数据库事务并触发 `AFTER_COMMIT` 领域事件时，`VisitorEventPublisher` 的监听方法
-//   会借由本开关切到后台线程执行；由于 `application.yaml` 已启用虚拟线程，Spring Boot 4 会自动把默认异步执行器切换为 Java 25 虚拟线程。
-// 【规则级别】《框架强制》 若不添加 `@EnableAsync`，方法上的 `@Async` 不会生效，监听逻辑会在当前请求线程里同步执行。
+// 【注解】@EnableAsync（来自 Spring Framework）：开启基于动态代理的 `@Async` 异步方法调度；
+//   等效替代为手工注入 `AsyncTaskExecutor` 在方法体内显式 `execute(...)`。
+// 【规则级别】《框架强制》 缺少 `@EnableAsync` 时，监听方法上的 `@Async` 不会报错但会在请求主线程同步执行。
 @EnableAsync
-// 【注解】@EnableResilientMethods（来自 Spring Framework 7）：开启框架原生的并发限制与重试方法拦截器。
-// 【作用与原理】容器启动后会扫描标有 `@ConcurrencyLimit` 或 `@Retryable` 的 Bean，并为其套上并发信号量拦截代理，
-//   确保 `VisitorService#submitMessage` 最多只有 20 个并发调用同时进入写库流程。
-// 【规则级别】《框架强制》 必须显式启用本注解，`@ConcurrencyLimit(20)` 才会真正拦截超额并发请求。
+// 【注解】@EnableResilientMethods（来自 Spring Framework 7）：开启框架原生的 `@ConcurrencyLimit` 与 `@Retryable` 拦截代理；
+//   等效替代为引入第三方 Resilience4j Bulkhead/Retry 切面；原生注解零第三方依赖且更适配 AOT。
+// 【规则级别】《框架强制》 缺少本注解时 `@ConcurrencyLimit(20)` 不会生效。
 @EnableResilientMethods
 public class VisitorResilienceConfig {
+    // 本类专门承载异步与韧性方法代理开关，无需额外成员
 }
