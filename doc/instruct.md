@@ -26,8 +26,8 @@
 | | **`【数据流向】`** | 一步步追踪数据的形态变化：从用户输入或 HTTP 请求出发，经过校验、转换、查库/缓存或断网切本地数据，最终变成界面画面或 JSON 响应。 | 表单提交、乐观点赞、AI 多轮对话、缓存读写与离线降级 |
 | **5. 对照与避坑** | **`【对比学习】`** | 横向对比本项目的控制变量模块或同类技术：讲清两种生产写法各自好在哪里、适合什么团队。 | MyBatis vs JPA、双单体对比、Java 25 `record` vs Lombok、Bloc vs Cubit vs Riverpod |
 | | **`【避坑提醒】`** | 直接点出真实项目里最容易踩的坑和背后原因，帮初学者提前绕开。 | JPA 实体禁贴 `@Data`、AOP 同类自调用失效、WebJars 遇 GraalVM 坑等 |
-| **6. 工程文档专用**<br>（`doc/design/`） | **`【現場用語】`** | 专用于 `doc/design/` 瀑布开发教材：用大白话拆解本阶段高频日文 IT 专业术语、缩写与现场口语（如 `RFP`、`請負/準委任`、`手戻り`、`エビデンス`、`デグレード`、`申送り`、`切り分け`）。 | 全部 18 篇 `doc/design/{sp,fl,th}_01~06_*.md` |
-| | **`【成果物范本】`** | 清晰标明后面紧跟的是基于 `flsp` 真实业务的**标准日系工程交付物范本**，与前后原理解释清楚区隔。 | 要件一覧、テーブル定義書、画面項目定義書、決定表、テスト仕様書、障害管理票、RTM 追踪矩阵等 |
+| **6. 工程文档专用**<br>（`doc/design/`） | **`【現場用語】`** | 专用于 `doc/design/` 瀑布开发教材：用大白话拆解本阶段高频日文 IT 专业术语、缩写与现场口语（如 `RFP`、`請負/準委任`、`手戻り`、`エビデンス`、`デグレード`、`申送り`、`切り分け`）。 | 全部 6 篇 `doc/design/01~06_*.md` |
+| | **`【成果物范本】`** | 清晰标明后面紧跟的是基于统一虚构企业级案例（NexaSales ERP）的**标准日系工程交付物范本**，与前后原理解释清楚区隔。 | 要件一覧、テーブル定義書、画面項目定義書、決定表、テスト仕様書、障害管理票、RTM 追踪矩阵等 |
 | | **`【レビュー観点】`** | 站在日本现场 PL / 上級 SE / 客户视角，列出评审会（デザインレビュー / テストレビュー）最常挑刺的检查清单与阶段准出条件（Exit Criteria）。 | 每篇 `doc/design/*.md` 末尾评审把关与准出章节 |
 
 ### 1.2 全仓统一注释语法与深度标准
@@ -50,21 +50,21 @@
 4. **多对多可跳转路径**：跨文件引用统一采用「仓库根目录相对路径 + 类/方法/配置键」（不写易失效的硬编码行号），清晰覆盖多对多上游来源与下游消费方。
 5. **无隐喻大白话表述**：使用通俗、直白、句子成分完整的中文说明（保留日企现场与框架标准专有名词），不依赖比喻或类比，避免初学者误解底层机制。
 
-### 1.3 日本 IT 业界最佳实践瀑布开发实战教材
+### 1.3 日本 IT 业界最佳实践瀑布开发实战教材（6 篇通用体系）
 
-本套 `doc/design/` **18 篇对称实战教材**严格围绕本项目真实业务（个人动态 3D 简历站 + 管理后台）展开，覆盖 **Spring 后端（`sp_`）**、**Flutter Web 前台（`fl_`）**、**Thymeleaf 管理台（`th_`）** 三条技术线 × 日本瀑布 V 字模型 6 大阶段，用统一追溯编号（`BR/FR/NFR ↔ API/SCR/TBL ↔ UT/SIT/UAT`）首尾相连；每一阶段都顺带用大白话科普日本 SIer 现场超高频但本项目暂未用到的交付物（如バッチ/ジョブネット、帳票、データ移行、負荷・ロングラン测试、脆弱性診断、並行稼働、瑕疵担保 SLA 等）。
+本套 `doc/design/` **6 篇阶段贯通型教材**与本仓库自身业务完全解耦，采用通用化方式——以一个虚构的日本 BtoB 企业级受発注・在庫・販売管理系统 **「NexaSales ERP（Java 25 + Spring Boot 4 + MyBatis モジュラーモノリス / GCP Cloud Run + Cloud SQL + Memorystore）」** 贯穿瀑布 V 字模型全部 6 大阶段，用统一追溯编号（`PRB/BR/FR/NFR ↔ SCR/API/TBL/BAT/IF ↔ CLS/SQL/PRM/RUN ↔ UT ↔ ITA/ITB/ST ↔ UAT/OT`）首尾闭环。
 
-- **4 张跨文档共享全景 PlantUML 图**存放于 [`doc/design/uml/`](./design/uml/)：[系统架构拓扑](./design/uml/flsp_system_architecture.puml) · [7 表物理 ER 与 Redis](./design/uml/flsp_database_er.puml) · [V 字模型闭环](./design/uml/flsp_v_model_lifecycle.puml) · [CI/CD 流水线](./design/uml/flsp_cicd_pipeline.puml)。
-- 其余图表内嵌在各 `.md` 的 `plantuml` 代码块和核心源码的 `/* @startuml ... @enduml */` 注释中；在根目录跑 `./gradlew startPlantumlServer` 即可在 VS Code（端口 `18080`）按 `Alt+D` / `Option+D` 实时预览。
+- **各技术线横向贯通**：每一篇文档的第五章均在同一阶段下并行拆解 **Spring Boot 模块化单体后端**、**3 套假设前端方案（React 18 + TypeScript / Spring MVC + Thymeleaf / Flutter Web，各自独立拆分为「社内管理画面」与「顧客向けポータル」并附横向对比表）**、**Python 移行与算法工具**、**GCP 基盤インフラ**、**CI/CD 运维保守** 与 **共通 PM 管理**。
+- **图表全内嵌**：全套 6 篇共内嵌 **29 张 PlantUML 图**（全部直接写在各 `.md` 的 ```` ```plantuml ```` 代码块中，无需外部 `.puml` 依赖）；在根目录跑 `./gradlew startPlantumlServer` 即可在 VS Code（端口 `18080`）按 `Alt+D` / `Option+D` 实时渲染预览。
 
-| 瀑布阶段（V 字模型） | Spring 后端（`sp_`） | Flutter Web 前台（`fl_`） | Thymeleaf 管理台（`th_`） |
-| :--- | :--- | :--- | :--- |
-| **01. 需求定义文档（要件定義書 / RDD）** | [sp_01_rdd.md](./design/sp_01_rdd.md) | [fl_01_rdd.md](./design/fl_01_rdd.md) | [th_01_rdd.md](./design/th_01_rdd.md) |
-| **02. 基本设计文档（基本設計書 / BDD）** | [sp_02_bdd.md](./design/sp_02_bdd.md) | [fl_02_bdd.md](./design/fl_02_bdd.md) | [th_02_bdd.md](./design/th_02_bdd.md) |
-| **03. 详细设计文档（詳細設計書 / DDD）** | [sp_03_ddd.md](./design/sp_03_ddd.md) | [fl_03_ddd.md](./design/fl_03_ddd.md) | [th_03_ddd.md](./design/th_03_ddd.md) |
-| **04. 实装单体测试（実装・単体テスト / PUT）** | [sp_04_put.md](./design/sp_04_put.md) | [fl_04_put.md](./design/fl_04_put.md) | [th_04_put.md](./design/th_04_put.md) |
-| **05. 系统集成测试（システム結合・総合 / SIT）** | [sp_05_sit.md](./design/sp_05_sit.md) | [fl_05_sit.md](./design/fl_05_sit.md) | [th_05_sit.md](./design/th_05_sit.md) |
-| **06. 受入测试（ユーザー受入テスト / UAT）** | [sp_06_uat.md](./design/sp_06_uat.md) | [fl_06_uat.md](./design/fl_06_uat.md) | [th_06_uat.md](./design/th_06_uat.md) |
+| 瀑布阶段（V 字模型） | 文档路径 | 核心任务、代表交付物与 V 字对应关系 |
+| :--- | :--- | :--- |
+| **01. 需求定义文档（要件定義 / RDD）** | [01_rdd.md](./design/01_rdd.md) | 現行業務分析（As-Is / To-Be）、スコープ定義、業務/機能/非機能要件（IPA 6 大分類）、移行・運用・教育要件、総合テスト計画骨子与 RTM 初版（对应 `06_uat`） |
+| **02. 基本设计文档（基本設計 / BDD）** | [02_bdd.md](./design/02_bdd.md) | 方式設計、システム/ソフトウェア構成図、画面遷移・ワイヤーフレーム・画面項目、帳票・バッチ・外部 IF/API、論理 ER・CRUD・コード定義、共通仕様、GCP 基盤/運用/移行基本設計与結合テスト計画（对应 `05_sit`） |
+| **03. 详细设计文档（詳細設計 / DDD）** | [03_ddd.md](./design/03_ddd.md) | パッケージ/クラス図、3 种前端受注シーケンス図、状態遷移表・決定表・IPO 処理仕様、物理 DDL・MyBatis SQL・悲観/楽観排他設計、フロント部品設計、バッチ/IF 細部、GCP パラメータシート、Runbook 初稿与単体テスト計画（对应 `04_put`） |
+| **04. 实装与单元测试（製造・単体テスト / PUT）** | [04_put.md](./design/04_put.md) | コーディング規約、ブランチ/PR 構成管理、ビルド手順、コードレビュー記録、静的解析（SpotBugs/Checkstyle/ArchUnit/ESLint/dart analyze/ruff）、UT 仕様・成績書・C0/C1 カバレッジ、UT 障害流派与 UCL/LCL 品質分析（对应 `03_ddd`） |
+| **05. 系统集成测试（結合・総合テスト / SIT）** | [05_sit.md](./design/05_sit.md) | ITa 内部結合、ITb 外部 4 社対向試験、ST 総合テスト（E2E 業務シナリオ・バッチ通し・負荷/ロングラン/限界性能・脆弱性診断・HA/PITR 障害復旧・端末互換・開発側運用/移行テスト）、障害管理票・なぜなぜ分析・信頼度成長曲線与 `RC-1` 凍結（对应 `02_bdd`） |
+| **06. 受入与运维交接（受入テスト・移行・検収 / UAT）** | [06_uat.md](./design/06_uat.md) | 顧客主体 UAT、顧客情シス OT、本番前 2 回移行リハ与本番 0 円突合、ユーザー教育、稼働判定会（Go/No-Go）、週末 58 時間切替与日曜 18:00 切り戻し計画、検収書・納品物一覧、運用引継ぎ・申送り・Runbook/SLA、初期流動管理、契約不適合責任与 RTM 最終閉環（对应 `01_rdd`） |
 
 ---
 
@@ -673,7 +673,7 @@ gh workflow run uat.yaml -f module=fl_app_client_riverpod -f target=ali-oss     
 gh run watch                                                                        # 本地终端实时追踪云端流水线进度
 
 # ==============================================================================
-# 8. 本地 PlantUML 渲染服务器（供 VS Code 预览 doc/design/ 18 篇架构图与源码图）
+# 8. 本地 PlantUML 渲染服务器（供 VS Code 预览 doc/design/ 6 篇瀑布工程文档与源码内嵌图）
 # ==============================================================================
 ./gradlew startPlantumlServer --no-daemon                                           # 后台启动 plantuml-server (http://localhost:18080)
 ./gradlew stopPlantumlServer --no-daemon                                            # 停止并清理容器

@@ -120,5 +120,5 @@ uv run py-model-blend microduck && uv run py-algo-duckrl check-model
 | :--- | :--- |
 | **[doc/instruct.md](./doc/instruct.md)** | 全仓 20 模块清单、双静态模块化单体架构、三栈分层图、技术路线对照表、阅读路线、全量注解/Widget 索引与完整测试发布命令大全 |
 | **[doc/vision.md](./doc/vision.md)** | 黑·青·橙配色令牌、四阶段 3D 滚轮进度公式、真实 3D 资产替换指南与 Google Stitch 参考提示词 |
-| **[doc/design/](./doc/design/)** | 基于本项目的日本 IT 业界瀑布开发 6 阶段（需求/基本/详细/PUT/SIT/UAT）共 18 篇实战教材与 [`doc/design/uml/`](./doc/design/uml/) 图表 |
+| **[doc/design/](./doc/design/)** | 日本 IT 业界 SIer 最佳实践瀑布开发 6 阶段通用教材（[01_rdd](./doc/design/01_rdd.md) 〜 [06_uat](./doc/design/06_uat.md)，以虚构 BtoB ERP 案例贯通 Spring 模块化单体、React / Thymeleaf / Flutter Web 三套假设前端、Python 工具与 GCP 运维全流程） |
 | **[agents.md](./agents.md)** | 人类与 AI 长期协作硬规范、双分支三流水线质量门禁、全仓注释标准与 Git 操作红线 |
