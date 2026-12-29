@@ -115,14 +115,15 @@ spring:
       # 显式开启键前缀拼接，避免与其他业务共享 Redis 实例时发生键名冲突
       use-key-prefix: true
 
-  # Spring Session Data Redis 分布式登录态配置（支撑 sp_svc_admin_vendor 多实例无状态扩容）
+  # Spring Session Data Redis 分布式登录态配置（Spring Boot 4 统一归入 spring.session.data.redis 前缀，支撑 sp_svc_admin_vendor 多实例无状态扩容）
   session:
-    redis:
-      # 管理台会话键命名空间，所有登录态保存在 flsp:session:* 下（ITb 测试会直接校验此键存在）
-      namespace: "flsp:session"
-      # 【避坑提醒】云托管 Redis（GCP Memorystore 等）默认禁用 CONFIG 命令，
-      # 设为 none 可阻止 Spring Session 启动时自动执行 CONFIG SET notify-keyspace-events 导致崩溃
-      configure-action: none
+    data:
+      redis:
+        # 管理台会话键命名空间，所有登录态保存在 flsp:session:* 下（ITb 测试会直接校验此键存在）
+        namespace: "flsp:session"
+        # 【避坑提醒】云托管 Redis（GCP Memorystore 等）默认禁用 CONFIG 命令，
+        # 设为 none 可阻止 Spring Session 启动时自动执行 CONFIG SET notify-keyspace-events 导致崩溃
+        configure-action: none
 
   # Thymeleaf 服务端模板渲染配置（被 sp_svc_admin_vendor 消费）
   thymeleaf:

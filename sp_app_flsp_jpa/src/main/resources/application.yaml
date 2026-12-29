@@ -127,14 +127,15 @@ spring:
       # 开启键前缀拼接
       use-key-prefix: true
 
-  # Spring Session Data Redis 分布式登录态配置（支撑 sp_svc_admin_vanilla 多实例无状态扩容）
+  # Spring Session Data Redis 分布式登录态配置（Spring Boot 4 统一归入 spring.session.data.redis 前缀，支撑 sp_svc_admin_vanilla 多实例无状态扩容）
   session:
-    redis:
-      # 管理台会话命名空间（保存在 flsp:session:*，由 JpaMonolithFullStackIT 校验）
-      namespace: "flsp:session"
-      # 【避坑提醒】云托管 Redis（阿里云 Tair 等）默认禁用 CONFIG 命令，
-      # 设为 none 防止 Spring Session 启动时执行 CONFIG SET 报错崩溃
-      configure-action: none
+    data:
+      redis:
+        # 管理台会话命名空间（保存在 flsp:session:*，由 JpaMonolithFullStackIT 校验）
+        namespace: "flsp:session"
+        # 【避坑提醒】云托管 Redis（阿里云 Tair 等）默认禁用 CONFIG 命令，
+        # 设为 none 防止 Spring Session 启动时执行 CONFIG SET 报错崩溃
+        configure-action: none
 
   # Thymeleaf 服务端模板渲染配置（被 sp_svc_admin_vanilla 消费）
   thymeleaf:
