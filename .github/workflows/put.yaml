@@ -198,23 +198,29 @@ jobs:
             esac
           done <<< "$CHANGED"
 
-          # 将各技术栈的全量标志或增量集合整理为空格分隔的最终列表。
+          # 将各技术栈的全量标志或增量集合整理为空格分隔的最终列表（避免在 Bash 中组合 ${!ARR[*]:-} 触发间接变量展开报错）。
           if [ "$BACKEND_ALL" = "true" ]; then
             B_LIST="$ALL_BACKEND"
+          elif [ "${#B_SET[@]}" -gt 0 ]; then
+            B_LIST="${!B_SET[*]}"
           else
-            B_LIST="${!B_SET[*]:-}"
+            B_LIST=""
           fi
 
           if [ "$FRONTEND_ALL" = "true" ]; then
             F_LIST="$ALL_FRONTEND"
+          elif [ "${#F_SET[@]}" -gt 0 ]; then
+            F_LIST="${!F_SET[*]}"
           else
-            F_LIST="${!F_SET[*]:-}"
+            F_LIST=""
           fi
 
           if [ "$PYTHON_ALL" = "true" ]; then
             P_LIST="$ALL_PYTHON"
+          elif [ "${#P_SET[@]}" -gt 0 ]; then
+            P_LIST="${!P_SET[*]}"
           else
-            P_LIST="${!P_SET[*]:-}"
+            P_LIST=""
           fi
 
           # 将计算结果写入 GITHUB_OUTPUT，供后续并行任务的 `if:` 条件与脚本消费。

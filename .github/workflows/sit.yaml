@@ -430,11 +430,12 @@ jobs:
           if [ "${{ needs.plan-sit.outputs.image_mode }}" = "native" ]; then
             IS_NATIVE="true"
           fi
-          # 传入目标镜像名与 nativeImage 开关，产出可用于真容器 E2E 的单体容器镜像。
+          # 传入目标镜像名与 nativeImage 开关，产出可用于真容器 E2E 的单体容器镜像（加 --no-parallel 防止 Gradle 9 原生插件并发锁竞争）。
           ./gradlew ":${{ matrix.backend.app_module }}:bootBuildImage" \
             -PimageName="${IMG_TREE}" \
             -PnativeImage="${IS_NATIVE}" \
             -PpublishImage=false \
+            --no-parallel \
             --no-daemon
 
       # 在同一套临时 PG 17 + Redis 7 Compose 网络内依次完成 E2E-1 冒烟、E2E-2 管理台 Playwright、E2E-3 CloudEvent 回调验真、E2E-4 两套 Flutter Web 真 Chrome 联调。

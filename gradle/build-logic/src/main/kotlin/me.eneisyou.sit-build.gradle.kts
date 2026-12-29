@@ -24,6 +24,8 @@
 
 // 导入版本目录扩展接口，用于读取 gradle/libs.versions.toml
 import org.gradle.api.artifacts.VersionCatalogsExtension
+// 导入 GraalVM Native 插件扩展，用于按需开关 Reachability Metadata 仓库（避免 JVM 模式在 Gradle 9 并行构建中触发跨项目锁竞争）
+import org.graalvm.buildtools.gradle.dsl.GraalVMExtension
 // 导入 Spring Boot 提供的 Buildpacks 容器镜像打包任务类型 BootBuildImage
 import org.springframework.boot.gradle.tasks.bundling.BootBuildImage
 
@@ -35,9 +37,21 @@ plugins {
     id("org.graalvm.buildtools.native")
 }
 
-// 作用：读取外层版本目录及锁定的 Java 主版本号（当前为 "25"）。
+// 作用：读取外层版本目录及锁定的 Java 主版本号（当前为 "25"），以及可选命令行开关 -PnativeImage=true。
 val libs = extensions.getByType<VersionCatalogsExtension>().named("libs")
 val javaVersion = libs.findVersion("java").get().requiredVersion
+val enableNative = providers.gradleProperty("nativeImage").orNull == "true"
+
+// 作用：仅在显式开启 -PnativeImage=true 时启用 GraalVM Reachability Metadata 仓库与 collectReachabilityMetadata 任务；
+// 默认 JVM 25 OCI 镜像构建无需解析或下载 GraalVM 可达性元数据 ZIP，既提速又能规避 Gradle 9 并行任务下的 detachedConfiguration 锁冲突。
+extensions.configure<GraalVMExtension> {
+    metadataRepository {
+        enabled.set(enableNative)
+    }
+}
+tasks.matching { it.name == "collectReachabilityMetadata" }.configureEach {
+    enabled = enableNative
+}
 
 // 作用：仅为最终可执行单体入口注入运维探针与 Swagger UI 完整网页包。
 dependencies {
@@ -61,10 +75,9 @@ tasks.named<BootBuildImage>("bootBuildImage") {
     // 作用：控制打包完成后是否由 Gradle 直接推送到远程镜像仓库。
     // 安全策略：默认为 false（本地运行绝不意外推镜像）；仅当显式传入 -PpublishImage=true 时开启，
     //   实际 CI 流程由 .github/workflows/sit.yaml 先运行完真容器 E2E 后再用 docker push 推送。
-    publish.set(providers.gradleProperty("publishImage").orNull == "true")
+    val shouldPublish = providers.gradleProperty("publishImage").orNull == "true"
+    publish.set(shouldPublish)
 
-    // 作用：读取可选命令行开关 -PnativeImage=true，决定构建 GraalVM 原生镜像（true）还是默认精简 JVM 25 镜像（false）。
-    val enableNative = providers.gradleProperty("nativeImage").orNull == "true"
     // 作用：向 Paketo Cloud Native Buildpacks 传入构建期环境变量。
     environment.set(
         buildMap {
@@ -79,13 +92,16 @@ tasks.named<BootBuildImage>("bootBuildImage") {
         }
     )
 
-    // 作用：配置推送私有镜像仓库（GHCR）时的认证凭据读取顺序（当 publish=true 时生效）。
-    docker {
-        publishRegistry {
-            // 优先读取本地 ~/.gradle/gradle.properties 的 gpr.user，否则读取 GitHub Actions 内置环境变量 GITHUB_ACTOR
-            username.set(providers.gradleProperty("gpr.user").orNull ?: System.getenv("GITHUB_ACTOR"))
-            // 优先读取本地 gpr.key，否则读取 GitHub Actions 内置环境变量 GITHUB_TOKEN
-            password.set(providers.gradleProperty("gpr.key").orNull ?: System.getenv("GITHUB_TOKEN"))
+    // 作用：仅在显式开启 -PpublishImage=true 时配置私有镜像仓库（GHCR）推送凭据；
+    // 若在 publish=false 时配置半缺省的 username/password（例如未传 GITHUB_TOKEN），Spring Boot 会直接校验报错。
+    if (shouldPublish) {
+        docker {
+            publishRegistry {
+                // 优先读取本地 ~/.gradle/gradle.properties 的 gpr.user，否则读取 GitHub Actions 内置环境变量 GITHUB_ACTOR
+                username.set(providers.gradleProperty("gpr.user").orNull ?: System.getenv("GITHUB_ACTOR"))
+                // 优先读取本地 gpr.key，否则读取 GitHub Actions 内置环境变量 GITHUB_TOKEN
+                password.set(providers.gradleProperty("gpr.key").orNull ?: System.getenv("GITHUB_TOKEN"))
+            }
         }
     }
 }
