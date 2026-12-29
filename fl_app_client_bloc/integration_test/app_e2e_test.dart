@@ -53,6 +53,21 @@ Future<void> _pumpUntilFound(
   expect(finder, findsOneWidget);
 }
 
+/// 等待目标组件出现、滚动进可视区域并待转场动画稳定后再执行点击，防止动画中或视口外漏点。
+Future<void> _tapWhenReady(
+  // Flutter 集成测试驱动器。
+  WidgetTester tester,
+  // 目标可点击控件的查找器。
+  Finder finder,
+) async {
+  await _pumpUntilFound(tester, finder);
+  await tester.pump(const Duration(milliseconds: 500));
+  await tester.ensureVisible(finder);
+  await tester.pump(const Duration(milliseconds: 200));
+  await tester.tap(finder);
+  await tester.pump(const Duration(milliseconds: 300));
+}
+
 /// Bloc 客户端端到端测试主入口。
 void main() {
   // 初始化官方集成测试绑定，将真浏览器断言结果回传给 `test_driver/integration_test.dart`。
@@ -78,39 +93,51 @@ void main() {
       await _pumpUntilFound(tester, find.byKey(FlspTestKeys.navTwinCta));
 
       // 1. 导航至「01 精选项目」-> 进入 `flsp-monorepo` 详情 -> 真实后端点赞 -> 返回四专栏列表。
-      await tester.tap(find.byKey(FlspTestKeys.navChapter('projects')));
-      await _pumpUntilFound(
+      await _tapWhenReady(
+        tester,
+        find.byKey(FlspTestKeys.navChapter('projects')),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      await _tapWhenReady(
         tester,
         find.byKey(FlspTestKeys.projectRow('flsp-monorepo')),
       );
-      await tester.tap(find.byKey(FlspTestKeys.projectRow('flsp-monorepo')));
-      await _pumpUntilFound(
+      await _tapWhenReady(
         tester,
         find.byKey(FlspTestKeys.projectDetailLikeButton),
       );
-      await tester.tap(find.byKey(FlspTestKeys.projectDetailLikeButton));
       await tester.pump(const Duration(milliseconds: 500));
 
-      await tester.tap(find.byKey(FlspTestKeys.projectDetailBackButton));
+      await _tapWhenReady(
+        tester,
+        find.byKey(FlspTestKeys.projectDetailBackButton),
+      );
       await tester.pump(const Duration(milliseconds: 500));
 
       // 2. 导航至「03 访客留言与邀约」-> 提交留言 -> 严格断言真实后端落库回执（禁止离线演示假绿）。
-      await tester.tap(find.byKey(FlspTestKeys.navChapter('contact')));
+      await _tapWhenReady(
+        tester,
+        find.byKey(FlspTestKeys.navChapter('contact')),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
       await _pumpUntilFound(tester, find.byKey(FlspTestKeys.visitorNameField));
       final marker = 'E2E-Bloc-${DateTime.now().millisecondsSinceEpoch}';
+      await tester.ensureVisible(find.byKey(FlspTestKeys.visitorNameField));
       await tester.enterText(
         find.byKey(FlspTestKeys.visitorNameField),
         'Bloc E2E 验收官',
       );
+      await tester.ensureVisible(find.byKey(FlspTestKeys.visitorCompanyField));
       await tester.enterText(
         find.byKey(FlspTestKeys.visitorCompanyField),
         'Tokyo Cloud E2E',
       );
+      await tester.ensureVisible(find.byKey(FlspTestKeys.visitorContentField));
       await tester.enterText(
         find.byKey(FlspTestKeys.visitorContentField),
         '来自 Bloc 官方 integration_test 的全栈真实提交验证：$marker',
       );
-      await tester.tap(find.byKey(FlspTestKeys.visitorSubmitButton));
+      await _tapWhenReady(tester, find.byKey(FlspTestKeys.visitorSubmitButton));
       await _pumpUntilFound(
         tester,
         find.text(VisitorRepository.remoteSubmitFeedback),
@@ -118,13 +145,14 @@ void main() {
       expect(find.text(VisitorRepository.demoSubmitFeedback), findsNothing);
 
       // 3. 点击顶栏「AI 分身」-> 真实调用后端数字分身模块 -> 严格断言进程内工具标识出现。
-      await tester.tap(find.byKey(FlspTestKeys.navTwinCta));
+      await _tapWhenReady(tester, find.byKey(FlspTestKeys.navTwinCta));
       await _pumpUntilFound(tester, find.byKey(FlspTestKeys.twinInputField));
+      await tester.ensureVisible(find.byKey(FlspTestKeys.twinInputField));
       await tester.enterText(
         find.byKey(FlspTestKeys.twinInputField),
         '请介绍一下 flsp 的双云模块化单体架构',
       );
-      await tester.tap(find.byKey(FlspTestKeys.twinSendButton));
+      await _tapWhenReady(tester, find.byKey(FlspTestKeys.twinSendButton));
       await _pumpUntilFound(
         tester,
         find.text('@Tool resume_module_api.get_bundle'),

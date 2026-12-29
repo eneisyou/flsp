@@ -66,6 +66,21 @@ Future<void> _pumpUntilFound(
   expect(finder, findsOneWidget);
 }
 
+/// 等待目标组件出现、滚动进可视区域并待转场动画稳定后再执行点击，防止动画中或视口外漏点。
+Future<void> _tapWhenReady(
+  // Flutter 集成测试驱动器。
+  WidgetTester tester,
+  // 目标可点击控件的查找器。
+  Finder finder,
+) async {
+  await _pumpUntilFound(tester, finder);
+  await tester.pump(const Duration(milliseconds: 500));
+  await tester.ensureVisible(finder);
+  await tester.pump(const Duration(milliseconds: 200));
+  await tester.tap(finder);
+  await tester.pump(const Duration(milliseconds: 300));
+}
+
 // 【分区】全栈在线 E2E 验收测试主入口
 
 /// 启动 Cubit 客户端真实浏览器全栈端到端验收测试。
@@ -95,42 +110,54 @@ void main() {
       await _pumpUntilFound(tester, find.byKey(FlspTestKeys.navTwinCta));
 
       // 第一段验收：点击导航「01 项目」滚至作品集 -> 打开 `flsp-monorepo` 详情 -> 点赞 -> 返回首页。
-      await tester.tap(find.byKey(FlspTestKeys.navChapter('projects')));
-      await _pumpUntilFound(
+      await _tapWhenReady(
+        tester,
+        find.byKey(FlspTestKeys.navChapter('projects')),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      await _tapWhenReady(
         tester,
         find.byKey(FlspTestKeys.projectRow('flsp-monorepo')),
       );
-      await tester.tap(find.byKey(FlspTestKeys.projectRow('flsp-monorepo')));
-      await _pumpUntilFound(
+      await _tapWhenReady(
         tester,
         find.byKey(FlspTestKeys.projectDetailLikeButton),
       );
-      await tester.tap(find.byKey(FlspTestKeys.projectDetailLikeButton));
       // 推进 500ms 让两阶段乐观点赞的后端同步请求完成。
       await tester.pump(const Duration(milliseconds: 500));
 
       // 点击返回按钮关闭右侧项目详情覆盖层，恢复四专栏视图。
-      await tester.tap(find.byKey(FlspTestKeys.projectDetailBackButton));
+      await _tapWhenReady(
+        tester,
+        find.byKey(FlspTestKeys.projectDetailBackButton),
+      );
       await tester.pump(const Duration(milliseconds: 500));
 
       // 第二段验收：跳转联系/留言区 -> 输入带唯一时间戳的真实留言并提交 -> 强制校验走了远端真实落库。
-      await tester.tap(find.byKey(FlspTestKeys.navChapter('contact')));
+      await _tapWhenReady(
+        tester,
+        find.byKey(FlspTestKeys.navChapter('contact')),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
       await _pumpUntilFound(tester, find.byKey(FlspTestKeys.visitorNameField));
       // 生成带毫秒时间戳的唯一验收标记，方便排查后端数据库中的本次测试写入记录。
       final marker = 'E2E-Cubit-${DateTime.now().millisecondsSinceEpoch}';
+      await tester.ensureVisible(find.byKey(FlspTestKeys.visitorNameField));
       await tester.enterText(
         find.byKey(FlspTestKeys.visitorNameField),
         'Cubit E2E 验收官',
       );
+      await tester.ensureVisible(find.byKey(FlspTestKeys.visitorCompanyField));
       await tester.enterText(
         find.byKey(FlspTestKeys.visitorCompanyField),
         'Tokyo Cloud E2E',
       );
+      await tester.ensureVisible(find.byKey(FlspTestKeys.visitorContentField));
       await tester.enterText(
         find.byKey(FlspTestKeys.visitorContentField),
         '来自 Cubit 官方 integration_test 的全栈真实提交验证：$marker',
       );
-      await tester.tap(find.byKey(FlspTestKeys.visitorSubmitButton));
+      await _tapWhenReady(tester, find.byKey(FlspTestKeys.visitorSubmitButton));
       // 等待底部悬浮提示条展示远端提交成功回执文案。
       await _pumpUntilFound(
         tester,
@@ -140,13 +167,14 @@ void main() {
       expect(find.text(VisitorRepository.demoSubmitFeedback), findsNothing);
 
       // 第三段验收：点击顶部「AI 分身」入口 -> 发送架构提问 -> 断言界面出现真实后端工具调用徽标。
-      await tester.tap(find.byKey(FlspTestKeys.navTwinCta));
+      await _tapWhenReady(tester, find.byKey(FlspTestKeys.navTwinCta));
       await _pumpUntilFound(tester, find.byKey(FlspTestKeys.twinInputField));
+      await tester.ensureVisible(find.byKey(FlspTestKeys.twinInputField));
       await tester.enterText(
         find.byKey(FlspTestKeys.twinInputField),
         '请介绍一下 flsp 的双云模块化单体架构',
       );
-      await tester.tap(find.byKey(FlspTestKeys.twinSendButton));
+      await _tapWhenReady(tester, find.byKey(FlspTestKeys.twinSendButton));
       // 断言收到真实后端数字分身模块（`sp_svc_twin_r4j` / `sp_svc_twin_vt`）返回的 `@Tool` 调用标识。
       await _pumpUntilFound(
         tester,
