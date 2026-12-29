@@ -1,3 +1,20 @@
+# ==============================================================================
+# 【文件定位】Dart & Flutter DevTools 扩展启用状态配置文件（devtools_options.yaml）
+# ------------------------------------------------------------------------------
+# - 所属层级：仓库根目录 -> Flutter 调试工具链配置。
+# - 【作用与原理】
+#   当开发者在 IDE 或浏览器中打开 Flutter DevTools 调试前端应用（如检查 Riverpod Provider 状态或 Bloc 事件流）时，
+#   DevTools 会读取本文件来决定是否自动启用第三方依赖包自带的调试插件扩展（例如 provider/riverpod/bloc 调试面板）。
+# - 【多对多关联文件】
+#   * 服务于根目录 pubspec.yaml 管辖的全部前端调试目标：
+#     - fl_app_client_riverpod/
+#     - fl_app_client_bloc/
+#     - fl_app_client_cubit/
+# ==============================================================================
+
+# 作用：DevTools 规范要求的文件说明字段，标识本文件用于持久化保存 DevTools 扩展开关状态。
 description: This file stores settings for Dart & Flutter DevTools.
+# 作用：指向 Flutter 官方文档链接，说明如何在下方 extensions 列表中按包名配置 true/false 开关。
 documentation: https://docs.flutter.dev/tools/devtools/extensions#configure-extension-enablement-states
+# 作用：扩展开关列表（留空表示尚未手动锁定单个扩展的启停状态，由开发者在 DevTools 界面弹窗按需确认启用）。
 extensions:

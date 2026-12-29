@@ -1,48 +1,93 @@
 # ==============================================================================
 # 【文件定位】纯 Cubit 对照前端应用依赖清单（fl_app_client_cubit/pubspec.yaml）
 # ------------------------------------------------------------------------------
-# - 所属层级：前端应用包配置层（pubspec.yaml），声明运行期依赖、测试依赖与 Flutter 资源开关。
+# - 所属层级：前端应用包配置层（pubspec.yaml），向 Dart Pub 工具与 Flutter 构建系统声明
+#   当前应用的包名、Dart SDK 版本约束、运行时依赖、测试与代码生成依赖以及资源开关。
 # - 【作用与原理】
-#   本应用是三套前端状态管理对照实验中的「路线 B：纯 Cubit 方法驱动 + get_it/injectable」可运行 Web 应用。
-#   简历、访客留言点赞、AI 数字分身三个业务模块都采用无需定义 Event 类的轻量 `Cubit`，并完整引入
-#   5 个独立业务用例（`lib/domain/usecases/`），同时与另外两套前端共享同一套 `da_pkg_common` 数据仓储和
-#   `fl_pkg_widget` 界面组件。
+#   本应用是仓库三套 Flutter Web 状态管理对照应用中的「路线 B：纯方法驱动 Cubit +
+#   get_it / injectable 依赖注入」可执行客户端：
+#   1. 简历域（`fl_app_client_cubit/lib/features/resume/cubit/resume_cubit.dart`）、
+#      访客域（`fl_app_client_cubit/lib/features/visitor/cubit/visitor_cubit.dart`）与
+#      AI 数字分身域（`fl_app_client_cubit/lib/features/twin/cubit/twin_chat_cubit.dart`）
+#      全部使用无需定义 Event 类的轻量 `Cubit` 类，页面通过直接调用公开方法驱动状态流转；
+#   2. 领域层 5 个纯业务用例（`fl_app_client_cubit/lib/domain/usecases/`）把排序、筛选、
+#      表单校验、乐观点赞与气泡拼装逻辑从状态层抽离，便于脱离 UI 单独做纯单元测试；
+#   3. 100% 复用共享数据层包 `da_pkg_common` 与共享展示组件包 `fl_pkg_widget`，保证三套
+#      客户端视觉与接口契约完全一致，仅以状态管理实现方式作为唯一控制变量。
+# - 【依赖来源与调用链路】
+#   * 上游工作区配置：通过 `resolution: workspace` 接入仓库根目录 `pubspec.yaml` 的
+#     `workspace:` 成员列表，全仓 5 个前端包共用同一份 `pubspec.lock`；
+#   * 下游消费方：`dart pub get`、`dart analyze`、`dart run build_runner build`、
+#     `flutter test`、`flutter build web --release` 以及 `.github/workflows/put.yaml`、
+#     `.github/workflows/sit.yaml`（与 `sp-app-flsp-jpa` 容器配对跑 E2E）与
+#     `.github/workflows/uat.yaml`。
 # - 【对比学习】
-#   本应用保留和 `fl_app_client_bloc` 完全一致的 `get_it/injectable` 依赖注入与 `go_router` 路由结构，
-#   方便读者直接对比「事件驱动 Bloc」与「方法驱动 Cubit」在代码量和调用方式上的差异。
-# - 【调用链路】
-#   * 上游工作区：通过 `resolution: workspace` 接入仓库根目录 `pubspec.yaml` 统一解析依赖；
-#   * 下游产物：运行 `flutter build web --release` 后生成纯静态网页资源，可直接部署到静态站点托管平台。
+#   本文件与 `fl_app_client_bloc/pubspec.yaml` 声明几乎完全相同的依赖集合（`flutter_bloc`
+#   同时包含 `Bloc` 与 `Cubit`，`get_it` / `injectable` 负责相同的编译期依赖注入），便于
+#   直接对比「事件驱动 Bloc」与「方法驱动 Cubit」在状态类定义与调用方式上的差异。
 # ==============================================================================
 
+# 当前 Dart / Flutter 应用包名称，被同包内测试文件的 `package:fl_app_client_cubit/...` 导入
+# 路径以及根目录 `pubspec.yaml` 的工作区解析机制识别。
 name: fl_app_client_cubit
+
+# 应用简短英文描述，供 Pub 工具元数据、构建摘要与工具链展示使用。
 description: "flsp 3D scrollytelling portfolio implemented with pure method-driven Cubit and get_it/injectable."
+
+# 【规则级别】《工程规范》设为 `"none"` 显式禁止把本应用包误发布到公开的 pub.dev 仓库。
 publish_to: "none"
+
+# 应用语义化版本号（`1.0.0`）与构建号（`+1`），在 `flutter build web` 产物元数据中记录。
 version: 1.0.0+1
 
+# 【分区】Dart SDK 版本约束
 environment:
+  # 要求使用 Dart 3.14.x（与仓库根目录 `pubspec.yaml`、`da_pkg_common/pubspec.yaml` 及
+  # `fl_pkg_widget/pubspec.yaml` 保持一致，支持 Dart 3 `sealed class` 与模式匹配语法）。
   sdk: ^3.14.0
 
-# 【作用与原理】接入根目录 `pubspec.yaml` 管理的 Dart Pub Workspaces，在长期 Monorepo 下全仓共用同一份依赖解析图并直接链接本地兄弟包。
-# 【避坑提醒】脱离本 Monorepo 根目录工作区单独使用时，需删除下面这行 `resolution: workspace`，并参考下方注释里的 Git Tag 远程依赖写法。
+# 【作用与原理】接入仓库根目录 `pubspec.yaml` 管理的 Dart Pub Workspaces，在本 Monorepo 内
+# 直接解析本地兄弟包 `da_pkg_common` 和 `fl_pkg_widget`，全仓共享同一份依赖版本锁文件。
+# 【避坑提醒】若需脱离本 Monorepo 根目录工作区单独构建，需移除本行 `resolution: workspace`，
+# 并改用下方注释保留的 Git URL + 固定 Git Tag 远程依赖模板。
 resolution: workspace
 
+# 【分区】运行时依赖（最终会被编译并打包进 Flutter Web 浏览器产物）
 dependencies:
+  # Flutter 框架核心 SDK（提供渲染引擎绑定、生命周期、组件基类与基础排版能力）。
   flutter:
     sdk: flutter
-  # 【作用与原理】提供 `usePathUrlStrategy()`，去掉浏览器地址栏默认的 `/#/` 前缀，让 `/projects/:slug` 路径与普通网站一致。
+  # 【作用与原理】Flutter Web 专用插件 SDK，供 `fl_app_client_cubit/lib/main.dart` 调用
+  # `usePathUrlStrategy()`，去掉浏览器地址栏默认的 `/#/` 哈希前缀，使 `/projects/:slug`
+  # 路由地址与常规服务端网址保持一致。
   flutter_web_plugins:
     sdk: flutter
-  material_ui: ^1.1.0        # Flutter 解耦版 Material 3 组件库
-  cupertino_icons: ^1.0.8    # 通用矢量图标字体包
-  flutter_bloc: ^9.1.0       # 提供轻量化 `Cubit` 基类以及与 Bloc 共用的四大界面订阅组件
-  go_router: ^15.1.1         # 官方声明式路由库，支持浏览器前进后退与 `ShellRoute` 常驻外框
-  get_it: ^9.0.0             # 服务定位器容器，负责管理客户端、仓储、业务用例和 Cubit 实例
-  injectable: ^3.0.0         # 编译期依赖注入注解库，配合代码生成器自动产出容器注册代码
-  freezed_annotation: ^3.0.0 # 不可变状态类声明注解（纯 Cubit 路线不需要定义任何 Event 类）
+  # Flutter 解耦版 Material 3 组件库，在 `lib/main.dart`、`lib/router/app_router.dart`、
+  # `lib/pages/portfolio_shell_page.dart` 中提供 `MaterialApp.router`、`SnackBar`、`Text` 等组件。
+  material_ui: ^1.1.0
+  # iOS / 通用风格矢量图标字体包，作为 Flutter 标准跨端图标资源兜底。
+  cupertino_icons: ^1.0.8
+  # `flutter_bloc` 9.x 状态管理库：提供轻量化 `Cubit` 基类、`MultiBlocProvider`、`BlocProvider`
+  # 以及四大订阅组件（`BlocListener`、`BlocBuilder`、`BlocConsumer`、`BlocSelector`）。
+  flutter_bloc: ^9.1.0
+  # 官方声明式路由库：供 `fl_app_client_cubit/lib/router/app_router.dart` 声明 `ShellRoute`
+  # 常驻外壳与 `/`、`/projects/:slug` 子路由，支持浏览器地址栏同步与前进后退。
+  go_router: ^15.1.1
+  # 全局服务定位器容器：供 `fl_app_client_cubit/lib/di/injection.dart` 创建 `getIt` 单例，
+  # 并在运行期按类型解析 `FlspApiClient`、三个数据仓储、五个领域用例与三个 Cubit。
+  get_it: ^9.0.0
+  # 编译期依赖注入注解库：提供 `@InjectableInit`、`@module`、`@lazySingleton`、`@injectable`、
+  # `@Named`、`@dev`、`@prod`、`Environment`，配合下方 `injectable_generator` 在编译期生成装配代码。
+  injectable: ^3.0.0
+  # 不可变数据类注解库：提供 `@freezed`、`@Default`（用于三个 Cubit 的不可变状态类）以及
+  # 重新导出的 `@immutable`（用于 `ResumeOverviewResult`、`SubmitVisitorInquiryOutcome`、`TwinReplyTurn`）。
+  freezed_annotation: ^3.0.0
 
-  # 【分区】当前 Monorepo 工作区本地依赖（直接链接同仓库内的共享数据包与界面组件包）
+  # 【分区】当前 Monorepo 工作区本地兄弟包依赖（由 `resolution: workspace` 自动链接到同仓目录）
+  # 纯 Dart 共享数据层包（位于 `da_pkg_common/`），提供 `FlspApiClient`、三大仓储、全部 DTO 与离线演示数据。
   da_pkg_common: ^0.1.0
+  # 纯展示 Flutter 组件包（位于 `fl_pkg_widget/`），提供 `buildFlspTheme()`、`PortfolioShellView`、
+  # `ScopedProjectDetailView` 与全套 `FlspTestKeys`。
   fl_pkg_widget: ^0.1.0
 
   # ============================================================================
@@ -60,19 +105,34 @@ dependencies:
   #     url: https://github.com/eneisyou/fl_pkg_widget.git
   #     ref: v0.1.0
 
+# 【分区】仅在开发、静态检查、代码生成与自动化测试阶段使用的依赖（不打入生产网页包）
 dev_dependencies:
+  # Flutter 官方组件测试框架，供 `test/usecases_test.dart`、`test/cubit_suite_test.dart`、
+  # `test/widget_test.dart` 与 `integration_test/app_e2e_test.dart` 使用。
   flutter_test:
     sdk: flutter
-  # Flutter 官方跨端集成测试框架（同一套用例支持 Web Chrome、iOS 与 Android）
+  # Flutter 官方跨端端到端集成测试框架，供 `integration_test/app_e2e_test.dart` 与
+  # `test_driver/integration_test.dart` 在真实 Chrome 中执行全栈验收测试。
   integration_test:
     sdk: flutter
-  flutter_lints: ^6.0.0        # 官方静态代码风格与规范检查规则集
-  bloc_test: ^10.0.0           # 专用于断言 Cubit 状态序列流转的官方测试辅助库
-  mocktail: ^1.0.4             # 无需代码生成的空安全模拟对象测试库
-  build_runner: any            # 编译期代码生成命令行驱动工具
-  freezed: any                 # 扫描 `@freezed` 注解自动生成 `*.freezed.dart`
-  injectable_generator: ^3.0.0 # 扫描 `@injectable` / `@module` 注解自动生成 `lib/di/injection.config.dart`
+  # Flutter 官方推荐静态代码规范规则集，被根目录 `analysis_options.yaml` 引入生效。
+  flutter_lints: ^6.0.0
+  # `bloc_test` 官方状态流测试辅助库，供 `test/cubit_suite_test.dart` 使用 `blocTest(...)`
+  # 精确断言三个 Cubit 的状态发出顺序与字段内容。
+  bloc_test: ^10.0.0
+  # 空安全模拟对象测试库（无需代码生成），供三个单元测试文件创建模拟仓储、设置返回值并校验调用次数。
+  mocktail: ^1.0.4
+  # Dart 编译期代码生成总调度命令行工具（执行 `dart run build_runner build` 触发生成器）。
+  build_runner: any
+  # `freezed` 编译期代码生成器，扫描三个 Cubit 中的 `@freezed` 状态类并自动生成
+  # `resume_cubit.freezed.dart`、`visitor_cubit.freezed.dart` 与 `twin_chat_cubit.freezed.dart`。
+  freezed: any
+  # `injectable` 编译期代码生成器，扫描 `lib/di/injection.dart` 与各用例/Cubit 的 `@injectable`
+  # 注解并自动生成 `fl_app_client_cubit/lib/di/injection.config.dart`。
+  injectable_generator: ^3.0.0
 
+# 【分区】Flutter 构建工具专属配置段
 flutter:
-  # 【作用与原理】启用 Material Icons 图标字体支持，发布构建时会自动裁剪未使用的图标以减小网页体积。
+  # 【作用与原理】启用 Material Icons 矢量图标字体；执行 `flutter build web --release` 时
+  # 编译器会自动执行图标摇树（Icon Tree-Shaking），仅保留代码中实际引用到的图标字形以减小包体积。
   uses-material-design: true

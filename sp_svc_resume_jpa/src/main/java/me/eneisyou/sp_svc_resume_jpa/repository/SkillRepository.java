@@ -1,38 +1,54 @@
+// 声明本接口所属包路径，位于纯 Spring Data JPA 简历业务模块的数据访问（Repository）包下
 package me.eneisyou.sp_svc_resume_jpa.repository;
 
+// 引入技能条目 JPA 实体类（同模块 entity/SkillEntity.java）
 import me.eneisyou.sp_svc_resume_jpa.entity.SkillEntity;
+// 引入 Spring Data JPA 通用仓储父接口，提供 save / findById / existsById / deleteById / count
 import org.springframework.data.jpa.repository.JpaRepository;
+// 引入 Spring Data JPA 自定义 JPQL 查询注解
 import org.springframework.data.jpa.repository.Query;
+// 引入 Spring Data 命名参数绑定注解
 import org.springframework.data.repository.query.Param;
 
+// 引入 JDK List 集合，承载有序技能列表和分类聚合统计投影列表
 import java.util.List;
 
-/// 【文件定位】技能矩阵 Spring Data JPA 仓储接口（sp_svc_resume_jpa/.../repository/SkillRepository.java）
+/// 【文件定位】技能条目 Spring Data JPA 仓储接口（`sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/repository/SkillRepository.java`）
 ///
-/// - 所属层级：数据访问层（Repository，操作物理表 `resume.t_skill`）。
+/// - 所属层级：简历业务域模块（JPA 线，静态装入 `sp_app_flsp_jpa`） -> 数据访问（Repository）层（操作物理表 `resume.t_skill`）。
 /// - 【作用与原理】
-///   由 Spring Data JPA 自动生成动态代理 Bean 并注册到容器，完整覆盖技能表的增删改查、
-///   JPQL 可选多条件过滤（[#searchByCondition]）和 JPQL `GROUP BY` 分类统计投影（[#aggregateByCategory]）。
+///   继承 `JpaRepository<SkillEntity, Long>`，由 Spring Data JPA 自动生成动态代理 Bean 并注册进容器，
+///   涵盖全量有序查询、JPQL 可选多条件过滤（[#searchByCondition(String, Integer)]）以及 JPQL `GROUP BY` 闭式接口投影统计（[#aggregateByCategory()]）。
 /// - 【调用链路】
-///   `ResumeJpaService`（首屏聚合、技能 CRUD、条件查询、统计报表）及 `ResumeJpaRepositorySliceTest`
-///   -> 本接口的 Spring Data JPA 代理 Bean -> Hibernate -> `t_skill` 表。
-/// - 【对比学习】本接口与 `sp_svc_resume_mybatis` 中的 `SkillMapper` 一一对照：
-///   1. 动态条件查询：这里在 JPQL 中写 `(:param IS NULL OR ...)` 放行未传条件，MyBatis 则用 `<script><where><if>` 动态拼装 SQL；
-///   2. 分类分组统计：这里用 JPQL `GROUP BY` 搭配 Spring Data 闭式接口投影接收统计列，MyBatis 则直接把 SQL 聚合列映射进统计结果对象。
+///   `sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/service/ResumeJpaService.java` 与持久层切片测试
+///   `sp_svc_resume_jpa/src/test/java/me/eneisyou/sp_svc_resume_jpa/ResumeJpaRepositorySliceTest.java`
+///   -> 本接口动态代理 -> Hibernate -> `resume.t_skill` 表。
+/// - 【对比学习】与对照组 `sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/mapper/SkillMapper.java` 一一对照：
+///   1. 动态多条件查询：本接口在 JPQL 中写 `(:param IS NULL OR ...)` 短路放行未传参数；MyBatis 用 `<script><where><if>` 动态裁剪 SQL 子句；
+///   2. 分组聚合统计：本接口用 JPQL `GROUP BY` + 闭式接口投影 `SkillCategoryAggregateProjection` 并在 Service 四舍五入；
+///      MyBatis 则用原生 SQL `ROUND(CAST(AVG(proficiency) AS NUMERIC), 1)` 直接按构造器映射为 Java 25 `record` `SkillCategoryStatDto`。
 public interface SkillRepository extends JpaRepository<SkillEntity, Long> {
 
     // =========================================================================
     // 【分区】一、全量有序查询与 JPQL 可选多条件动态筛选
     // =========================================================================
 
-    /// 【作用与原理】按展示权重升序、主键升序读取全部技能条目，供 `GET /api/v1/resume/bundle` 组装首屏技能矩阵。
+    /// 【作用与原理】按 `displayOrder` 升序、主键 `id` 升序读取全表技能列表，供 `ResumeJpaService#getBundle` 组装首屏数据。
+    ///
+    /// @return 按展示顺序排列的 [SkillEntity] 列表（定义于同模块 `entity/SkillEntity.java`）
     List<SkillEntity> findAllByOrderByDisplayOrderAscIdAsc();
 
-    /// 【作用与原理】
-    /// 按可选的技能分类和可选的最低熟练度门槛组合筛选技能列表；某个入参传 `null` 时，对应的过滤条件自动跳过。
-    /// `ResumeJpaService` 会先将空白字符串整理成 `null` 再传入本方法，因此 JPQL 只需判断
-    /// `:category IS NULL OR s.category = :category`，既简洁又兼容 H2 和 PostgreSQL 17 的参数类型推断。
-    // 【注解】@Query（来自 Spring Data JPA）：声明基于 `SkillEntity` 的可选条件 JPQL 查询，与 MyBatis 的 `<where><if>` 动态标签形成直接对比。
+    /// 【作用与原理】按可选的技能分类和可选的最低熟练度下限组合过滤技能列表：任一入参为 `null` 时，
+    /// `(:param IS NULL OR ...)` 恒为真从而放行该维度的全部记录。
+    /// `ResumeJpaService#listSkills` 会在调用前把空白字符串归一化为 `null`，确保空串和未传表现一致，且兼容 PostgreSQL 17 与 H2 的参数类型推断。
+    ///
+    /// @param category 可选技能分类精确匹配条件（已归一化为 `null` 或去首尾空格字符串，源自 `ResumeController#listSkills`）
+    /// @param minProficiency 可选最低熟练度下限（`Integer` 包装类型，为 `null` 时跳过筛选，源自 `ResumeController#listSkills`）
+    /// @return 符合筛选条件的 [SkillEntity] 有序列表
+    // 【注解】@Query（来自 Spring Data JPA）：
+    //   1. 作用与效果：声明基于实体类 `SkillEntity` 的可选多条件 JPQL 查询，所有条件经 `:category` / `:minProficiency` 预编译传参。
+    //   2. 等效替代：让本接口额外继承 `JpaSpecificationExecutor<SkillEntity>` 并用 Criteria API 动态拼接 `Predicate`；
+    //      条件数量仅有 2 个时，单条 JPQL 比编写 `Specification` 模板更直观简洁。
     @Query("""
             SELECT s FROM SkillEntity s
             WHERE (:category IS NULL OR s.category = :category)
@@ -40,25 +56,30 @@ public interface SkillRepository extends JpaRepository<SkillEntity, Long> {
             ORDER BY s.displayOrder ASC, s.id ASC
             """)
     List<SkillEntity> searchByCondition(
-            // 【注解】@Param("category")（来自 Spring Data）：把可选技能分类安全传入 JPQL 占位符 `:category`，防止 SQL 注入。
+            // 可选技能分类精准匹配条件（对应列 `resume.t_skill.category`，类型为可空 JDK String，由 `ResumeJpaService#listSkills` 归一化传入）
+            // 【注解】@Param("category")（来自 Spring Data）：绑定到上方 JPQL 命名占位符 `:category`，防止 SQL 注入；等效于位置参数 `?1`。
             @Param("category") String category,
-            // 【注解】@Param("minProficiency")（来自 Spring Data）：把可选最低熟练度传入 `:minProficiency`，传 `null` 时自动放行全部记录。
+            // 可选最低熟练度下限（对应列 `resume.t_skill.proficiency`，类型为可空 JDK Integer，由 `ResumeJpaService#listSkills` 传入）
+            // 【注解】@Param("minProficiency")（来自 Spring Data）：绑定到上方 JPQL 命名占位符 `:minProficiency`；等效于位置参数 `?2`。
             @Param("minProficiency") Integer minProficiency
     );
 
     // =========================================================================
-    // 【分区】二、JPQL GROUP BY 分类聚合统计与 Spring Data 接口投影
+    // 【分区】二、JPQL GROUP BY 分类聚合统计与 Spring Data 闭式接口投影
     // =========================================================================
 
-    /// 【作用与原理】
-    /// 按技能分类分组统计每个方向的技能条目数、平均熟练度与最高熟练度，并按平均熟练度从高到低排序输出，
-    /// 在单次数据库查询里完成汇总，支撑 `GET /api/v1/resume/analytics` 统计接口。
-    /// 【避坑提醒】为什么使用 Spring Data 接口投影并在 Service 层四舍五入，而不在 JPQL 里直接写 `ROUND(AVG(...), 1)`？
-    /// 因为 PostgreSQL 17 要求双参数 `ROUND(numeric, int)` 只接受 `NUMERIC` 类型，而 JPQL 的 `AVG` 返回 `Double`，
-    /// 不同数据库方言对 `ROUND` 的行为不统一；改用接口投影直接接住标准 JPQL 的 `COUNT / AVG / MAX` 后在 Java 层统一保留 1 位小数，
-    /// 既能让 H2 与 PostgreSQL 17 结果完全一致，也能避免 GraalVM 原生构建反射内部嵌套 Record 构造器的问题。
-    // 【注解】@Query（来自 Spring Data JPA）：执行标准 JPQL `GROUP BY` 分组统计，
-    //   通过列别名（`AS category` / `skillCount` / `avgProficiency` / `maxProficiency`）与下方接口投影的 getter 方法名一一对应。
+    /// 【作用与原理】按技能分类分组计算每个方向的技能条数、平均熟练度（原始浮点值）与最高熟练度，
+    /// 按平均熟练度降序、分类名升序输出，单次数据库查询完成汇总，支撑 `GET /api/v1/resume/analytics`。
+    /// 【避坑提醒】为什么使用闭式接口投影并在 `ResumeJpaService#roundToOneDecimal` 统一保留 1 位小数，
+    /// 而不在 JPQL 里写 `ROUND(AVG(...), 1)` 或 `SELECT new ...SkillCategoryStatDto(...)`？
+    /// 1. PostgreSQL 17 要求双参数 `ROUND(numeric, int)` 必须传 `NUMERIC`，而 JPQL `AVG` 返回 `Double`，不同数据库方言对 JPQL `ROUND` 表现不统一；
+    /// 2. 在 Java 层做四舍五入能确保 H2 与 PostgreSQL 17 精度 100% 一致，同时避免 JPQL 构造器表达式在 GraalVM 原生构建期对嵌套 `record` 产生额外反射元数据负担。
+    ///
+    /// @return 按平均熟练度降序排列的 [SkillCategoryAggregateProjection] 接口投影列表
+    // 【注解】@Query（来自 Spring Data JPA）：
+    //   1. 作用与效果：执行标准 JPQL `GROUP BY` 聚合查询，通过列别名（`category`/`skillCount`/`avgProficiency`/`maxProficiency`）
+    //      与下方闭式接口投影的 getter 方法名一一匹配。
+    //   2. 等效替代：使用 JPQL 构造器表达式 `SELECT new full.pkg.Dto(...)` 或 `nativeQuery = true` 原生 SQL；接口投影最轻量且跨库最稳妥。
     @Query("""
             SELECT s.category AS category,
                    COUNT(s) AS skillCount,
@@ -70,21 +91,21 @@ public interface SkillRepository extends JpaRepository<SkillEntity, Long> {
             """)
     List<SkillCategoryAggregateProjection> aggregateByCategory();
 
-    /// 【作用与原理】
-    /// Spring Data JPA 闭式接口投影（Closed Interface Projection），用来轻量接收 [#aggregateByCategory()] 的单行聚合统计结果。
-    /// 运行期 Spring Data 会为本接口生成代理对象，按查询列别名直接返回对应统计值，不实例化完整实体对象，内存开销更低。
+    /// 【作用与原理】Spring Data JPA 闭式接口投影（Closed Interface Projection），用于轻量承载 [#aggregateByCategory()] 的单行分组统计结果。
+    /// 运行期 Spring Data 自动生成代理实现按列别名返回字段值，不实例化完整 JPA 实体，降低内存占用。
+    /// 消费方：`sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/service/ResumeJpaService.java` 的 `getAnalytics()`。
     interface SkillCategoryAggregateProjection {
 
-        /// 返回当前分组的技能分类名称（对应 SELECT 中的 `AS category`）。
+        /// 返回当前分组的技能分类名称（映射上方 SELECT 中的 `AS category`）
         String getCategory();
 
-        /// 返回该分类下的技能条目总数（对应 SELECT 中的 `AS skillCount`）。
+        /// 返回该分类下的技能条目总数（映射上方 SELECT 中的 `AS skillCount`）
         Long getSkillCount();
 
-        /// 返回该分类下熟练度的原始浮点平均值（对应 SELECT 中的 `AS avgProficiency`）。
+        /// 返回该分类下熟练度的原始浮点平均值（映射上方 SELECT 中的 `AS avgProficiency`，由 Service 四舍五入保留 1 位小数）
         Double getAvgProficiency();
 
-        /// 返回该分类下的最高熟练度（对应 SELECT 中的 `AS maxProficiency`）。
+        /// 返回该分类下的最高熟练度（映射上方 SELECT 中的 `AS maxProficiency`）
         Integer getMaxProficiency();
     }
 }

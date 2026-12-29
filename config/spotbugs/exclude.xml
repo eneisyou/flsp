@@ -1,68 +1,86 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
 ================================================================================
-【文件定位】SpotBugs 静态字节码缺陷分析过滤规则清单（config/spotbugs/exclude.xml）
+【文件定位】SpotBugs 字节码静态缺陷扫描过滤规则清单（config/spotbugs/exclude.xml）
 ================================================================================
-- 所属层级：仓库根目录 config/spotbugs/ -> 被根 build.gradle.kts 共享挂载到全部 10 个后端子模块。
+- 所属层级：仓库 config/spotbugs/ 目录 -> 全后端 12 个模块共享的 SpotBugs 误报豁免配置。
 - 【作用与原理】
-  SpotBugs 直接扫描编译产出的 `.class` 字节码，用来在编译期捕捉空指针解引用、资源未关闭、
-  equals/hashCode 契约破坏、并发竞态与错误类型比较等真实缺陷。
-  但在 Spring Boot 4 + Java 25 Record 现代工程中，有少数默认规则会产生大量无意义误报（例如
-  Spring 构造器注入的不可变服务 Bean 或 Record 里的列表引用被误判为“暴露内部可变状态”）。
-  本清单遵循“宁缺毋滥、只豁免明确误报且逐条写明原因”的日本企业质量红线，保留所有真实 Bug 检查。
-- 【调用链路】
-  根 `build.gradle.kts` 的 `spotbugs { excludeFilter.set(rootProject.file("config/spotbugs/exclude.xml")) }`
-  ──▶ `./gradlew spotbugsMain` / `./gradlew check` ──▶ CI 质量门禁。
+  SpotBugs 直接分析 javac 编译生成的 .class 字节码，用来拦截空指针解引用、资源未关闭、
+  equals/hashCode 破坏、并发竞态、错误类型比较等真实缺陷。
+  在 Java 25 + Spring Boot 4 项目中，少数默认规则会对框架正常机制（Spring AOT 生成类、
+  构造器注入的不可变 Bean、JPA/Thymeleaf 反射赋值字段、Java 文本块换行符）产生固定误报。
+  本文件只精确豁免这 4 类已核实的框架误报，其余全部真实缺陷检查均保持严格报错。
+- 【多对多关联文件】
+  * 加载本文件的约定插件：gradle/build-logic/src/main/kotlin/me.eneisyou.put-lint.gradle.kts
+    （spotbugs { excludeFilter.set(rootProject.file("config/spotbugs/exclude.xml")) }）
+  * 生效范围：全部 12 个启用了 me.eneisyou.put-lint 的后端子模块（执行 ./gradlew spotbugsMain 时读取）
+  * 配套 Lombok 过滤文件：lombok.config（addLombokGeneratedAnnotation = true 自动排除 Lombok 生成方法）
+  * CI 调用方：.github/workflows/put.yaml
 ================================================================================
 -->
+<!-- 作用：SpotBugs 过滤器根元素，声明官方 3.0.0 XML 命名空间与 XSD 校验规则，确保配置文件格式合法。 -->
 <FindBugsFilter
         xmlns="https://github.com/spotbugs/filter/3.0.0"
         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
         xsi:schemaLocation="https://github.com/spotbugs/filter/3.0.0 https://raw.githubusercontent.com/spotbugs/spotbugs/3.1.0/spotbugs/etc/findbugsfilter.xsd">
 
-    <!-- 【分区】一、过滤编译期自动生成类（Spring AOT 生成类、匿名内部测试辅助类） -->
+    <!-- ========================================================================
+         【分区】一、排除 Spring Boot 4 AOT 编译期自动生成的辅助类
+         原因：执行 :sp_app_flsp_{mybatis,jpa}:processAot 后，Spring AOT 会生成
+         *__BeanDefinitions、*__Autowiring、*__ApplicationContextInitializer 类，
+         这些由框架生成的底层注册字节码不是手写业务代码，不应触发 SpotBugs 告警。
+         语法说明：name 属性开头带波浪号 ~ 表示后面是正则表达式。
+         ======================================================================== -->
+    <!-- 排除 Spring AOT 生成的 Bean 定义注册类 -->
     <Match>
         <Class name="~.*__BeanDefinitions.*"/>
     </Match>
+    <!-- 排除 Spring AOT 生成的自动装配反射桥接类 -->
     <Match>
         <Class name="~.*__Autowiring.*"/>
     </Match>
+    <!-- 排除 Spring AOT 生成的应用上下文初始化器类 -->
     <Match>
         <Class name="~.*__ApplicationContextInitializer.*"/>
     </Match>
 
-    <!--
-      【分区】二、Spring DI 构造器注入与不可变 DTO/Record 防误报说明
-      【作用与原理】
-      SpotBugs 的 EI_EXPOSE_REP / EI_EXPOSE_REP2 规则会要求所有构造器传入或 Getter 返回的对象做深拷贝；
-      但在 Spring 依赖注入架构中，Controller/Service 构造器注入的就是 Spring 容器托管的单例 Bean（如 RestClient、
-      StringRedisTemplate、Repository），它们不能也不应该做 clone；另外 Java Record DTO 往往持有由
-      List.copyOf / Map.copyOf 构造的不可变集合，SpotBugs 静态分析无法总能识别防御性不可变包装。
-      注意：我们在核心安全/属性类（如 SpLibConfigProperties）仍坚持手动防御性拷贝，仅对跨层 DI 误报做豁免。
-    -->
+    <!-- ========================================================================
+         【分区】二、豁免 Spring 依赖注入与不可变 Record 集合的内部引用暴露误报
+         规则含义：
+         - EI_EXPOSE_REP ：检测 Getter 返回可变对象引用；
+         - EI_EXPOSE_REP2：检测构造器或 Setter 直接保存外部传入对象引用而未深拷贝。
+         豁免原因：
+         1. Spring Controller / Service 构造器注入的均为容器托管单例 Bean（如 ResumeModuleApi、
+            VisitorModuleApi、StringRedisTemplate、Mapper、Repository），绝不能做深拷贝；
+         2. Java 25 Record DTO 内部已通过 List.copyOf / Map.copyOf 包装为不可变集合，
+            SpotBugs 静态分析无法完全追踪防御性拷贝结果。
+         ======================================================================== -->
     <Match>
         <Bug pattern="EI_EXPOSE_REP,EI_EXPOSE_REP2"/>
     </Match>
 
-    <!--
-      【分区】三、Spring Boot 应用配置类与实体类常见框架模式防误报
-      【作用与原理】
-      UWF_FIELD_NOT_INITIALIZED_IN_CONSTRUCTOR：JPA Entity 与 Thymeleaf Form 对象由 Hibernate / Spring MVC
-      通过无参构造器 + 反射/Setter 注入字段，属于框架正常生命周期。
-    -->
+    <!-- ========================================================================
+         【分区】三、豁免 JPA 实体与表单对象由框架反射赋值产生的“未初始化字段”误报
+         规则含义：
+         - UWF_FIELD_NOT_INITIALIZED_IN_CONSTRUCTOR：字段未在构造器中显式赋值；
+         - NP_UNWRITTEN_FIELD：分析器未发现显式 Java 代码对该字段写值。
+         豁免原因：JPA @Entity（如 sp_svc_resume_jpa/.../entity/）与表单类由 Hibernate / Spring MVC
+         通过无参构造器加反射或 Setter 注入字段值（如数据库自增主键 id 与乐观锁 version），属于框架正常行为。
+         ======================================================================== -->
     <Match>
+        <!-- 只限定作用于包路径包含 .entity. 或 .form. 的类，避免放宽普通 Service/Manager 类的空指针检查 -->
         <Class name="~.*(\.entity\.|\.form\.).*"/>
         <Bug pattern="UWF_FIELD_NOT_INITIALIZED_IN_CONSTRUCTOR,NP_UNWRITTEN_FIELD"/>
     </Match>
 
-    <!--
-      【分区】四、Java 25 Text Blocks 文本块与 HTTP JSON 响应换行符规范
-      【作用与原理】
-      1. SE_BAD_FIELD：Spring 异常与组件中的非序列化低噪告警；
-      2. VA_FORMAT_STRING_USES_NEWLINE：Java 15+ 文本块（"""..."""）在编译器层面统一规范为 LF（\n），
-         配合 .formatted(...) 输出 HTTP JSON / 前端展示文本时，跨平台统一使用 \n 才是正确行为
-         （如果改为 %n，在 Windows 上会多出 \r\n 破坏跨端一致性）。
-    -->
+    <!-- ========================================================================
+         【分区】四、豁免序列化字段低噪告警与 Java 文本块统一 LF 换行符误报
+         规则含义：
+         - SE_BAD_FIELD：继承自 Serializable 的 Spring 异常或组件包含非序列化字段时的提示；
+         - VA_FORMAT_STRING_USES_NEWLINE：检测到格式化字符串里写了 \n 而不是平台相关占位符 %n。
+         豁免原因：Java 15+ 文本块（"""..."""）在编译期统一规范为 LF（\n），配合 .formatted(...)
+         生成跨平台 HTTP JSON 或前端文本时，固定使用 \n 才能保证 Windows/Linux/macOS 输出一致。
+         ======================================================================== -->
     <Match>
         <Bug pattern="SE_BAD_FIELD,VA_FORMAT_STRING_USES_NEWLINE"/>
     </Match>

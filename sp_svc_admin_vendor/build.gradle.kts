@@ -1,116 +1,112 @@
 // ==============================================================================
-// 【文件定位】现代服务端渲染管理后台微服务构建脚本（sp_svc_admin_vendor/build.gradle.kts，默认端口 8084）
+// 【文件定位】现代 SSR 管理后台业务域模块构建脚本（sp_svc_admin_vendor/build.gradle.kts）
 // ------------------------------------------------------------------------------
-// - 所属层级：后台管理子模块构建配置层。
+// - 所属层级：后端管理后台 SSR 域实现库（属于 8 个 sp_svc_* 业务域库之一，使用 java-library 插件，绝不单独产出 Docker 镜像）。
 // - 【作用与原理】
-//   本脚本负责装配采用「Tailwind CSS v4 Standalone CLI + 本地静态化 HTMX + Alpine.js」方案的
-//   Thymeleaf 服务端渲染（SSR）管理后台，用来编辑个人档案、管理精选作品集与审核访客留言。
-// - 【依赖来源】
-//   1. 所有第三方库的版本号均统一定义在仓库根目录的 gradle/libs.versions.toml，公共插件与编译参数继承自根 build.gradle.kts；
-//   2. 下方注册的 buildTailwindCss 任务把 src/main/tailwind/input.css 编译为
-//      src/main/resources/static/css/vendor/tailwind.css，再由 templates/common/head.html 直接引用。
-// - 【对比学习】
-//   1. 前端静态资源路线对照：本模块演示「零 Node.js + 零 WebJars + 本地 static/*/vendor/ 静态脚本 + Tailwind v4
-//      独立二进制编译产物」的现代 SSR 路线，与兄弟模块 sp_svc_admin_vanilla（默认端口 8184，纯原生模块化 CSS + 原生 ES JS）
-//      提供完全相同的业务功能，方便开发者并排比较两种方案的维护成本与开发体验；
-//   2. 线程模型对照（方案 A）：低频内部管理后台保持默认平台线程池，与 sp_svc_visitor / sp_svc_twin 开启 Java 25 虚拟线程形成对照；
-//   3. 容错重试对照（方案 A）：本模块使用 Spring Framework 7 原生零外部依赖的 @EnableResilientMethods + @Retryable
-//      自动重试幂等 GET 下游请求，与 sp_svc_twin_r4j 的 Resilience4j @CircuitBreaker 断路器形成对照；
-//   4. 安全防线：采用 Spring Security 7 表单登录 + BCrypt 密码哈希 + Cookie/Session 自动 CSRF 防护（同时适配 HTMX 请求头）。
+//   本模块是管理后台两条对照技术路线中的“现代轻量前端工具路线”（对照模块为 sp_svc_admin_vanilla）：
+//   1. 启用 3 个本地约定插件，自动继承 JDK 25、Lombok、Spotless、SpotBugs、JaCoCo、公共底座（:ja_lib_common、:sp_lib_config）以及独立 integrationTest 套件；
+//   2. 显式声明服务端页面渲染与安全防护所需依赖：Spring MVC、参数校验、Thymeleaf、Layout Dialect、Spring Security 7 及安全方言；
+//   3. 仅在 src/integrationTest 套件中引入 Playwright for Java，避免拖慢日常零浏览器 PUT 单元测试；
+//   4. 额外注册按需手动执行的 buildTailwindCss 任务，调用零 Node.js 的 Tailwind CSS v4 Standalone CLI 重新生成压缩版 static/css/vendor/tailwind.css。
+// - 【多对多关联文件】
+//   * 注册入口：settings.gradle.kts（include("sp_svc_admin_vendor")）
+//   * 版本坐标来源：gradle/libs.versions.toml
+//   * 约定的 3 个插件定义：
+//     - gradle/build-logic/src/main/kotlin/me.eneisyou.put-tool.gradle.kts
+//     - gradle/build-logic/src/main/kotlin/me.eneisyou.put-lint.gradle.kts
+//     - gradle/build-logic/src/main/kotlin/me.eneisyou.sit-test.gradle.kts（自动注入 :ja_lib_common、:sp_lib_config、spring-boot-starter-test 并向 integrationTest 透传 APP_URL 等 5 个环境变量）
+//   * 浏览器内核安装任务：gradle/build-logic/src/main/kotlin/me.eneisyou.uat-tool.gradle.kts（根目录统一提供 :installPlaywrightChromium）
+//   * 静态总装使用方：sp_app_flsp_mybatis/build.gradle.kts（通过 implementation(project(":sp_svc_admin_vendor")) 装入 MyBatis 路线单体镜像）
+//   * Tailwind 输入与产物：src/main/tailwind/input.css -> src/main/resources/static/css/vendor/tailwind.css
 // ==============================================================================
 
+// 作用：声明本业务域库启用的本地约定插件；不启用 me.eneisyou.sit-build，确保本模块不产出可执行 bootJar 或镜像。
+// 等效写法说明：plugins { id("...") } 是 Gradle 9 推荐声明式语法，与旧写法 apply(plugin = "...") 效果等效但支持类型安全访问器与配置缓存。
+plugins {
+    // 启用 Java 25 编译工具链、java-library、Spring Boot 4.2 BOM、Lombok、-parameters 与 JUnit 5
+    id("me.eneisyou.put-tool")
+    // 启用 Spotless 格式检查、SpotBugs 缺陷扫描与 JaCoCo 行覆盖率底线检查（>= 50%）
+    id("me.eneisyou.put-lint")
+    // 注入 :ja_lib_common、:sp_lib_config、spring-boot-starter-test 并注册独立 src/integrationTest 测试套件
+    id("me.eneisyou.sit-test")
+}
+
+// 作用：声明本模块运行期与测试期专属依赖（版本号全部由 gradle/libs.versions.toml 统一仲裁）。
 dependencies {
     // ==========================================================================
     // 【分区】一、Web MVC 与表单参数校验依赖
     // ==========================================================================
-    // 【作用与原理】引入 Spring Boot 4 Web MVC，同时提供 Tomcat 服务端页面渲染、按 HX-Request 请求头分流以及 RestClient 下游调用能力。
+    // 作用：引入 Spring MVC 核心包，支持 @Controller、@ModelAttribute、RedirectAttributes Flash 消息与静态资源映射。
     implementation(libs.spring.boot.starter.webmvc)
-    // 【作用与原理】引入 Jakarta Bean Validation，激活 ProfileForm 与 ProjectForm 字段上的 @NotBlank / @Email / @Pattern / @Size 校验注解。
+    // 作用：引入 Hibernate Validator 校验运行时，驱动 dto/ProfileForm.java 与 dto/ProjectForm.java 上的 @NotBlank、@Size、@Email、@Pattern 校验。
     implementation(libs.spring.boot.starter.validation)
 
     // ==========================================================================
-    // 【分区】二、Thymeleaf 服务端模板渲染生态（零 WebJars、零运行时前端打包工具）
+    // 【分区】二、Thymeleaf 服务端模板渲染生态（零 WebJars、零运行期前端构建）
     // ==========================================================================
-    // 【作用与原理】引入 Thymeleaf 核心视图解析器，负责把 Controller 返回的逻辑视图名与局部碎片名解析为 classpath:/templates/*.html。
+    // 作用：引入 Thymeleaf 模板引擎自动配置，自动解析 src/main/resources/templates/**/*.html。
     implementation(libs.spring.boot.starter.thymeleaf)
-    // 【作用与原理】引入 Thymeleaf Layout Dialect，激活 layout:decorate="~{common/layout}" 页面母版继承与 layout:fragment="content" 内容插槽。
+    // 作用：引入 Thymeleaf Layout Dialect 布局继承方言，使子页面可通过 layout:decorate="~{common/layout}" 与 layout:fragment="content" 复用公共母版。
     implementation(libs.thymeleaf.layout.dialect)
-    // 【作用与原理】引入 Thymeleaf Spring Security 方言，激活模板里的 sec:authorize="isAuthenticated()" 与 sec:authentication="name" 标签。
+    // 作用：引入 Thymeleaf 与 Spring Security 集成方言，在 templates/common/navbar.html 中启用 sec:authorize 与 sec:authentication 表达式。
     implementation(libs.thymeleaf.extras.springsecurity)
 
     // ==========================================================================
     // 【分区】三、Spring Security 7 表单鉴权与 CSRF 防护依赖
     // ==========================================================================
-    // 【作用与原理】激活 AdminSecurityConfig 安全过滤链，提供表单登录、BCrypt 口令比对、Session/Cookie CSRF 令牌校验与静态资源白名单。
+    // 作用：引入 Spring Security 7 过滤器链、BCryptPasswordEncoder 与 CSRF 令牌生成机制，支撑 config/AdminSecurityConfig.java。
     implementation(libs.spring.boot.starter.security)
 
     // ==========================================================================
-    // 【分区】四、分层自动化测试依赖（src/test 安全切片 ↔ src/integrationTest Playwright 真实浏览器）
+    // 【分区】四、分层自动化测试依赖（src/test 零浏览器安全测试 <-> src/integrationTest Playwright 真实 Chromium）
     // ==========================================================================
-    // 【作用与原理】引入 Web MVC 测试工具包，为 AdminVendorSecurityTest 提供 MockMvcBuilders 与 HTML/碎片内容断言能力。
+    // 作用：引入 Spring Boot 4 Web MVC 测试包（提供 MockMvcBuilders 与 MockMvc），供 src/test/.../AdminVendorSecurityTest.java 使用。
     testImplementation(libs.spring.boot.starter.webmvc.test)
-    // 【作用与原理】引入 Spring Security 测试扩展，提供 @WithMockUser 模拟身份、springSecurity() 过滤链挂载与 .with(csrf()) 令牌注入。
+    // 作用：引入 Spring Security 测试辅助包（提供 @WithMockUser、springSecurity() 与 csrf() 请求后置处理器）。
     testImplementation(libs.spring.security.test)
 
-    // 【作用与原理】仅在 `src/integrationTest/java` 引入微软官方 Playwright for Java：
-    //   100% 纯 Java / JUnit 5 驱动真实无头 Chromium 浏览器验证登录鉴权、CSRF、Alpine 二次确认与 HTMX 无刷新交互，零 Node.js 依赖。
+    // 作用：仅向 integrationTest 套件引入 Playwright for Java（供 src/integrationTest/.../AdminVendorPlaywrightIT.java 驱动真实 Chromium）；
+    //   首次在干净机器运行前需执行根任务 ./gradlew installPlaywrightChromium 下载浏览器内核。
     "integrationTestImplementation"(libs.playwright)
 }
 
 // ==============================================================================
-// 【分区】四点五、纯 Java 零 Node.js 下载 Playwright Chromium 浏览器任务
+// 【分区】五、Tailwind CSS v4 Standalone CLI 零 Node.js 按需样式编译任务
 // ------------------------------------------------------------------------------
-// 【作用与原理】直接调用 Maven 仓库下载的 `com.microsoft.playwright.CLI` 主类安装 Chromium 内核，
-//   本地或 CI 无需安装 Node.js / npm / npx。在 Linux CI 上可通过 `-PplaywrightWithDeps=true` 一并安装系统依赖。
+// - 【避坑提醒】本任务故意不挂载到 processResources 自动执行：
+//   1. 编译压缩后的成品 src/main/resources/static/css/vendor/tailwind.css 已直接纳入 Git 版本控制，确保 CI 与他人机器无需预装 tailwindcss 二进制也能直接编译打包；
+//   2. 只有当开发者在 templates/**/*.html 中新增了尚未编入成品的 Tailwind 原子类时，才需要手动运行：
+//      ./gradlew :sp_svc_admin_vendor:buildTailwindCss -PtailwindcssBin=/path/to/tailwindcss
 // ==============================================================================
-tasks.register<JavaExec>("installPlaywrightChromium") {
-    group = "verification"
-    description = "使用纯 Java Playwright CLI 安装 Chromium 无头浏览器内核（零 Node.js）"
-    classpath = configurations.named("integrationTestRuntimeClasspath").get()
-    mainClass.set("com.microsoft.playwright.CLI")
-    val withDeps = providers.gradleProperty("playwrightWithDeps").orNull == "true"
-    args = if (withDeps) listOf("install", "--with-deps", "chromium") else listOf("install", "chromium")
-}
-
-// ==============================================================================
-// 【分区】五、Tailwind CSS v4 Standalone CLI 零 Node.js 按需编译任务
-// ------------------------------------------------------------------------------
-// - 【对比学习】为什么选择 Tailwind CSS v4 Standalone CLI 而不是 npm/Node.js、WebJars 或 Play CDN？
-//   1. 零 Node.js 生态负担：Tailwind 官方直接发布基于 Rust/Oxide 引擎的单个平台可执行文件（tailwindcss），
-//      后端仓库完全不需要维护 package.json、node_modules 与前端打包脚手架；
-//   2. 为什么不能像 HTMX/Alpine 一样直接下载一份全量静态 tailwind.css？
-//      因为 Tailwind 原子类的组合空间几乎是无限的（包含任意色值语法如 bg-[#080b12]、响应式断点与状态变体），
-//      如果输出全量 CSS 会膨胀到几十 MB；必须由 CLI 在编译期扫描 templates/**/*.html，只提取页面实际用到的类并压缩；
-//   3. 为什么不用 WebJars？
-//      WebJars 依赖运行期动态扫描类路径下的 META-INF/resources/webjars/**，在 GraalVM Native Image 闭世界提前编译模式下
-//      极易因为漏配 RuntimeHints 而出现静态文件 404，而且社区打包版本往往滞后于上游安全修复；
-// - 【避坑提醒】为什么默认不把本任务挂到 processResources 自动执行阶段？
-//   因为我们已经把编译好的最小化产物提交在 src/main/resources/static/css/vendor/tailwind.css 中，
-//   这样离线环境、新克隆仓库的开发者或标准 CI 执行 `./gradlew test` 时，不需要本机预先安装 tailwindcss 二进制也能顺利构建；
-//   只有在修改了 HTML 模板里的 Tailwind 类名后，才按需手动执行：
-//   `./gradlew :sp_svc_admin_vendor:buildTailwindCss -PtailwindcssBin=/path/to/tailwindcss`
-// ==============================================================================
+// 作用：定位 Tailwind CSS v4 输入源码文件（包含 @import "tailwindcss"、@source 与 @theme 主题色板定义）
 val tailwindInputFile = layout.projectDirectory.file("src/main/tailwind/input.css")
+// 作用：定位编译输出的压缩静态样式表路径（被 templates/common/head.html 直接以 /css/vendor/tailwind.css 引入）
 val tailwindOutputFile = layout.projectDirectory.file("src/main/resources/static/css/vendor/tailwind.css")
 
+// 作用：注册名为 buildTailwindCss 的外部命令行执行任务（Gradle Exec 类型），调用本机 tailwindcss 二进制重新生成样式文件。
 tasks.register<Exec>("buildTailwindCss") {
+    // 归入 IDE Gradle 面板的 frontend 分组，方便按需手动触发
     group = "frontend"
+    // 在 ./gradlew tasks 输出中展示本任务的中文用途说明
     description = "使用 Tailwind CSS v4 Standalone CLI 扫描 Thymeleaf 模板并编译生成压缩版 static/css/vendor/tailwind.css"
 
-    // 优先读取 Gradle 参数 `-PtailwindcssBin=...`，其次读取环境变量 `TAILWINDCSS_BIN`，最后回退到系统 PATH 中的 `tailwindcss`
+    // 解析 tailwindcss 可执行文件路径，优先级：-PtailwindcssBin 命令行参数 > TAILWINDCSS_BIN 环境变量 > 系统 PATH 中的 tailwindcss
     val tailwindcssBin = providers.gradleProperty("tailwindcssBin").orNull
         ?: System.getenv("TAILWINDCSS_BIN")
         ?: "tailwindcss"
 
+    // 向 Gradle 声明增量构建输入文件与输入目录：仅当 input.css 或 templates/ 变更时才重新执行，否则直接标记 UP-TO-DATE
     inputs.file(tailwindInputFile)
     inputs.dir(layout.projectDirectory.dir("src/main/resources/templates"))
+    // 向 Gradle 声明增量构建输出文件，便于缓存与变更检测
     outputs.file(tailwindOutputFile)
 
+    // 在执行命令前确保目标输出目录 static/css/vendor/ 存在，防止初次生成时因父目录不存在报错
     doFirst {
-        // 确保目标输出目录已经存在，避免首次编译或清理目录后因父目录缺失报错
         tailwindOutputFile.asFile.parentFile.mkdirs()
     }
 
+    // 组装最终执行的命令行：tailwindcss -i <input.css> -o <tailwind.css> --minify
     commandLine(
         tailwindcssBin,
         "-i", tailwindInputFile.asFile.absolutePath,

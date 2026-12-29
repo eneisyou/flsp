@@ -1,32 +1,32 @@
 // =============================================================================
 // 【文件定位】纯 Dart `ProviderContainer` 单元测试套件（fl_app_client_riverpod/test/riverpod_suite_test.dart）
 // -----------------------------------------------------------------------------
-// - 所属层级：前端测试层 -> Riverpod 状态与派生 Provider 单元测试（test/）。
+// - 所属层级：前端测试层 -> Riverpod 状态与派生 Provider 单元测试（`test/`）。
 // - 【作用与原理】
-//   展示 Riverpod 不依赖界面树即可直接测试全部业务逻辑的能力：只创建一个轻量的
-//   `ProviderContainer(overrides: [...])`，替换最底层的三个仓储 Provider，就能把完整的
-//   “仓储 -> 五大业务用例 -> Notifier / 派生 Provider”整条链路在毫秒内测完：
-//   1. `resumeSnapshotProvider`：通过 `LoadResumeOverviewUseCase` 自动排序并生成分类列表，支持手动刷新；
-//   2. `filteredSkillsProvider`：通过 `FilterSkillsByCategoryUseCase` 在选中分类变化时自动重算；
-//   3. `projectBySlugProvider(slug)`：按路由标识查找对应项目，未知标识返回 `null`；
-//   4. `visitorProvider`：通过 `SubmitVisitorInquiryUseCase` 拦截非法输入并提交合法留言，通过
-//      `ToggleProjectLikeUseCase` 执行两阶段乐观点赞；
-//   5. `twinChatProvider`：通过 `AskDigitalTwinUseCase` 过滤空白提问、切换 `isThinking` 并支持重置对话。
-// - 【依赖来源】
-//   测试通过 `ProviderContainer(overrides: [resumeRepositoryProvider.overrideWithValue(...), ...])`
-//   替换最底层的仓储节点；上层的 5 个用例 Provider 与 3 个业务 Notifier 均自动走真实代码，不手工造假。
+//   无需渲染任何 Widget 界面树，只需创建一个轻量 `ProviderContainer(overrides: [...])` 替换最底层的三个仓储 Provider，
+//   即可把整条「仓储 Mock -> 五大真实业务用例 -> 三域真实 Notifier / 派生 Provider」链路在毫秒级内验证完毕：
+//   1. `resumeSnapshotProvider`：经 `LoadResumeOverviewUseCase` 自动排序并生成分类列表，支持手动 `refresh()` 切换离线演示态；
+//   2. `filteredSkillsProvider`：在 `selectedSkillCategoryProvider` 变化时自动重算过滤后的技能列表；
+//   3. `projectBySlugProvider(slug)`：按 `slug` 查找对应项目，未知 `slug` 返回 `null`；
+//   4. `visitorProvider`：经 `SubmitVisitorInquiryUseCase` 拦截非法输入并提交合法留言，经 `ToggleProjectLikeUseCase` 执行两阶段乐观点赞；
+//   5. `twinChatProvider`：经 `AskDigitalTwinUseCase` 过滤空白提问、依次翻转 `isThinking` 并支持 `resetConversation()` 重置。
 // - 【调用链路】
-//   * 被测源码：`data_providers.dart`、5 个 `domain/usecases/*.dart`、`resume_providers.dart`、
-//     `visitor_provider.dart` 与 `twin_chat_provider.dart`。
+//   * 本地离线验证：在 `fl_app_client_riverpod/` 目录下执行 `flutter test test/riverpod_suite_test.dart`；
+//   * CI 质量门禁：由 `.github/workflows/put.yaml` 自动执行。
 // =============================================================================
 
+// 引入纯 Dart 共享数据层，获取仓储接口类型、DTO 模型与本地演示常量 `DemoResumeData`。
 import 'package:da_pkg_common/da_pkg_common.dart';
+// 引入本应用简历、AI 分身与访客三域 Provider 以及底层仓储 Provider（用于测试覆写）。
 import 'package:fl_app_client_riverpod/features/resume/provider/resume_providers.dart';
 import 'package:fl_app_client_riverpod/features/twin/provider/twin_chat_provider.dart';
 import 'package:fl_app_client_riverpod/features/visitor/provider/visitor_provider.dart';
 import 'package:fl_app_client_riverpod/providers/data_providers.dart';
+// 引入 Riverpod 3 核心容器 `ProviderContainer`。
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+// 引入 Flutter 测试断言框架。
 import 'package:flutter_test/flutter_test.dart';
+// 引入免代码生成 Mock 库 `mocktail`。
 import 'package:mocktail/mocktail.dart';
 
 // 【分区】三大仓储测试替身类
@@ -42,9 +42,10 @@ class MockTwinRepository extends Mock implements TwinRepository {}
 
 // 【分区】ProviderContainer 状态管理集成单元测试
 
+/// Riverpod 全链路状态管理测试入口。
 void main() {
   setUpAll(() {
-    // 为 `mocktail` 的 `any()` 匹配器注册默认样本对象，满足 Dart 强类型空安全校验。
+    // 为 `mocktail` 的 `any()` 匹配器注册默认样本对象，满足 Dart 空安全类型校验。
     registerFallbackValue(
       const ProjectLikeStatsDto(projectSlug: 'fallback-project'),
     );
@@ -56,6 +57,7 @@ void main() {
     );
   });
 
+  // 每条测试用例独立重建三套 Mock 仓储，避免用例之间产生状态污染。
   late MockResumeRepository resumeRepository;
   late MockVisitorRepository visitorRepository;
   late MockTwinRepository twinRepository;
@@ -66,7 +68,7 @@ void main() {
     twinRepository = MockTwinRepository();
   });
 
-  /// 创建覆写了三大仓储 Provider 的独立 `ProviderContainer`，并在每条用例结束时自动释放防止串扰。
+  /// 创建覆写了三大底层仓储 Provider 的独立 `ProviderContainer`，并用 `addTearDown` 在测试结束后自动释放防止泄漏。
   ProviderContainer createContainer() {
     final container = ProviderContainer(
       overrides: [
@@ -79,10 +81,14 @@ void main() {
     return container;
   }
 
+  // 测试组 1：简历异步快照、自动派生筛选技能与带参 `projectBySlugProvider`。
   group('ResumeSnapshotNotifier & Derived Providers', () {
     test('loads sorted ResumeOverviewResult via LoadResumeOverviewUseCase and supports manual refresh', () async {
       when(() => resumeRepository.loadResumeSnapshot()).thenAnswer(
-        (_) async => const ResumeLoadResult(
+        (
+          // Mock 调用上下文对象。
+          _,
+        ) async => const ResumeLoadResult(
           bundle: DemoResumeData.bundle,
           analytics: DemoResumeData.analytics,
           isDemoMode: false,
@@ -94,7 +100,7 @@ void main() {
       expect(loaded.bundle.profile.fullName, 'Eneisyou');
       expect(loaded.isDemoMode, isFalse);
       expect(loaded.skillCategories.first, '全部');
-      // 验证技能已经过 `LoadResumeOverviewUseCase` 按熟练度降序排列。
+      // 验证技能已由真实的 `LoadResumeOverviewUseCase` 按熟练度降序排列。
       for (var i = 1; i < loaded.bundle.skills.length; i++) {
         expect(
           loaded.bundle.skills[i - 1].proficiency,
@@ -102,9 +108,12 @@ void main() {
         );
       }
 
-      // 模拟后续后端不可达时手动触发刷新，验证切回离线演示模式并附带提示文案。
+      // 模拟后续后端不可达时手动触发 `refresh()`，验证切入离线演示模式并携带提示文案。
       when(() => resumeRepository.loadResumeSnapshot()).thenAnswer(
-        (_) async => const ResumeLoadResult(
+        (
+          // Mock 调用上下文对象。
+          _,
+        ) async => const ResumeLoadResult(
           bundle: DemoResumeData.bundle,
           analytics: DemoResumeData.analytics,
           isDemoMode: true,
@@ -120,7 +129,10 @@ void main() {
 
     test('filteredSkillsProvider automatically recomputes via FilterSkillsByCategoryUseCase when category changes', () async {
       when(() => resumeRepository.loadResumeSnapshot()).thenAnswer(
-        (_) async => const ResumeLoadResult(
+        (
+          // Mock 调用上下文对象。
+          _,
+        ) async => const ResumeLoadResult(
           bundle: DemoResumeData.bundle,
           analytics: DemoResumeData.analytics,
           isDemoMode: false,
@@ -130,17 +142,22 @@ void main() {
       final container = createContainer();
       await container.read(resumeSnapshotProvider.future);
 
-      // 保持 `filteredSkillsProvider` 处于活跃订阅状态，验证上游分类切换时自动重算。
+      // `filteredSkillsProvider` 是 autoDispose 派生节点，需通过 `container.listen` 保持活跃订阅以观察上游变化。
       final subscription = container.listen<List<SkillDto>>(
         filteredSkillsProvider,
-        (_, _) {},
+        (
+          // 变更前的技能列表（本处无需使用）。
+          _,
+          // 变更后的技能列表（本处通过 `subscription.read()` 主动断言）。
+          _,
+        ) {},
         fireImmediately: true,
       );
       addTearDown(subscription.close);
 
       expect(subscription.read().length, DemoResumeData.skills.length);
 
-      // 选中某个具体技能分类后，仅保留该分类的技能且仍按熟练度降序排列。
+      // 选中某个具体技能分类后，验证 `filteredSkillsProvider` 自动重算并仅保留该分类技能。
       final targetCategory = DemoResumeData.skills.first.category;
       container
           .read(selectedSkillCategoryProvider.notifier)
@@ -152,7 +169,7 @@ void main() {
         isTrue,
       );
 
-      // 选中 `'全部'` 或传入 `null` 时，均恢复展示全部技能。
+      // 选中 `'全部'` 或 `null` 时均自动恢复全量技能列表。
       container.read(selectedSkillCategoryProvider.notifier).select('全部');
       expect(subscription.read().length, DemoResumeData.skills.length);
 
@@ -162,7 +179,10 @@ void main() {
 
     test('projectBySlugProvider(slug) resolves matching project and returns null for unknown slug', () async {
       when(() => resumeRepository.loadResumeSnapshot()).thenAnswer(
-        (_) async => const ResumeLoadResult(
+        (
+          // Mock 调用上下文对象。
+          _,
+        ) async => const ResumeLoadResult(
           bundle: DemoResumeData.bundle,
           analytics: DemoResumeData.analytics,
           isDemoMode: false,
@@ -172,6 +192,7 @@ void main() {
       final container = createContainer();
       await container.read(resumeSnapshotProvider.future);
 
+      // 验证带参 Family Provider 命中已有 `slug` 且对未知 `slug` 返回 `null`。
       final existingSlug = DemoResumeData.projects.first.slug;
       final matched = container.read(projectBySlugProvider(existingSlug));
       final missing = container.read(
@@ -184,10 +205,14 @@ void main() {
     });
   });
 
+  // 测试组 2：访客留言校验提交与两阶段乐观点赞控制器。
   group('VisitorNotifier', () {
     test('validates inquiry via SubmitVisitorInquiryUseCase, submits valid message, and clears feedback cleanly', () async {
       when(() => visitorRepository.loadInitialData()).thenAnswer(
-        (_) async => VisitorInitialResult(
+        (
+          // Mock 调用上下文对象。
+          _,
+        ) async => VisitorInitialResult(
           messages: DemoResumeData.visitorMessages,
           projectStats: DemoResumeData.initialProjectStats,
           isDemoMode: false,
@@ -202,7 +227,10 @@ void main() {
         createdAt: DateTime(2026, 12, 3),
       );
       when(() => visitorRepository.submitMessageDetailed(any())).thenAnswer(
-        (_) async => VisitorSubmitResult(
+        (
+          // Mock 调用上下文对象。
+          _,
+        ) async => VisitorSubmitResult(
           message: created,
           isDemoMode: false,
           feedbackMessage: VisitorRepository.remoteSubmitFeedback,
@@ -232,7 +260,7 @@ void main() {
       expect(container.read(visitorProvider).feedbackMessage, '请填写您的称呼后再提交留言。');
       verifyNever(() => visitorRepository.submitMessageDetailed(any()));
 
-      // 再提交合法留言，验证裁剪后成功写入列表最顶端并返回后端提示语。
+      // 再提交合法留言，验证新留言插到列表首位并返回真实后端确认提示语。
       await container
           .read(visitorProvider.notifier)
           .submitMessage(
@@ -251,6 +279,7 @@ void main() {
         VisitorRepository.remoteSubmitFeedback,
       );
 
+      // 验证清空提示后 `feedbackMessage` 回到 `null`。
       container.read(visitorProvider.notifier).clearFeedback();
       expect(container.read(visitorProvider).feedbackMessage, isNull);
     });
@@ -262,7 +291,10 @@ void main() {
           fallback: any(named: 'fallback'),
         ),
       ).thenAnswer(
-        (_) async => const ProjectLikeStatsDto(
+        (
+          // Mock 调用上下文对象。
+          _,
+        ) async => const ProjectLikeStatsDto(
           projectSlug: 'flsp-monorepo',
           likeCount: 33,
           viewCount: 210,
@@ -273,7 +305,12 @@ void main() {
       final emittedStates = <VisitorState>[];
       final sub = container.listen<VisitorState>(
         visitorProvider,
-        (_, next) => emittedStates.add(next),
+        (
+          // 上一次状态（本处仅记录每次新发出的状态序列）。
+          _,
+          // 本次最新状态快照，记录进 `emittedStates` 以便断言两阶段更新顺序。
+          next,
+        ) => emittedStates.add(next),
       );
       addTearDown(sub.close);
 
@@ -281,7 +318,7 @@ void main() {
           .read(visitorProvider.notifier)
           .likeProject('flsp-monorepo');
 
-      // 断言依次经历了“本地立即加一”和“后端真实点赞数 33 覆盖对齐”两个状态。
+      // 断言精确经历「第 1 阶段本地立即加一至 1」与「第 2 阶段服务端真实计数 33 对齐覆盖」两个状态。
       expect(emittedStates.length, 2);
       expect(emittedStates.first.likedSlugs, contains('flsp-monorepo'));
       expect(emittedStates.first.projectStats['flsp-monorepo']?.likeCount, 1);
@@ -289,6 +326,7 @@ void main() {
     });
   });
 
+  // 测试组 3：AI 数字分身多轮对话控制器。
   group('TwinChatNotifier', () {
     test('ignores blank questions, flips isThinking via AskDigitalTwinUseCase, and resets cleanly', () async {
       when(
@@ -297,7 +335,10 @@ void main() {
           sessionId: any(named: 'sessionId'),
         ),
       ).thenAnswer(
-        (_) async => const TwinReplyResult(
+        (
+          // Mock 调用上下文对象。
+          _,
+        ) async => const TwinReplyResult(
           reply: 'Riverpod 原生整合编译期安全依赖注入、AsyncValue 与派生组合状态。',
           sessionId: 'session-riverpod-1',
           provider: 'spring-ai-2.0',
@@ -311,11 +352,16 @@ void main() {
       final emittedStates = <TwinChatState>[];
       final sub = container.listen<TwinChatState>(
         twinChatProvider,
-        (_, next) => emittedStates.add(next),
+        (
+          // 上一次状态快照。
+          _,
+          // 本次最新状态快照，按序收集用于校验两阶段思考态切换。
+          next,
+        ) => emittedStates.add(next),
       );
       addTearDown(sub.close);
 
-      // 纯空白提问应被 `AskDigitalTwinUseCase.buildUserEntry` 拦下，不发出状态变更也不调仓储。
+      // 纯空白提问应被 `AskDigitalTwinUseCase.buildUserEntry` 拦下，零状态变更且零仓储调用。
       await container.read(twinChatProvider.notifier).askQuestion('   ');
       expect(emittedStates, isEmpty);
       verifyNever(
@@ -325,6 +371,7 @@ void main() {
         ),
       );
 
+      // 合法提问应经历「上屏用户气泡 + `isThinking = true`」与「追加 AI 回复 + `isThinking = false`」两阶段。
       await container
           .read(twinChatProvider.notifier)
           .askQuestion('  为什么选择 Riverpod？  ');
@@ -341,6 +388,7 @@ void main() {
         contains('Riverpod 原生整合'),
       );
 
+      // 验证重置对话后完全恢复至 `TwinChatNotifier.initialState`。
       container.read(twinChatProvider.notifier).resetConversation();
       expect(container.read(twinChatProvider), TwinChatNotifier.initialState);
     });

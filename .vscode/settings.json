@@ -1,21 +1,47 @@
+// =============================================================================
+// 【文件定位】VS Code 工作区专属编辑器配置（.vscode/settings.json，JSONC 格式）
+// -----------------------------------------------------------------------------
+// - 所属层级：仓库 .vscode/ 目录 -> 仅对当前 flsp 工作区生效的编辑器外观、Java 与 Python 开发配置。
+// - 【作用与原理】
+//   VS Code 的 settings.json 原生支持 JSONC（允许使用 // 注释），用于统一本仓库的本地开发体验：
+//   1. 为本仓库配置专属的深绿配色边框（活动栏、标题栏、状态栏），同时打开多个仓库窗口时一眼区分哪个窗口是 flsp；
+//   2. 开启 Java 空安全分析与 Gradle 配置变动自动同步，修改 build.gradle.kts 后无需手动刷新项目；
+//   3. 将 Python 解释器与测试框架锁定到仓库根目录的 uv 虚拟环境（.venv/bin/python）和 pytest，与 pyproject.toml 保持一致。
+// - 【多对多关联文件】
+//   * Java / Gradle 同步目标：settings.gradle.kts、build.gradle.kts、gradle/build-logic/
+//   * Python 虚拟环境与测试目标：pyproject.toml（[tool.pytest.ini_options]）与根目录 .venv/
+// =============================================================================
 {
+  // 作用：自定义当前 VS Code 窗口外框颜色，仅影响本工作区，方便多窗口并行开发时快速辨认 flsp 仓库。
   "workbench.colorCustomizations": {
+    // 左侧图标活动栏背景色（深橄榄绿）
     "activityBar.background": "#223204",
+    // 窗口处于激活焦点状态时的顶部标题栏背景色与文字颜色
     "titleBar.activeBackground": "#2F4706",
     "titleBar.activeForeground": "#F5FDE5",
+    // 窗口失焦时的顶部标题栏背景色与文字颜色
     "titleBar.inactiveBackground": "#223204",
     "titleBar.inactiveForeground": "#F5FDE5",
+    // 底部状态栏正常模式下的背景色与文字颜色
     "statusBar.background": "#223204",
     "statusBar.foreground": "#F5FDE5",
+    // 启动断点调试模式时底部状态栏的背景色与文字颜色
     "statusBar.debuggingBackground": "#223204",
     "statusBar.debuggingForeground": "#F5FDE5",
+    // 未打开文件夹时的状态栏兜底配色
     "statusBar.noFolderBackground": "#223204",
     "statusBar.noFolderForeground": "#F5FDE5"
   },
+  // 作用：启用 Red Hat Java 扩展的自动空指针注解静态分析（识别 @Nullable / @NonNull 等注解并在编辑器标出潜在空指针风险）。
   "java.compile.nullAnalysis.mode": "automatic",
+  // 作用：当检测到 settings.gradle.kts、gradle/libs.versions.toml 或任意子模块 build.gradle.kts 改动时，自动重新同步 Java 类路径，无需手工点 Reload。
   "java.configuration.updateBuildConfiguration": "automatic",
+  // 作用：把 VS Code Python 扩展的默认解释器固定指向仓库根目录由 uv sync 创建的虚拟环境（${workspaceFolder} 代表当前仓库根目录）。
   "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
+  // 作用：在 VS Code 内置终端打开新命令行时自动激活上方 .venv 虚拟环境。
   "python.terminal.activateEnvironment": true,
+  // 作用：启用 Pytest 作为 VS Code 测试面板的 Python 测试发现与执行引擎（对应 pyproject.toml 中的 [tool.pytest.ini_options]）。
   "python.testing.pytestEnabled": true,
+  // 作用：关闭 Python 标准库旧版 unittest 测试发现器，避免与 pytest 重复扫描导致测试列表重复或冲突。
   "python.testing.unittestEnabled": false
 }

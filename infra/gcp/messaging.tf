@@ -1,81 +1,46 @@
 // ==============================================================================
 // 【文件定位】谷歌云 Pub/Sub 异步事件主题与 HTTP Push 订阅编排（infra/gcp/messaging.tf）
 // ------------------------------------------------------------------------------
-// - 所属层级：基础设施即代码层（IaC）-> Serverless 异步事件总线层。
+// - 所属层级：基础设施即代码层（IaC）-> Serverless 异步事件通知总线层。
 // - 【作用与原理】
-//   精准对接后端公共库 `sp_lib_config/.../GcpPubSubRestEventPublisher#resolveTopicId` 的默认命名规则：
-//   1. 主题 `resume_updated`（名称 `<resource_prefix>-me-eneisyou-resume-updated`）：
-//      简历双服务更新档案/项目后自动向该主题发 CloudEvents 1.0；Pub/Sub 通过 HTTP Push 自动唤醒下游
-//      `sp_svc_twin_r4j` / `sp_svc_twin_vt` 的 `/internal/events/resume-updated` 清空缓存；
-//   2. 主题 `visitor_invite_created`（名称 `<resource_prefix>-me-eneisyou-visitor-invite-created`）：
-//      访客双服务主事务提交（AFTER_COMMIT）后发事件，Pub/Sub 通过 HTTP Push 回调
-//      `sp_svc_visitor_jpa` / `sp_svc_visitor_mybatis` 的 `/internal/events/visitor-invite`；
-//   3. 全部 Push 端点自动附带 `?token=<effective_event_push_token>`，由 `EventPushGuard` 做常量时间鉴权与幂等防重。
-// - 【数据流向】
-//   Cloud Run（Metadata 换 OAuth2 Token）─► POST Pub/Sub REST API ─► Pub/Sub Push 订阅
-//   ─► HTTP POST Cloud Run `/internal/events/**?token=...` ─► 返回 200 ACK（失败则按指数退避自动重试）。
+//   在模块化单体架构下，模块间异步解耦按「同进程快事件」与「跨进程慢通知」清晰分层：
+//   1. 简历更新通知 `ResumeUpdatedLocalEvent`（`ja_lib_common`）已收敛为同进程 Spring 本地事件 +
+//      Redis 缓存失效，不走公网消息总线；
+//   2. 访客面试邀约的外部通知事件 `me.eneisyou.visitor.invite.created` 属于慢 I/O 外部回调，
+//      刻意保留 GCP Pub/Sub：业务事务提交后（`@TransactionalEventListener(phase = AFTER_COMMIT)`）
+//      由 `sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/GcpPubSubRestEventPublisher.java`
+//      投递至本 Topic，再由下方 HTTP Push 订阅可靠回调 Cloud Run 单体容器的
+//      `/internal/events/visitor-invite?token=<effective_event_push_token>`（经
+//      `sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/EventPushGuard.java` 验签），
+//      避免 Cloud Run 在 HTTP 响应返回后立即冻结 CPU（`cpu_idle = true`）导致后台异步通知线程被中断丢失。
+// - 【调用链路】
+//   * 依赖资源：`infra/gcp/apis_and_iam.tf`（API 开关与 `local.effective_event_push_token`）、
+//     `infra/gcp/services.tf`（`google_cloud_run_v2_service.monolith.uri`）；
+//   * 容器反向引用：`infra/gcp/services.tf` 把本文件主题名注入容器环境变量 `GCP_TOPIC_VISITOR_INVITE`。
 // ==============================================================================
 
-// ------------------------------------------------------------------------------
-// 【分区】一、CNCF CloudEvents 对应的两个 GCP Pub/Sub 主题
-// ------------------------------------------------------------------------------
-
-resource "google_pubsub_topic" "resume_updated" {
-  name = "${var.resource_prefix}-me-eneisyou-resume-updated"
-
-  depends_on = [google_project_service.enabled_apis]
-}
-
+// 创建承载访客面试邀约 CloudEvents 消息的 GCP Pub/Sub 主题。
 resource "google_pubsub_topic" "visitor_invite_created" {
-  name = "${var.resource_prefix}-me-eneisyou-visitor-invite-created"
+  // 主题名称默认 `eneisyou-visitor-invite-created`，同步通过 `GCP_TOPIC_VISITOR_INVITE` 注入单体容器。
+  name = "${var.resource_prefix}-visitor-invite-created"
 
+  // 等待 `pubsub.googleapis.com` API 启用后再创建主题。
   depends_on = [google_project_service.enabled_apis]
 }
 
-// ------------------------------------------------------------------------------
-// 【分区】二、按已启用微服务动态创建 HTTP Push 订阅（缩容到 0 也能自动唤醒）
-// ------------------------------------------------------------------------------
-
-locals {
-  enabled_twin_push_targets = {
-    for k, svc in google_cloud_run_v2_service.edge_services : k => svc.uri
-    if k == "sp_svc_twin_r4j" || k == "sp_svc_twin_vt"
-  }
-
-  enabled_visitor_push_targets = {
-    for k, svc in google_cloud_run_v2_service.core_services : k => svc.uri
-    if k == "sp_svc_visitor_jpa" || k == "sp_svc_visitor_mybatis"
-  }
-}
-
-resource "google_pubsub_subscription" "twin_resume_updated_push" {
-  for_each = local.enabled_twin_push_targets
-
-  name                 = "${var.resource_prefix}-${replace(each.key, "_", "-")}-resume-push"
-  topic                = google_pubsub_topic.resume_updated.id
-  ack_deadline_seconds = 30
-
-  push_config {
-    push_endpoint = "${each.value}/internal/events/resume-updated?token=${local.effective_event_push_token}"
-  }
-
-  retry_policy {
-    minimum_backoff = "10s"
-    maximum_backoff = "600s"
-  }
-}
-
+// 创建 HTTP Push 订阅：Pub/Sub 收到消息后主动以 HTTPS POST 唤醒无状态 Cloud Run 单体容器处理慢通知。
 resource "google_pubsub_subscription" "visitor_invite_push" {
-  for_each = local.enabled_visitor_push_targets
-
-  name                 = "${var.resource_prefix}-${replace(each.key, "_", "-")}-invite-push"
-  topic                = google_pubsub_topic.visitor_invite_created.id
+  name  = "${var.resource_prefix}-monolith-invite-push"
+  topic = google_pubsub_topic.visitor_invite_created.id
+  // 投递确认超时设为 30 秒：为容器冷启动与外部通知发送留足响应窗口，超时未返回 2xx 将触发指数退避重试。
   ack_deadline_seconds = 30
 
   push_config {
-    push_endpoint = "${each.value}/internal/events/visitor-invite?token=${local.effective_event_push_token}"
+    // 拼接 Cloud Run 公网 HTTPS 地址 + 内部事件接收路径 + 与容器 `EVENT_PUSH_TOKEN` 一致的共享校验令牌。
+    push_endpoint = "${google_cloud_run_v2_service.monolith.uri}/internal/events/visitor-invite?token=${local.effective_event_push_token}"
   }
 
+  // 配置失败指数退避重试策略：首次重试等待 10 秒，随后逐步拉长至最长 600 秒（10 分钟），防止瞬时抖动丢消息。
   retry_policy {
     minimum_backoff = "10s"
     maximum_backoff = "600s"

@@ -1,21 +1,29 @@
 <!--/*
   ==============================================================================
-  【文件定位】单条访客留言表格行片段（sp_svc_admin_vanilla/src/main/resources/templates/visitors/visitor-row.html）
+  【文件定位】单条访客留言表格行片段
+    （sp_svc_admin_vanilla/src/main/resources/templates/visitors/visitor-row.html）
   ------------------------------------------------------------------------------
-  - 所属层级：Thymeleaf 服务端渲染视图层 -> 访客审核业务域单行片段。
+  - 所属层级：Thymeleaf 服务端渲染视图层 -> 访客审核业务域单行表格片段。
   - 【作用与原理】
-    封装单条访客留言的访客身份、消息类型徽章、正文、审核状态徽章以及“审核通过 / 删除”两个操作表单（th:fragment="row(msg)"）。
-    状态单元格标注了 data-visitor-status，审核表单标注了 data-async-action="approve"，删除表单标注了 data-async-action="delete" 与 data-confirm，
-    为纯原生渐进增强脚本提供清晰、无样式耦合的 DOM 钩子。
+    定义带参片段 th:fragment="row(msg)"，封装单条访客留言的身份、类型徽章、正文、审核状态徽章与
+    「审核通过 / 删除」两份标准 HTML 表单；通过纯语义化的 data-visitor-status、data-async-action 与
+    data-confirm 钩子把交互能力无缝交给纯原生脚本，不与任何样式类名耦合。
+  - 【片段形参说明】
+    * msg：单条不可变 VisitorMessageDto（定义在 ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/dto/ResumeContracts.java），
+      由 templates/visitors/list.html 在 th:each="m : ${messages}" 循环中逐项传入。
   - 【调用链路】
-    * 页面渲染：被 templates/visitors/list.html 通过 th:replace="~{visitors/visitor-row :: row(${m})}" 引入；
-    * 有 JS 审核：static/js/visitor-actions.js 发出带 CSRF 与 X-Requested-With: fetch 的原生 fetch() -> 命中 VisitorAdminController#approveMessageFetch ->
-      收到 200 JSON 后直接定位 [data-visitor-status] 改为绿色「已公开」徽章并移除审核表单；
-    * 有 JS 删除：先由 confirm-dialog.js 唤起原生 <dialog> 确认 -> 发出 fetch() 命中 VisitorAdminController#deleteMessageFetch -> 渐隐移除整行；
-    * 无 JS 回退：两份标准 <form th:action="..." method="post"> 均保留隐藏域 _csrf，自动走传统 PRG 重定向完成操作。
+    * 页面组装：被 templates/visitors/list.html 通过 th:replace="~{visitors/visitor-row :: row(${m})}" 引入；
+    * 有 JS 审核：static/js/visitor-actions.js 拦截 data-async-action="approve" 并发出带 CSRF 与
+      X-Requested-With: fetch 的原生 fetch() -> 命中 controller/VisitorAdminController.java（approveMessageFetch）->
+      同进程直调 VisitorModuleApi#approveMessage（sp_svc_visitor_jpa）返回 200 JSON ->
+      定位 [data-visitor-status] 改为绿色「已公开」徽章并移除审核表单；
+    * 有 JS 删除：static/js/confirm-dialog.js 唤起原生 <dialog> 确认 -> 发出 fetch() 命中
+      VisitorAdminController#deleteMessageFetch -> 淡出 200ms 后移除整行；
+    * 无 JS 回退：两份标准 <form th:action="..." method="post"> 自动带隐藏域 _csrf，走传统 PRG 302 重定向。
   - 【对比学习】
-    对比 sp_svc_admin_vendor 的同名片段：Vendor 版通过 hx-post 与 hx-swap="outerHTML" 让服务端重新渲染整段 <tr> 回来替换，
-    而本片段不写任何 HTMX 或 Alpine 指令，仅保留标准表单和轻量的 data-* 属性。
+    对比 sp_svc_admin_vendor/src/main/resources/templates/visitors/visitor-row.html：
+    Vendor 版靠 HTMX（hx-post + hx-swap="outerHTML"）让后端重新渲染整段 <tr> 覆盖，
+    本片段不写任何 HTMX/Alpine 指令，仅保留标准表单和轻量 data-* 属性。
   ==============================================================================
 */-->
 <!DOCTYPE html>
@@ -23,7 +31,10 @@
 <body>
 <table>
     <tbody>
+    <!--/* 定义单行片段 row(msg)：th:id 供 AdminVanillaSecurityTest 断言 "id=\"visitor-row-5\""，
+         data-testid="visitor-row" 供 AdminVanillaPlaywrightIT 过滤定位特定访客行 */-->
     <tr th:fragment="row(msg)" th:id="'visitor-row-' + ${msg.id()}" data-testid="visitor-row">
+        <!--/* 第 1 列：访客姓名、公司与职位（容空拼接）、联系方式 */-->
         <td>
             <strong th:text="${msg.visitorName()}">Visitor</strong>
             <div class="meta-subtext"
@@ -31,19 +42,23 @@
             </div>
             <div class="meta-contact" th:text="${msg.contact()}"></div>
         </td>
+        <!--/* 第 2 列：消息类型徽章（面试邀约 INTERVIEW_INVITE 高亮流光橙，普通留言显示科技青） */-->
         <td>
             <span class="badge"
                   th:classappend="${msg.messageType() == 'INTERVIEW_INVITE'} ? ' badge-orange' : ' badge-cyan'"
                   th:text="${msg.messageType()}">GUESTBOOK</span>
         </td>
+        <!--/* 第 3 列：访客留言正文（th:text 自动 HTML 转义防止存储型 XSS） */-->
         <td th:text="${msg.content()}">Content</td>
-        <!--/* data-visitor-status 供 static/js/visitor-actions.js 在原生 fetch() 审核成功后精确定位状态单元格并切换为「已公开」徽章 */-->
+        <!--/* 第 4 列：审核状态徽章；data-visitor-status 供 static/js/visitor-actions.js#applyApprovedDomUpdate 精确定位并切换为「已公开」 */-->
         <td data-visitor-status data-testid="visitor-status">
             <span th:if="${msg.approved()}" class="badge badge-success">已公开</span>
             <span th:unless="${msg.approved()}" class="badge badge-orange">待审核</span>
         </td>
+        <!--/* 第 5 列：操作按钮列（待审核才渲染「审核通过」表单；始终渲染带二次确认的「删除」表单） */-->
         <td>
             <div class="inline-actions">
+                <!--/* 仅未审核通过（!msg.approved()）时展示审核按钮；data-async-action="approve" 触发 visitor-actions.js 原生 fetch() */-->
                 <form th:if="${!msg.approved()}"
                       th:action="@{/admin/visitors/{id}/approve(id=${msg.id()})}"
                       method="post"
@@ -51,6 +66,7 @@
                       data-async-action="approve">
                     <button type="submit" data-testid="visitor-approve-btn" class="btn btn-primary btn-sm">审核通过</button>
                 </form>
+                <!--/* 删除表单同时声明 data-async-action="delete" 与 data-confirm，先弹原生 <dialog> 确认再发 fetch()，禁 JS 自动回退 PRG */-->
                 <form th:action="@{/admin/visitors/{id}/delete(id=${msg.id()})}"
                       method="post"
                       class="inline-form"

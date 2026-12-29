@@ -1,31 +1,44 @@
 # ==============================================================================
 # 【文件定位】仓库根目录 Dart / Flutter 静态代码分析配置（analysis_options.yaml）
 # ------------------------------------------------------------------------------
-# - 所属层级：仓库根目录 -> 前端代码质量检查兜底配置。
+# - 所属层级：仓库根目录 -> 前端工作区顶层代码质量检查兜底配置。
 # - 【作用与原理】
-#   启用 Flutter 官方推荐的 `flutter_lints` 检查规则集，并把构建产物目录和原生平台外壳目录排除在扫描之外，
-#   确保在仓库根目录或任意 IDE 中打开前端文件时都能获得及时、准确的代码规范提示。
-# - 【调用链路】
-#   * 5 个前端子包各自还配有更细致的 `analysis_options.yaml`（如排除 `*.freezed.dart`、`*.g.dart` 等生成文件）；
-#   * 运行 `dart analyze da_pkg_common fl_pkg_widget fl_app_client_bloc fl_app_client_cubit fl_app_client_riverpod`
-#     时，各子包优先遵循自己目录内的配置。
+#   当 IDE（VS Code Dart 扩展）或命令行工具 dart analyze 扫描仓库根目录下未落入具体子包的文件时，
+#   会读取本文件来确定启用哪套静态检查规则以及跳过哪些目录。
+# - 【多对多关联文件】
+#   * 5 个前端子包各自目录内均有独立且更细的 analysis_options.yaml（负责排除各自生成的 *.g.dart / *.freezed.dart / *.config.dart）：
+#     - da_pkg_common/analysis_options.yaml
+#     - fl_pkg_widget/analysis_options.yaml
+#     - fl_app_client_bloc/analysis_options.yaml
+#     - fl_app_client_cubit/analysis_options.yaml
+#     - fl_app_client_riverpod/analysis_options.yaml
+#   * CI 门禁调用方：.github/workflows/put.yaml（运行 dart analyze 检查全部 5 个前端包）。
 # ==============================================================================
 
-# 【作用与原理】继承 Flutter 官方维护的标准规则集合，自动检查空安全隐患、多余导入、未使用的变量以及常见性能问题。
+# 作用：直接继承 Flutter 官方维护的标准规则包 flutter_lints 里的 flutter.yaml 规则集。
+# 效果：自动开启空安全规范、未使用的导入/局部变量告警、避免不必要容器重绘、推荐使用 const 构造器等官方推荐规则。
+# 依赖来源：flutter_lints 由各 Flutter 子包的 pubspec.yaml（dev_dependencies）引入并通过根目录 pubspec.yaml 统一解析。
 include: package:flutter_lints/flutter.yaml
 
-# 【分区】分析器排除目录配置
+# 作用：配置 Dart 静态分析器（Analyzer）的全局扫描行为。
 analyzer:
+  # 作用：声明不需要被静态分析器扫描的文件路径通配符（glob 模式，** 表示任意深度的子目录）。
+  # 目的：避免分析器扫描编译产物或非 Dart 宿主代码，减少 IDE 内存占用与无效报错。
   exclude:
-    # 排除编译输出目录和平台目录，避免分析器浪费时间扫描编译生成物
+    # 排除根目录编译输出目录（包含 Gradle 和 Flutter 临时产物）
     - build/**
+    # 排除未来可能通过 flutter create 补回的 Android 原生宿主目录
     - android/**
+    # 排除未来可能补回的 iOS 原生宿主目录
     - ios/**
+    # 排除浏览器静态宿主目录（仅含 HTML/JSON/PNG，不含 Dart 源码）
     - web/**
+    # 排除未来可能补回的 macOS 桌面端原生宿主目录
     - macos/**
 
-# 【分区】额外自定义规则开关区（保持精简，必要时可在此按规则名开启或关闭）
+# 作用：在继承 flutter_lints 的基础上，按需补充开启或关闭单条代码风格规则。
 linter:
+  # rules 下方每一行以「规则名: true/false」开关对应检查项；当前保持官方默认集合不额外叠加冲突规则。
   rules:
-    # 如需在全仓强制单引号风格，可取消下面这行注释：
+    # 示例：如果团队要求全仓字符串一律用单引号而不是双引号，取消下面这行注释即可启用检查：
     # prefer_single_quotes: true

@@ -1,17 +1,23 @@
 # ==============================================================================
 # 【文件定位】MicroDuck 强化学习与仿真工坊配置（py_algo_duckrl/pyproject.toml）
 # ------------------------------------------------------------------------------
-# - 所属层级：Python Workspace 强化学习与 MuJoCo 仿真应用（依赖 `py_lib_common`）。
-# - 【包内二级子包划分（单向依赖：training → sim，零循环引用）】
-#   * `py_algo_duckrl.sim`      ：MuJoCo 物理仿真核心（MJCF 体检、环境/奖励配置、纯 NumPy 奖励塑形、
-#                                 `rsl_rl` 6.x `VecEnv` 与本机 ONNX 50Hz 回放/数据采集）；
-#   * `py_algo_duckrl.training` ：策略训练与交付闭环（`rsl_rl` PPO 训练编排、`policy.onnx` / 假模型 /
-#                                 ESP32 `weights.bin` 三合一导出、以及 `google-colab-cli` 远端 GPU 调度）。
+# - 所属层级：Python `uv` Workspace 强化学习与 MuJoCo 物理仿真应用配置（位于仓库根目录扁平层）。
+# - 【包内二级子包划分（严格单向依赖：`training` → `sim` → `py_lib_common`，零循环引用）】
+#   * `py_algo_duckrl.sim`      ：MuJoCo 物理仿真核心（MJCF 体检、环境/奖励/算力预设配置、
+#                                 纯 NumPy 奖励塑形与终止判定、`rsl_rl` `VecEnv` 以及本机 ONNX 50 Hz 回放/数据采集）；
+#   * `py_algo_duckrl.training` ：策略训练与交付闭环（`rsl_rl` PPO 训练编排、`policy.onnx` /
+#                                 `dummy_policy.onnx` / ESP32 `weights.bin` 三合一导出，以及
+#                                 `google-colab-cli` 精简打包与远端 GPU 调度）。
 # - 【作用与原理】
-#   延续三环境依赖分层：
-#   1. 默认核心依赖：`py-lib-common` + `mujoco`（CI 直接跑真实物理加载与步进单测，无需 PyTorch）；
-#   2. 可选依赖 `[train]`：`torch` + `rsl-rl-lib` + `onnx` + `onnxruntime`（本机验证/回放/导出 & Colab 训练）；
-#   3. 可选依赖 `[colab]`：Google Colab Linux GPU 环境专用依赖（配合 `training/colab_runner.py` 启用 CUDA）。
+#   通过三档依赖分组，把「轻量 CI 单测」「本机 PPO 冒烟与回放」「Google Colab GPU 远端训练」清晰分层：
+#   1. 默认核心依赖仅含 `py-lib-common`、`mujoco` 与 `typer`（体积小、无需 PyTorch，使 CI 能直接跑真实 MuJoCo 站立物理校验）；
+#   2. 可选依赖 `[train]` 补入 `torch`、`rsl-rl-lib`、`onnx`、`onnxruntime`、`onnxscript`（供本机 PPO 冒烟、ONNX 回放与权重导出）；
+#   3. 可选依赖 `[colab]` 补入 `tensorboard`（供 Colab 远端训练记录曲线日志）。
+# - 【多对多关联与调用链路】
+#   * 上游总配置：根目录 `pyproject.toml`（`[tool.uv.workspace].members` 与 `[tool.uv.sources]`）；
+#   * 依赖公共底座：`py_lib_common/pyproject.toml`；
+#   * 资产输入源：`py_model_blend/src/py_model_blend/microduck/pipeline.py` 写出 `py_algo_duckrl/assets/microduck/{duck.xml,scene.xml,manifest.json}`；
+#   * CLI 命令注册：`py-algo-duckrl` 映射至 `py_algo_duckrl/src/py_algo_duckrl/cli.py` 中的 `app`。
 # - 【高频命令速查（在仓库根目录执行）】
 #   # 1. 对 py_model_blend 产出的 15-DoF duck.xml / scene.xml 做物理与站立稳定性体检
 #   uv run py-algo-duckrl check-model
@@ -19,7 +25,7 @@
 #   # 2. 本机极速 PPO 冒烟（2 轮迭代，同时验证 policy.onnx / dummy_policy.onnx / weights.bin 导出）
 #   uv run py-algo-duckrl train --preset local_smoke
 #
-#   # 3. 预览通过 Google Colab GPU 远端训练的打包与命令清单（默认 --dry-run 不计费）
+#   # 3. 预览通过 Google Colab GPU 远端训练的打包与命令清单（默认 --dry-run 不申请计费 GPU）
 #   uv run py-algo-duckrl colab-launch --gpu L4 --preset l4 --dry-run
 #
 #   # 4. 核对 Colab CLI 登录态后，正式申请云端 GPU 训练并自动拉回产物与释放会话
@@ -30,35 +36,60 @@
 #   uv run py-algo-duckrl play --policy py_algo_duckrl/runs/ppo_local_smoke/exported/policy.onnx --viewer
 # ==============================================================================
 
+# 【分区】PEP 517 / PEP 518 构建系统声明
 [build-system]
+# 使用纯 Python 轻量构建后端 `hatchling`，与 `py_lib_common` 和 `py_model_blend` 保持统一。
 requires = ["hatchling>=1.26.0"]
+# 指定构建入口供 `uv sync` 可编辑安装本子项目。
 build-backend = "hatchling.build"
 
+# 【分区】包元数据与默认核心依赖（PEP 621 `[project]` 表）
 [project]
+# 分发包名（对应导入包目录 `src/py_algo_duckrl`）。
 name = "py-algo-duckrl"
+# 内部工作区版本号。
 version = "0.1.0"
+# 简明功能说明，覆盖 MuJoCo 仿真、PPO 训练、Colab 远端调度与跨端导出。
 description = "MicroDuck 15-DoF MuJoCo 仿真、rsl_rl PPO 强化学习、Google Colab GPU 训练与 ONNX/weights.bin 导出"
+# 锁定 Python 3.13（与根目录 `.python-version` 对齐，确保与 `py_lib_common` 和 `py_model_blend` 共用唯一 `.venv`）。
 requires-python = ">=3.13,<3.14"
+# 默认轻量运行依赖（零 PyTorch 负担，允许 `.github/workflows/put.yaml` 直接安装并跑真 MuJoCo 物理单测）。
 dependencies = [
+    # 本地工作区共享底座（由根目录 `pyproject.toml` `[tool.uv.sources]` 直连 `py_lib_common/`）。
     "py-lib-common",
+    # DeepMind 官方 MuJoCo C 物理引擎 Python 绑定，用于加载 `scene.xml`、物理体检与仿真步进。
     "mujoco>=3.2.0",
+    # 现代类型注解命令行框架，供 `py_algo_duckrl/src/py_algo_duckrl/cli.py` 定义四个 CLI 子命令。
     "typer>=0.15.0",
 ]
 
+# 【分区】按环境开启的可选重型依赖组
 [project.optional-dependencies]
+# 本地训练、导出与 ONNX 回放组（通过 `uv sync --all-packages --extra train` 或 Colab `colab_runner.py` 安装）。
 train = [
+    # PyTorch 深度学习框架，提供 Actor/Critic 神经网络、自动微分与 `torch.onnx.export`。
     "torch>=2.6.0",
+    # ETH Zurich 机器人强化学习 PPO 框架（`pyproject.toml` 写下限 `>=2.3.0`，代码对接 `uv.lock` 锁定的 6.x `TensorDict` / `MLPModel` API）。
     "rsl-rl-lib>=2.3.0",
+    # ONNX 模型格式库，配合 `torch.onnx.export` 验证与序列化计算图。
     "onnx>=1.17.0",
+    # ONNX Runtime 推理引擎，供 `export.py` 数值对拍与 `sim/play.py` 本机 50 Hz 回放使用。
     "onnxruntime>=1.20.0",
+    # PyTorch 2.6+ 新版 Dynamo ONNX 导出器（opset 18）必需的图转换辅助库。
     "onnxscript>=0.2.0",
 ]
+# Google Colab 云端训练附加依赖组（由 `colab_runner.py` 与 `--extra train` 一并安装）。
 colab = [
+    # TensorBoard 标量日志写出库，配合 `ppo.py` 中 `"logger": "tensorboard"` 记录奖励与损失曲线。
     "tensorboard>=2.18.0",
 ]
 
+# 【分区】命令行可执行入口注册（安装后通过 `uv run py-algo-duckrl ...` 调用）
 [project.scripts]
+# 将 `py-algo-duckrl` 命令映射到 `py_algo_duckrl/src/py_algo_duckrl/cli.py` 中的 Typer `app` 实例。
 py-algo-duckrl = "py_algo_duckrl.cli:app"
 
+# 【分区】Hatchling Wheel 打包源码布局
 [tool.hatch.build.targets.wheel]
+# 指定 `src/py_algo_duckrl` 作为顶层可导入包目录安装进虚拟环境。
 packages = ["src/py_algo_duckrl"]

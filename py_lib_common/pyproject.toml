@@ -1,30 +1,49 @@
 # ==============================================================================
 # 【文件定位】纯 Python 公共底座子项目配置（py_lib_common/pyproject.toml）
 # ------------------------------------------------------------------------------
-# - 所属层级：Python Workspace 底层共享库（对标后端 `ja_lib_common` 与前端 `da_pkg_common`）。
+# - 所属层级：Python `uv` Workspace 底层共享库配置（与后端 `ja_lib_common/build.gradle.kts`、
+#   前端 `da_pkg_common/pubspec.yaml` 处于完全对称的底层契约库位置）。
 # - 【作用与原理】
-#   声明 `py_lib_common` 的包元数据、Python 版本约束与极简核心依赖（仅 Pydantic + NumPy），
-#   刻意不引入 Blender（bpy）、PyTorch 或 MuJoCo 等重型框架，确保本包在任意环境（Mac / Colab / CI）
-#   都能秒级安装与测试。
-# - 【调用链路】
-#   * 被根 `pyproject.toml` 的 `[tool.uv.workspace]` 纳入管理；
-#   * 被 `py_model_blend` 与 `py_algo_duckrl` 通过 `workspace = true` 源码直连依赖。
+#   声明 `py-lib-common`（导入名 `py_lib_common`）的构建后端、包名、Python 3.13 版本约束、
+#   极简运行期依赖（仅 NumPy、Pydantic 与 Pydantic Settings）以及 wheel 打包源码目录。
+#   本包刻意不依赖 Blender（`bpy`）、PyTorch 或 MuJoCo 等重型原生二进制库，确保无论在
+#   本机 macOS、Google Colab Linux 容器还是 GitHub Actions 轻量 CI 中都能快速安装并执行单测。
+# - 【多对多关联与调用链路】
+#   * 上游工作区总配置：仓库根目录 `pyproject.toml` 的 `[tool.uv.workspace].members` 与 `[tool.uv.sources]`；
+#   * 下游消费子项目：`py_model_blend/pyproject.toml` 与 `py_algo_duckrl/pyproject.toml`
+#     通过工作区可编辑模式直连本包；
+#   * 云端瘦身打包方：`py_algo_duckrl/src/py_algo_duckrl/training/colab_launcher.py`
+#     会将本目录连同本文件一起打入 Colab 上传压缩包。
 # ==============================================================================
 
+# 【分区】PEP 517 / PEP 518 构建系统声明（决定 `uv` / `pip` 使用哪个构建器打包本子项目）
 [build-system]
+# 构建期依赖：使用轻量的 `hatchling` 纯 Python 打包后端（无需 `setuptools` 历史脚本）。
 requires = ["hatchling>=1.26.0"]
+# 指定 PEP 517 构建后端入口模块，供 `uv sync` 安装本工作区成员时调用。
 build-backend = "hatchling.build"
 
+# 【分区】包元数据与运行期依赖声明（PEP 621 标准 `[project]` 表）
 [project]
+# 分发包名（供 `uv` / `pip` 依赖解析使用，连字符写法与 `py_lib_common` 导入目录对应）。
 name = "py-lib-common"
+# 当前内部工作区契约库版本号。
 version = "0.1.0"
+# 简明中文描述，说明本包承载 15-DoF 机器人规格书、3D 数学与资产交接契约。
 description = "flsp 纯 Python 公共底座：MicroDuck 15-DoF 机器人单一事实来源、3D 数学与资产契约"
+# 锁定 Python 3.13 系列（与根目录 `.python-version` 对齐，满足 `bpy` 5.x 与 `torch`/`mujoco` 的版本交集）。
 requires-python = ">=3.13,<3.14"
+# 运行期核心依赖列表（全为跨平台轻量基础库，零 GPU / 渲染引擎耦合）。
 dependencies = [
+    # 数值数组计算库，供 `py_lib_common/src/py_lib_common/math3d.py` 做四元数、旋转矩阵与重力投影运算。
     "numpy>=1.26.0",
+    # Pydantic v2 数据校验与序列化框架，供 `microduck_spec.py` 与 `asset_manifest.py` 定义不可变强类型模型。
     "pydantic>=2.10.0",
+    # Pydantic 环境变量配置扩展，供 `paths.py` 中的 `WorkspaceSettings` 读取 `FLSP_REPO_ROOT` 覆盖变量。
     "pydantic-settings>=2.7.0",
 ]
 
+# 【分区】Hatchling Wheel 打包源码布局（采用现代 `src/` 布局防止测试误导入未安装的根目录源码）
 [tool.hatch.build.targets.wheel]
+# 指定将 `src/py_lib_common` 目录作为顶层可导入包 `py_lib_common` 打包安装进 `.venv`。
 packages = ["src/py_lib_common"]

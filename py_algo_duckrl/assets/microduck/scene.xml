@@ -1,16 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- ==========================================================================
+  【文件定位】MicroDuck 15-DoF 平地仿真场景入口（py_algo_duckrl/assets/microduck/scene.xml）
+  ════════════════════════════════════════════════════════════════════════════
+  - 所属层级：强化学习物理资产层 -> MuJoCo 训练、体检与回放总入口 XML。
+  - 【作用与原理】
+    由 `py_model_blend/src/py_model_blend/microduck/mjcf.py` 中的 `build_scene_mjcf_xml` 生成，
+    通过 `<include file="duck.xml"/>` 将纯机器人本体与外部测试环境解耦，并叠加深青渐变天空盒、
+    带暖橙网格线的棋盘格高摩擦地面平面 `floor`、平行顶光以及侧视跟踪相机 `track_side`。
+  - 【调用链路】
+    * 物理体检：`py_algo_duckrl/src/py_algo_duckrl/sim/model_check.py`（`validate_microduck_mjcf`）；
+    * 并行训练：`py_algo_duckrl/src/py_algo_duckrl/sim/vec_env.py`（`MicroDuckVecEnv`）；
+    * 本地回放：`py_algo_duckrl/src/py_algo_duckrl/sim/play.py`（`run_onnx_rollout`）。
+  - 【更新提醒】
+    执行 `uv run py-model-blend microduck` 会重新生成无注释版 XML 并更新同目录 `manifest.json`。
+=========================================================================== -->
 <mujoco model="microduck_flat_scene">
+  <!-- 引入同目录下的 15-DoF MicroDuck 机器人本体物理定义 -->
   <include file="duck.xml"/>
+  <!-- 3D 交互预览窗口默认头灯、深青雾效与初始观察俯仰/方位角 -->
   <visual>
     <headlight diffuse="0.65 0.65 0.65" ambient="0.35 0.35 0.35"/>
     <rgba haze="0.08 0.14 0.17 1"/>
     <global azimuth="140" elevation="-20"/>
   </visual>
+  <!-- 场景程序化纹理与棋盘格地面材质（呼应全站深墨黑·深海青·日落橙配色） -->
   <asset>
     <texture type="skybox" builtin="gradient" rgb1="0.07 0.22 0.27" rgb2="0.04 0.07 0.09" width="512" height="3072"/>
     <texture type="2d" name="groundplane" builtin="checker" mark="edge" rgb1="0.14 0.20 0.24" rgb2="0.10 0.15 0.18" markrgb="0.85 0.48 0.20" width="300" height="300"/>
     <material name="groundplane" texture="groundplane" texuniform="true" texrepeat="5 5" reflectance="0.15"/>
   </asset>
+  <!-- 场景世界实体：竖直顶光、无限延伸高摩擦地面平面与侧视预览相机 -->
   <worldbody>
     <light pos="0 0 2.2" dir="0 0 -1" directional="true"/>
     <geom name="floor" size="0 0 0.05" type="plane" material="groundplane" friction="1.0 0.005 0.0001"/>

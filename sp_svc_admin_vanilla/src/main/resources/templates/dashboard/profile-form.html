@@ -1,67 +1,86 @@
 <!--/*
   ==============================================================================
-  【文件定位】仪表盘个人档案快捷编辑表单片段（sp_svc_admin_vanilla/src/main/resources/templates/dashboard/profile-form.html）
+  【文件定位】仪表盘个人档案快捷编辑表单片段
+    （sp_svc_admin_vanilla/src/main/resources/templates/dashboard/profile-form.html）
   ------------------------------------------------------------------------------
   - 所属层级：Thymeleaf 服务端渲染视图层 -> 仪表盘业务域片段。
   - 【作用与原理】
-    使用 Thymeleaf 的 th:object="${profileForm}" 与 th:field="*{...}" 语法，把控制器放入 Model 的 ProfileForm 实例
-    双向映射到各个输入框和复选框：页面打开时自动回显下游当前档案，管理员修改后通过 POST /admin/profile 提交更新。
+    定义 th:fragment="form" 表单卡片，使用 Thymeleaf 的 th:object="${profileForm}" 与 th:field="*{...}"，
+    把 controller/AdminDashboardController.java 放入 Model 的 dto/ProfileForm.java 实例双向映射到各输入框与复选框：
+    打开总览页时自动回显同进程简历模块当前档案，修改提交后由后端完成校验、更新入库与缓存刷新。
   - 【调用链路】
-    * 页面组装：被 templates/dashboard/index.html 通过 th:replace="~{dashboard/profile-form :: form}" 引入；
-    * 表单提交：POST /admin/profile（由 th:action 自动补齐隐藏域 _csrf）-> ResumeAdminController#updateProfile 校验并调用下游简历服务 -> PRG 302 跳转回 /admin 展示 Flash 横幅。
+    * 页面组装：被 templates/dashboard/index.html 通过 th:replace="~{dashboard/profile-form :: form}" 嵌入总览页下方；
+    * 表单提交：POST /admin/profile（由 th:action 自动写入隐藏域 _csrf 过 Spring Security 7 校验）->
+      controller/ResumeAdminController.java（updateProfile）校验并通过同进程 ResumeModuleApi#updateProfile
+      直调 sp_svc_resume_jpa/.../ResumeJpaService.java 更新 resume.t_profile 表与托管 Redis 缓存 ->
+      PRG 302 跳转回 /admin 在 common/alerts.html 展示 Flash 横幅。
   ==============================================================================
 */-->
 <!DOCTYPE html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
 <body>
+<!--/* 定义个人档案快捷编辑卡片片段 form，被 dashboard/index.html 替换引入 */-->
 <section th:fragment="form" class="card">
+    <!--/* 卡片头部标题区与右上角「+ 新增项目作品」快捷入口链接（指向 ResumeAdminController#newProjectForm） */-->
     <div class="page-header" style="margin-bottom: 14px;">
         <div>
             <h2 style="margin:0; font-size:18px;">个人档案快捷编辑</h2>
+            <!--/* 注：此处保留界面展示文案，底层由同进程 ResumeModuleApi 写入 sp_svc_resume_jpa 数据库并刷新缓存 */-->
             <p class="page-subtitle">保存后将同步更新 sp_svc_resume 数据库并刷新缓存</p>
         </div>
         <a th:href="@{/admin/projects/new}" class="btn btn-orange btn-sm">+ 新增项目作品</a>
     </div>
 
+    <!--/* th:action 自动生成隐藏域 _csrf；th:object 绑定 Model 中的 ProfileForm 对象供内部 th:field="*{...}" 读取/回填 */-->
     <form th:action="@{/admin/profile}" th:object="${profileForm}" method="post">
+        <!--/* .grid-2（static/css/layout.css）将 6 个短文本字段按双栏网格排布 */-->
         <div class="grid-2">
             <div class="form-group">
                 <label for="fullName">姓名 *</label>
+                <!--/* 绑定 ProfileForm.fullName（后端 @NotBlank + @Size(max = 64)） */-->
                 <input id="fullName" type="text" th:field="*{fullName}" class="form-control" required>
             </div>
             <div class="form-group">
                 <label for="headline">职业定位 *</label>
+                <!--/* 绑定 ProfileForm.headline（后端 @NotBlank + @Size(max = 200)） */-->
                 <input id="headline" type="text" th:field="*{headline}" class="form-control" required>
             </div>
             <div class="form-group">
                 <label for="location">常驻城市</label>
+                <!--/* 绑定 ProfileForm.location（选填，@Size(max = 80)） */-->
                 <input id="location" type="text" th:field="*{location}" class="form-control">
             </div>
             <div class="form-group">
                 <label for="email">联系邮箱</label>
+                <!--/* 绑定 ProfileForm.email（选填，非空时校验 @Email 与 @Size(max = 120)） */-->
                 <input id="email" type="email" th:field="*{email}" class="form-control">
             </div>
             <div class="form-group">
                 <label for="githubUrl">GitHub 链接</label>
+                <!--/* 绑定 ProfileForm.githubUrl（选填，@Size(max = 255)） */-->
                 <input id="githubUrl" type="text" th:field="*{githubUrl}" class="form-control">
             </div>
             <div class="form-group">
                 <label for="avatarModelUrl">3D 模型资源路径</label>
+                <!--/* 绑定 ProfileForm.avatarModelUrl（选填，@Size(max = 255)） */-->
                 <input id="avatarModelUrl" type="text" th:field="*{avatarModelUrl}" class="form-control">
             </div>
         </div>
 
         <div class="form-group">
             <label for="bio">个人简介 *</label>
+            <!--/* 绑定 ProfileForm.bio（必填，@NotBlank） */-->
             <textarea id="bio" th:field="*{bio}" class="form-control" required></textarea>
         </div>
 
         <div class="checkbox-row">
+            <!--/* 绑定布尔字段 ProfileForm.openToWork；Thymeleaf 自动附加隐藏域 _openToWork 确保取消勾选时后端能正确收到 false */-->
             <input id="openToWork" type="checkbox" th:field="*{openToWork}">
             <label for="openToWork">当前开放求职与面试邀约（Open to Work）</label>
         </div>
 
         <div style="margin-top: 18px;">
+            <!--/* 同步提交 POST /admin/profile，完成后按 PRG 302 跳回 /admin */-->
             <button type="submit" class="btn btn-primary">保存个人档案</button>
         </div>
     </form>

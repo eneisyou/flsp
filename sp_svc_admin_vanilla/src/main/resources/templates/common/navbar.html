@@ -1,43 +1,55 @@
 <!--/*
   ==============================================================================
-  【文件定位】顶部吸顶毛玻璃导航栏片段（sp_svc_admin_vanilla/src/main/resources/templates/common/navbar.html）
+  【文件定位】顶部吸顶毛玻璃导航栏片段
+    （sp_svc_admin_vanilla/src/main/resources/templates/common/navbar.html）
   ------------------------------------------------------------------------------
   - 所属层级：Thymeleaf 服务端渲染视图层 -> 公共导航片段。
   - 【作用与原理】
-    展示控制台品牌标志、基于控制器传入的 activeNav 变量高亮当前所在页面的导航链接、
-    通过 Thymeleaf Spring Security 方言（sec:authorize / sec:authentication）读取当前已登录管理员名称，
-    并提供使用 POST 提交的安全退出按钮表单。
+    定义 th:fragment="navbar" 顶部导航栏：左侧展示控制台品牌与 Vanilla SSR 身份徽章；
+    中间依据各控制器写入 Model 的 activeNav 值（dashboard / projects / visitors）为当前页链接追加 .active 高亮类；
+    右侧借助 Thymeleaf Spring Security 方言（xmlns:sec）读取已认证管理员名称并提供 POST 安全退出表单。
   - 【调用链路】
-    * 被 templates/common/layout.html 通过 th:replace="~{common/navbar :: navbar}" 嵌入所有受保护页面顶部；
-    * 点击「退出登录」后发送 POST /admin/logout，由 AdminSecurityConfig 的 logout 过滤器销毁 Session 并跳回 /admin/login?logout。
+    * 引入方：被 templates/common/layout.html 通过 th:replace="~{common/navbar :: navbar}" 嵌入所有受保护管理页面顶部；
+    * activeNav 来源：controller/AdminDashboardController.java（"dashboard"）、controller/ResumeAdminController.java（"projects"）、
+      controller/VisitorAdminController.java（"visitors"）；
+    * 退出提交：点击「退出登录」发起 POST /admin/logout -> 由 config/AdminSecurityConfig.java 登出过滤器销毁 Session 并跳回 /admin/login?logout；
+    * 样式来源：.topbar / .brand / .nav-links / .nav-link.active / .user-bar 定义在 static/css/layout.css。
   - 【避坑提醒】
-    退出登录必须写成 <form th:action="@{/admin/logout}" method="post"> 而不是普通的 <a href="/admin/logout"> 链接：
-    Spring Security 7 在启用 CSRF 防护时默认只允许携带合法 CSRF 令牌的 POST 退出请求，防止恶意第三方页面通过外链图片静默把管理员踢下线。
+    《框架强制》退出登录必须写成 <form th:action="@{/admin/logout}" method="post"> 而非 <a href="/admin/logout">：
+    Spring Security 7 开启 CSRF 保护时默认只允许带合法 _csrf 令牌的 POST 登出请求，防止第三方网页通过外链图片强行踢下线。
   ==============================================================================
 */-->
 <!DOCTYPE html>
+<!--/* 同时引入 Thymeleaf 核心方言（th）与 Spring Security 扩展方言（sec，由 build.gradle.kts 中 thymeleaf-extras-springsecurity 提供） */-->
 <html lang="zh-CN"
       xmlns:th="http://www.thymeleaf.org"
       xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
 <body>
+<!--/* 定义可复用的顶部导航栏片段 navbar，供 common/layout.html 替换引入 */-->
 <header th:fragment="navbar" class="topbar">
+    <!--/* 左侧品牌标识与 Vanilla SSR 徽章（供 AdminVanillaSecurityTest 断言包含 "FLSP CONTROL PLANE"） */-->
     <div class="brand">
         <span class="brand-dot"></span>
         <span>FLSP CONTROL PLANE</span>
         <span class="badge badge-orange">Vanilla SSR</span>
     </div>
 
-    <!--/* 仅已认证管理员可见导航菜单；根据控制器放入 Model 的 activeNav 值动态追加 .active 高亮样式 */-->
+    <!--/* sec:authorize="isAuthenticated()" 确保仅登录态渲染导航菜单；根据 activeNav 匹配结果为当前页追加 ' active' 类 */-->
     <nav class="nav-links" sec:authorize="isAuthenticated()">
+        <!--/* 总览首页链接（命中 AdminDashboardController#dashboard，data-testid 供 Playwright 导航点击） */-->
         <a class="nav-link" th:href="@{/admin}" data-testid="nav-dashboard"
            th:classappend="${activeNav == 'dashboard'} ? ' active'">控制台总览</a>
+        <!--/* 作品集管理链接（命中 ResumeAdminController#listProjects） */-->
         <a class="nav-link" th:href="@{/admin/projects}" data-testid="nav-projects"
            th:classappend="${activeNav == 'projects'} ? ' active'">作品集管理</a>
+        <!--/* 访客留言审核链接（命中 VisitorAdminController#listVisitors） */-->
         <a class="nav-link" th:href="@{/admin/visitors}" data-testid="nav-visitors"
            th:classappend="${activeNav == 'visitors'} ? ' active'">访客留言审核</a>
     </nav>
 
+    <!--/* 右侧管理员信息与 POST 安全退出表单（同样仅在已认证状态渲染） */-->
     <div class="user-bar" sec:authorize="isAuthenticated()">
+        <!--/* sec:authentication="name" 直接从当前 SecurityContext 取出已认证管理员用户名 */-->
         <span>管理员：<strong sec:authentication="name">admin</strong></span>
         <!--/* 使用 POST + th:action 让 Thymeleaf 自动插入隐藏域 _csrf 令牌，防止跨站伪造退出请求 */-->
         <form th:action="@{/admin/logout}" method="post" class="inline-form">

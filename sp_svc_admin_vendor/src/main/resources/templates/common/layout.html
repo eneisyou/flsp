@@ -1,15 +1,21 @@
 <!--/*
   ==============================================================================
-  【文件定位】全站管理后台公共页面母版（templates/common/layout.html）
+  【文件定位】管理后台公共页面母版（sp_svc_admin_vendor/src/main/resources/templates/common/layout.html）
   ------------------------------------------------------------------------------
   - 所属层级：前端 Thymeleaf 公共布局模板层（common/）。
   - 【作用与原理】
-    借助 Thymeleaf Layout Dialect 把 common/head、common/navbar 与 common/alerts 三个公共碎片组装成统一的后台页面框架，
-    并对外暴露 layout:fragment="content" 内容插槽供各个业务页面继承复用。
-  - 【调用链路】
-    dashboard/index.html、projects/list.html、projects/form.html 与 visitors/list.html 均通过
-    layout:decorate="~{common/layout}" 继承本母版，渲染时 Thymeleaf 会把子页面的 <title> 和 content 插槽自动合入此处。
-  - 【规则级别】《工程规范》 模板按业务域划分目录（common / auth / dashboard / projects / visitors），避免把所有局部碎片混在一个杂乱的 fragments/ 目录中。
+    借助 Thymeleaf Layout Dialect（依赖声明见 sp_svc_admin_vendor/build.gradle.kts），
+    把 common/head.html、common/navbar.html 与 common/alerts.html 组装成统一的已登录后台页面外壳，
+    并对外暴露 layout:fragment="content" 内容插槽供所有业务页面继承复用。
+  - 【多对多关联文件】
+    * 继承本母版的全部 4 个子页面（通过 layout:decorate="~{common/layout}"）：
+      - sp_svc_admin_vendor/src/main/resources/templates/dashboard/index.html
+      - sp_svc_admin_vendor/src/main/resources/templates/projects/list.html
+      - sp_svc_admin_vendor/src/main/resources/templates/projects/form.html
+      - sp_svc_admin_vendor/src/main/resources/templates/visitors/list.html
+    * 本母版嵌入的 3 个公共碎片：common/head.html、common/navbar.html、common/alerts.html
+    * 故意不继承本母版的独立页：templates/auth/login.html（未登录态不展示导航栏）
+  - 【规则级别】《工程规范》 模板严格按业务域分目录组织（common / auth / dashboard / projects / visitors），避免把碎片混堆在同一目录。
   ==============================================================================
 */-->
 <!DOCTYPE html>
@@ -20,20 +26,22 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <!--/* 自动把子页面的 <title> 拼到站点后缀前，例如生成「控制台总览 · flsp Admin (Vendor)」 */-->
+    <!--/* Layout Dialect 自动标题拼装规则：把子页面 <title> 替换进 $CONTENT_TITLE，例如生成「控制台总览 · flsp Admin (Vendor)」 */-->
     <title layout:title-pattern="$CONTENT_TITLE · flsp Admin (Vendor)">flsp Admin (Vendor)</title>
-    <!--/* 引入统一维护的 CSRF 元数据、编译版 Tailwind CSS v4 与本地静态化 HTMX / Alpine.js */-->
+    <!--/* 嵌入 common/head.html 碎片，统一加载 CSRF <meta>、编译版 Tailwind CSS v4、补充样式与本地 HTMX / Alpine.js */-->
     <th:block th:replace="~{common/head :: assets}"></th:block>
 </head>
+<!--/* 全站深空双径向渐变背景与默认浅色文字样式 */-->
 <body class="admin-ambient-bg min-h-screen font-sans text-ink antialiased">
-    <!--/* 公共顶部吸顶导航栏碎片 */-->
+    <!--/* 嵌入公共顶部吸顶导航栏（包含导航高亮、当前管理员用户名与带 CSRF 的登出按钮） */-->
     <header th:replace="~{common/navbar :: navbar}"></header>
 
+    <!--/* 居中限宽（max-w-6xl）主内容容器 */-->
     <main class="mx-auto max-w-6xl px-6 py-7 pb-14">
-        <!--/* 公共一次性 Flash 提示横幅碎片（支持 Alpine.js 点击关闭） */-->
+        <!--/* 嵌入公共一次性 Flash 成功/错误提示横幅碎片 */-->
         <div th:replace="~{common/alerts :: alerts}"></div>
 
-        <!--/* 子业务页面主体内容填充插槽 */-->
+        <!--/* 子业务页面主体内容填充插槽：各子页面的 <div layout:fragment="content">...</div> 渲染时将合入此处 */-->
         <div layout:fragment="content"></div>
     </main>
 </body>

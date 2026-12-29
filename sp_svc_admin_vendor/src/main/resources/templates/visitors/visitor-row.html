@@ -1,21 +1,25 @@
 <!--/*
   ==============================================================================
-  【文件定位】单条访客留言表格行碎片（templates/visitors/visitor-row.html）
+  【文件定位】单条访客留言表格行碎片（sp_svc_admin_vendor/src/main/resources/templates/visitors/visitor-row.html）
   ------------------------------------------------------------------------------
   - 所属层级：前端 Thymeleaf 业务组件模板层（visitors/）。
   - 【作用与原理】
-    定义核心行级碎片 th:fragment="row(msg)"，同一份 HTML 模板同时承担两种渲染任务，实现整页与局部共享唯一模板源：
+    封装行级碎片 th:fragment="row(msg)"，作为整页渲染与 HTMX 局部更新共享的唯一模板源：
     1. 整页首次加载：由 templates/visitors/list.html 通过 th:replace="~{visitors/visitor-row :: row(${m})}" 循环渲染；
-    2. HTMX 局部替换：点击「审核通过」后，VisitorAdminController#approveMessageHtmx 把最新 VisitorMessageDto
-       写入 Model("msg") 并直接返回 "visitors/visitor-row :: row"，浏览器只收到更新后的这一行 <tr> 并原地替换旧行。
-  - 【调用链路】
-    1. 审核通过：点击按钮 -> admin-htmx-csrf.js 写入 CSRF 请求头 -> HTMX 带 HX-Request: true 发 POST 到 /admin/visitors/{id}/approve ->
-       后端调用 sp_svc_visitor 的 PATCH 接口 -> 返回单行 <tr> HTML -> HTMX 按 hx-target="closest tr" + hx-swap="outerHTML" 原地替换；
-    2. 删除留言：Alpine.js（x-data="{ confirming: false }"）先在行内展开二次确认按钮，确认后 HTMX 发 POST 到 /admin/visitors/{id}/delete ->
-       收到 200 空体后按 hx-swap="outerHTML swap:200ms" 淡出移除该行。
+    2. HTMX 局部审核：点击「审核通过」-> admin-htmx-csrf.js 写入 CSRF 请求头 -> HTMX 携带 HX-Request: true
+       提交 POST /admin/visitors/{id}/approve -> VisitorAdminController#approveMessageHtmx 调用同进程 VisitorModuleApi#approveMessage
+       （生产由 sp_svc_visitor_mybatis 实现），把最新 VisitorMessageDto 写入 Model("msg") 并返回 "visitors/visitor-row :: row" ->
+       HTMX 按 hx-target="closest tr" + hx-swap="outerHTML" 原地替换整行 <tr>；
+    3. HTMX 局部删除：Alpine.js 原地展开二次确认，点击「确认删除」命中 VisitorAdminController#deleteMessageHtmx 返回 200 空体后淡出移除整行；
+       若浏览器禁用 JS，两个表单按 th:action 自动退化为传统 POST + PRG 重定向。
+  - 【多对多关联文件】
+    * 引入与局部返回方：templates/visitors/list.html、controller/VisitorAdminController.java
+    * 绑定记录类型：ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/dto/ResumeContracts.java#VisitorMessageDto
+    * 配套脚本样式：static/js/admin-htmx-csrf.js、static/css/admin-custom.css
+    * 自动化验收测试：AdminVendorSecurityTest.java、AdminVendorPlaywrightIT.java
   - 【避坑提醒】
-    因为本文件直接被 VisitorAdminController#approveMessageHtmx 作为局部碎片返回，必须使用 Thymeleaf 服务端注释 <!--/* ... */-->
-    （渲染时自动剥离），而不要写会被原样输出给浏览器的普通 HTML 注释 <!-- ... -->。
+    因为本碎片直接作为 HTMX 响应体返回，严禁写入普通 HTML 注释 <!-- ... -->（会原样发往浏览器并干扰 outerHTML 替换或断言），
+    必须统一使用 Thymeleaf 服务端注释 <!--/* ... */-->。
   ==============================================================================
 */-->
 <!DOCTYPE html>
@@ -23,18 +27,21 @@
 <body>
 <table>
     <tbody>
+    <!--/* 定义行级碎片 row(msg)：th:id="visitor-row-{id}" 供安全单测断言，data-testid="visitor-row" 供 Playwright 过滤定位 */-->
     <tr th:fragment="row(msg)"
         th:id="'visitor-row-' + ${msg.id()}"
         data-testid="visitor-row"
         class="align-top transition hover:bg-surface-elevated/40">
+        <!--/* 列 1：访客姓名、公司/职位组合与联系方式（均调用 Java 25 record 带括号访问器方法） */-->
         <td class="px-3 py-3.5">
             <strong class="font-semibold text-ink" th:text="${msg.visitorName()}">Visitor</strong>
-            <!--/* 先做空值判断再拼接公司与职位，防止任一字段为 null 时在页面上印出 "null" 字符串 */-->
+            <!--/* 先对可空字段 company 与 role 做非空判空再拼接，防止页面输出字面量 "null" */-->
             <div class="mt-0.5 text-xs text-muted"
                  th:text="${(msg.company() != null ? msg.company() : '') + (msg.role() != null ? ' · ' + msg.role() : '')}">
             </div>
             <div class="mt-0.5 text-xs text-cyan-brand" th:text="${msg.contact()}"></div>
         </td>
+        <!--/* 列 2：留言类型徽章（面试邀约 INTERVIEW_INVITE 用橙色高亮，普通留言 GUESTBOOK 用青色） */-->
         <td class="px-3 py-3.5">
             <span class="inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold"
                   th:classappend="${msg.messageType() == 'INTERVIEW_INVITE'}
@@ -42,7 +49,9 @@
                       : ' border-cyan-brand/35 bg-cyan-brand/15 text-cyan-brand'"
                   th:text="${msg.messageType()}">GUESTBOOK</span>
         </td>
+        <!--/* 列 3：留言正文（th:text 自动 HTML 转义，防止访客输入的恶意脚本在管理员后台触发存储型 XSS） */-->
         <td class="max-w-md px-3 py-3.5 text-ink" th:text="${msg.content()}">Content</td>
+        <!--/* 列 4：审核状态徽章（绿色=已公开，橙色=待审核）；data-testid="visitor-status" 供 Playwright 核验审核前后变化 */-->
         <td class="px-3 py-3.5" data-testid="visitor-status">
             <span th:if="${msg.approved()}"
                   class="inline-flex items-center rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">
@@ -53,9 +62,10 @@
                 待审核
             </span>
         </td>
+        <!--/* 列 5：操作按钮区（未审核时展示「审核通过」，常驻展示 Alpine + HTMX「删除」） */-->
         <td class="px-3 py-3.5">
             <div class="flex flex-wrap items-center gap-2">
-                <!--/* HTMX 无刷新审核表单：携带 HX-Request: true 与 CSRF 请求头提交，后端直接返回本碎片替换当前 <tr> */-->
+                <!--/* 仅当 !msg.approved() 时输出「审核通过」表单；审核成功后后端返回的新 <tr> 中该按钮自然消失 */-->
                 <form th:if="${!msg.approved()}"
                       th:action="@{/admin/visitors/{id}/approve(id=${msg.id()})}"
                       th:attr="hx-post=@{/admin/visitors/{id}/approve(id=${msg.id()})}"
@@ -70,7 +80,7 @@
                     </button>
                 </form>
 
-                <!--/* Alpine.js 行内二次确认 + HTMX 无刷新删除 */-->
+                <!--/* Alpine.js 行内二次确认 + HTMX 局部无刷新删除（禁 JS 自动退化为 th:action 传统 POST + PRG） */-->
                 <div x-data="{ confirming: false }" class="flex items-center gap-1.5">
                     <button type="button"
                             data-testid="visitor-delete-trigger"
@@ -79,6 +89,7 @@
                             class="cursor-pointer rounded-lg border border-red-500/40 bg-red-500/15 px-3 py-1 text-xs font-semibold text-red-300 transition hover:bg-red-500/25">
                         删除
                     </button>
+                    <!--/* x-cloak 防止首帧闪烁展开确认区 */-->
                     <div x-show="confirming" x-cloak class="flex items-center gap-1.5">
                         <form th:action="@{/admin/visitors/{id}/delete(id=${msg.id()})}"
                               th:attr="hx-post=@{/admin/visitors/{id}/delete(id=${msg.id()})}"

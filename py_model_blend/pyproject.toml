@@ -1,55 +1,82 @@
 # ==============================================================================
 # 【文件定位】Blender 3D 资产工厂子项目配置（py_model_blend/pyproject.toml）
 # ------------------------------------------------------------------------------
-# - 所属层级：Python Workspace 3D 建模与资产处理应用（依赖 `py_lib_common`）。
+# - 所属层级：Python `uv` Workspace 3D 建模与资产处理应用配置（位于仓库根目录扁平子项目层）。
 # - 【包内二级子包划分（彻底解耦两条 3D 业务闭环）】
-#   * `py_model_blend.core`      ：公共 Blender 运行时底座（bpy 延迟导入、Cycles Metal GPU 初始化、通用相机/清场工具）；
-#   * `py_model_blend.avatar`    ：闭环 1 —— 个人 3D 肖像精修、黑·青·橙电影光棚与 Flutter `.webp` 序列帧渲染；
-#   * `py_model_blend.microduck` ：闭环 2 —— MicroDuck 15-DoF 外部网格二次加工、凸包碰撞体与原生 MuJoCo MJCF 生成。
+#   * `py_model_blend.core`      ：公共 Blender 运行时底座（`bpy` 延迟导入、Cycles Metal GPU 配置、通用相机与面光源工具）；
+#   * `py_model_blend.avatar`    ：闭环 1 —— 个人 3D 肖像精修、黑·青·橙三点光棚与 Flutter `.webp` 序列帧渲染；
+#   * `py_model_blend.microduck` ：闭环 2 —— MicroDuck 15-DoF 外部网格二次加工、凸包碰撞体与原生 MuJoCo MJCF 导出。
 # - 【作用与原理】
-#   将依赖拆成两档，兼顾本机渲染与轻量 CI：
-#   1. 默认核心依赖：纯 Python MJCF 生成器、Pillow WebP 压缩与 Typer CLI（体积小，CI 秒装）；
-#   2. 可选依赖 `[blender]`：PyPI 官方 `bpy>=5.0`（强制 Python 3.13，本机直接 `import bpy` 驱动 Metal GPU Cycles）。
+#   将依赖分为默认核心组与 `[blender]` 可选组，兼顾本机 Apple Silicon 渲染与轻量 CI 测试：
+#   1. 默认核心依赖仅含 `py-lib-common`、`pillow`（PNG 转 WebP）与 `typer`（CLI 解析），
+#      不安装体积庞大的 `bpy`，使 `.github/workflows/put.yaml` 可在数秒内完成依赖安装并跑通纯 Python 单测；
+#   2. 可选依赖 `[blender]` 声明 PyPI 官方 `bpy>=5.0.0`（绑定 Python 3.13），供本机 macOS 通过
+#      `uv sync --all-packages --extra blender` 启用无头 Blender + Metal GPU Cycles 光追。
+# - 【多对多关联与调用链路】
+#   * 上游总配置：根目录 `pyproject.toml`（通过 `[tool.uv.workspace].members` 与 `[tool.uv.sources]` 接入）；
+#   * 依赖公共底座：`py_lib_common/pyproject.toml`（工作区源码直连）；
+#   * CLI 入口映射：`py-model-blend` 命令指向 `py_model_blend/src/py_model_blend/cli.py` 中的 `app`；
+#   * 下游消费方：`py_algo_duckrl/assets/microduck/`（接收 `duck.xml`、`scene.xml` 与 `manifest.json`）及
+#     Flutter `fl_pkg_widget/lib/src/stage/avatar_stage.dart`（接收 `.webp` 序列帧）。
 # - 【高频命令速查（在仓库根目录执行）】
-#   # 1. 检查本机 bpy 与版本号是否就绪
+#   # 1. 检查本机 PyPI bpy 与版本号是否就绪
 #   uv run py-model-blend check-env
 #
-#   # 2. 个人 3D 肖像：当前占位胸像快速预览渲染（低采样验证链路）
+#   # 2. 个人 3D 肖像：用内置占位胸像低采样快速预览渲染全链路
 #   uv run py-model-blend avatar --frames 8 --size 360 --samples 8
 #
-#   # 3. 个人 3D 肖像：放入图生 3D 网站导出的真实 .glb 后一键精修并渲染 96 张 Flutter WebP 序列帧
+#   # 3. 个人 3D 肖像：放入图生 3D 粗糙模型后自动减面、布光并渲染 96 张 Flutter WebP 序列帧
 #   uv run py-model-blend avatar --input-glb py_model_blend/assets/raw/avatar/self.glb --frames 96 --samples 32
 #
 #   # 4. MicroDuck 15-DoF：占位模式生成标准 MuJoCo duck.xml + scene.xml（直写 py_algo_duckrl/assets/microduck）
 #   uv run py-model-blend microduck
 #
-#   # 5. MicroDuck 15-DoF：放入开源部件 STL 后二次加工（毫米转米传 0.001）并保存可视化 .blend 快照
+#   # 5. MicroDuck 15-DoF：放入开源部件 STL 后转米制二次加工（毫米转米传 0.001）并导出 .blend 快照
 #   uv run py-model-blend microduck --unit-scale 0.001 --save-blend
 # ==============================================================================
 
+# 【分区】PEP 517 / PEP 518 构建系统声明
 [build-system]
+# 使用轻量纯 Python 打包后端 `hatchling`，与另外两个 Python 子项目保持一致。
 requires = ["hatchling>=1.26.0"]
+# 指定 PEP 517 构建入口供 `uv sync` 可编辑安装本包。
 build-backend = "hatchling.build"
 
+# 【分区】项目元数据与默认轻量运行依赖（PEP 621 `[project]` 表）
 [project]
+# 分发包名（对应导入包目录 `src/py_model_blend`）。
 name = "py-model-blend"
+# 内部工作区版本号。
 version = "0.1.0"
+# 简明功能说明，概括个人肖像渲染与 MicroDuck MJCF 导出两条资产流水线。
 description = "Blender bpy 自动化 3D 资产工厂：个人 3D 肖像精修渲染 + MicroDuck 15-DoF 加工与 MuJoCo MJCF 导出"
+# 锁定 Python 3.13（与根目录 `.python-version` 及 PyPI `bpy 5.x` 轮子要求一致）。
 requires-python = ">=3.13,<3.14"
+# 默认核心依赖（零 Blender 体积负担，支持在无 GPU 的 CI 环境中直接跑 MJCF、相机轨迹与 WebP 单测）。
 dependencies = [
+    # 本地工作区共享底座（由根目录 `pyproject.toml` `[tool.uv.sources]` 直连 `py_lib_common/`）。
     "py-lib-common",
+    # 图像处理库，供 `py_model_blend/src/py_model_blend/avatar/pipeline.py` 将 Blender 渲染 PNG 压缩为透明 WebP。
     "pillow>=11.0.0",
+    # 现代类型注解命令行框架，供 `py_model_blend/src/py_model_blend/cli.py` 定义 `check-env`/`avatar`/`microduck` 子命令。
     "typer>=0.15.0",
 ]
 
+# 【分区】可选重型依赖组（按环境显式开启，避免拖慢 CI 或污染 Colab 环境）
 [project.optional-dependencies]
-# 【规则级别】《框架强制》 PyPI bpy 5.x 强绑定 Python 3.13；Google Colab 与 CI 无需安装此分组。
+# 【规则级别】《框架强制》PyPI 官方 `bpy` 5.x 强绑定 Python 3.13；仅本机渲染与网格二次加工时安装，
+# Google Colab 远端训练与 GitHub Actions 轻量 CI 均不安装本分组。
 blender = [
+    # Blender 官方 Python 模块，提供无头 3D 建模、STL/GLB 读写与 Cycles Metal GPU 光追渲染。
     "bpy>=5.0.0",
 ]
 
+# 【分区】命令行可执行入口注册（安装后可直接通过 `uv run py-model-blend ...` 调用）
 [project.scripts]
+# 将 `py-model-blend` 命令映射到 `py_model_blend/src/py_model_blend/cli.py` 中的 Typer `app` 实例。
 py-model-blend = "py_model_blend.cli:app"
 
+# 【分区】Hatchling Wheel 打包源码布局
 [tool.hatch.build.targets.wheel]
+# 指定 `src/py_model_blend` 作为顶层可导入包目录安装进虚拟环境。
 packages = ["src/py_model_blend"]

@@ -1,78 +1,98 @@
 // ==============================================================================
-// 【文件定位】纯 Spring Data JPA 版简历微服务构建脚本（sp_svc_resume_jpa/build.gradle.kts）
+// 【文件定位】纯 Spring Data JPA 版简历业务域模块构建脚本（sp_svc_resume_jpa/build.gradle.kts）
 // ------------------------------------------------------------------------------
-// - 所属层级：业务微服务层（默认监听端口 8081）。
+// - 所属层级：后端简历业务域实现库（纯 `java-library` JAR，静态装入
+//   `sp_app_flsp_jpa/build.gradle.kts`，本模块绝不单独产出可执行 Boot JAR 或 Docker 镜像）。
 // - 【作用与原理】
-//   本模块是全站个人简历与作品集内容服务的「纯 Spring Data JPA 版本」，与同级的
-//   `sp_svc_resume_mybatis`（纯 MyBatis 版本）组成严格控制变量的对照实验：
-//   1. 本模块完全不引入 `mybatis-spring-boot-starter`，4 张业务表（`t_profile`、`t_experience`、
-//      `t_project`、`t_skill`）全部交给 Spring Data JPA 实体与 Repository 读写；
-//   2. 在 `ProjectEntity` 上通过 `@Version` 实现 Hibernate 自动乐观锁，与 MyBatis 版本手写 CAS
-//      条件更新 SQL 形成直接对比；
-//   3. 在 `SkillRepository` 上通过 JPQL `@Query` 完成可选多条件筛选与 `GROUP BY` 分类统计报表；
-//   4. 保留独立的 `ResumeCacheManager` 声明式缓存、`ResumeEventPublisher` 事件发布器与经典平台线程池；
-//   5. 配套四层自动化测试：Service 业务集成测试 + MockMvc 接口测试 + `@DataJpaTest` 持久层切片测试
-//      + Testcontainers 真实 PostgreSQL 17 容器端到端测试。
-// - 【调用链路】
-//   * 依赖上游：根目录 `build.gradle.kts` 已按 `sp_svc_` 前缀自动为本模块加入 `ja_lib_common`、
-//     `sp_lib_config`、Actuator 健康检查、Spring Boot 打包插件和 GraalVM 原生构建插件；
-//   * 下游调用方：对外暴露的 `/api/v1/resume/*` 接口由 Flutter 客户端 `fl_app_client`、
-//     AI 数字分身服务 `sp_svc_twin` 和管理后台 `sp_svc_admin` 通过标准 REST 接口调用。
+//   声明本模块编译、离线单元测试（`src/test`，含 `@DataJpaTest` 切片）与真实 PostgreSQL 17 容器集成测试
+//   （`src/integrationTest`）所需的精简依赖：
+//   1. 刻意不引入任何 MyBatis 依赖，4 张简历表（`resume.t_profile`、`resume.t_experience`、
+//      `resume.t_skill`、`resume.t_project`）全部由 JPA `@Entity` 实体和 4 个 `JpaRepository` 接口操作；
+//   2. 使用 Hibernate `@Version` 自动乐观锁、JPQL `@Query` 可选多条件筛选以及闭式接口投影 `GROUP BY` 聚合统计；
+//   3. 业务核心类 `sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/service/ResumeJpaService.java`
+//      实现 `ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/ResumeModuleApi.java` 契约，
+//      供同进程 `sp_svc_admin_vanilla` 和 `sp_svc_twin_r4j` 通过 Java 接口直接调用；
+//   4. 仅依赖 Spring Cache 抽象与轻量 OpenAPI 注解包，具体 Redis 客户端、PostgreSQL 生产驱动和 Swagger UI
+//      均由总装入口 `sp_app_flsp_jpa` 统一提供。
+// - 【依赖来源】
+//   - 约定插件定义在 `gradle/build-logic/src/main/kotlin/`；
+//   - 所有 `libs.*` 依赖坐标与版本号统一定义在 `gradle/libs.versions.toml`；
+//   - `ja_lib_common` 和 `sp_lib_config` 已由 `me.eneisyou.sit-test` 插件自动注入，本文件无需重复声明。
+// - 【对比学习】
+//   与 `sp_svc_resume_mybatis/build.gradle.kts` 对外暴露完全一致的 `ResumeModuleApi` 与 `/api/v1/resume/**` 契约；
+//   本模块额外多引入 `spring-boot-starter-data-jpa-test` 支撑轻量 `@DataJpaTest` 持久层切片测试。
+// - 【规则级别】《工程规范》 本模块严禁引入 `mybatis-spring-boot-starter` 等 MyBatis 依赖，保持纯 JPA 对照线纯净。
 // ==============================================================================
 
+// 声明本模块应用的 3 张 Gradle 约定插件卡（定义于 gradle/build-logic/src/main/kotlin/）
+plugins {
+    // 领取 Java 25 工具链、`java-library` 插件、Spring Boot 4 BOM、Lombok、`-parameters` 编译参数与 JUnit 5 基础配置
+    // 来源：gradle/build-logic/src/main/kotlin/me.eneisyou.put-tool.gradle.kts
+    id("me.eneisyou.put-tool")
+    // 领取 Spotless 代码格式检查、SpotBugs 静态缺陷扫描与 JaCoCo 行覆盖率门禁（最低 50%）
+    // 来源：gradle/build-logic/src/main/kotlin/me.eneisyou.put-lint.gradle.kts
+    id("me.eneisyou.put-lint")
+    // 领取公共底座依赖（ja_lib_common + sp_lib_config）以及独立的 `src/integrationTest` 测试套件配置
+    // 来源：gradle/build-logic/src/main/kotlin/me.eneisyou.sit-test.gradle.kts
+    id("me.eneisyou.sit-test")
+}
+
+// 声明本模块编译期、测试期和集成测试期各自需要的依赖项
 dependencies {
-    // --------------------------------------------------------------------------
-    // 【分区】Web 接口、入参校验与切面审计依赖
-    // --------------------------------------------------------------------------
-    // 【作用与原理】引入 Spring Boot 4 模块化 WebMVC 起步依赖，提供内嵌 Tomcat 服务器和 REST 路由分发能力。
+    // ==========================================================================
+    // 【分区】一、Web 接口、入参校验与切面审计依赖（编译与运行期均生效）
+    // ==========================================================================
+
+    // Spring Boot 4 WebMVC 启动器：提供 @RestController、@GetMapping/@PostMapping/@PutMapping/@DeleteMapping 与 Jackson JSON 序列化
+    // 坐标定义见 gradle/libs.versions.toml 的 spring-boot-starter-webmvc；主要供 ResumeController.java 使用
     implementation(libs.spring.boot.starter.webmvc)
-    // 【作用与原理】引入参数校验起步依赖，让 Controller 入参上的 `@Valid` 触发 Hibernate Validator 拦截非法字段。
+    // Jakarta Bean Validation 参数校验启动器：使 @Valid、@NotBlank、@Size、@Email、@Pattern、@Min、@Max 在进入 Controller 前自动生效
+    // 坐标定义见 gradle/libs.versions.toml 的 spring-boot-starter-validation；供 dto/ 下 3 个请求 record 与 ResumeController.java 使用
     implementation(libs.spring.boot.starter.validation)
-    // 【作用与原理】引入 AspectJ 切面起步依赖，让 `sp_lib_config` 自动注册的 `AuditAspect` 生效，拦截 `@AuditLog` 并打印方法耗时。
+    // AspectJ AOP 切面支持启动器：保证 sp_lib_config 中 AuditAspect 能拦截 ResumeJpaService 上的 @AuditLog 注解
+    // 坐标定义见 gradle/libs.versions.toml 的 spring-boot-starter-aspectj
     implementation(libs.spring.boot.starter.aspectj)
 
-    // --------------------------------------------------------------------------
-    // 【分区】纯 Spring Data JPA 持久层引擎
-    // --------------------------------------------------------------------------
-    // 【作用与原理】引入 Spring Data JPA 与 Hibernate 起步依赖，负责全部 4 张简历表的实体映射、
-    //   脏检查自动生成 UPDATE、JPQL 面向对象查询以及 `@Version` 自动乐观锁。
-    // 【对比学习】本模块严禁引入 MyBatis 依赖，确保与 `sp_svc_resume_mybatis` 的对照实验没有任何混用干扰。
-    implementation(libs.spring.boot.starter.data.jpa)
+    // ==========================================================================
+    // 【分区】二、纯 Spring Data JPA 持久层与 Liquibase 数据库版本迁移依赖
+    // ==========================================================================
 
-    // --------------------------------------------------------------------------
-    // 【分区】数据库版本迁移、声明式缓存与在线接口文档
-    // --------------------------------------------------------------------------
-    // 【作用与原理】引入 Liquibase 数据库迁移起步依赖，应用启动时按 YAML 变更集自动建表、加列并校验脚本指纹。
-    // 【规则级别】《工程规范》 生产库表结构变更一律交给 Liquibase 管理，不允许 Hibernate 自动改表。
+    // Spring Data JPA + Hibernate 启动器：提供 @Entity/@Table/@Id/@Version 映射、JpaRepository 动态代理与 JPQL 解析引擎
+    // 坐标定义见 gradle/libs.versions.toml 的 spring-boot-starter-data-jpa；供 entity/ 与 repository/ 使用
+    implementation(libs.spring.boot.starter.data.jpa)
+    // Liquibase 数据库版本迁移启动器：启动时按顺序执行 src/main/resources/db/changelog/resume/ 下的建表、种子数据与加列脚本
+    // 坐标定义见 gradle/libs.versions.toml 的 spring-boot-starter-liquibase
     implementation(libs.spring.boot.starter.liquibase)
 
-    // 【作用与原理】引入声明式缓存与 Redis 起步依赖，供 `ResumeCacheManager` 的 `@Cacheable`/`@CacheEvict`
-    //   通过配置在本地内存缓存（`simple`）与分布式 Redis 缓存之间直接切换。
+    // ==========================================================================
+    // 【分区】三、声明式缓存抽象与轻量 OpenAPI 注解依赖
+    // ==========================================================================
+
+    // 仅引入 Spring Cache 抽象（@EnableCaching / @Cacheable / @CacheEvict），不直接耦合 Redis 客户端
+    // 生产底层 Redis 连接由总装应用 sp_app_flsp_jpa/build.gradle.kts 提供；供 ResumeCacheConfig.java 与 ResumeCacheManager.java 使用
     implementation(libs.spring.boot.starter.cache)
-    implementation(libs.spring.boot.starter.data.redis)
+    // 仅引入 Swagger OpenAPI 3 纯注解包（@Tag / @Operation），完整 Swagger UI 由总装应用（me.eneisyou.sit-build）统一挂载
+    implementation(libs.swagger.annotations.jakarta)
 
-    // 【作用与原理】引入 OpenAPI 3 与 Swagger UI，服务启动后可直接打开 `http://localhost:8081/swagger-ui.html` 在线调试接口。
-    implementation(libs.springdoc.openapi.webmvc)
+    // ==========================================================================
+    // 【分区】四、分层测试数据库驱动、切片测试与真容器集成测试依赖
+    // ==========================================================================
 
-    // --------------------------------------------------------------------------
-    // 【分区】数据库 JDBC 驱动（使用 runtimeOnly 隔离编译期依赖）
-    // --------------------------------------------------------------------------
-    // 【作用与原理】业务代码只面向 JDBC 和 JPA 标准接口编程，不直接导入具体数据库驱动类，
-    //   因此生产驱动 PostgreSQL 17 声明为 `runtimeOnly`，测试内存库驱动 H2 声明为 `testRuntimeOnly`。
-    runtimeOnly(libs.postgresql)
+    // `src/test` 零容器离线测试运行期数据库驱动：H2 内存库（PostgreSQL 语法兼容模式），配合 application-test.yaml 使用
     testRuntimeOnly(libs.h2)
-
-    // --------------------------------------------------------------------------
-    // 【分区】分层自动化测试依赖（src/test 零容器单测 ↔ src/integrationTest 真库容器测试）
-    // --------------------------------------------------------------------------
-    // 【作用与原理】引入 Spring Boot 4 独立拆分的 WebMVC 测试起步依赖，提供 `@AutoConfigureMockMvc`（供 src/test 使用）。
+    // Spring Boot 4 WebMVC 测试启动器：提供 @AutoConfigureMockMvc 与 MockMvc，供 ResumeJpaControllerTest.java 模拟 HTTP 请求
     testImplementation(libs.spring.boot.starter.webmvc.test)
-    // 【作用与原理】引入 Spring Boot 4 独立拆分的 JPA 持久层切片测试起步依赖，提供 `@DataJpaTest`（供 src/test 使用）。
+    // Spring Boot 4 Data JPA 切片测试启动器：提供 @DataJpaTest 注解，供 ResumeJpaRepositorySliceTest.java 独立验证 Repository 与 @Version
     testImplementation(libs.spring.boot.starter.data.jpa.test)
 
-    // 【作用与原理】以下三项容器测试依赖严格限定在 `integrationTestImplementation`（即 `src/integrationTest/java`），
-    //   避免污染轻量的 `src/test/java` 单测编译类路径，同时确保 `./gradlew integrationTest` 在真实 PostgreSQL 17 容器中执行。
+    // 以下 4 项仅绑定到 `integrationTest` 独立配置（由 me.eneisyou.sit-test 创建），只在运行 `./gradlew integrationTest` 时加载
+    // PostgreSQL 17 JDBC 驱动（运行期）：供 ResumeJpaSystemIntegrationTest.java 连接 Testcontainers 拉起的真实 PostgreSQL 17 容器
+    // 生产运行期的 PostgreSQL 驱动由 sp_app_flsp_jpa/build.gradle.kts 统一声明
+    "integrationTestRuntimeOnly"(libs.postgresql)
+    // Spring Boot Testcontainers 集成包：提供 @ServiceConnection，自动将动态分配的容器 JDBC 连接注入数据源
     "integrationTestImplementation"(libs.spring.boot.testcontainers)
+    // Testcontainers JUnit 5 扩展包：提供 @Testcontainers 与 @Container 管理测试容器启停生命周期
     "integrationTestImplementation"(libs.testcontainers.junit.jupiter)
+    // Testcontainers PostgreSQL 模块：提供 PostgreSQLContainer 类以启动 postgres:17-alpine 真实数据库容器
     "integrationTestImplementation"(libs.testcontainers.postgresql)
 }

@@ -1,62 +1,75 @@
 <!--/*
   ==============================================================================
-  【文件定位】仪表盘个人档案快捷编辑表单碎片（templates/dashboard/profile-form.html）
+  【文件定位】仪表盘个人档案快捷编辑表单碎片（sp_svc_admin_vendor/src/main/resources/templates/dashboard/profile-form.html）
   ------------------------------------------------------------------------------
   - 所属层级：前端 Thymeleaf 业务组件模板层（dashboard/）。
   - 【作用与原理】
-    封装个人名片档案的展示与修改表单，既把后端查到的档案内容回显到各个输入框，
-    又在保存时将修改后的字段连同自动生成的 CSRF 隐藏令牌一起提交给后端。
-  - 【调用链路】
-    1. 被 templates/dashboard/index.html 通过 th:replace="~{dashboard/profile-form :: form}" 嵌入；
-    2. 初始表单对象 profileForm 由 AdminDashboardController#dashboard 放入 Model；
-    3. 点击「保存个人档案」发送 POST /admin/profile -> ResumeAdminController#updateProfile 校验并转发至 sp_svc_resume -> PRG 302 跳回 /admin 并显示 Flash 提示。
+    渲染仪表盘下方的个人名片档案表单，将后端查回的 ProfileForm 双向绑定到各输入控件，
+    提交时自动附带 Spring Security CSRF 隐藏令牌，经同进程 ResumeModuleApi#updateProfile 写库并触发缓存与数字分身快照刷新。
+  - 【多对多关联文件】
+    * 嵌入位置：sp_svc_admin_vendor/src/main/resources/templates/dashboard/index.html（th:replace="~{dashboard/profile-form :: form}"）
+    * 初始模型注入方：sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/controller/AdminDashboardController.java#dashboard
+    * 表单提交处理方：sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/controller/ResumeAdminController.java#updateProfile
+    * 表单绑定与校验模型：sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/dto/ProfileForm.java
+    * 下游生产落库实现：sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/service/ResumeMybatisService.java#updateProfile
   ==============================================================================
 */-->
 <!DOCTYPE html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
 <body>
+<!--/* 定义个人档案编辑表单碎片 form */-->
 <section th:fragment="form" class="rounded-2xl border border-line bg-surface p-6 shadow-xl">
+    <!--/* 卡片顶栏：左侧展示表单标题（AdminVendorSecurityTest 断言此文字），右侧提供快捷跳转至新建作品表单页的入口 */-->
     <div class="mb-5 flex flex-wrap items-center justify-between gap-4">
         <div>
             <h2 class="text-lg font-bold text-ink">个人档案快捷编辑</h2>
             <p class="mt-1 text-sm text-muted">保存后将同步更新 sp_svc_resume 数据库并触发 Redis 缓存刷新</p>
         </div>
+        <!--/* 快捷跳转到 ResumeAdminController#newProjectForm 渲染新建项目页 */-->
         <a th:href="@{/admin/projects/new}"
            class="inline-flex items-center rounded-lg bg-gradient-to-br from-orange-brand to-orange-600 px-3.5 py-2 text-xs font-semibold text-slate-950 transition hover:brightness-110">
             + 新增项目作品
         </a>
     </div>
 
-    <!--/* th:action 自动生成隐藏的 _csrf 令牌；th:object 指定本表单对应后端 ProfileForm，th:field 自动生成 id/name/value 并为复选框补隐藏域确保取消勾选也能传 false */-->
+    <!--/* th:action="@{/admin/profile}" 自动注入隐藏 _csrf 令牌（AdminVendorSecurityTest 断言 name="_csrf"）；
+           th:object="${profileForm}" 将 ProfileForm 设为下方 *{...} 表达式作用域，th:field 自动输出 id/name/value */-->
     <form th:action="@{/admin/profile}" th:object="${profileForm}" method="post" class="space-y-4">
+        <!--/* 移动端单列、桌面端双列网格排布 6 个单行文本字段 */-->
         <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div>
                 <label for="fullName" class="mb-1.5 block text-xs font-medium text-muted">姓名 *</label>
+                <!--/* 绑定 ProfileForm.fullName（后端 @NotBlank + @Size(max = 64)） */-->
                 <input id="fullName" type="text" th:field="*{fullName}" required
                        class="w-full rounded-lg border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-cyan-brand focus:ring-2 focus:ring-cyan-brand/25 focus:outline-none">
             </div>
             <div>
                 <label for="headline" class="mb-1.5 block text-xs font-medium text-muted">职业定位 *</label>
+                <!--/* 绑定 ProfileForm.headline（后端 @NotBlank + @Size(max = 200)） */-->
                 <input id="headline" type="text" th:field="*{headline}" required
                        class="w-full rounded-lg border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-cyan-brand focus:ring-2 focus:ring-cyan-brand/25 focus:outline-none">
             </div>
             <div>
                 <label for="location" class="mb-1.5 block text-xs font-medium text-muted">常驻城市</label>
+                <!--/* 绑定 ProfileForm.location（选填，@Size(max = 80)） */-->
                 <input id="location" type="text" th:field="*{location}"
                        class="w-full rounded-lg border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-cyan-brand focus:ring-2 focus:ring-cyan-brand/25 focus:outline-none">
             </div>
             <div>
                 <label for="email" class="mb-1.5 block text-xs font-medium text-muted">联系邮箱</label>
+                <!--/* 绑定 ProfileForm.email（选填，浏览器 type="email" 初验 + 后端 @Email + @Size(max = 120) 严格校验） */-->
                 <input id="email" type="email" th:field="*{email}"
                        class="w-full rounded-lg border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-cyan-brand focus:ring-2 focus:ring-cyan-brand/25 focus:outline-none">
             </div>
             <div>
                 <label for="githubUrl" class="mb-1.5 block text-xs font-medium text-muted">GitHub 链接</label>
+                <!--/* 绑定 ProfileForm.githubUrl（选填，@Size(max = 255)） */-->
                 <input id="githubUrl" type="text" th:field="*{githubUrl}"
                        class="w-full rounded-lg border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-cyan-brand focus:ring-2 focus:ring-cyan-brand/25 focus:outline-none">
             </div>
             <div>
                 <label for="avatarModelUrl" class="mb-1.5 block text-xs font-medium text-muted">3D 模型资源路径</label>
+                <!--/* 绑定 ProfileForm.avatarModelUrl（选填，@Size(max = 255)） */-->
                 <input id="avatarModelUrl" type="text" th:field="*{avatarModelUrl}"
                        class="w-full rounded-lg border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-cyan-brand focus:ring-2 focus:ring-cyan-brand/25 focus:outline-none">
             </div>
@@ -64,10 +77,12 @@
 
         <div>
             <label for="bio" class="mb-1.5 block text-xs font-medium text-muted">个人简介 *</label>
+            <!--/* 绑定 ProfileForm.bio（后端 @NotBlank） */-->
             <textarea id="bio" th:field="*{bio}" required rows="4"
                       class="w-full rounded-lg border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink focus:border-cyan-brand focus:ring-2 focus:ring-cyan-brand/25 focus:outline-none"></textarea>
         </div>
 
+        <!--/* 复选框绑定 ProfileForm.openToWork：th:field 会自动追加隐藏标记字段 _openToWork，保证管理员取消勾选后后端收到 false */-->
         <label for="openToWork" class="flex cursor-pointer items-center gap-2.5 text-sm text-ink">
             <input id="openToWork" type="checkbox" th:field="*{openToWork}"
                    class="h-4 w-4 rounded border-line bg-canvas accent-cyan-brand">
@@ -75,6 +90,7 @@
         </label>
 
         <div class="pt-2">
+            <!--/* 提交后由 ResumeAdminController#updateProfile 处理并 PRG 302 重定向回 /admin */-->
             <button type="submit"
                     class="cursor-pointer rounded-lg bg-gradient-to-br from-cyan-brand to-cyan-600 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:brightness-110">
                 保存个人档案

@@ -1,26 +1,28 @@
 # ==============================================================================
 # 【文件定位】da_pkg_common 静态代码检查配置（da_pkg_common/analysis_options.yaml）
 # ------------------------------------------------------------------------------
-# - 所属层级：包级代码质量与风格检查配置，供 `dart analyze` 命令与 IDE 编辑器实时读取。
+# - 所属层级：纯 Dart 包级静态分析配置，供 dart analyze 与 IDE 实时语法/风格检查读取。
 # - 【调用链路】
-#   * 本地开发时，VS Code / Android Studio 会按这里的规则实时给代码标黄提示；
-#   * 提交代码到 GitHub 后，.github/workflows/ci.yaml 会运行 `dart analyze`，若有任何告警都会拦截合入。
+#   * 本地开发：VS Code Dart 插件依据本文件检查 da_pkg_common/lib/ 与 test/ 全部源码；
+#   * CI 门禁：.github/workflows/put.yaml 在每次提交到 dev 时运行 dart analyze，存在任何告警即拦截。
 # - 【对比学习】
-#   因为 da_pkg_common 不含任何 Flutter 界面代码，这里引入的是纯 Dart 官方规则集
-#   `package:lints/recommended.yaml`；而包含界面组件的 fl_pkg_widget 与 3 个前端应用引入的是
-#   `package:flutter_lints/flutter.yaml`（后者在纯 Dart 规则之上额外增加了 Flutter 组件专项检查）。
+#   由于 da_pkg_common/pubspec.yaml 不依赖 Flutter SDK，本文件引入纯 Dart 官方规则集
+#   package:lints/recommended.yaml；而包含界面组件的 fl_pkg_widget 与 3 套客户端应用则引入
+#   package:flutter_lints/flutter.yaml（在纯 Dart 规则之上叠加 Widget 构造器与 Key 等检查）。
 # ==============================================================================
 
-# 【作用与原理】直接继承 Dart 官方推荐的代码规范，自动帮我们检查未使用的 import、可加 const 的构造器、
-# 冗余参数、空安全隐患以及注释语法错误，既严谨又不会制造过多无意义的告警噪音。
+# 【作用与原理】继承 Dart 官方推荐规则集（来源 da_pkg_common/pubspec.yaml 的 dev_dependencies.lints），
+# 自动检查未使用的导入、可声明为 const 的对象、空安全问题与注释引用语法错误。
 # 【规则级别】《工程规范》
 include: package:lints/recommended.yaml
 
+# 配置 Dart Analyzer 的扫描范围与排除项
 analyzer:
-  # 【作用与原理】告诉静态分析器跳过编译期自动生成的 *.g.dart 和 *.freezed.dart 文件。
-  # 因为这些文件是由 json_serializable 和 freezed 机器生成的，内部可能包含较长的类型转换或特殊排版，
-  # 排除它们既可以避免误报干扰开发，也能明显加快 `dart analyze` 的扫描速度。
-  # 【规则级别】《工程规范》 使用 build_runner 生成代码的 Dart 包都应该加上这两行排除规则。
+  # 【作用与原理】跳过 build_runner 机器生成的 *.g.dart（json_serializable）与 *.freezed.dart（freezed），
+  # 避免生成代码里的超长行或内部类型强转制造误报，同时加快 dart analyze 执行速度。
+  # 【规则级别】《工程规范》凡使用 build_runner 的包均应排除生成产物文件。
   exclude:
+    # 排除 json_serializable 生成文件（api_response.g.dart、resume_models.g.dart）
     - "**/*.g.dart"
+    # 排除 freezed 生成文件（resume_models.freezed.dart）
     - "**/*.freezed.dart"

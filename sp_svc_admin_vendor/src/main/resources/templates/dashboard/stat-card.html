@@ -1,22 +1,27 @@
 <!--/*
   ==============================================================================
-  【文件定位】仪表盘统计指标卡片碎片（templates/dashboard/stat-card.html）
+  【文件定位】仪表盘统计指标卡片碎片（sp_svc_admin_vendor/src/main/resources/templates/dashboard/stat-card.html）
   ------------------------------------------------------------------------------
   - 所属层级：前端 Thymeleaf 业务组件模板层（dashboard/）。
   - 【作用与原理】
-    抽出可复用的单张指标卡片结构（包含标签文字、大号数值以及青/橙两种强调色切换），
-    让 dashboard/index.html 通过传参复用同一份样式，不必重复粘贴四段卡片 HTML。
-  - 【调用链路】
-    被 templates/dashboard/index.html 通过 th:replace="~{dashboard/stat-card :: card(label, value, accent)}" 连续调用 4 次。
+    封装带 3 个模板入参（label、value、accent）的可复用指标卡片碎片，避免在 dashboard/index.html 中重复复制四遍卡片 HTML。
+  - 【多对多关联文件】
+    * 调用方：sp_svc_admin_vendor/src/main/resources/templates/dashboard/index.html（通过 th:replace 连续复用 4 次）
+    * 数据来源：sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/controller/AdminDashboardController.java#dashboard
   ==============================================================================
 */-->
 <!DOCTYPE html>
 <html lang="zh-CN" xmlns:th="http://www.thymeleaf.org">
 <body>
+<!--/* 定义参数化碎片 card(label, value, accent)：
+       - label：卡片顶部中文指标名称；
+       - value：指标数值或拼接字符串（如 "2 / 5"）；
+       - accent：数字强调色标识（'orange' 走橙色品牌色，其余默认走青色品牌色） */-->
 <div th:fragment="card(label, value, accent)"
      class="rounded-2xl border border-line bg-surface p-5 shadow-xl">
+    <!--/* 指标名称标签：th:text 自动执行 HTML 实体转义防止 XSS 注入 */-->
     <div class="text-xs font-medium tracking-wider text-muted uppercase" th:text="${label}">指标名称</div>
-    <!--/* th:text 会自动执行 HTML 转义防止 XSS 注入；根据 accent 参数切换橙色或青色数字色调 */-->
+    <!--/* 指标大号数值：根据 accent 参数动态追加 Tailwind @theme 中的 text-orange-brand 或 text-cyan-brand */-->
     <div class="mt-2 text-3xl font-bold"
          th:classappend="${accent == 'orange'} ? ' text-orange-brand' : ' text-cyan-brand'"
          th:text="${value}">0</div>

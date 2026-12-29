@@ -1,14 +1,15 @@
 <!--/*
   ==============================================================================
-  【文件定位】访客留言与面试邀约审核列表页（templates/visitors/list.html）
+  【文件定位】访客留言与面试邀约审核列表页（sp_svc_admin_vendor/src/main/resources/templates/visitors/list.html）
   ------------------------------------------------------------------------------
   - 所属层级：前端 Thymeleaf 业务页面模板层（visitors/）。
   - 【作用与原理】
-    继承全站母版 common/layout.html，展示从 sp_svc_visitor 拉取的全部留言与邀约记录，
-    并将每条留言的字段渲染、HTMX 无刷新审核通过和 Alpine 二次确认删除全部交由同目录碎片 templates/visitors/visitor-row.html 处理。
-  - 【调用链路】
-    浏览器请求 GET /admin/visitors -> VisitorAdminController#listVisitors 调用 AdminGatewayService#fetchAllMessages
-    把留言列表写入 Model("messages") 并返回 "visitors/list" -> 循环通过 th:replace="~{visitors/visitor-row :: row(${m})}" 渲染各行。
+    继承全站公共母版 common/layout.html，展示经同进程 VisitorModuleApi（生产由 sp_svc_visitor_mybatis 实现）读取的全部访客留言与邀约，
+    并将每行展示、HTMX 无刷新审核通过与 Alpine 二次确认删除全部委托给同目录碎片 templates/visitors/visitor-row.html。
+  - 【多对多关联文件】
+    * 渲染控制器：sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/controller/VisitorAdminController.java#listVisitors
+    * 继承母版与行碎片：common/layout.html、visitors/visitor-row.html
+    * 自动化验收测试：AdminVendorPlaywrightIT.java
   ==============================================================================
 */-->
 <!DOCTYPE html>
@@ -20,6 +21,7 @@
     <title>访客留言审核</title>
 </head>
 <body>
+<!--/* 填充 common/layout.html 的主内容区插槽 */-->
 <div layout:fragment="content">
     <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -31,10 +33,12 @@
     </div>
 
     <div class="overflow-hidden rounded-2xl border border-line bg-surface p-5 shadow-xl">
+        <!--/* 空状态提示：当访客留言列表为空（或访客模块暂时降级）时展示 */-->
         <div th:if="${#lists.isEmpty(messages)}" class="py-8 text-center text-sm text-muted">
             暂无访客留言或邀约记录。
         </div>
 
+        <!--/* 非空列表表格：overflow-x-auto 保证窄屏横向可滚动 */-->
         <div th:if="${!#lists.isEmpty(messages)}" class="overflow-x-auto">
             <table data-testid="visitors-table" class="w-full border-collapse text-left text-sm">
                 <thead>
@@ -47,7 +51,8 @@
                 </tr>
                 </thead>
                 <tbody class="divide-y divide-line">
-                <!--/* 把每一行的渲染交给同目录碎片 visitors/visitor-row.html，审核通过时控制器也会直接复用同一份碎片局部返回 */-->
+                <!--/* 使用 th:block 遍历 messages，逐条调用同目录碎片 visitors/visitor-row :: row(${m})；
+                       审核通过时 VisitorAdminController#approveMessageHtmx 也直接复用同一碎片返回单行 <tr> */-->
                 <th:block th:each="m : ${messages}">
                     <tr th:replace="~{visitors/visitor-row :: row(${m})}"></tr>
                 </th:block>

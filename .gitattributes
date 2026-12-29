@@ -1,3 +1,24 @@
+# ==============================================================================
+# 【文件定位】Git 跨平台换行符与二进制文件保护配置（.gitattributes）
+# ------------------------------------------------------------------------------
+# - 所属层级：仓库根目录 -> Git 版本控制底层属性规则。
+# - 【作用与原理】
+#   Windows 默认换行符是 CRLF（\r\n），macOS 与 Linux 默认换行符是 LF（\n）。
+#   如果不锁定关键脚本的换行符，Windows 检出后把 gradlew 改成 CRLF 会导致 Linux/macOS
+#   和 GitHub Actions Ubuntu Runner 执行 ./gradlew 时报 “/bin/sh^M: bad interpreter”。
+# - 【多对多关联文件】
+#   * 直接保护的文件：gradlew、gradlew.bat、gradle/wrapper/gradle-wrapper.jar
+#   * 依赖 gradlew 在 Linux 下正常执行的流水线：.github/workflows/put.yaml、.github/workflows/sit.yaml
+# ==============================================================================
+
+# 作用：强制根目录 Unix/macOS/Linux 启动脚本 gradlew 始终按文本文件处理并固定使用 LF（\n）换行符。
+# 目的：防止在 Windows 机器上修改或提交时被转换为 CRLF，导致 Linux CI 或 macOS 无法执行。
 /gradlew text eol=lf
+
+# 作用：强制所有 Windows 批处理脚本（如根目录 gradlew.bat）按文本文件处理并固定使用 CRLF（\r\n）换行符。
+# 目的：保证 Windows cmd.exe 执行 gradlew.bat 时行尾解析不出错。
 *.bat text eol=crlf
+
+# 作用：将所有 .jar 文件（如 gradle/wrapper/gradle-wrapper.jar）明确标记为二进制文件。
+# 目的：禁止 Git 对 JAR 压缩包做任何换行符转换或文本合并，防止破坏字节码压缩结构。
 *.jar binary

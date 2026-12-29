@@ -1,29 +1,42 @@
 # ==============================================================================
 # 【文件定位】共享界面组件库的静态分析规则配置（fl_pkg_widget/analysis_options.yaml）
 # ------------------------------------------------------------------------------
-# - 所属层级：前端 UI 展示层 -> 静态代码检查配置（供 `flutter analyze` 与 `dart analyze` 读取）。
+# - 所属层级：前端 UI 展示层 -> 静态代码检查配置（供 `dart analyze`、`flutter analyze` 与 IDE 分析服务自动读取）。
 # - 【作用与原理】
-#   本文件统一启用 Flutter 官方的静态检查规则，在编写界面组件时自动提醒遗漏 `key`、
-#   可改为 `const` 的组件、跨异步间隙误用 `BuildContext` 等常见问题，提前拦截渲染隐患。
+#   本文件启用 Flutter 官方推荐的静态检查规则集，在编码阶段与 PUT 流水线中自动拦截常见界面隐患，
+#   包括：Widget 构造器缺少 `super.key`、可声明为 `const` 却未加 `const` 导致的多余重建、
+#   跨 `await` 异步边界误用已销毁的 `BuildContext`、以及无用的空白占位容器等。
 # - 【对比学习】
-#   纯 Dart 数据包 `da_pkg_common/analysis_options.yaml` 引入的是 `package:lints`，
-#   而本包依赖 Flutter 渲染引擎，因此改用 `package:flutter_lints/flutter.yaml`，额外覆盖
-#   `use_key_in_widget_constructors`、`prefer_const_constructors`、`sized_box_for_whitespace`
+#   纯 Dart 数据包 `da_pkg_common/analysis_options.yaml` 引入的是 `package:lints/recommended.yaml`，
+#   而本包依赖 Flutter 渲染层，因此改用 `package:flutter_lints/flutter.yaml`，在通用 Dart 规范基础上
+#   额外启用了 `use_key_in_widget_constructors`、`prefer_const_constructors`、`sized_box_for_whitespace`
 #   和 `use_build_context_synchronously` 等界面专属规则。
-# - 【规则级别】《工程规范》 提交合并代码前，整个包必须通过静态分析且保持零告警。
+# - 【调用链路】
+#   * 依赖来源：`fl_pkg_widget/pubspec.yaml` 的 `dev_dependencies.flutter_lints: ^6.0.0`；
+#   * 执行入口：本地离线检查与 `.github/workflows/put.yaml` 运行 `dart analyze` 时自动加载本文件。
+# - 【规则级别】《工程规范》 合入 `dev` 或 `main` 前，本包静态分析必须保持 0 Error、0 Warning、0 Info。
 # ==============================================================================
 
-# 【作用与原理】引入 Flutter 官方推荐的 6.0+ 静态检查规则集，自动督促 `const` 组件复用与组件生命周期安全。
+# 引入 `flutter_lints` 包内提供的官方默认规则清单，自动激活 Flutter 社区推荐的 Widget 与生命周期检查项。
 include: package:flutter_lints/flutter.yaml
 
+# Dart 静态分析器（Analyzer）的行为配置区块。
 analyzer:
-  # 【作用与原理】排除编译缓存与各操作系统的原生宿主工程目录，避免分析器扫描临时生成物和平台胶水代码，缩短静态检查耗时。
-  # 【规则级别】《工程规范》 Flutter 跨端组件包的常见排除配置。
+  # 排除构建输出目录及各原生平台宿主目录：分析器不会扫描这些目录里的临时生成物或平台胶水文件，
+  # 既缩短 `dart analyze` 扫描耗时，也防止第三方脚手架代码产生无关告警。
+  # 【规则级别】《工程规范》 Flutter 跨端共享组件包的标准排除清单。
   exclude:
+    # 排除 Flutter 编译与测试产物输出目录（如编译缓存、覆盖率中间产物）。
     - build/**
+    # 排除 Android 平台宿主工程目录（本纯 Dart UI 包不维护原生 Android 代码）。
     - android/**
+    # 排除 iOS 平台宿主工程目录（本纯 Dart UI 包不维护原生 iOS 代码）。
     - ios/**
+    # 排除 Web 宿主目录（若包内临时生成 Web 预览胶水文件不参与组件静态检查）。
     - web/**
+    # 排除 Windows 桌面端宿主目录。
     - windows/**
+    # 排除 macOS 桌面端宿主目录。
     - macos/**
+    # 排除 Linux 桌面端宿主目录。
     - linux/**

@@ -1,49 +1,54 @@
 // =============================================================================
 // 【文件定位】纯 Bloc 三域完整单元测试套件（fl_app_client_bloc/test/bloc_suite_test.dart）
 // -----------------------------------------------------------------------------
-// - 所属层级：前端测试层 -> 状态机单元测试（test/）。
+// - 所属层级：前端测试层 -> 状态机单元测试（`test/`）。
 // - 【作用与原理】
-//   使用 `bloc_test` 和 `mocktail` 验证本应用的三个事件驱动状态机（`ResumeBloc`、`VisitorBloc`、
-//   `TwinChatBloc`）与五个领域用例协同工作时的完整状态变化，覆盖：
+//   使用 `bloc_test` 的 `blocTest<B, S>(...)` 与 `mocktail` 验证三大事件驱动状态机（`ResumeBloc`、`VisitorBloc`、
+//   `TwinChatBloc`）与全部五个真实领域用例的协同流转，覆盖：
 //   1. 简历在线加载、离线演示模式标记、技能排序、`skillCategories` 提取与按分类筛选 `filteredSkills`；
-//   2. 访客首屏加载、空表单提交拦截、合法留言提交与提示清理、项目先加一后同步后端的点赞流程；
-//   3. AI 数字分身问答期间的 `isThinking` 开关切换、气泡追加、会话编号保持与重置会话。
-// - 【依赖来源】
-//   使用 `mocktail` 替换 `da_pkg_common` 中的三大仓储，再组装真实的五个领域用例注入对应的 Bloc，
-//   既隔离外部网络，又把用例与状态机的真实配合路径一起测透。
+//   2. 访客首屏加载、空表单拦截、合法留言提交与清零提示、以及项目两阶段乐观点赞与后端计数校准；
+//   3. AI 数字分身问答期间的 `isThinking` 开关切换、用户/AI 气泡追加、会话编号保持与重置会话。
 // - 【调用链路】
-//   被测源码为 `ResumeBloc`、`VisitorBloc`、`TwinChatBloc` 及 `lib/domain/usecases/` 下的全部 5 个用例。
+//   * 本地离线验证：在 `fl_app_client_bloc/` 目录运行 `flutter test test/bloc_suite_test.dart`；
+//   * CI 质量门禁：由 `.github/workflows/put.yaml` 自动执行。
 // =============================================================================
 
+// 引入 Bloc 官方测试工具，使用 `blocTest<Bloc, State>` 自动管理状态机订阅、断言状态序列并关闭 Bloc。
 import 'package:bloc_test/bloc_test.dart';
+// 引入纯 Dart 共享数据层，获取仓储接口类型、DTO 模型与本地演示常量 `DemoResumeData`。
 import 'package:da_pkg_common/da_pkg_common.dart';
+// 引入 5 个真实 Domain 用例（本套件只 Mock 最底层仓储，用例与 Bloc 均走真实生产代码）。
 import 'package:fl_app_client_bloc/domain/usecases/ask_digital_twin_use_case.dart';
 import 'package:fl_app_client_bloc/domain/usecases/filter_skills_by_category_use_case.dart';
 import 'package:fl_app_client_bloc/domain/usecases/load_resume_overview_use_case.dart';
 import 'package:fl_app_client_bloc/domain/usecases/submit_visitor_inquiry_use_case.dart';
 import 'package:fl_app_client_bloc/domain/usecases/toggle_project_like_use_case.dart';
+// 引入待测的三个事件驱动 Bloc。
 import 'package:fl_app_client_bloc/features/resume/bloc/resume_bloc.dart';
 import 'package:fl_app_client_bloc/features/twin/bloc/twin_chat_bloc.dart';
 import 'package:fl_app_client_bloc/features/visitor/bloc/visitor_bloc.dart';
+// 引入 Flutter 测试框架断言工具。
 import 'package:flutter_test/flutter_test.dart';
+// 引入 Mock 工具 `mocktail`。
 import 'package:mocktail/mocktail.dart';
 
 // 【分区】仓储模拟替身定义
 
-/// 简历数据仓储的模拟替身，用来隔离真实网络并按测试场景返回在线或离线快照。
+/// 简历数据仓储模拟替身，用于控制在线返回与离线降级快照。
 class MockResumeRepository extends Mock implements ResumeRepository {}
 
-/// 访客互动数据仓储的模拟替身，用来模拟首屏加载、留言提交和点赞同步结果。
+/// 访客互动数据仓储模拟替身，用于模拟首屏加载、留言提交和点赞同步结果。
 class MockVisitorRepository extends Mock implements VisitorRepository {}
 
-/// AI 数字分身数据仓储的模拟替身，用来模拟单轮问答返回并跳过真实网络等待。
+/// AI 数字分身数据仓储模拟替身，用于模拟单轮问答返回并跳过真实网络等待。
 class MockTwinRepository extends Mock implements TwinRepository {}
 
 // 【分区】三大 Bloc 状态流转测试套件
 
+/// 三大 Bloc 状态机集成单测入口。
 void main() {
   setUpAll(() {
-    // 为 `mocktail` 的 `any()` 匹配器注册自定义值对象样例，避免参数匹配阶段报错。
+    // 为 `mocktail` 的 `any()` 匹配器注册自定义值对象样例，满足 Dart 空安全参数匹配校验。
     registerFallbackValue(
       const ProjectLikeStatsDto(projectSlug: 'fallback-project'),
     );
@@ -55,21 +60,25 @@ void main() {
     );
   });
 
+  // 每条用例独立实例化三套 Mock 仓储，避免调用记录跨用例污染。
   late MockResumeRepository resumeRepository;
   late MockVisitorRepository visitorRepository;
   late MockTwinRepository twinRepository;
 
+  /// 组装注入了真实简历用例的待测 `ResumeBloc`。
   ResumeBloc buildResumeBloc() => ResumeBloc(
     LoadResumeOverviewUseCase(resumeRepository),
     const FilterSkillsByCategoryUseCase(),
   );
 
+  /// 组装注入了真实访客提交/点赞用例的待测 `VisitorBloc`。
   VisitorBloc buildVisitorBloc() => VisitorBloc(
     visitorRepository,
     SubmitVisitorInquiryUseCase(visitorRepository),
     ToggleProjectLikeUseCase(visitorRepository),
   );
 
+  /// 组装注入了真实数字分身提问用例的待测 `TwinChatBloc`。
   TwinChatBloc buildTwinChatBloc() =>
       TwinChatBloc(AskDigitalTwinUseCase(twinRepository));
 
@@ -79,12 +88,16 @@ void main() {
     twinRepository = MockTwinRepository();
   });
 
+  // 测试组 1：简历状态机 `ResumeBloc`。
   group('ResumeBloc', () {
     blocTest<ResumeBloc, ResumeState>(
       'emits [loading, loaded] with sorted overview, skillCategories, and filteredSkills',
       build: () {
         when(() => resumeRepository.loadResumeSnapshot()).thenAnswer(
-          (_) async => const ResumeLoadResult(
+          (
+            // Mock 调用上下文对象。
+            _,
+          ) async => const ResumeLoadResult(
             bundle: DemoResumeData.bundle,
             analytics: DemoResumeData.analytics,
             isDemoMode: false,
@@ -92,7 +105,10 @@ void main() {
         );
         return buildResumeBloc();
       },
-      act: (bloc) => bloc.add(const ResumeEvent.started()),
+      act: (
+        // `blocTest` 构造出的被测 `ResumeBloc` 实例。
+        bloc,
+      ) => bloc.add(const ResumeEvent.started()),
       expect: () => <dynamic>[
         const ResumeState.loading(),
         isA<ResumeLoaded>()
@@ -116,7 +132,10 @@ void main() {
       'propagates demo fallback flag and notice when repository falls back offline',
       build: () {
         when(() => resumeRepository.loadResumeSnapshot()).thenAnswer(
-          (_) async => const ResumeLoadResult(
+          (
+            // Mock 调用上下文对象。
+            _,
+          ) async => const ResumeLoadResult(
             bundle: DemoResumeData.bundle,
             analytics: DemoResumeData.analytics,
             isDemoMode: true,
@@ -125,7 +144,10 @@ void main() {
         );
         return buildResumeBloc();
       },
-      act: (bloc) => bloc.add(const ResumeEvent.started()),
+      act: (
+        // 被测 `ResumeBloc` 实例。
+        bloc,
+      ) => bloc.add(const ResumeEvent.started()),
       expect: () => <dynamic>[
         const ResumeState.loading(),
         isA<ResumeLoaded>()
@@ -142,7 +164,10 @@ void main() {
       'updates selectedCategory and recomputes filteredSkills when skillFilterChanged is dispatched',
       build: () {
         when(() => resumeRepository.loadResumeSnapshot()).thenAnswer(
-          (_) async => const ResumeLoadResult(
+          (
+            // Mock 调用上下文对象。
+            _,
+          ) async => const ResumeLoadResult(
             bundle: DemoResumeData.bundle,
             analytics: DemoResumeData.analytics,
             isDemoMode: false,
@@ -150,12 +175,16 @@ void main() {
         );
         return buildResumeBloc();
       },
-      act: (bloc) async {
-        final targetCategory = DemoResumeData.bundle.skills.first.category;
-        bloc.add(const ResumeEvent.started());
-        await Future<void>.delayed(Duration.zero);
-        bloc.add(ResumeEvent.skillFilterChanged(targetCategory));
-      },
+      act:
+          (
+            // 被测 `ResumeBloc` 实例：先加载完成进入 `ResumeLoaded`，再派发分类切换事件验证重算。
+            bloc,
+          ) async {
+            final targetCategory = DemoResumeData.bundle.skills.first.category;
+            bloc.add(const ResumeEvent.started());
+            await Future<void>.delayed(Duration.zero);
+            bloc.add(ResumeEvent.skillFilterChanged(targetCategory));
+          },
       expect: () {
         final targetCategory = DemoResumeData.bundle.skills.first.category;
         return <dynamic>[
@@ -183,12 +212,16 @@ void main() {
     );
   });
 
+  // 测试组 2：访客互动状态机 `VisitorBloc`。
   group('VisitorBloc', () {
     blocTest<VisitorBloc, VisitorState>(
       'loads initial messages and project stats when started is dispatched',
       build: () {
         when(() => visitorRepository.loadInitialData()).thenAnswer(
-          (_) async => VisitorInitialResult(
+          (
+            // Mock 调用上下文对象。
+            _,
+          ) async => VisitorInitialResult(
             messages: DemoResumeData.visitorMessages,
             projectStats: DemoResumeData.initialProjectStats,
             isDemoMode: false,
@@ -196,7 +229,10 @@ void main() {
         );
         return buildVisitorBloc();
       },
-      act: (bloc) => bloc.add(const VisitorEvent.started()),
+      act: (
+        // 被测 `VisitorBloc` 实例。
+        bloc,
+      ) => bloc.add(const VisitorEvent.started()),
       expect: () => <dynamic>[
         isA<VisitorState>().having((s) => s.isLoading, 'isLoading', isTrue),
         isA<VisitorState>()
@@ -217,11 +253,15 @@ void main() {
     blocTest<VisitorBloc, VisitorState>(
       'emits validation feedback without appending a message when request is invalid',
       build: buildVisitorBloc,
-      act: (bloc) => bloc.add(
-        const VisitorEvent.messageSubmitted(
-          SubmitVisitorMessageRequest(visitorName: '   ', content: '测试留言'),
-        ),
-      ),
+      act:
+          (
+            // 被测 `VisitorBloc` 实例：派发空白称呼请求，验证用例拦截并仅写回中文校验提示。
+            bloc,
+          ) => bloc.add(
+            const VisitorEvent.messageSubmitted(
+              SubmitVisitorMessageRequest(visitorName: '   ', content: '测试留言'),
+            ),
+          ),
       expect: () => <dynamic>[
         isA<VisitorState>().having(
           (s) => s.isSubmitting,
@@ -251,7 +291,10 @@ void main() {
           createdAt: DateTime(2026, 12, 3),
         );
         when(() => visitorRepository.submitMessageDetailed(any())).thenAnswer(
-          (_) async => VisitorSubmitResult(
+          (
+            // Mock 调用上下文对象。
+            _,
+          ) async => VisitorSubmitResult(
             message: created,
             isDemoMode: false,
             feedbackMessage: VisitorRepository.remoteSubmitFeedback,
@@ -259,19 +302,23 @@ void main() {
         );
         return buildVisitorBloc();
       },
-      act: (bloc) async {
-        bloc.add(
-          const VisitorEvent.messageSubmitted(
-            SubmitVisitorMessageRequest(
-              visitorName: 'Alice',
-              company: 'TechCorp',
-              content: '很棒的 3D 简历架构！',
-            ),
-          ),
-        );
-        await Future<void>.delayed(Duration.zero);
-        bloc.add(const VisitorEvent.feedbackCleared());
-      },
+      act:
+          (
+            // 被测 `VisitorBloc` 实例：先提交合法留言，再派发清零提示事件验证一次性消费。
+            bloc,
+          ) async {
+            bloc.add(
+              const VisitorEvent.messageSubmitted(
+                SubmitVisitorMessageRequest(
+                  visitorName: 'Alice',
+                  company: 'TechCorp',
+                  content: '很棒的 3D 简历架构！',
+                ),
+              ),
+            );
+            await Future<void>.delayed(Duration.zero);
+            bloc.add(const VisitorEvent.feedbackCleared());
+          },
       expect: () => <dynamic>[
         isA<VisitorState>().having(
           (s) => s.isSubmitting,
@@ -307,7 +354,10 @@ void main() {
             fallback: any(named: 'fallback'),
           ),
         ).thenAnswer(
-          (_) async => const ProjectLikeStatsDto(
+          (
+            // Mock 调用上下文对象。
+            _,
+          ) async => const ProjectLikeStatsDto(
             projectSlug: 'flsp-monorepo',
             likeCount: 15,
             viewCount: 120,
@@ -315,7 +365,10 @@ void main() {
         );
         return buildVisitorBloc();
       },
-      act: (bloc) => bloc.add(const VisitorEvent.projectLiked('flsp-monorepo')),
+      act: (
+        // 被测 `VisitorBloc` 实例：验证先后经历「本地立即加一至 1」与「后端返回 15 覆盖校准」。
+        bloc,
+      ) => bloc.add(const VisitorEvent.projectLiked('flsp-monorepo')),
       expect: () => <dynamic>[
         isA<VisitorState>()
             .having(
@@ -337,6 +390,7 @@ void main() {
     );
   });
 
+  // 测试组 3：AI 数字分身状态机 `TwinChatBloc`。
   group('TwinChatBloc', () {
     blocTest<TwinChatBloc, TwinChatState>(
       'toggles isThinking around ask() and appends user + assistant entries',
@@ -347,7 +401,10 @@ void main() {
             sessionId: any(named: 'sessionId'),
           ),
         ).thenAnswer(
-          (_) async => const TwinReplyResult(
+          (
+            // Mock 调用上下文对象。
+            _,
+          ) async => const TwinReplyResult(
             reply: 'flsp 采用平铺双栈 Monorepo 架构。',
             sessionId: 'session-bloc-1',
             provider: 'spring-ai-2.0',
@@ -358,8 +415,10 @@ void main() {
         );
         return buildTwinChatBloc();
       },
-      act: (bloc) =>
-          bloc.add(const TwinChatEvent.questionAsked('介绍一下 flsp 架构？')),
+      act: (
+        // 被测 `TwinChatBloc` 实例。
+        bloc,
+      ) => bloc.add(const TwinChatEvent.questionAsked('介绍一下 flsp 架构？')),
       expect: () => <dynamic>[
         isA<TwinChatState>()
             .having((s) => s.isThinking, 'isThinking', isTrue)
@@ -386,7 +445,10 @@ void main() {
             sessionId: any(named: 'sessionId'),
           ),
         ).thenAnswer(
-          (_) async => const TwinReplyResult(
+          (
+            // Mock 调用上下文对象。
+            _,
+          ) async => const TwinReplyResult(
             reply: '示例回答',
             sessionId: 'session-reset-1',
             provider: 'local-resume-snapshot',
@@ -396,11 +458,15 @@ void main() {
         );
         return buildTwinChatBloc();
       },
-      act: (bloc) async {
-        bloc.add(const TwinChatEvent.questionAsked('你好'));
-        await Future<void>.delayed(Duration.zero);
-        bloc.add(const TwinChatEvent.conversationReset());
-      },
+      act:
+          (
+            // 被测 `TwinChatBloc` 实例：先完成一轮提问，再派发重置事件验证恢复初始常量。
+            bloc,
+          ) async {
+            bloc.add(const TwinChatEvent.questionAsked('你好'));
+            await Future<void>.delayed(Duration.zero);
+            bloc.add(const TwinChatEvent.conversationReset());
+          },
       expect: () => <dynamic>[
         isA<TwinChatState>().having((s) => s.isThinking, 'isThinking', isTrue),
         isA<TwinChatState>().having((s) => s.messages.length, 'len', 3),

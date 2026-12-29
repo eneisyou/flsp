@@ -1,17 +1,21 @@
 <!--/*
   ==============================================================================
-  【文件定位】管理员独立登录页面（templates/auth/login.html，不继承后台顶部导航母版）
+  【文件定位】管理员独立登录页面（sp_svc_admin_vendor/src/main/resources/templates/auth/login.html）
   ------------------------------------------------------------------------------
-  - 所属层级：前端 Thymeleaf 服务端渲染模板层（认证页面）。
+  - 所属层级：前端 Thymeleaf 服务端渲染模板层（认证独立页，故意不继承 common/layout.html 以免展示已登录导航栏）。
   - 【作用与原理】
-    向未登录访问者展示深色流光登录卡片，收集管理员用户名和密码并提交给 Spring Security 7 过滤链完成认证。
-  - 【调用链路】
+    向未登录访问者渲染居中深色登录卡片，收集管理员用户名与口令并经由 Spring Security 7 默认表单认证过滤器完成登录：
     1. 未登录访问 /admin -> AdminSecurityConfig 302 跳转 /admin/login -> LoginController#loginPage 返回 "auth/login" 渲染本页；
-    2. 表单提交 POST /admin/login -> AdminSecurityConfig 的 formLogin 过滤器校验账号、BCrypt 哈希密码与隐藏字段 _csrf；
-    3. 页面头部通过 th:replace="~{common/head :: assets}" 复用统一的本地 Tailwind CSS v4 样式表。
+    2. 密码错误时由 AdminSecurityConfig 跳转 /admin/login?error，触发下方 ${param.error} 红色错误横幅；
+    3. 退出登录后由 AdminSecurityConfig 跳转 /admin/login?logout，触发下方 ${param.logout} 绿色安全退出横幅；
+    4. 提交表单 POST /admin/login 时，因使用 th:action="@{/admin/login}"，Thymeleaf 自动追加隐藏域 <input type="hidden" name="_csrf"> 通过 CSRF 校验。
+  - 【多对多关联文件】
+    * 渲染控制器：sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/controller/LoginController.java
+    * 认证处理与跳转配置：sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/config/AdminSecurityConfig.java
+    * 引入的公共静态资源碎片：sp_svc_admin_vendor/src/main/resources/templates/common/head.html
+    * 自动化验收测试：AdminVendorSecurityTest.java、AdminVendorPlaywrightIT.java（通过 data-testid 定位）
   - 【避坑提醒】
-    1. 登录表单必须使用 Thymeleaf 的 th:action="@{/admin/login}" 而非原生 HTML action，否则 Thymeleaf 不会自动注入隐藏的 _csrf 令牌字段，提交会直接报 403；
-    2. 本模板所有说明均采用 Thymeleaf 服务端注释 <!--/* ... */-->，渲染输出给浏览器时会自动剥离，不会增加网络传输体积，也避免泄露内部设计细节。
+    本模板全部使用 Thymeleaf 服务端解析级注释 <!--/* ... */-->，渲染输出给浏览器时会自动剥离，不增加网络体积且不泄露内部说明。
   ==============================================================================
 */-->
 <!DOCTYPE html>
@@ -20,11 +24,15 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>管理员登录 · flsp Admin (Vendor)</title>
+    <!--/* 引入 common/head.html 中统一维护的 CSRF 元数据、编译版 Tailwind CSS v4 与本地脚本 */-->
     <th:block th:replace="~{common/head :: assets}"></th:block>
 </head>
+<!--/* 使用 admin-custom.css 定义的双径向深空背景 .admin-ambient-bg 与 Tailwind @theme 深色字体颜色 */-->
 <body class="admin-ambient-bg min-h-screen font-sans text-ink antialiased">
 <div class="flex min-h-screen items-center justify-center p-6">
+    <!--/* 居中登录卡片容器 */-->
     <div class="w-full max-w-md rounded-2xl border border-line bg-surface p-7 shadow-2xl">
+        <!--/* 顶部品牌标识行：发光圆点 + 控制台名称 + Vendor 路线徽章 */-->
         <div class="mb-5 flex items-center gap-2.5 font-bold tracking-wide text-ink">
             <span class="brand-glow-dot inline-block h-2.5 w-2.5 rounded-full"></span>
             <span>FLSP ADMIN CONSOLE</span>
@@ -38,34 +46,38 @@
             Spring Security 7 表单鉴权 · Tailwind v4 + HTMX + Alpine 现代 SSR 路线
         </p>
 
-        <!--/* 当账号或密码错误时，Spring Security 重定向到 /admin/login?error，此处依据 URL 参数显示红色错误横幅 */-->
+        <!--/* 当账号或密码校验失败时，AdminSecurityConfig 重定向至 /admin/login?error，此处通过 ${param.error} 显示红色错误提示；data-testid 供 AdminVendorPlaywrightIT 断言 */-->
         <div th:if="${param.error}"
              data-testid="login-error-banner"
              class="mb-4 rounded-xl border border-red-500/40 bg-red-500/15 px-4 py-3 text-sm text-red-200">
             用户名或密码错误，请重试。
         </div>
 
-        <!--/* 管理员退出登录后，Spring Security 重定向到 /admin/login?logout，此处显示绿色安全退出提示 */-->
+        <!--/* 管理员提交 POST /admin/logout 成功登出后，AdminSecurityConfig 重定向至 /admin/login?logout，此处通过 ${param.logout} 显示绿色退出提示 */-->
         <div th:if="${param.logout}"
              data-testid="login-logout-banner"
              class="mb-4 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 py-3 text-sm text-emerald-200">
             您已安全退出登录。
         </div>
 
-        <!--/* 必须使用 th:action 而非原生 action，这样 Thymeleaf 才会自动生成隐藏的 _csrf 令牌输入框；data-testid 专供 Playwright 稳定定位 */-->
+        <!--/* 【规则级别】《框架强制》 必须写 th:action="@{/admin/login}" 而非普通 HTML action，Thymeleaf 才会自动注入隐藏 _csrf 输入框；
+               字段名 username 与 password 严格匹配 Spring Security UsernamePasswordAuthenticationFilter 的默认参数名 */-->
         <form th:action="@{/admin/login}" method="post" data-testid="login-form" class="space-y-4">
             <div>
                 <label for="username" class="mb-1.5 block text-xs font-medium text-muted">管理员账号</label>
+                <!--/* autofocus 让页面打开后光标自动停在账号输入框 */-->
                 <input id="username" name="username" type="text" data-testid="login-username"
                        class="w-full rounded-lg border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder-muted/60 focus:border-cyan-brand focus:ring-2 focus:ring-cyan-brand/25 focus:outline-none"
                        placeholder="admin" required autofocus>
             </div>
             <div>
                 <label for="password" class="mb-1.5 block text-xs font-medium text-muted">密码</label>
+                <!--/* type="password" 掩码隐藏输入字符，提交后由后端 BCryptPasswordEncoder 核验哈希 */-->
                 <input id="password" name="password" type="password" data-testid="login-password"
                        class="w-full rounded-lg border border-line bg-canvas px-3.5 py-2.5 text-sm text-ink placeholder-muted/60 focus:border-cyan-brand focus:ring-2 focus:ring-cyan-brand/25 focus:outline-none"
                        placeholder="请输入密码" required>
             </div>
+            <!--/* 提交登录表单按钮，data-testid="login-submit" 供 Playwright 点击 */-->
             <button type="submit"
                     data-testid="login-submit"
                     class="mt-2 w-full cursor-pointer rounded-lg bg-gradient-to-br from-cyan-brand to-cyan-600 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:brightness-110">

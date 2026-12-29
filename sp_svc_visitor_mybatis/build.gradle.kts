@@ -1,70 +1,90 @@
 // ==============================================================================
-// 【文件定位】访客互动与统计微服务构建脚本（sp_svc_visitor_mybatis/build.gradle.kts）
+// 【文件定位】纯 MyBatis 4.0.1 版访客互动与统计业务域模块构建脚本（sp_svc_visitor_mybatis/build.gradle.kts）
 // ------------------------------------------------------------------------------
-// - 所属层级：访客互动领域微服务（纯 MyBatis 4.0.1 对照版本，默认端口 8182）-> Gradle 构建配置层。
+// - 所属层级：后端访客互动域实现库（纯 `java-library` JAR，静态装入
+//   `sp_app_flsp_mybatis/build.gradle.kts`，本模块绝不单独产出可执行 Boot JAR 或 Docker 镜像）。
 // - 【作用与原理】
-//   声明本微服务编译、运行与测试所需的全部外部依赖，刻意彻底移除 Spring Data JPA 与 Hibernate，
-//   仅通过 MyBatis 4.0.1 搭配 Spring JDBC 事务管理器（DataSourceTransactionManager）完成数据读写与事务控制。
-// - 【对比学习】
-//   本模块与端口 8082 的 sp_svc_visitor_jpa 保持完全一致的 HTTP 路径、请求校验规则、JSON 字段格式、
-//   三张数据库表结构以及防刷限流策略，唯一变量就是持久层由 JPA/Hibernate 切换为纯 MyBatis 4.0.1。
+//   声明本模块编译、离线单元测试（`src/test`）与真实 PostgreSQL 17 容器集成测试（`src/integrationTest`）
+//   所需的精简依赖，刻意隔离任何 JPA / Hibernate 依赖：
+//   1. 仅使用 MyBatis 4.0.1 + Spring JDBC 事务管理器（`DataSourceTransactionManager`）操作 `visitor` Schema
+//      下的 3 张表（`visitor.t_visitor_message`、`visitor.t_project_stats`、`visitor.t_visitor_audit_log`）；
+//   2. 实现 `ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/VisitorModuleApi.java` 契约，
+//      供同进程 `sp_svc_admin_vendor` 和 `sp_svc_twin_vt` 通过 Java 接口直接调用；
+//   3. 暴露 `/api/v1/visitor/**` REST 接口与 `/internal/events/visitor-invite` 双云 CloudEvents HTTP Push 回调端点；
+//   4. 刻意不引入完整 Swagger UI 或云托管 Redis/PostgreSQL 生产驱动（均由总装入口 `sp_app_flsp_mybatis` 统一提供）。
 // - 【依赖来源】
-//   1. 根目录 build.gradle.kts 会按 sp_svc_* 命名约定自动为本模块引入 ja_lib_common、sp_lib_config、
-//      Spring Boot Actuator 健康检查以及 GraalVM 原生编译插件；
-//   2. 本文件引用的 libs.* 版本目录均集中定义在根目录 gradle/libs.versions.toml；
-//   3. 对外可供前端 fl_app_client、数字分身 sp_svc_twin 与管理后台 sp_svc_admin 在 8082 与 8182 之间直接互换联调。
+//   - 约定插件定义于 `gradle/build-logic/src/main/kotlin/`；
+//   - 所有 `libs.*` 依赖坐标与版本号集中定义在 `gradle/libs.versions.toml`；
+//   - `ja_lib_common` 与 `sp_lib_config` 已由 `me.eneisyou.sit-test` 插件自动注入，本文件无需重复声明。
+// - 【对比学习】
+//   与对照组 `sp_svc_visitor_jpa/build.gradle.kts` 对外暴露完全一致的 `VisitorModuleApi`、`/api/v1/visitor/**` 与
+//   `/internal/events/visitor-invite` 契约，唯一变量是持久层采用 MyBatis 4.0.1 注解 SQL 与 `DataSourceTransactionManager`。
+// - 【规则级别】《工程规范》 本模块严禁引入 `spring-boot-starter-data-jpa` 或 Hibernate 依赖。
 // ==============================================================================
 
+// 声明本模块应用的 3 张 Gradle 约定插件卡（定义于 gradle/build-logic/src/main/kotlin/）
+plugins {
+    // 领取 Java 25 工具链、`java-library` 插件、Spring Boot 4 BOM、Lombok、`-parameters` 编译参数与 JUnit 5 基础配置
+    // 来源：gradle/build-logic/src/main/kotlin/me.eneisyou.put-tool.gradle.kts
+    id("me.eneisyou.put-tool")
+    // 领取 Spotless 代码格式检查、SpotBugs 缺陷扫描与 JaCoCo 行覆盖率门禁（最低 50%）
+    // 来源：gradle/build-logic/src/main/kotlin/me.eneisyou.put-lint.gradle.kts
+    id("me.eneisyou.put-lint")
+    // 领取公共底座依赖（ja_lib_common + sp_lib_config）以及独立的 `src/integrationTest` 测试套件配置
+    // 来源：gradle/build-logic/src/main/kotlin/me.eneisyou.sit-test.gradle.kts
+    id("me.eneisyou.sit-test")
+}
+
+// 声明本模块编译期、单元测试期与集成测试期各自需要的依赖项
 dependencies {
     // ==========================================================================
-    // 【分区】一、Web 接口层、请求参数校验与切面审计日志依赖
+    // 【分区】一、Web 接口、参数校验与切面审计日志依赖（编译与运行期生效）
     // ==========================================================================
 
-    // 【作用与原理】引入 Spring Boot 4 模块化 Web MVC 启动器，提供内嵌 Tomcat 容器、请求分发器与 JSON 序列化能力。
+    // Spring Boot 4 WebMVC 启动器：提供 @RestController、HTTP 路由映射、Servlet API 与 Jackson 3 序列化
+    // 坐标定义见 gradle/libs.versions.toml 的 spring-boot-starter-webmvc；供 VisitorController.java 与 VisitorEventPushController.java 使用
     implementation(libs.spring.boot.starter.webmvc)
-    // 【作用与原理】引入 Jakarta 参数校验引擎，使请求 DTO 上的 @NotBlank、@Size 以及控制器参数上的 @Valid 生效。
+    // Jakarta Bean Validation 参数校验启动器：使 CreateVisitorMessageRequest 上的 @NotBlank/@Size 在入口自动生效
+    // 坐标定义见 gradle/libs.versions.toml 的 spring-boot-starter-validation
     implementation(libs.spring.boot.starter.validation)
-    // 【作用与原理】引入 AspectJ 切面支持，使公共库 sp_lib_config 中的 @AuditLog 审计日志拦截切面能够正常拦截业务方法。
+    // AspectJ AOP 切面支持启动器：确保 sp_lib_config 中的 AuditAspect 能拦截 VisitorService 上的 @AuditLog 注解
+    // 坐标定义见 gradle/libs.versions.toml 的 spring-boot-starter-aspectj
     implementation(libs.spring.boot.starter.aspectj)
 
     // ==========================================================================
-    // 【分区】二、纯 MyBatis 4.0.1 持久层与 Liquibase 数据库迁移（不含任何 JPA/Hibernate）
+    // 【分区】二、纯 MyBatis 4.0.1 持久层与 Liquibase 数据库迁移依赖
     // ==========================================================================
 
-    // 【作用与原理】引入 MyBatis 4.0.1 官方 Spring Boot 4 启动器，自动装配 SqlSessionFactory、@Mapper 代理扫描，
-    //   并连带提供 Spring JDBC 与 DataSourceTransactionManager 事务管理器。
+    // MyBatis 4.0.1 Spring Boot 4 启动器：扫描 mapper/ 下 3 个 @Mapper 接口生成 JDK 动态代理，并引入 DataSourceTransactionManager
+    // 坐标定义见 gradle/libs.versions.toml 的 mybatis-spring-boot-starter
     implementation(libs.mybatis.spring.boot.starter)
-    // 【作用与原理】引入 Liquibase 数据库版本迁移引擎，启动时按与 JPA 版本完全一致的 logicalFilePath 建表与写入开发演示数据。
+    // Liquibase 数据库版本迁移启动器：启动时按顺序执行 src/main/resources/db/changelog/visitor/ 下的 000/001/002/003 脚本
+    // 坐标定义见 gradle/libs.versions.toml 的 spring-boot-starter-liquibase
     implementation(libs.spring.boot.starter.liquibase)
 
     // ==========================================================================
-    // 【分区】三、在线接口文档（OpenAPI 3 与 Swagger UI）
+    // 【分区】三、轻量 OpenAPI 3 注解依赖（完整 Swagger UI 由总装应用统一挂载）
     // ==========================================================================
 
-    // 【作用与原理】自动扫描控制器生成在线接口文档，本地启动后访问 http://localhost:8182/swagger-ui.html
-    //   即可与 8082 端口的 JPA 版本逐项对照调试。
-    implementation(libs.springdoc.openapi.webmvc)
+    // 仅引入纯注解包（@Tag / @Operation），避免把完整 Swagger UI 静态资源带入纯业务库 JAR；供 VisitorController.java 使用
+    implementation(libs.swagger.annotations.jakarta)
 
     // ==========================================================================
-    // 【分区】五、数据库 JDBC 驱动（生产用 PostgreSQL，测试用 H2 内存库）
+    // 【分区】四、分层测试数据库驱动与真容器集成测试依赖
     // ==========================================================================
 
-    // 【规则级别】《工程规范》 仅在运行期加载 PostgreSQL 驱动，防止业务代码在编译期误依赖厂商私有类。
-    runtimeOnly(libs.postgresql)
-    // 【作用与原理】仅在测试运行期加载 H2 内存库驱动，配合 application-test.yaml 的 PostgreSQL 兼容模式实现离线快速测试。
+    // `src/test` 零容器离线测试运行期数据库驱动：H2 内存库（PostgreSQL 兼容模式），配合 src/test/resources/application-test.yaml 使用
     testRuntimeOnly(libs.h2)
-
-    // ==========================================================================
-    // 【分区】六、分层自动化测试依赖（src/test 零容器 MockMvc ↔ src/integrationTest 真实 PostgreSQL 17）
-    // ==========================================================================
-
-    // 【作用与原理】引入 Spring Boot 4 模块化 Web MVC 测试启动器，提供 MockMvc 与 @AutoConfigureMockMvc，
-    //   支持在不占用真实网络端口的情况下端到端验证全部 REST 接口与全局异常处理。
+    // Spring Boot 4 WebMVC 测试启动器：提供 @AutoConfigureMockMvc 与 MockMvc，供 VisitorControllerTest.java 与集成测试模拟 HTTP 请求
     testImplementation(libs.spring.boot.starter.webmvc.test)
 
-    // 【作用与原理】仅在 `src/integrationTest/java` 中引入 Testcontainers PostgreSQL 17，真实校验 MyBatis 注解 SQL、
-    //   自增主键回填、原子 SQL 点赞、REQUIRES_NEW 独立审计事务以及 CloudEvents HTTP Push 幂等消费。
+    // 以下 4 项仅绑定到 `integrationTest` 独立配置（由 me.eneisyou.sit-test 创建），只在运行 `./gradlew integrationTest` 时加载
+    // PostgreSQL 17 JDBC 驱动（运行期）：供 VisitorMybatisSystemIntegrationTest.java 连接 Testcontainers 真实 PostgreSQL 17 容器
+    "integrationTestRuntimeOnly"(libs.postgresql)
+    // Spring Boot Testcontainers 集成包：提供 @ServiceConnection 自动注入动态分配的容器连接信息
     "integrationTestImplementation"(libs.spring.boot.testcontainers)
+    // Testcontainers JUnit 5 扩展包：提供 @Testcontainers 与 @Container 托管容器生命周期
     "integrationTestImplementation"(libs.testcontainers.junit.jupiter)
+    // Testcontainers PostgreSQL 模块：提供 PostgreSQLContainer 类以拉起 postgres:17-alpine 真实数据库容器
     "integrationTestImplementation"(libs.testcontainers.postgresql)
 }

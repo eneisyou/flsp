@@ -1,80 +1,81 @@
+// 声明本记录类所属包路径，位于纯 Spring Data JPA 简历业务模块的请求传输对象（DTO）包下
 package me.eneisyou.sp_svc_resume_jpa.dto;
 
+// 引入 Jakarta Bean Validation 非空白字符串校验注解
 import jakarta.validation.constraints.NotBlank;
+// 引入 Jakarta Bean Validation 正则表达式格式校验注解
 import jakarta.validation.constraints.Pattern;
+// 引入 Jakarta Bean Validation 字符串长度限制注解
 import jakarta.validation.constraints.Size;
 
+// 引入 JDK List 集合接口，用于接收前端提交的技术栈标签数组
 import java.util.List;
 
-/// 【文件定位】新增或更新精选项目作品的 HTTP 请求参数对象（sp_svc_resume_jpa/.../dto/UpsertProjectRequest.java）
+/// 【文件定位】新增或更新精选项目作品的 HTTP 请求入参对象（`sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/dto/UpsertProjectRequest.java`）
 ///
-/// - 所属层级：接口入参模型层（DTO）。
+/// - 所属层级：简历业务域模块（JPA 线，静态装入 `sp_app_flsp_jpa`） -> Web 请求模型（DTO）层。
+/// - 【作用与原理】
+///   统一承载 `POST /api/v1/resume/projects`（新增）和 `PUT /api/v1/resume/projects/{id}`（更新）的 JSON 请求体，
+///   在 Controller 入口即通过 Jakarta Bean Validation 完成非空、`slug` 路由安全字符集和数据库列宽校验。
 /// - 【数据流向】
-///   前端或管理后台发送 `POST /api/v1/resume/projects` 或 `PUT /api/v1/resume/projects/{id}` JSON 请求体 ->
-///   Jackson 3 反序列化为本 `record` -> `ResumeController` 上的 `@Valid` 执行字段校验 ->
-///   `ResumeJpaService` 将合法字段复制到受管的 `ProjectEntity` 后由 JPA 写入 `t_project` 表。
+///   1. 外部 HTTP 请求：JSON 请求体 -> Jackson 3 反序列化为本 `record` ->
+///      `sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/controller/ResumeController.java` 上的 `@Valid` 校验 ->
+///      传入 `sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/service/ResumeJpaService.java`；
+///   2. 同进程直调：`sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/service/AdminGatewayService.java`
+///      经 `ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/ResumeModuleApi.java` 传入 `CreateProjectCommand` ->
+///      `ResumeJpaService#createProject(CreateProjectCommand)` 转为本 `record` 复用同一套查重和入库流程；
+///   3. 持久化落地：`ResumeJpaService#applyProjectFields` 将本 `record` 写入受管 `ProjectEntity`（`techStack` 列表拼成逗号分隔的 `techStackCsv`）
+///      -> `ProjectRepository` 保存到表 `resume.t_project`（表结构见 `sp_svc_resume_jpa/src/main/resources/db/changelog/resume/001-init-resume-schema.yaml`）。
 /// - 【避坑提醒】
-///   绝对不能直接把数据库实体 `ProjectEntity` 当作 Controller 的请求入参！
-///   否则外部调用方可以在 JSON 中恶意传入 `id`、`version` 或 `createdAt`（批量赋值漏洞），
-///   轻则篡改主键或创建时间，重则绕过乐观锁版本号检查。把外部入参 DTO 与内部持久化实体彻底分开，是后端最基本的安全边界。
-/// - 【对比学习】在没有 `record` 的旧版 Java 8/11 中，不可变入参类通常需要用 Lombok `@Value` 编写：
-///
-///   ```java
-///   @Value
-///   public class UpsertProjectRequest {
-///       @NotBlank(message = "项目标识 slug 不能为空")
-///       @Pattern(regexp = "^[a-z0-9-]+$", message = "slug 仅支持小写字母、数字与连字符")
-///       @Size(max = 80)
-///       String slug;
-///       @NotBlank(message = "项目标题不能为空") @Size(max = 120) String title;
-///       @Size(max = 180) String subtitle;
-///       @NotBlank(message = "分类不能为空") @Size(max = 60) String category;
-///       @NotBlank(message = "简介不能为空") @Size(max = 400) String summary;
-///       String content;
-///       @Size(max = 255) String coverUrl;
-///       List<String> techStack;
-///       @Size(max = 255) String repoUrl;
-///       @Size(max = 255) String demoUrl;
-///       boolean highlight;
-///       int displayOrder;
-///   }
-///   ```
-///
-///   Java 25 直接使用原生 `record`，既保留全部字段不可变的安全性，又无需 Lombok 介入。
+///   严禁把 JPA 受管实体 `ProjectEntity` 直接用作 Controller 入参！否则外部请求体可以恶意注入 `id`、`version` 或 `createdAt`
+///   （批量赋值漏洞），篡改主键或绕过 Hibernate `@Version` 乐观锁保护。使用独立 `record` 是不可逾越的安全隔离边界。
+/// - 【对比学习】
+///   - 使用 Java 25 原生 `record` 替代旧版 Lombok `@Value`；
+///   - 与对照组 `sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/dto/UpsertProjectRequest.java`
+///     的所有校验规则与中文报错信息 100% 一致。
 public record UpsertProjectRequest(
-        // 【注解】@NotBlank（来自 Jakarta Bean Validation）：要求项目唯一路径标识 `slug` 不能为空白，防止生成无法访问的空路由。
+        // 【参数】项目的 URL 唯一路径标识（例如 `flsp-monorepo`），供前端拼接详情页路径 `/projects/:slug`，对应列 `resume.t_project.slug`（VARCHAR(80) UNIQUE）
+        // 【注解】@NotBlank（来自 Jakarta Bean Validation）：禁止 null、空串或纯空格，校验失败由 `GlobalExceptionHandler` 返回 HTTP 400。
         @NotBlank(message = "项目标识 slug 不能为空")
-        // 【注解】@Pattern（来自 Jakarta Bean Validation）：用正则限定 `slug` 只能包含小写字母、数字和连字符，
-        //   因为前端详情页路由 `/projects/:slug` 会直接拼接这个值，限制字符集能避免 URL 乱码和路径穿越隐患。
+        // 【注解】@Pattern（来自 Jakarta Bean Validation）：用正则 `^[a-z0-9-]+$` 限制只允许小写英文字母、数字和连字符，
+        //   防止空格、斜杠或特殊字符破坏 URL 路由或引发路径穿越；等效于在 Service 中手工调用 `Pattern.matches`，注解可在进入业务层前统一拦截。
         @Pattern(regexp = "^[a-z0-9-]+$", message = "slug 仅支持小写字母、数字与连字符")
-        // 【注解】@Size(max = 80)（来自 Jakarta Bean Validation）：限制 `slug` 最长 80 个字符，对齐 `t_project.slug VARCHAR(80)`。
+        // 【注解】@Size(max = 80)（来自 Jakarta Bean Validation）：限制最多 80 字符，对齐 `t_project.slug VARCHAR(80)`；等效于 Hibernate 专有 `@Length(max = 80)`。
         @Size(max = 80)
         String slug,
-        // 【注解】@NotBlank（来自 Jakarta Bean Validation）：项目主标题不能为空白，列表卡片与详情页都会展示它。
-        // 【注解】@Size(max = 120)（来自 Jakarta Bean Validation）：限制标题最长 120 个字符，对齐 `t_project.title VARCHAR(120)`。
+        // 【参数】项目主标题；对应 JSON 字段 `title`，写入表列 `resume.t_project.title`（VARCHAR(120) NOT NULL）
+        // 【注解】@NotBlank：确保项目主标题非空白。
+        // 【注解】@Size(max = 120)：限制最多 120 字符，对齐 `t_project.title VARCHAR(120)`。
         @NotBlank(message = "项目标题不能为空") @Size(max = 120) String title,
-        // 【注解】@Size(max = 180)（来自 Jakarta Bean Validation）：副标题选填，填写时最长 180 个字符，对齐 `t_project.subtitle VARCHAR(180)`。
+        // 【参数】项目副标题，选填项；对应 JSON 字段 `subtitle`，写入表列 `resume.t_project.subtitle`（VARCHAR(180)）
+        // 【注解】@Size(max = 180)：非 null 时限制最多 180 字符，对齐 `t_project.subtitle VARCHAR(180)`。
         @Size(max = 180) String subtitle,
-        // 【注解】@NotBlank（来自 Jakarta Bean Validation）：要求项目必须归属明确的技术分类，供前端展示分类标签和筛选。
-        // 【注解】@Size(max = 60)（来自 Jakarta Bean Validation）：限制分类名最长 60 个字符，对齐 `t_project.category VARCHAR(60)`。
+        // 【参数】项目技术分类标签（如 "全栈架构"、"AI 工程"）；对应 JSON 字段 `category`，写入表列 `resume.t_project.category`（VARCHAR(60) NOT NULL）
+        // 【注解】@NotBlank：确保项目归属明确分类。
+        // 【注解】@Size(max = 60)：限制最多 60 字符，对齐 `t_project.category VARCHAR(60)`。
         @NotBlank(message = "分类不能为空") @Size(max = 60) String category,
-        // 【注解】@NotBlank（来自 Jakarta Bean Validation）：要求项目摘要不能为空白，用于列表卡片的一句话亮点介绍。
-        // 【注解】@Size(max = 400)（来自 Jakarta Bean Validation）：限制摘要最长 400 个字符，对齐 `t_project.summary VARCHAR(400)`。
+        // 【参数】项目列表卡片摘要；对应 JSON 字段 `summary`，写入表列 `resume.t_project.summary`（VARCHAR(400) NOT NULL）
+        // 【注解】@NotBlank：确保卡片摘要包含有效内容。
+        // 【注解】@Size(max = 400)：限制最多 400 字符，对齐 `t_project.summary VARCHAR(400)`。
         @NotBlank(message = "简介不能为空") @Size(max = 400) String summary,
-        // 【作用与原理】项目详情页完整正文，对应数据库 `TEXT` 列，新建草稿时允许为空。
+        // 【参数】项目详情页完整正文，选填项；对应 JSON 字段 `content`，写入表列 `resume.t_project.content`（TEXT 列，无固定长度上限）
         String content,
-        // 【注解】@Size(max = 255)（来自 Jakarta Bean Validation）：限制封面图片链接不超过 255 个字符，对齐 `t_project.cover_url VARCHAR(255)`。
+        // 【参数】项目封面图片链接地址，选填项；对应 JSON 字段 `coverUrl`，写入表列 `resume.t_project.cover_url`（VARCHAR(255)）
+        // 【注解】@Size(max = 255)：限制最多 255 字符，对齐 `t_project.cover_url VARCHAR(255)`。
         @Size(max = 255) String coverUrl,
-        // 【作用与原理】前端以 JSON 字符串数组传入技术栈标签（例如 `["Java 25", "Flutter"]`），
-        //   `ResumeJpaService` 写入数据库前会把它按逗号拼成字符串存入 `tech_stack_csv` 列，读出时再拆回数组。
+        // 【参数】技术栈标签字符串数组（例如 `["Java 25", "Spring Data JPA"]`），选填项；
+        // 由 `ResumeJpaService#applyProjectFields` 按英文逗号拼接存入 `resume.t_project.tech_stack_csv`（VARCHAR(400)），读取时再拆回列表
         List<String> techStack,
-        // 【注解】@Size(max = 255)（来自 Jakarta Bean Validation）：限制源码仓库地址不超过 255 个字符，对齐 `t_project.repo_url VARCHAR(255)`。
+        // 【参数】开源代码仓库地址，选填项；对应 JSON 字段 `repoUrl`，写入表列 `resume.t_project.repo_url`（VARCHAR(255)）
+        // 【注解】@Size(max = 255)：限制最多 255 字符，对齐 `t_project.repo_url VARCHAR(255)`。
         @Size(max = 255) String repoUrl,
-        // 【注解】@Size(max = 255)（来自 Jakarta Bean Validation）：限制在线演示链接不超过 255 个字符，对齐 `t_project.demo_url VARCHAR(255)`。
+        // 【参数】在线演示站点链接，选填项；对应 JSON 字段 `demoUrl`，写入表列 `resume.t_project.demo_url`（VARCHAR(255)）
+        // 【注解】@Size(max = 255)：限制最多 255 字符，对齐 `t_project.demo_url VARCHAR(255)`。
         @Size(max = 255) String demoUrl,
-        // 【作用与原理】标记该项目是否为精选高亮作品；设为 `true` 后会计入 `/api/v1/resume/analytics` 的精选项目总数。
+        // 【参数】是否设为精选高亮项目；基本类型 `boolean` 缺省按 `false` 处理，写入 `resume.t_project.highlight` 并参与 `/analytics` 精选数统计
         boolean highlight,
-        // 【作用与原理】作品集列表的展示排序权重，数值越小排在越靠前的位置。
+        // 【参数】项目列表展示排序权重（数值越小越靠前）；基本类型 `int` 缺省按 `0` 处理，写入 `resume.t_project.display_order`
         int displayOrder
 ) {
+    // Java record 自动生成全参规范构造器与字段访问器，无需额外方法体
 }
