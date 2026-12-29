@@ -114,9 +114,10 @@ spring-boot-starter-liquibase = { module = "org.springframework.boot:spring-boot
 # 作用：提供 @AutoConfiguration、@ConditionalOnProperty、@ConditionalOnMissingBean 等自动装配核心 API。
 # 引用方：sp_lib_config/build.gradle.kts
 spring-boot-autoconfigure = { module = "org.springframework.boot:spring-boot-autoconfigure" }
-# 作用：将管理台 HTTP Session 登录态透明持久化到云托管 Redis，保证 Serverless 多实例扩缩容时管理员不掉线。
+# 作用：Spring Boot 4 模块化 Redis Session 起步依赖（含 SessionAutoConfiguration / RedisSessionAutoConfiguration 与 spring-session-data-redis），
+# 将管理台 HTTP Session 登录态透明持久化到云托管 Redis，保证 Serverless 多实例扩缩容时管理员不掉线。
 # 引用方：sp_app_flsp_mybatis/build.gradle.kts、sp_app_flsp_jpa/build.gradle.kts
-spring-session-data-redis = { module = "org.springframework.session:spring-session-data-redis" }
+spring-session-data-redis = { module = "org.springframework.boot:spring-boot-starter-session-data-redis" }
 
 # --- 4. 数据库驱动、模板方言、MyBatis、Resilience4j、Spring AI 与可观测性 ---
 # 作用：PostgreSQL 17 官方 JDBC 数据库驱动（仅在运行时加载，业务源码不直接 import 驱动内部类）。

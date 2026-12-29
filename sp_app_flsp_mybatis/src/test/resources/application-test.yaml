@@ -28,9 +28,9 @@ spring:
     # 覆盖主配置的 redis，改用 JVM 进程内 ConcurrentMapCache 避免连接外部 Redis
     type: simple
   autoconfigure:
-    # 排除 Spring Session Data Redis 自动装配，零容器单测回退使用 Servlet 容器自带的 MockHttpSession
+    # 排除 Spring Boot 4 的 Spring Session Data Redis 自动装配，零容器单测回退使用 Servlet 容器自带的 MockHttpSession
     exclude:
-      - org.springframework.boot.session.data.redis.autoconfigure.RedisSessionAutoConfiguration
+      - org.springframework.boot.session.data.redis.autoconfigure.SessionDataRedisAutoConfiguration
       - org.springframework.boot.session.autoconfigure.SessionAutoConfiguration
 
 me:
