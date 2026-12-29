@@ -3,6 +3,8 @@ package me.eneisyou.ja_lib_common.dto;
 // 导入 Jackson 字段名映射注解：来自 gradle/libs.versions.toml [libraries].jackson-annotations（由 ja_lib_common/build.gradle.kts 通过 api 引入）
 import com.fasterxml.jackson.annotation.JsonProperty;
 
+// 导入 JDK 序列化标记接口：支撑 Spring Cache Redis 默认序列化器把 ResumeBundleDto 及其嵌套记录写入云托管 Redis
+import java.io.Serializable;
 // 导入 UTC 时间戳类型，用于表示留言创建时间
 import java.time.Instant;
 // 导入集合接口，用于表示履历亮点、技术栈、列表和工具名称集合
@@ -71,7 +73,9 @@ public final class ResumeContracts {
             @JsonProperty("avatar_model_url") String avatarModelUrl,
             // 【注解】@JsonProperty("open_to_work")：把布尔标志 openToWork 映射为 JSON 键 "open_to_work"（控制前端求职状态徽章显示）。
             @JsonProperty("open_to_work") boolean openToWork
-    ) {
+    ) implements Serializable {
+        // 显式固定序列化版本号，兼容 Spring Cache Redis 写入与反序列化
+        private static final long serialVersionUID = 1L;
     }
 
     /// 【作用与原理】单条成长履历节点模型（对应 `resume.t_experience` 及前端 Stage 2 纵向时间线）。
@@ -94,7 +98,9 @@ public final class ResumeContracts {
             @JsonProperty("camera_preset") String cameraPreset,
             // 【注解】@JsonProperty("display_order")：把展示顺序权重 displayOrder 映射为 JSON 键 "display_order"。
             @JsonProperty("display_order") int displayOrder
-    ) {
+    ) implements Serializable {
+        // 显式固定序列化版本号，兼容 Spring Cache Redis 写入与反序列化
+        private static final long serialVersionUID = 1L;
     }
 
     // =========================================================================
@@ -116,7 +122,9 @@ public final class ResumeContracts {
             String summary,
             // 【注解】@JsonProperty("display_order")：把排序权重 displayOrder 映射为 JSON 键 "display_order"。
             @JsonProperty("display_order") int displayOrder
-    ) {
+    ) implements Serializable {
+        // 显式固定序列化版本号，兼容 Spring Cache Redis 写入与反序列化
+        private static final long serialVersionUID = 1L;
     }
 
     /// 【作用与原理】按技能分类分组汇总后的单条统计结果。
@@ -131,7 +139,9 @@ public final class ResumeContracts {
             @JsonProperty("avg_proficiency") double avgProficiency,
             // 【注解】@JsonProperty("max_proficiency")：把该分类的最高熟练度 maxProficiency 映射为 JSON 键 "max_proficiency"。
             @JsonProperty("max_proficiency") int maxProficiency
-    ) {
+    ) implements Serializable {
+        // 显式固定序列化版本号，支持跨进程缓存序列化
+        private static final long serialVersionUID = 1L;
     }
 
     /// 【作用与原理】简历技能与作品集全局统计报表（对应接口 `GET /api/v1/resume/analytics`）。
@@ -145,7 +155,9 @@ public final class ResumeContracts {
             @JsonProperty("highlighted_projects") long highlightedProjects,
             // 【注解】@JsonProperty("category_stats")：把各技能分类统计明细列表 categoryStats 映射为 JSON 键 "category_stats"。
             @JsonProperty("category_stats") List<SkillCategoryStatDto> categoryStats
-    ) {
+    ) implements Serializable {
+        // 显式固定序列化版本号，支持跨进程缓存序列化
+        private static final long serialVersionUID = 1L;
     }
 
     // =========================================================================
@@ -180,7 +192,9 @@ public final class ResumeContracts {
             boolean highlight,
             // 【注解】@JsonProperty("display_order")：把展示顺序权重 displayOrder 映射为 JSON 键 "display_order"。
             @JsonProperty("display_order") int displayOrder
-    ) {
+    ) implements Serializable {
+        // 显式固定序列化版本号，兼容 Spring Cache Redis 写入与反序列化
+        private static final long serialVersionUID = 1L;
     }
 
     /// 【作用与原理】首屏简历全量汇总包：一次性打包返回名片、履历、技能、项目 4 组数据，减少前端首屏多次串行请求。
@@ -196,7 +210,9 @@ public final class ResumeContracts {
             List<SkillDto> skills,
             // 按顺序排列的作品集项目列表
             List<ProjectDto> projects
-    ) {
+    ) implements Serializable {
+        // 显式固定序列化版本号：本记录直接经 @Cacheable 写入 Redis（flsp:cache:resumeBundle::default），必须实现 Serializable
+        private static final long serialVersionUID = 1L;
     }
 
     // =========================================================================
@@ -225,7 +241,9 @@ public final class ResumeContracts {
             boolean approved,
             // 【注解】@JsonProperty("created_at")：把留言创建时间 createdAt 映射为 JSON 键 "created_at"。
             @JsonProperty("created_at") Instant createdAt
-    ) {
+    ) implements Serializable {
+        // 显式固定序列化版本号，支持跨进程缓存序列化
+        private static final long serialVersionUID = 1L;
     }
 
     /// 【作用与原理】单个项目的点赞数与浏览量统计模型（对应表 `visitor.t_project_stats`）。
@@ -237,7 +255,9 @@ public final class ResumeContracts {
             @JsonProperty("like_count") long likeCount,
             // 【注解】@JsonProperty("view_count")：把累计浏览总数 viewCount 映射为 JSON 键 "view_count"。
             @JsonProperty("view_count") long viewCount
-    ) {
+    ) implements Serializable {
+        // 显式固定序列化版本号，支持跨进程缓存序列化
+        private static final long serialVersionUID = 1L;
     }
 
     /// 【作用与原理】AI 数字分身单轮问答回复模型（对应接口 `POST /api/v1/twin/chat` 与前端 Stage 4「04 AI 数字分身」专栏）。
@@ -249,6 +269,8 @@ public final class ResumeContracts {
             @JsonProperty("tools_used") List<String> toolsUsed,
             // 【注解】@JsonProperty("degraded")：显式固定 JSON 键名 "degraded"，为 true 时表示本次回答由熔断降级兜底逻辑生成。
             @JsonProperty("degraded") boolean degraded
-    ) {
+    ) implements Serializable {
+        // 显式固定序列化版本号，支持跨进程缓存序列化
+        private static final long serialVersionUID = 1L;
     }
 }

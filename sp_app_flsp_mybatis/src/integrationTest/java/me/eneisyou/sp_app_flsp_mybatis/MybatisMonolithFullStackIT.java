@@ -1,16 +1,20 @@
 // 声明集成测试类所属包路径，位于 Gradle jvm-test-suite 注册的 src/integrationTest/java 源码集
 package me.eneisyou.sp_app_flsp_mybatis;
 
+// 导入 Servlet Filter 与 Cookie，用于在 MockMvc 中真实挂接 Spring Session Data Redis 过滤器并传递 SESSION Cookie
+import jakarta.servlet.Filter;
+import jakarta.servlet.http.Cookie;
 // 导入 AssertJ 断言工具，用于验证真实 Redis 中落盘的缓存键、会话键与快照内容
 import org.assertj.core.api.Assertions;
-// 导入 JUnit 5 @BeforeEach，在用例执行前装配挂载真实双安全链的 MockMvc
+// 导入 JUnit 5 @BeforeEach，在用例执行前装配挂载真实 Spring Session + 双安全链的 MockMvc
 import org.junit.jupiter.api.BeforeEach;
 // 导入 JUnit 5 @DisplayName，指定易读的中文集成测试说明
 import org.junit.jupiter.api.DisplayName;
 // 导入 JUnit 5 @Test，标记真容器全栈 ITb 验收用例
 import org.junit.jupiter.api.Test;
-// 导入 Spring @Autowired，注入单体测试上下文与真实 Redis 操作模板
+// 导入 Spring @Autowired 与 @Qualifier，注入单体测试上下文、真实 Redis 操作模板与 Spring Session 过滤器
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 // 导入 @SpringBootTest，引导 FlspMybatisApplication 启动全栈真实单体上下文（不激活 test Profile，直连真容器）
 import org.springframework.boot.test.context.SpringBootTest;
 // 导入 Spring Boot Testcontainers @ServiceConnection，自动把 POSTGRES 容器 JDBC URL/账密注册到 Spring 数据源
@@ -19,8 +23,6 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.data.redis.core.StringRedisTemplate;
 // 导入 MediaType 常量，指定 JSON 请求正文类型
 import org.springframework.http.MediaType;
-// 导入 MockHttpSession，用于在登录后复用管理台会话再次请求受保护的 /admin 页面
-import org.springframework.mock.web.MockHttpSession;
 // 导入 DynamicPropertyRegistry，用于在容器启动后动态注册随机映射端口对应的 Spring 配置属性
 import org.springframework.test.context.DynamicPropertyRegistry;
 // 导入 @DynamicPropertySource，声明静态属性注册回调方法
@@ -42,14 +44,16 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 // 导入 DockerImageName，用于以类型安全方式解析镜像名 redis:7-alpine
 import org.testcontainers.utility.DockerImageName;
 
-// 导入 Set 接口，接收 redisTemplate.keys(...) 返回的键名集合
+// 导入 List、Set 及正则工具，用于从 Set-Cookie 头与登录 HTML 中提取真实 SESSION Cookie 和 _csrf 令牌
+import java.util.List;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 // 静态导入 Hamcrest 匹配器
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
-// 静态导入 CSRF 与 Spring Security MockMvc 工具
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+// 静态导入 Spring Security MockMvc 配置工具
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 // 静态导入 MockMvc 请求构造器与断言器
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -139,13 +143,24 @@ class MybatisMonolithFullStackIT {
     @Autowired
     private StringRedisTemplate redisTemplate;
 
-    // 挂载了双安全过滤链的 MockMvc 客户端
+    // 注入 Spring Session Data Redis 核心过滤器，确保 MockMvc 请求像真实 Tomcat 一样把 HTTP Session 读写到 Redis
+    @Autowired
+    @Qualifier("springSessionRepositoryFilter")
+    private Filter springSessionRepositoryFilter;
+
+    // 挂载了 Spring Session + 双安全过滤链的 MockMvc 客户端
     private MockMvc mockMvc;
 
-    // 【注解】@BeforeEach（来自 JUnit 5）：用例执行前构建挂载真实安全过滤链的 MockMvc。
+    // 提取 Thymeleaf 登录表单隐藏域 _csrf 令牌值的正则
+    private static final Pattern CSRF_INPUT_PATTERN = Pattern.compile("name=\"_csrf\"[^>]*?value=\"([^\"]+)\"");
+    // 提取 Spring Session 下发 Set-Cookie 中 SESSION Cookie 值的正则
+    private static final Pattern SESSION_COOKIE_PATTERN = Pattern.compile("SESSION=([^;]+)");
+
+    // 【注解】@BeforeEach（来自 JUnit 5）：用例执行前构建先过 Spring Session 再过安全过滤链的 MockMvc。
     @BeforeEach
     void setUp() {
         mockMvc = MockMvcBuilders.webAppContextSetup(context)
+                .addFilters(springSessionRepositoryFilter)
                 .apply(springSecurity())
                 .build();
     }
@@ -183,20 +198,28 @@ class MybatisMonolithFullStackIT {
                 .isNotBlank()
                 .contains("it-vt-trace-001");
 
-        // 3. 验证 Vendor 管理台表单登录：Spring Session Data Redis 应把登录态写入 flsp:session:*，且凭此 Session 可访问 /admin
+        // 3. 验证 Vendor 管理台真实表单登录链路：先 GET /admin/login 拿到 Redis 会话与 _csrf 令牌，再提交登录，
+        //    确认 Spring Session Data Redis 把认证后的登录态写入 flsp:session:*，且凭 SESSION Cookie 可访问 /admin
+        MvcResult loginPageResult = mockMvc.perform(get("/admin/login"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String csrfToken = extractCsrfToken(loginPageResult.getResponse().getContentAsString());
+        Cookie preLoginSessionCookie = extractSessionCookie(loginPageResult.getResponse().getHeaders("Set-Cookie"));
+
         MvcResult loginResult = mockMvc.perform(post("/admin/login")
-                        .with(csrf())
+                        .cookie(preLoginSessionCookie)
+                        .param("_csrf", csrfToken)
                         .param("username", "admin")
                         .param("password", "admin2026"))
                 .andExpect(status().is3xxRedirection())
                 .andExpect(redirectedUrl("/admin"))
                 .andReturn();
 
-        Assertions.assertThat(loginResult.getRequest().getSession(false)).isNotNull();
+        Cookie authSessionCookie = extractSessionCookie(loginResult.getResponse().getHeaders("Set-Cookie"));
         Set<String> sessionKeys = redisTemplate.keys("flsp:session:*");
         Assertions.assertThat(sessionKeys).as("Spring Session Data Redis 应把管理台登录态写入 Redis").isNotEmpty();
 
-        mockMvc.perform(get("/admin").session((MockHttpSession) loginResult.getRequest().getSession(false)))
+        mockMvc.perform(get("/admin").cookie(authSessionCookie))
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("FLSP CONTROL PLANE")));
 
@@ -237,5 +260,21 @@ class MybatisMonolithFullStackIT {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(cloudEventBody))
                 .andExpect(status().isOk());
+    }
+
+    private static String extractCsrfToken(String html) {
+        Matcher matcher = CSRF_INPUT_PATTERN.matcher(html);
+        Assertions.assertThat(matcher.find()).as("登录页 HTML 应包含 Thymeleaf 自动生成的 _csrf 隐藏域").isTrue();
+        return matcher.group(1);
+    }
+
+    private static Cookie extractSessionCookie(List<String> setCookieHeaders) {
+        for (String header : setCookieHeaders) {
+            Matcher matcher = SESSION_COOKIE_PATTERN.matcher(header);
+            if (matcher.find()) {
+                return new Cookie("SESSION", matcher.group(1));
+            }
+        }
+        throw new AssertionError("响应 Set-Cookie 头中未找到 Spring Session 的 SESSION Cookie: " + setCookieHeaders);
     }
 }
