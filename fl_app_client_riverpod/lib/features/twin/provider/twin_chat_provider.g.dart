@@ -9,20 +9,26 @@ part of 'twin_chat_provider.dart';
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
 /// AI 数字分身多轮对话控制器，代码生成器自动导出为 `twinChatProvider`。
-// 【注解】@Riverpod(keepAlive: true)（来自 `package:riverpod_annotation`）：设为常驻状态控制器，
-//   保证访客点进项目详情页再返回主画布后，之前聊过的面试问答历史依然完整保留。
+// 【注解】@Riverpod(keepAlive: true)（来自 `package:riverpod_annotation`）：
+// - 实际效果：生成全局常驻的 `NotifierProvider`（`twinChatProvider`），访客在首页和项目详情页之间来回切换时完整保留多轮聊天记录；
+// - 等效写法：等效于手写 `class TwinChatNotifier extends Notifier<TwinChatState>` + `NotifierProvider<TwinChatNotifier, TwinChatState>(TwinChatNotifier.new)`；
+// - 选用理由：兼顾代码生成简洁性与跨路由会话保活。
 
 @ProviderFor(TwinChatNotifier)
 final twinChatProvider = TwinChatNotifierProvider._();
 
 /// AI 数字分身多轮对话控制器，代码生成器自动导出为 `twinChatProvider`。
-// 【注解】@Riverpod(keepAlive: true)（来自 `package:riverpod_annotation`）：设为常驻状态控制器，
-//   保证访客点进项目详情页再返回主画布后，之前聊过的面试问答历史依然完整保留。
+// 【注解】@Riverpod(keepAlive: true)（来自 `package:riverpod_annotation`）：
+// - 实际效果：生成全局常驻的 `NotifierProvider`（`twinChatProvider`），访客在首页和项目详情页之间来回切换时完整保留多轮聊天记录；
+// - 等效写法：等效于手写 `class TwinChatNotifier extends Notifier<TwinChatState>` + `NotifierProvider<TwinChatNotifier, TwinChatState>(TwinChatNotifier.new)`；
+// - 选用理由：兼顾代码生成简洁性与跨路由会话保活。
 final class TwinChatNotifierProvider
     extends $NotifierProvider<TwinChatNotifier, TwinChatState> {
   /// AI 数字分身多轮对话控制器，代码生成器自动导出为 `twinChatProvider`。
-  // 【注解】@Riverpod(keepAlive: true)（来自 `package:riverpod_annotation`）：设为常驻状态控制器，
-  //   保证访客点进项目详情页再返回主画布后，之前聊过的面试问答历史依然完整保留。
+  // 【注解】@Riverpod(keepAlive: true)（来自 `package:riverpod_annotation`）：
+  // - 实际效果：生成全局常驻的 `NotifierProvider`（`twinChatProvider`），访客在首页和项目详情页之间来回切换时完整保留多轮聊天记录；
+  // - 等效写法：等效于手写 `class TwinChatNotifier extends Notifier<TwinChatState>` + `NotifierProvider<TwinChatNotifier, TwinChatState>(TwinChatNotifier.new)`；
+  // - 选用理由：兼顾代码生成简洁性与跨路由会话保活。
   TwinChatNotifierProvider._()
     : super(
         from: null,
@@ -53,8 +59,10 @@ final class TwinChatNotifierProvider
 String _$twinChatNotifierHash() => r'63e660742c2db165a790a8af16806b1dce02ae02';
 
 /// AI 数字分身多轮对话控制器，代码生成器自动导出为 `twinChatProvider`。
-// 【注解】@Riverpod(keepAlive: true)（来自 `package:riverpod_annotation`）：设为常驻状态控制器，
-//   保证访客点进项目详情页再返回主画布后，之前聊过的面试问答历史依然完整保留。
+// 【注解】@Riverpod(keepAlive: true)（来自 `package:riverpod_annotation`）：
+// - 实际效果：生成全局常驻的 `NotifierProvider`（`twinChatProvider`），访客在首页和项目详情页之间来回切换时完整保留多轮聊天记录；
+// - 等效写法：等效于手写 `class TwinChatNotifier extends Notifier<TwinChatState>` + `NotifierProvider<TwinChatNotifier, TwinChatState>(TwinChatNotifier.new)`；
+// - 选用理由：兼顾代码生成简洁性与跨路由会话保活。
 
 abstract class _$TwinChatNotifier extends $Notifier<TwinChatState> {
   TwinChatState build();
