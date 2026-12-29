@@ -5,7 +5,9 @@
 // - 【作用与原理】
 //   全后端 12 个模块中，8 个 sp_svc_* 业务库只产出普通 JAR，只有 sp_app_flsp_mybatis 与 sp_app_flsp_jpa
 //   应用本插件来产出真正可启动和可部署的容器镜像：
-//   1. 启用 Spring Boot 插件（bootRun、bootJar、bootBuildImage）与 GraalVM Native 插件（processAot、nativeCompile）；
+//   1. 启用 Spring Boot 插件（bootRun、bootJar、bootBuildImage）与 Spring AOT 插件（processAot），
+//      仅在传入 -PnativeImage=true 时按需启用 GraalVM Native 插件（避免在 JVM 镜像的 MANIFEST.MF 写入
+//      Spring-Boot-Native-Processed: true 导致 Paketo 误走 native-image 链路而漏装运行时 JRE）；
 //   2. 统一注入 Actuator 健康检查端点（/actuator/health）与 OpenAPI 3 Swagger UI（/swagger-ui.html），
 //      避免 8 个业务库各自重复携带 Swagger UI 静态资源；
 //   3. 配置 Cloud Native Buildpacks 的 bootBuildImage 任务：默认构建开启 CDS 加速的精简 JVM 25 OCI 镜像，
@@ -24,17 +26,15 @@
 
 // 导入版本目录扩展接口，用于读取 gradle/libs.versions.toml
 import org.gradle.api.artifacts.VersionCatalogsExtension
-// 导入 GraalVM Native 插件扩展，用于按需开关 Reachability Metadata 仓库（避免 JVM 模式在 Gradle 9 并行构建中触发跨项目锁竞争）
-import org.graalvm.buildtools.gradle.dsl.GraalVMExtension
 // 导入 Spring Boot 提供的 Buildpacks 容器镜像打包任务类型 BootBuildImage
 import org.springframework.boot.gradle.tasks.bundling.BootBuildImage
 
-// 作用：启用 Spring Boot 应用打包插件与 GraalVM Native / Spring AOT 插件（JAR 来自 gradle/build-logic/build.gradle.kts）。
+// 作用：默认启用 Spring Boot 与 Spring AOT 插件（供 PUT 阶段 processAot 预检与默认 JVM 25 OCI 镜像构建）。
 plugins {
-    // 启用 Spring Boot 插件：注册 bootRun（本地运行）、bootJar（可执行 Fat JAR）、bootBuildImage（OCI 镜像打包）与 processAot
+    // 启用 Spring Boot 插件：注册 bootRun（本地运行）、bootJar（可执行 Fat JAR）与 bootBuildImage（OCI 镜像打包）
     id("org.springframework.boot")
-    // 启用 GraalVM Native Build Tools 插件：配合 Spring Boot 4 执行 AOT 预编译校验，并支持按需编译原生二进制镜像
-    id("org.graalvm.buildtools.native")
+    // 启用 Spring Boot 官方 AOT 插件：注册 processAot / processTestAot，不污染默认 JVM bootJar 的 Native 清单标记
+    id("org.springframework.boot.aot")
 }
 
 // 作用：读取外层版本目录及锁定的 Java 主版本号（当前为 "25"），以及可选命令行开关 -PnativeImage=true。
@@ -42,15 +42,11 @@ val libs = extensions.getByType<VersionCatalogsExtension>().named("libs")
 val javaVersion = libs.findVersion("java").get().requiredVersion
 val enableNative = providers.gradleProperty("nativeImage").orNull == "true"
 
-// 作用：仅在显式开启 -PnativeImage=true 时启用 GraalVM Reachability Metadata 仓库与 collectReachabilityMetadata 任务；
-// 默认 JVM 25 OCI 镜像构建无需解析或下载 GraalVM 可达性元数据 ZIP，既提速又能规避 Gradle 9 并行任务下的 detachedConfiguration 锁冲突。
-extensions.configure<GraalVMExtension> {
-    metadataRepository {
-        enabled.set(enableNative)
-    }
-}
-tasks.matching { it.name == "collectReachabilityMetadata" }.configureEach {
-    enabled = enableNative
+// 作用：仅在显式开启 -PnativeImage=true 时按需应用 GraalVM Native Build Tools 插件；
+// 在默认 JVM 25 模式下不挂载该插件，确保 bootJar 不写入 Spring-Boot-Native-Processed: true，
+// Paketo Buildpacks 正常打包 BellSoft Liberica JRE 25 运行时层与 CDS 加速归档。
+if (enableNative) {
+    apply(plugin = "org.graalvm.buildtools.native")
 }
 
 // 作用：仅为最终可执行单体入口注入运维探针与 Swagger UI 完整网页包。
@@ -81,12 +77,14 @@ tasks.named<BootBuildImage>("bootBuildImage") {
     // 作用：向 Paketo Cloud Native Buildpacks 传入构建期环境变量。
     environment.set(
         buildMap {
-            // 控制 Paketo Buildpack 是否触发 GraalVM native-image 编译（"false" 为 JVM 模式，"true" 为原生二进制模式）
-            put("BP_NATIVE_IMAGE", enableNative.toString())
             // 锁定容器内安装的 Liberica JDK / JRE 大版本为 25（与 gradle/libs.versions.toml [versions].java 保持一致）
             put("BP_JVM_VERSION", javaVersion)
-            if (!enableNative) {
-                // 在 JVM 25 模式下开启 CDS（Class Data Sharing）类数据共享归档，显著缩短 Cloud Run / FC 3.0 容器冷启动时间
+            if (enableNative) {
+                // 仅在显式开启 Native 模式时向 Paketo 传入 BP_NATIVE_IMAGE=true，触发 GraalVM 原生二进制编译
+                put("BP_NATIVE_IMAGE", "true")
+            } else {
+                // 在默认 JVM 25 模式下显式指定打包 JRE 运行时层并开启 CDS 类数据共享归档，缩短 Cloud Run / FC 3.0 冷启动时间
+                put("BP_JVM_TYPE", "JRE")
                 put("BP_JVM_CDS_ENABLED", "true")
             }
         }
