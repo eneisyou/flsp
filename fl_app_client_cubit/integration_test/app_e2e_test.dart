@@ -42,16 +42,17 @@ import 'package:integration_test/integration_test.dart';
 /// 按固定步长循环推进渲染帧，直到目标组件出现在组件树中或超过超时阈值后抛出失败断言。
 ///
 /// 【避坑提醒】不能使用 `tester.pumpAndSettle()`：因为 3D 舞台背景带有无限循环呼吸动画，
-/// `pumpAndSettle()` 会永久等待动画结束导致 E2E 超时；逐帧轮询 `finder.evaluate()` 既稳定又可控。
+/// 且 `NarrativeScrollController.stepFrame` 会把单帧间隔封顶在 `0.05s`（50ms），
+/// 因此此处统一采用 `50ms` 步长推进，确保每一帧都能完整推进 3D 飞行与真实网络等待。
 Future<void> _pumpUntilFound(
   // Flutter 集成测试驱动器，来自下方 `testWidgets` 回调参数。
   WidgetTester tester,
   // 目标界面组件的查找器（如按 `FlspTestKeys` 或提示文案定位），由各测试步骤传入。
   Finder finder, {
-  // 最长等待时间，默认 15 秒以兼容真实网络与 AI 问答响应耗时。
-  Duration timeout = const Duration(seconds: 15),
-  // 每次循环推进渲染的步长间隔，默认 100 毫秒。
-  Duration step = const Duration(milliseconds: 100),
+  // 最长等待时间，默认 20 秒以兼容真实网络与 AI 问答响应耗时。
+  Duration timeout = const Duration(seconds: 20),
+  // 每次循环推进渲染的步长间隔，默认 50 毫秒（匹配 `NarrativeScrollController.stepFrame` 上限）。
+  Duration step = const Duration(milliseconds: 50),
 }) async {
   // 计算本次轮询的绝对截止时间点。
   final deadline = DateTime.now().add(timeout);
@@ -66,19 +67,92 @@ Future<void> _pumpUntilFound(
   expect(finder, findsOneWidget);
 }
 
-/// 等待目标组件出现、滚动进可视区域并待转场动画稳定后再执行点击，防止动画中或视口外漏点。
+/// 持续按 `50ms` 帧步长推进渲染，直到目标组件进入可视视口、可命中点击且中心坐标连续 3 帧保持静止。
+///
+/// 【作用与原理】`PortfolioShellView` 桌面端通过 `OverflowBox + Transform.translate` 同时挂载四个专栏，
+/// 仅检查 `finder.evaluate().isNotEmpty` 会在 3D 滚轮飞行尚未到位时提前命中视口外控件；
+/// 结合 `finder.hitTestable()` 与中心坐标稳定性校验可确保每次点击和输入都精准落在已就位的面板上。
+Future<void> _pumpUntilSettledHitTestable(
+  // Flutter 集成测试驱动器。
+  WidgetTester tester,
+  // 目标可交互控件的查找器。
+  Finder finder, {
+  // 最长等待超时时间（默认 20 秒）。
+  Duration timeout = const Duration(seconds: 20),
+  // 单次帧推进步长（默认 50 毫秒）。
+  Duration step = const Duration(milliseconds: 50),
+}) async {
+  final hitFinder = finder.hitTestable();
+  final deadline = DateTime.now().add(timeout);
+  Offset? previousCenter;
+  var stableFrames = 0;
+
+  while (DateTime.now().isBefore(deadline)) {
+    await tester.pump(step);
+    if (hitFinder.evaluate().isEmpty) {
+      previousCenter = null;
+      stableFrames = 0;
+      continue;
+    }
+    final center = tester.getCenter(hitFinder.first);
+    if (previousCenter != null && (center - previousCenter).distance < 0.5) {
+      stableFrames++;
+      if (stableFrames >= 3) {
+        return;
+      }
+    } else {
+      stableFrames = 0;
+    }
+    previousCenter = center;
+  }
+  expect(hitFinder, findsOneWidget);
+}
+
+/// 持续按 `50ms` 步长推进渲染，直到目标组件（如退场中的右侧项目详情覆盖层）彻底从组件树卸载。
+Future<void> _pumpUntilGone(
+  // Flutter 集成测试驱动器。
+  WidgetTester tester,
+  // 待等待退场销毁的控件查找器。
+  Finder finder, {
+  // 最长等待超时时间（默认 10 秒）。
+  Duration timeout = const Duration(seconds: 10),
+  // 单次帧推进步长（默认 50 毫秒）。
+  Duration step = const Duration(milliseconds: 50),
+}) async {
+  final deadline = DateTime.now().add(timeout);
+  while (DateTime.now().isBefore(deadline)) {
+    await tester.pump(step);
+    if (finder.evaluate().isEmpty) {
+      return;
+    }
+  }
+  expect(finder, findsNothing);
+}
+
+/// 等待目标组件进入可视区域、可命中点击且转场动画位置稳定后再执行点击。
 Future<void> _tapWhenReady(
   // Flutter 集成测试驱动器。
   WidgetTester tester,
   // 目标可点击控件的查找器。
   Finder finder,
 ) async {
-  await _pumpUntilFound(tester, finder);
-  await tester.pump(const Duration(milliseconds: 500));
-  await tester.ensureVisible(finder);
-  await tester.pump(const Duration(milliseconds: 200));
-  await tester.tap(finder);
-  await tester.pump(const Duration(milliseconds: 300));
+  await _pumpUntilSettledHitTestable(tester, finder);
+  await tester.tap(finder.hitTestable().first);
+  await tester.pump(const Duration(milliseconds: 50));
+}
+
+/// 等待目标输入框进入可视区域、可命中聚焦且转场动画位置稳定后再键入文本。
+Future<void> _enterTextWhenReady(
+  // Flutter 集成测试驱动器。
+  WidgetTester tester,
+  // 目标输入框控件的查找器。
+  Finder finder,
+  // 要键入输入框的文本内容。
+  String text,
+) async {
+  await _pumpUntilSettledHitTestable(tester, finder);
+  await tester.enterText(finder.hitTestable().first, text);
+  await tester.pump(const Duration(milliseconds: 50));
 }
 
 // 【分区】全栈在线 E2E 验收测试主入口
@@ -106,15 +180,17 @@ void main() {
 
       // 不传模拟仓储直接挂载生产态 `FlspApp`，让全部请求走真实 HTTP 连向后端单体容器。
       await tester.pumpWidget(const FlspApp());
-      // 等待首屏渲染完成、顶部「AI 分身」CTA 按钮可见。
-      await _pumpUntilFound(tester, find.byKey(FlspTestKeys.navTwinCta));
+      // 等待首屏渲染完成、顶部「AI 分身」CTA 按钮可点击。
+      await _pumpUntilSettledHitTestable(
+        tester,
+        find.byKey(FlspTestKeys.navTwinCta),
+      );
 
       // 第一段验收：点击导航「01 项目」滚至作品集 -> 打开 `flsp-monorepo` 详情 -> 点赞 -> 返回首页。
       await _tapWhenReady(
         tester,
         find.byKey(FlspTestKeys.navChapter('projects')),
       );
-      await tester.pump(const Duration(milliseconds: 600));
       await _tapWhenReady(
         tester,
         find.byKey(FlspTestKeys.projectRow('flsp-monorepo')),
@@ -123,37 +199,40 @@ void main() {
         tester,
         find.byKey(FlspTestKeys.projectDetailLikeButton),
       );
-      // 推进 500ms 让两阶段乐观点赞的后端同步请求完成。
-      await tester.pump(const Duration(milliseconds: 500));
+      // 分 6 步推进 300ms 让两阶段乐观点赞的后端同步请求完成。
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
 
-      // 点击返回按钮关闭右侧项目详情覆盖层，恢复四专栏视图。
+      // 点击返回按钮关闭右侧项目详情覆盖层，等待退场完成恢复四专栏视图。
       await _tapWhenReady(
         tester,
         find.byKey(FlspTestKeys.projectDetailBackButton),
       );
-      await tester.pump(const Duration(milliseconds: 500));
+      await _pumpUntilGone(
+        tester,
+        find.byKey(FlspTestKeys.projectDetailBackButton),
+      );
 
-      // 第二段验收：跳转联系/留言区 -> 输入带唯一时间戳的真实留言并提交 -> 强制校验走了远端真实落库。
+      // 第二段验收：跳转联系/留言区 -> 等待专栏滑入到位后输入带唯一时间戳的真实留言并提交 -> 强制校验走了远端真实落库。
       await _tapWhenReady(
         tester,
         find.byKey(FlspTestKeys.navChapter('contact')),
       );
-      await tester.pump(const Duration(milliseconds: 600));
-      await _pumpUntilFound(tester, find.byKey(FlspTestKeys.visitorNameField));
       // 生成带毫秒时间戳的唯一验收标记，方便排查后端数据库中的本次测试写入记录。
       final marker = 'E2E-Cubit-${DateTime.now().millisecondsSinceEpoch}';
-      await tester.ensureVisible(find.byKey(FlspTestKeys.visitorNameField));
-      await tester.enterText(
+      await _enterTextWhenReady(
+        tester,
         find.byKey(FlspTestKeys.visitorNameField),
         'Cubit E2E 验收官',
       );
-      await tester.ensureVisible(find.byKey(FlspTestKeys.visitorCompanyField));
-      await tester.enterText(
+      await _enterTextWhenReady(
+        tester,
         find.byKey(FlspTestKeys.visitorCompanyField),
         'Tokyo Cloud E2E',
       );
-      await tester.ensureVisible(find.byKey(FlspTestKeys.visitorContentField));
-      await tester.enterText(
+      await _enterTextWhenReady(
+        tester,
         find.byKey(FlspTestKeys.visitorContentField),
         '来自 Cubit 官方 integration_test 的全栈真实提交验证：$marker',
       );
@@ -166,11 +245,10 @@ void main() {
       // 明确拒绝离线演示回执文案，确保本次提交真正打通了后端访客接口与 PostgreSQL 落库。
       expect(find.text(VisitorRepository.demoSubmitFeedback), findsNothing);
 
-      // 第三段验收：点击顶部「AI 分身」入口 -> 发送架构提问 -> 断言界面出现真实后端工具调用徽标。
+      // 第三段验收：点击顶部「AI 分身」入口 -> 等待专栏滑入到位后发送架构提问 -> 断言界面出现真实后端工具调用徽标。
       await _tapWhenReady(tester, find.byKey(FlspTestKeys.navTwinCta));
-      await _pumpUntilFound(tester, find.byKey(FlspTestKeys.twinInputField));
-      await tester.ensureVisible(find.byKey(FlspTestKeys.twinInputField));
-      await tester.enterText(
+      await _enterTextWhenReady(
+        tester,
         find.byKey(FlspTestKeys.twinInputField),
         '请介绍一下 flsp 的双云模块化单体架构',
       );

@@ -258,12 +258,17 @@ class _TwinChatSectionViewState extends State<TwinChatSectionView> {
                           ),
                           // 【Widget】SizedBox（Flutter 官方固定留白盒）：闪电图标与问题文字之间的 4 像素间距。
                           const SizedBox(width: 4),
-                          // 【Widget】Text（Flutter 官方文本组件）：暖米白文案渲染单条推荐问题。
-                          Text(
-                            widget.suggestedQuestions[i],
-                            style: TextStyle(
-                              color: tokens.textPrimary.withValues(alpha: 0.90),
-                              fontSize: 12,
+                          // 【Widget】Flexible（Flutter 官方弹性收缩包装器）：允许较长的后端推荐问题在窄列中自动换行，防止横向 RenderFlex 溢出。
+                          Flexible(
+                            // 【Widget】Text（Flutter 官方文本组件）：暖米白文案渲染单条推荐问题。
+                            child: Text(
+                              widget.suggestedQuestions[i],
+                              style: TextStyle(
+                                color: tokens.textPrimary.withValues(
+                                  alpha: 0.90,
+                                ),
+                                fontSize: 12,
+                              ),
                             ),
                           ),
                         ],

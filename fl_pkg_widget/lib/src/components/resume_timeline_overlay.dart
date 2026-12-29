@@ -102,75 +102,80 @@ class ResumeTimelineOverlay extends StatelessWidget {
             // 只更新绘制变换矩阵而不触发布局重算，快速拖动滚轮时同样顺滑。
             child: Transform.translate(
               offset: Offset(0, verticalShift),
-              // 【Widget】Column（Flutter 官方垂直线性布局）：设为 `MainAxisSize.min` 紧凑包裹标题、滚动提示和时间轴本体，便于外层 `Align` 居中定位。
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  // 【Widget】Text（Flutter 官方文本组件）：使用斜体衬线标题样式渲染 `Résumé` 主标题。
-                  Text(
-                    'Résumé',
-                    style: tokens.displaySerifStyle(
-                      fontSize: isMobile ? 36 : 46,
-                      fontStyle: FontStyle.italic,
+              // 【Widget】SingleChildScrollView（Flutter 官方单子滚动视口，配合 `NeverScrollableScrollPhysics`）：
+              // 外层已有 `IgnorePointer` 不拦截滚轮，此处仅在较矮视口高度下防止 Stage 2 时间线列触发底部 RenderFlex 溢出报错。
+              child: SingleChildScrollView(
+                physics: const NeverScrollableScrollPhysics(),
+                // 【Widget】Column（Flutter 官方垂直线性布局）：设为 `MainAxisSize.min` 紧凑包裹标题、滚动提示和时间轴本体，便于外层 `Align` 居中定位。
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    // 【Widget】Text（Flutter 官方文本组件）：使用斜体衬线标题样式渲染 `Résumé` 主标题。
+                    Text(
+                      'Résumé',
+                      style: tokens.displaySerifStyle(
+                        fontSize: isMobile ? 36 : 46,
+                        fontStyle: FontStyle.italic,
+                      ),
                     ),
-                  ),
-                  // 【Widget】SizedBox（Flutter 官方固定留白盒）：在大标题与滚动提示之间插入 6 像素紧凑间距。
-                  const SizedBox(height: 6),
-                  // 【Widget】Text（Flutter 官方文本组件）：以荧光青等宽字体提示访客继续滚动即可环绕浏览履历轨迹。
-                  Text(
-                    'SCROLL TO ORBIT · 经历轨迹',
-                    style: tokens.monoStyle(
-                      fontSize: 11,
-                      color: tokens.accentCyan.withValues(alpha: 0.85),
-                      letterSpacing: 1.6,
+                    // 【Widget】SizedBox（Flutter 官方固定留白盒）：在大标题与滚动提示之间插入 6 像素紧凑间距。
+                    const SizedBox(height: 6),
+                    // 【Widget】Text（Flutter 官方文本组件）：以荧光青等宽字体提示访客继续滚动即可环绕浏览履历轨迹。
+                    Text(
+                      'SCROLL TO ORBIT · 经历轨迹',
+                      style: tokens.monoStyle(
+                        fontSize: 11,
+                        color: tokens.accentCyan.withValues(alpha: 0.85),
+                        letterSpacing: 1.6,
+                      ),
                     ),
-                  ),
-                  // 【Widget】SizedBox（Flutter 官方固定留白盒）：在页眉与下方时间轴列表之间留出 28 像素垂直间距。
-                  const SizedBox(height: 28),
-                  // 【Widget】Stack（Flutter 官方层叠布局组件）：让非定位的里程碑 `Column` 自然撑出总高度，
-                  // 再用绝对定位的 `Positioned` 让 `1px` 渐变竖线从首行圆心贯穿到末行圆心，避免逐行拼接竖线出现像素断缝。
-                  Stack(
-                    children: <Widget>[
-                      // 【Widget】Positioned（Flutter 官方层叠绝对定位组件）：锁定 `left: 6`、`top: 6` 与 `bottom: 6`，精准对齐每行 `14px` 宽圆点槽的中轴线。
-                      Positioned(
-                        left: 6,
-                        top: 6,
-                        bottom: 6,
-                        // 【Widget】Container（Flutter 官方装饰盒组件）：绘制 1 像素宽的荧光青 -> 暖白 -> 落日橙竖向渐变引导线。
-                        child: Container(
-                          width: 1,
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: <Color>[
-                                tokens.accentCyan.withValues(alpha: 0.55),
-                                tokens.textPrimary.withValues(alpha: 0.30),
-                                tokens.accentOrange.withValues(alpha: 0.55),
-                              ],
+                    // 【Widget】SizedBox（Flutter 官方固定留白盒）：在页眉与下方时间轴列表之间留出 28 像素垂直间距。
+                    const SizedBox(height: 28),
+                    // 【Widget】Stack（Flutter 官方层叠布局组件）：让非定位的里程碑 `Column` 自然撑出总高度，
+                    // 再用绝对定位的 `Positioned` 让 `1px` 渐变竖线从首行圆心贯穿到末行圆心，避免逐行拼接竖线出现像素断缝。
+                    Stack(
+                      children: <Widget>[
+                        // 【Widget】Positioned（Flutter 官方层叠绝对定位组件）：锁定 `left: 6`、`top: 6` 与 `bottom: 6`，精准对齐每行 `14px` 宽圆点槽的中轴线。
+                        Positioned(
+                          left: 6,
+                          top: 6,
+                          bottom: 6,
+                          // 【Widget】Container（Flutter 官方装饰盒组件）：绘制 1 像素宽的荧光青 -> 暖白 -> 落日橙竖向渐变引导线。
+                          child: Container(
+                            width: 1,
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: <Color>[
+                                  tokens.accentCyan.withValues(alpha: 0.55),
+                                  tokens.textPrimary.withValues(alpha: 0.30),
+                                  tokens.accentOrange.withValues(alpha: 0.55),
+                                ],
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      // 【Widget】Column（Flutter 官方垂直线性布局）：按顺序排布全部履历里程碑行，同时撑起外层 `Stack` 的实际高度。
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          for (var i = 0; i < experiences.length; i++)
-                            // 【Widget】_TimelineMilestoneRow（本文件私有单条履历里程碑行组件）：按 `isActive` 切换发光圆点尺寸与文字高亮透明度。
-                            _TimelineMilestoneRow(
-                              experience: experiences[i],
-                              isActive: i == activeIndex,
-                              isLast: i == experiences.length - 1,
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ],
+                        // 【Widget】Column（Flutter 官方垂直线性布局）：按顺序排布全部履历里程碑行，同时撑起外层 `Stack` 的实际高度。
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            for (var i = 0; i < experiences.length; i++)
+                              // 【Widget】_TimelineMilestoneRow（本文件私有单条履历里程碑行组件）：按 `isActive` 切换发光圆点尺寸与文字高亮透明度。
+                              _TimelineMilestoneRow(
+                                experience: experiences[i],
+                                isActive: i == activeIndex,
+                                isLast: i == experiences.length - 1,
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

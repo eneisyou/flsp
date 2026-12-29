@@ -559,9 +559,14 @@ jobs:
                 --target=integration_test/app_e2e_test.dart \
                 -d web-server \
                 --browser-name=chrome \
-                --browser-dimension=1440x900 \
+                --browser-dimension=1440x960 \
                 --headless \
-                --dart-define=API_BASE_URL=http://127.0.0.1:8080
+                --dart-define=API_BASE_URL=http://127.0.0.1:8080 \
+                || {
+                  echo "::error::Flutter E2E (${flutter_app}) 失败，输出单体容器尾部日志："
+                  docker logs e2e-monolith --tail 80 2>&1 || true
+                  exit 1
+                }
             )
           done
 
@@ -730,9 +735,14 @@ jobs:
               --target=integration_test/app_e2e_test.dart \
               -d web-server \
               --browser-name=chrome \
-              --browser-dimension=1440x900 \
+              --browser-dimension=1440x960 \
               --headless \
-              --dart-define=API_BASE_URL=http://127.0.0.1:8080
+              --dart-define=API_BASE_URL=http://127.0.0.1:8080 \
+              || {
+                echo "::error::Flutter E2E (${{ matrix.fe.flutter_app }}) 失败，输出单体容器尾部日志："
+                docker logs e2e-monolith --tail 80 2>&1 || cat /tmp/e2e-monolith.log 2>/dev/null | tail -n 80 || true
+                exit 1
+              }
           )
 
   # ============================================================================
