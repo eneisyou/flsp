@@ -25,21 +25,23 @@ import lombok.ToString;
 // 引入 JDK UTC 时间戳类型 Instant，对应数据库 created_at 列
 import java.time.Instant;
 
-/// 【文件定位】访客留言与面试邀约 Spring Data JPA 持久化实体类
-///            （`sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/entity/VisitorMessageEntity.java`）
-///
-/// - 所属层级：访客互动域模块（JPA 线，静态装入 `sp_app_flsp_jpa`） -> 数据库持久化实体层（映射表 `visitor.t_visitor_message`）。
-/// - 【作用与原理】
-///   映射访客留言与私密面试邀约记录（表结构由 `sp_svc_visitor_jpa/src/main/resources/db/changelog/visitor/001-init-visitor-schema.yaml` 创建）。
-///   新建记录默认处于 `approved = false` 待审核状态，须经管理员调用审核接口置为 `true` 后才会出现在公开留言墙中。
-/// - 【调用链路】
-///   [me.eneisyou.sp_svc_visitor_jpa.repository.VisitorMessageRepository] 读写本实体 ->
-///   `sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/service/VisitorService.java` 转换为对外只读
-///   `ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/dto/ResumeContracts.java` 中的 `VisitorMessageDto`。
-/// - 【避坑提醒】
-///   1. JPA `@Entity` 严禁使用 `@Data`：修改 `approved` 等可变字段会导致全字段 `hashCode` 突变，未来新增关联还会触发懒加载或栈溢出；
-///      必须拆写 `@Getter`/`@Setter`/`@EqualsAndHashCode(onlyExplicitlyIncluded = true)` 并仅勾选主键 `id`；
-///   2. 必须显式使用 `@ToString(exclude = "contact")` 屏蔽访客邮箱/手机号（由 `VisitorServiceTest.java` 专门断言守护）。
+/**
+ * 【文件定位】访客留言与面试邀约 Spring Data JPA 持久化实体类
+ *            （{@code sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/entity/VisitorMessageEntity.java}）
+ *
+ * - 所属层级：访客互动域模块（JPA 线，静态装入 {@code sp_app_flsp_jpa}） -&gt; 数据库持久化实体层（映射表 {@code visitor.t_visitor_message}）。
+ * - 【作用与原理】
+ *   映射访客留言与私密面试邀约记录（表结构由 {@code sp_svc_visitor_jpa/src/main/resources/db/changelog/visitor/001-init-visitor-schema.yml} 创建）。
+ *   新建记录默认处于 {@code approved = false} 待审核状态，须经管理员调用审核接口置为 {@code true} 后才会出现在公开留言墙中。
+ * - 【调用链路】
+ *   {@link me.eneisyou.sp_svc_visitor_jpa.repository.VisitorMessageRepository} 读写本实体 -&gt;
+ *   {@code sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/service/VisitorService.java} 转换为对外只读
+ *   {@code ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/dto/ResumeContracts.java} 中的 {@code VisitorMessageDto}。
+ * - 【避坑提醒】
+ *   1. JPA {@code @Entity} 严禁使用 {@code @Data}：修改 {@code approved} 等可变字段会导致全字段 {@code hashCode} 突变，未来新增关联还会触发懒加载或栈溢出；
+ *      必须拆写 {@code @Getter}/{@code @Setter}/{@code @EqualsAndHashCode(onlyExplicitlyIncluded = true)} 并仅勾选主键 {@code id}；
+ *   2. 必须显式使用 {@code @ToString(exclude = "contact")} 屏蔽访客邮箱/手机号（由 {@code VisitorServiceTest.java} 专门断言守护）。
+ */
 // 【注解】@Getter（来自 Lombok）：自动生成全部 9 个字段的 getter（布尔字段为 `isApproved()`）。
 @Getter
 // 【注解】@Setter（来自 Lombok）：自动生成全部 9 个字段的 setter，供 Hibernate 反射装配与业务层修改 `approved` 触发脏检查。
@@ -88,7 +90,7 @@ public class VisitorMessageEntity {
     private String messageType = "GUESTBOOK";
 
     // 【注解】@Column（来自 Jakarta Persistence）：映射到非空长文本列 `content`，显式指定 `columnDefinition = "TEXT"` 对齐 PostgreSQL `TEXT` 列；
-    //   （也正因 H2 将 `TEXT` 映射为 `CLOB` 导致与 Hibernate H2 方言校验存在类型差异，离线 H2 测试配置 `application-test.yaml` 需设置 `ddl-auto: none`。）
+    //   （也正因 H2 将 `TEXT` 映射为 `CLOB` 导致与 Hibernate H2 方言校验存在类型差异，离线 H2 测试配置 `application-test.yml` 需设置 `ddl-auto: none`。）
     @Column(nullable = false, columnDefinition = "TEXT")
     private String content;
 

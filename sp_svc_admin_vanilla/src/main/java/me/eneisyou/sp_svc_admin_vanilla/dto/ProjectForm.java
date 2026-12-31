@@ -19,20 +19,22 @@ import java.util.Arrays;
 // 导入 List 接口，存放清洗后的结构化技术栈标签集合
 import java.util.List;
 
-/// 【文件定位】新建作品集项目表单数据模型（`sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/dto/ProjectForm.java`）
-///
-/// - 所属层级：后端 Web 视图表单对象层（`dto/`）。
-/// - 【作用与原理】
-///   专门用于接收 `sp_svc_admin_vanilla/src/main/resources/templates/projects/form.html` 提交的新建项目表单数据、
-///   触发 Jakarta Bean Validation 字段级校验，并在校验失败时原样回显用户输入与错误提示文案。
-///   同时承担“表单输入形态 → 模块契约形态”的转换：管理员只需在单个文本框输入英文逗号分隔的技术栈字符串
-///   （`techStackText`），校验通过后由 [#toCommand()] 拆分成去空白、去空串的不可变 `List<String>` 并装入 [CreateProjectCommand]。
-/// - 【数据流向】
-///   浏览器填写 `templates/projects/form.html` 并提交 `POST /admin/projects` →
-///   `sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/controller/ResumeAdminController.java`
-///   （`createProject`）绑定并校验 `ProjectForm` → 失败则返回 `"projects/form"` 原地标红；
-///   成功则经 [#toCommand()] 构造 [CreateProjectCommand] 并同进程直调 `ResumeModuleApi#createProject`
-///   （JPA 单体下由 `sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/service/ResumeJpaService.java` 写入 `resume.t_project` 表）。
+/**
+ * 【文件定位】新建作品集项目表单数据模型（{@code sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/dto/ProjectForm.java}）
+ *
+ * - 所属层级：后端 Web 视图表单对象层（{@code dto/}）。
+ * - 【作用与原理】
+ *   专门用于接收 {@code sp_svc_admin_vanilla/src/main/resources/templates/projects/form.html} 提交的新建项目表单数据、
+ *   触发 Jakarta Bean Validation 字段级校验，并在校验失败时原样回显用户输入与错误提示文案。
+ *   同时承担“表单输入形态 → 模块契约形态”的转换：管理员只需在单个文本框输入英文逗号分隔的技术栈字符串
+ *   （{@code techStackText}），校验通过后由 [#toCommand()] 拆分成去空白、去空串的不可变 {@code List<String>} 并装入 {@link CreateProjectCommand}。
+ * - 【数据流向】
+ *   浏览器填写 {@code templates/projects/form.html} 并提交 {@code POST /admin/projects} →
+ *   {@code sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/controller/ResumeAdminController.java}
+ *   （{@code createProject}）绑定并校验 {@code ProjectForm} → 失败则返回 {@code "projects/form"} 原地标红；
+ *   成功则经 [#toCommand()] 构造 {@link CreateProjectCommand} 并同进程直调 {@code ResumeModuleApi#createProject}
+ *   （JPA 单体下由 {@code sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/service/ResumeJpaService.java} 写入 {@code resume.t_project} 表）。
+ */
 // 【注解】@Getter（来自 Lombok）：
 //   - 实际效果：编译期自动为本类全部 12 个实例字段生成 public getter，供 Thymeleaf th:field="*{...}" 渲染空白框及失败回显。
 //   - 等效写法：手工编写 12 个 getter 方法，或使用 @Data（会附带生成表单对象用不到的 equals/hashCode）。
@@ -155,10 +157,12 @@ public class ProjectForm {
     // 【分区】二、转换为传给同进程简历模块契约接口的不可变创建指令
     // =========================================================================
 
-    /// 【作用与原理】把单行英文逗号分隔的技术栈文本 `techStackText` 切分、去首尾空白并过滤空项后转为不可变 `List<String>`，
-    /// 再将全部 12 个字段打包为 [CreateProjectCommand]，供 `ResumeAdminController#createProject` 直调同进程简历模块。
-    ///
-    /// @return 不可变的 [CreateProjectCommand] 记录实例（技术栈留空时其 `techStack` 为空列表 `List.of()`）。
+    /**
+     * 【作用与原理】把单行英文逗号分隔的技术栈文本 {@code techStackText} 切分、去首尾空白并过滤空项后转为不可变 {@code List<String>}，
+     * 再将全部 12 个字段打包为 {@link CreateProjectCommand}，供 {@code ResumeAdminController#createProject} 直调同进程简历模块。
+     *
+     * @return 不可变的 {@link CreateProjectCommand} 记录实例（技术栈留空时其 {@code techStack} 为空列表 {@code List.of()}）。
+     */
     public CreateProjectCommand toCommand() {
         // 技术栈输入为空或纯空白时直接给不可变空列表；否则按英文逗号切分、逐项去空白并剔除多余逗号产生的空串
         List<String> techStack = (techStackText == null || techStackText.isBlank())

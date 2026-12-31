@@ -1,0 +1,75 @@
+/* ============================================================================
+ * 【文件定位】flsp 全站黑·青·橙电影感配色令牌与基础全局样式（re_lib_ui/src/theme/tokens.css）
+ * ----------------------------------------------------------------------------
+ * - 所属层级：前端第 3 层 UI -> 视觉主题令牌（`theme/`），数值与 `doc/vision.md` §1.1 精确同步。
+ * - 【作用与原理】
+ *   统一使用 CSS Custom Properties 定义五大基础电影色、文字层级、强调色、毛玻璃模糊度与圆角，
+ *   让 `re_lib_ui` 内部全部 CSS Modules 与两个 React 应用共享唯一配色事实来源，零 Tailwind 插件耦合。
+ * ============================================================================ */
+
+:root {
+  /* 五大基础电影感流光配色（黑曜石 -> 深海松石青 -> 暖日落橙） */
+  --flsp-obsidian: #0a1115;
+  --flsp-deep-teal: #113c46;
+  --flsp-luminous-cyan: #1e7a82;
+  --flsp-sunset-orange: #d97736;
+  --flsp-amber-glow: #f59e0b;
+
+  /* 暖米白主正文与雾青灰次要文案（避免纯白刺眼） */
+  --flsp-text-primary: #f6f4ef;
+  --flsp-text-secondary: #9bb5bc;
+
+  /* 双色冷暖交互强调色与高饱和行动按钮终点 */
+  --flsp-accent-cyan: #2dd4bf;
+  --flsp-accent-orange: #fb923c;
+  --flsp-accent-orange-deep: #f97316;
+
+  /* 卡片与磨砂胶囊共用几何尺寸及毛玻璃模糊参数 */
+  --flsp-card-radius: 16px;
+  --flsp-glass-blur: 18px;
+  --flsp-hairline: rgba(155, 181, 188, 0.22);
+  --flsp-panel-card-surface: rgba(14, 34, 42, 0.62);
+  --flsp-panel-card-hover: rgba(20, 56, 66, 0.74);
+
+  /* 统一渐变预设 */
+  --flsp-stage-gradient: linear-gradient(
+    135deg,
+    #0a1115 0%,
+    #113c46 36%,
+    #1e7a82 62%,
+    #d97736 86%,
+    #f59e0b 100%
+  );
+  --flsp-panel-gradient:
+    radial-gradient(circle at 92% 88%, rgba(217, 119, 54, 0.28) 0%, transparent 48%),
+    radial-gradient(circle at 12% 16%, rgba(45, 212, 191, 0.14) 0%, transparent 45%),
+    linear-gradient(155deg, #0c1317 0%, #102b34 45%, #17464f 78%, #2a2018 100%);
+  --flsp-cta-gradient: linear-gradient(135deg, #2dd4bf 0%, #fb923c 62%, #f97316 100%);
+
+  /* 字体层级（等宽技术标签 + 无衬线正文 + 斜体衬线大标题） */
+  --flsp-font-sans:
+    'Inter', 'PingFang SC', 'Hiragino Sans', 'Microsoft YaHei', system-ui, sans-serif;
+  --flsp-font-serif: 'Playfair Display', 'Georgia', 'Songti SC', serif;
+  --flsp-font-mono: 'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, monospace;
+}
+
+/* 全局基础重置：铺满视口避免出现多余白边和默认滚动条 */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--flsp-obsidian);
+  color: var(--flsp-text-primary);
+  font-family: var(--flsp-font-sans);
+  -webkit-font-smoothing: antialiased;
+}

@@ -25,26 +25,28 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 // 导入 Java 列表接口
 import java.util.List;
 
-/// 【文件定位】访客留言与面试邀约审核 SSR 控制器（sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/controller/VisitorAdminController.java）
-///
-/// - 所属层级：后端管理后台 SSR 域（Vendor 路线）-> 服务端渲染控制层（`controller/`）。
-/// - 【作用与原理】
-///   展示通过同进程 [VisitorModuleApi] 拉取的全部访客留言与面试邀约（含待审核与已公开），
-///   并针对「审核通过」与「删除」两项操作完整实现 **HTMX 超媒体单行局部更新** 与 **禁 JS 传统表单 PRG 重定向** 的渐进增强双通道：
-///   1. 启用 JS 时，点击「审核通过」由 `static/js/admin-htmx-csrf.js` 自动写入 CSRF 请求头、HTMX 携带 `HX-Request: true`
-///      命中 [#approveMessageHtmx(Long, Model)]，返回单行 Thymeleaf 碎片 `"visitors/visitor-row :: row"`（仅含单个 `<tr>`，无 `<html>` 外壳），
-///      由 `hx-target="closest tr"` + `hx-swap="outerHTML"` 原地替换旧行；
-///   2. 点击「确认删除」命中 [#deleteMessageHtmx(Long)]，成功后返回 `200 OK` 空体淡出移除整行，失败返回 `502` 阻止前端误删；
-///   3. 禁用 JS 时，普通表单不含 `HX-Request` 请求头，自动落入传统 PRG 重定向分支保证全部业务功能可用。
-/// - 【多对多关联文件】
-///   * 下游查询与写契约：
-///     - `sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/service/AdminGatewayService.java`
-///     - `ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/VisitorModuleApi.java`（生产实现为 `sp_svc_visitor_mybatis/.../VisitorService.java`）
-///   * 配套模板与脚本：
-///     - `sp_svc_admin_vendor/src/main/resources/templates/visitors/list.html`
-///     - `sp_svc_admin_vendor/src/main/resources/templates/visitors/visitor-row.html`（整页与局部共享唯一单行碎片）
-///     - `sp_svc_admin_vendor/src/main/resources/static/js/admin-htmx-csrf.js`
-///   * 自动化验证：`AdminVendorSecurityTest.java`、`AdminVendorPlaywrightIT.java`
+/**
+ * 【文件定位】访客留言与面试邀约审核 SSR 控制器（sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/controller/VisitorAdminController.java）
+ *
+ * - 所属层级：后端管理后台 SSR 域（Vendor 路线）-&gt; 服务端渲染控制层（{@code controller/}）。
+ * - 【作用与原理】
+ *   展示通过同进程 {@link VisitorModuleApi} 拉取的全部访客留言与面试邀约（含待审核与已公开），
+ *   并针对「审核通过」与「删除」两项操作完整实现 <b>HTMX 超媒体单行局部更新</b> 与 <b>禁 JS 传统表单 PRG 重定向</b> 的渐进增强双通道：
+ *   1. 启用 JS 时，点击「审核通过」由 {@code static/js/admin-htmx-csrf.js} 自动写入 CSRF 请求头、HTMX 携带 {@code HX-Request: true}
+ *      命中 [#approveMessageHtmx(Long, Model)]，返回单行 Thymeleaf 碎片 {@code "visitors/visitor-row :: row"}（仅含单个 {@code <tr>}，无 {@code <html>} 外壳），
+ *      由 {@code hx-target="closest tr"} + {@code hx-swap="outerHTML"} 原地替换旧行；
+ *   2. 点击「确认删除」命中 [#deleteMessageHtmx(Long)]，成功后返回 {@code 200 OK} 空体淡出移除整行，失败返回 {@code 502} 阻止前端误删；
+ *   3. 禁用 JS 时，普通表单不含 {@code HX-Request} 请求头，自动落入传统 PRG 重定向分支保证全部业务功能可用。
+ * - 【多对多关联文件】
+ *   * 下游查询与写契约：
+ *     - {@code sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/service/AdminGatewayService.java}
+ *     - {@code ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/VisitorModuleApi.java}（生产实现为 {@code sp_svc_visitor_mybatis/.../VisitorService.java}）
+ *   * 配套模板与脚本：
+ *     - {@code sp_svc_admin_vendor/src/main/resources/templates/visitors/list.html}
+ *     - {@code sp_svc_admin_vendor/src/main/resources/templates/visitors/visitor-row.html}（整页与局部共享唯一单行碎片）
+ *     - {@code sp_svc_admin_vendor/src/main/resources/static/js/admin-htmx-csrf.js}
+ *   * 自动化验证：{@code AdminVendorSecurityTest.java}、{@code AdminVendorPlaywrightIT.java}
+ */
 /*
 【调用链路】Vendor 管理台双通道请求分流（HTMX 单行碎片替换 ∥ 禁 JS 传统 PRG 回退）
 @startuml
@@ -88,11 +90,13 @@ public class VisitorAdminController {
     // 【分区】一、访客留言与面试邀约列表页加载
     // =========================================================================
 
-    /// 【作用与原理】经带自动重试的 [AdminGatewayService#fetchAllMessages()] 拉取全量访客留言与邀约，
-    /// 写入 `Model` 后渲染 `templates/visitors/list.html`（列表内每行复用 `templates/visitors/visitor-row.html` 碎片）。
-    ///
-    /// @param model Spring MVC 视图模型容器，写入 `activeNav`、`messages`、`serviceOnline` 及异常时的 `errorMessage`
-    /// @return 逻辑视图名 `"visitors/list"`（对应 `templates/visitors/list.html`）
+    /**
+     * 【作用与原理】经带自动重试的 {@link AdminGatewayService#fetchAllMessages()} 拉取全量访客留言与邀约，
+     * 写入 {@code Model} 后渲染 {@code templates/visitors/list.html}（列表内每行复用 {@code templates/visitors/visitor-row.html} 碎片）。
+     *
+     * @param model Spring MVC 视图模型容器，写入 {@code activeNav}、{@code messages}、{@code serviceOnline} 及异常时的 {@code errorMessage}
+     * @return 逻辑视图名 {@code "visitors/list"}（对应 {@code templates/visitors/list.html}）
+     */
     // 【注解】@GetMapping（来自 Spring Web）：映射 HTTP GET /admin/visitors 请求。
     @GetMapping
     public String listVisitors(
@@ -121,12 +125,14 @@ public class VisitorAdminController {
     // 【分区】二、访客留言审核通过（HTMX 单行碎片替换 + 传统表单 PRG 回退）
     // =========================================================================
 
-    /// 【作用与原理】HTMX 局部无刷新审核分支：调用同进程 [VisitorModuleApi#approveMessage(Long)] 将留言标记为已公开后，
-    /// 直接返回 Thymeleaf 局部碎片表达式 `"visitors/visitor-row :: row"`，让浏览器只收到更新后的单行 `<tr>` 并原地替换旧行。
-    ///
-    /// @param id    从路径 `/admin/visitors/{id}/approve` 提取的待审核留言数据库主键
-    /// @param model Spring MVC 视图模型容器，写入变量名 `"msg"`（与 `templates/visitors/visitor-row.html` 中 `th:fragment="row(msg)"` 一致）
-    /// @return Thymeleaf 局部碎片视图表达式 `"visitors/visitor-row :: row"`
+    /**
+     * 【作用与原理】HTMX 局部无刷新审核分支：调用同进程 {@link VisitorModuleApi#approveMessage(Long)} 将留言标记为已公开后，
+     * 直接返回 Thymeleaf 局部碎片表达式 {@code "visitors/visitor-row :: row"}，让浏览器只收到更新后的单行 {@code <tr>} 并原地替换旧行。
+     *
+     * @param id    从路径 <code>/admin/visitors/{id}/approve</code> 提取的待审核留言数据库主键
+     * @param model Spring MVC 视图模型容器，写入变量名 {@code "msg"}（与 {@code templates/visitors/visitor-row.html} 中 {@code th:fragment="row(msg)"} 一致）
+     * @return Thymeleaf 局部碎片视图表达式 {@code "visitors/visitor-row :: row"}
+     */
     // 【注解】@PostMapping(value = "/{id}/approve", headers = "HX-Request=true")（来自 Spring Web）：
     //   作用与效果：按请求头 HX-Request=true 分流 HTMX 异步审核请求，与下方传统表单分支共享 URL 而不冲突。
     @PostMapping(value = "/{id}/approve", headers = "HX-Request=true")
@@ -149,12 +155,14 @@ public class VisitorAdminController {
         return "visitors/visitor-row :: row";
     }
 
-    /// 【作用与原理】传统表单审核回退分支：当请求不含 `HX-Request` 请求头（例如浏览器禁用 JS）时，
-    /// 调用同进程 [VisitorModuleApi#approveMessage(Long)] 后写入一次性 Flash 提示并 302 重定向回列表页。
-    ///
-    /// @param id                 从路径 `/admin/visitors/{id}/approve` 提取的待审核留言主键 ID
-    /// @param redirectAttributes 重定向一次性 Flash 属性容器，用于回显审核成功或失败消息
-    /// @return 重定向视图指令 `"redirect:/admin/visitors"`
+    /**
+     * 【作用与原理】传统表单审核回退分支：当请求不含 {@code HX-Request} 请求头（例如浏览器禁用 JS）时，
+     * 调用同进程 {@link VisitorModuleApi#approveMessage(Long)} 后写入一次性 Flash 提示并 302 重定向回列表页。
+     *
+     * @param id                 从路径 <code>/admin/visitors/{id}/approve</code> 提取的待审核留言主键 ID
+     * @param redirectAttributes 重定向一次性 Flash 属性容器，用于回显审核成功或失败消息
+     * @return 重定向视图指令 {@code "redirect:/admin/visitors"}
+     */
     // 【注解】@PostMapping("/{id}/approve")（来自 Spring Web）：接收未带 HX-Request 头的原生表单 POST 审核请求。
     @PostMapping("/{id}/approve")
     public String approveMessage(
@@ -179,11 +187,13 @@ public class VisitorAdminController {
     // 【分区】三、访客留言删除（HTMX 空体移除行 + 传统表单 PRG 回退）
     // =========================================================================
 
-    /// 【作用与原理】HTMX 局部无刷新删除分支：调用同进程 [VisitorModuleApi#deleteMessage(Long)] 成功后返回 `200 OK` 空响应体，
-    /// 前端 `hx-target="closest tr"` + `hx-swap="outerHTML swap:200ms"` 直接淡出移除整行；失败返回 `502` 防止误删前端行。
-    ///
-    /// @param id 从路径 `/admin/visitors/{id}/delete` 提取的待删除留言主键 ID
-    /// @return 删除成功返回 `200 OK` 空体；失败返回 `502 Bad Gateway` 空体
+    /**
+     * 【作用与原理】HTMX 局部无刷新删除分支：调用同进程 {@link VisitorModuleApi#deleteMessage(Long)} 成功后返回 {@code 200 OK} 空响应体，
+     * 前端 {@code hx-target="closest tr"} + {@code hx-swap="outerHTML swap:200ms"} 直接淡出移除整行；失败返回 {@code 502} 防止误删前端行。
+     *
+     * @param id 从路径 <code>/admin/visitors/{id}/delete</code> 提取的待删除留言主键 ID
+     * @return 删除成功返回 {@code 200 OK} 空体；失败返回 {@code 502 Bad Gateway} 空体
+     */
     // 【注解】@PostMapping(value = "/{id}/delete", headers = "HX-Request=true")（来自 Spring Web）：分流 HTMX 发起的留言删除请求。
     @PostMapping(value = "/{id}/delete", headers = "HX-Request=true")
     // 【注解】@ResponseBody（来自 Spring Web）：直接输出 ResponseEntity 状态码与空体，不走 Thymeleaf 模板解析。
@@ -205,12 +215,14 @@ public class VisitorAdminController {
         }
     }
 
-    /// 【作用与原理】传统表单删除回退分支：未携带 `HX-Request` 请求头的原生 HTML 表单提交删除后，
-    /// 写入一次性 Flash 提示并 302 重定向回访客留言列表页。
-    ///
-    /// @param id                 从路径 `/admin/visitors/{id}/delete` 提取的待删除留言主键 ID
-    /// @param redirectAttributes 重定向一次性 Flash 属性容器，用于传递删除结果提示
-    /// @return 重定向视图指令 `"redirect:/admin/visitors"`
+    /**
+     * 【作用与原理】传统表单删除回退分支：未携带 {@code HX-Request} 请求头的原生 HTML 表单提交删除后，
+     * 写入一次性 Flash 提示并 302 重定向回访客留言列表页。
+     *
+     * @param id                 从路径 <code>/admin/visitors/{id}/delete</code> 提取的待删除留言主键 ID
+     * @param redirectAttributes 重定向一次性 Flash 属性容器，用于传递删除结果提示
+     * @return 重定向视图指令 {@code "redirect:/admin/visitors"}
+     */
     // 【注解】@PostMapping("/{id}/delete")（来自 Spring Web）：处理原生 HTML form POST 删除提交。
     @PostMapping("/{id}/delete")
     public String deleteMessage(

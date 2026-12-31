@@ -36,32 +36,34 @@ import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
 
-/// 【文件定位】Resilience4j 容错四件套路线数字分身核心对话编排服务（sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/service/TwinChatService.java）
-///
-/// - 所属层级：后端 AI 数字分身域（Resilience4j 路线）-> 核心业务服务层（`service/`）。
-/// - 【作用与原理】
-///   在一次数字分身问答请求中串联 4 个核心步骤：
-///   1. **入口限流 + 信号量并发舱壁保护**：
-///      按 `application.yaml` 的切面优先级配置（`rate-limiter-aspect-order: 3` 位于外层，`bulkhead-aspect-order: 4` 位于内层），
-///      先由 `@RateLimiter(name = "twinChat", fallbackMethod = "rateLimitedChatFallback")` 拦截周期高频刷接口，
-///      再由 `@Bulkhead(name = "twinChat", type = SEMAPHORE)` 限制最大并发调用数（最多 16 个并发许可，超时 100ms 抛出 `BulkheadFullException`）；
-///      正因为 `@RateLimiter` 包裹在 `@Bulkhead` 外层，内层抛出的 `BulkheadFullException` 会冒泡到外层并统一交由 [#rateLimitedChatFallback] 分类返回友好中文降级文案，
-///      所以 `@Bulkhead` 上无需重复写 `fallbackMethod`；
-///   2. **双模式问答编排**：
-///      - **模式 1（外部真实大模型）**：容器中存在 `ChatClient.Builder` 时交由 Spring AI 2.0 携带 [TwinResumeAiTools] 作答，失败自动回退模式 2；
-///      - **模式 2（零密钥确定性规则引擎）**：通过受 Resilience4j `@CircuitBreaker` + `@Retry` 保护的 [TwinKnowledgeService#loadResumeBundle()] 读取简历，
-///        按固定优先级（面试邀约 → 架构 → 经历 → 技能 → 项目 → 总览）生成中文回答；
-///   3. **跨模块代发面试邀约**：识别面试邀约意图时调用同进程 [VisitorModuleApi#submitMessage]，失败则平滑降级为候选人邮箱指引；
-///   4. **短期会话落盘**：调用 [TwinSessionManager#recordTurn] 递增轮次并刷新 Redis 30 分钟 TTL（或写本地内存降级表）。
-/// - 【对比学习】
-///   对照组 `sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/service/TwinChatService.java` 使用 Spring Framework 7 内置 `@ConcurrencyLimit(16)`
-///   （超出并发数时挂起虚拟线程排队，无独立限流周期配额），并从 Java 25 `ScopedValue` 读取 `traceId`；
-///   本模块完整展示企业级 Resilience4j 四件套中的限流（`@RateLimiter`）与信号量并发舱壁（`@Bulkhead`）配合显式快速失败降级。
-/// - 【多对多关联文件】
-///   * 上游入口：`sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/controller/TwinController.java`
-///   * 容错参数配置：`sp_app_flsp_jpa/src/main/resources/application.yaml`、`sp_svc_twin_r4j/src/test/resources/application.yaml`
-///   * 审计切面：`sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/aspect/AuditAspect.java`
-///   * 下游协作组件：`service/TwinKnowledgeService.java`、`manager/TwinSessionManager.java`、`ai/TwinResumeAiTools.java`、`sp_svc_visitor_jpa/.../service/VisitorService.java`
+/**
+ * 【文件定位】Resilience4j 容错四件套路线数字分身核心对话编排服务（sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/service/TwinChatService.java）
+ *
+ * - 所属层级：后端 AI 数字分身域（Resilience4j 路线）-&gt; 核心业务服务层（{@code service/}）。
+ * - 【作用与原理】
+ *   在一次数字分身问答请求中串联 4 个核心步骤：
+ *   1. <b>入口限流 + 信号量并发舱壁保护</b>：
+ *      按 {@code application.yml} 的切面优先级配置（{@code rate-limiter-aspect-order: 3} 位于外层，{@code bulkhead-aspect-order: 4} 位于内层），
+ *      先由 {@code @RateLimiter(name = "twinChat", fallbackMethod = "rateLimitedChatFallback")} 拦截周期高频刷接口，
+ *      再由 {@code @Bulkhead(name = "twinChat", type = SEMAPHORE)} 限制最大并发调用数（最多 16 个并发许可，超时 100ms 抛出 {@code BulkheadFullException}）；
+ *      正因为 {@code @RateLimiter} 包裹在 {@code @Bulkhead} 外层，内层抛出的 {@code BulkheadFullException} 会冒泡到外层并统一交由 [#rateLimitedChatFallback] 分类返回友好中文降级文案，
+ *      所以 {@code @Bulkhead} 上无需重复写 {@code fallbackMethod}；
+ *   2. <b>双模式问答编排</b>：
+ *      - <b>模式 1（外部真实大模型）</b>：容器中存在 {@code ChatClient.Builder} 时交由 Spring AI 2.0 携带 {@link TwinResumeAiTools} 作答，失败自动回退模式 2；
+ *      - <b>模式 2（零密钥确定性规则引擎）</b>：通过受 Resilience4j {@code @CircuitBreaker} + {@code @Retry} 保护的 {@link TwinKnowledgeService#loadResumeBundle()} 读取简历，
+ *        按固定优先级（面试邀约 → 架构 → 经历 → 技能 → 项目 → 总览）生成中文回答；
+ *   3. <b>跨模块代发面试邀约</b>：识别面试邀约意图时调用同进程 {@link VisitorModuleApi#submitMessage}，失败则平滑降级为候选人邮箱指引；
+ *   4. <b>短期会话落盘</b>：调用 {@link TwinSessionManager#recordTurn} 递增轮次并刷新 Redis 30 分钟 TTL（或写本地内存降级表）。
+ * - 【对比学习】
+ *   对照组 {@code sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/service/TwinChatService.java} 使用 Spring Framework 7 内置 {@code @ConcurrencyLimit(16)}
+ *   （超出并发数时挂起虚拟线程排队，无独立限流周期配额），并从 Java 25 {@code ScopedValue} 读取 {@code traceId}；
+ *   本模块完整展示企业级 Resilience4j 四件套中的限流（{@code @RateLimiter}）与信号量并发舱壁（{@code @Bulkhead}）配合显式快速失败降级。
+ * - 【多对多关联文件】
+ *   * 上游入口：{@code sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/controller/TwinController.java}
+ *   * 容错参数配置：{@code sp_app_flsp_jpa/src/main/resources/application.yml}、{@code sp_svc_twin_r4j/vmodel/d_put/resources/application.yml}
+ *   * 审计切面：{@code sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/aspect/AuditAspect.java}
+ *   * 下游协作组件：{@code service/TwinKnowledgeService.java}、{@code manager/TwinSessionManager.java}、{@code ai/TwinResumeAiTools.java}、{@code sp_svc_visitor_jpa/.../service/VisitorService.java}
+ */
 // 【注解】@Slf4j（来自 Lombok）：
 //   作用与效果：编译期自动生成静态日志字段 log，用于输出大模型降级、访客邀约降级以及限流/并发舱壁触发告警。
 //   等效说明：与手写 SLF4J LoggerFactory.getLogger(TwinChatService.class) 完全等效。
@@ -98,13 +100,15 @@ public class TwinChatService {
     // 作用：可选大模型 ChatClient.Builder 延迟提供器；未引入外部大模型 Starter 时返回 null 而不阻断启动
     private final ObjectProvider<ChatClient.Builder> chatClientBuilderProvider;
 
-    /// 【作用与原理】本类唯一构造器，Spring 容器启动时自动推断并使用本构造器完成全部 5 个协作 Bean 的依赖注入（单构造器无需额外贴 `@Autowired`）。
-    ///
-    /// @param knowledgeService          本模块受断路器与重试保护的简历知识源服务（定义于 `service/TwinKnowledgeService.java`）
-    /// @param visitorModuleApi          同进程访客域契约接口实现（定义于 `ja_lib_common/.../api/VisitorModuleApi.java`，生产对应 `sp_svc_visitor_jpa/.../VisitorService.java`）
-    /// @param sessionManager            Redis 会话持久化与本地内存降级管理器（定义于 `manager/TwinSessionManager.java`）
-    /// @param resumeAiTools             Spring AI 2.0 `@Tool` 工具集（定义于 `ai/TwinResumeAiTools.java`）
-    /// @param chatClientBuilderProvider 可选的大模型 `ChatClient.Builder` 延迟提供器（未接入外部模型或单元测试中可返回 `null` 或直接传 `null`）
+    /**
+     * 【作用与原理】本类唯一构造器，Spring 容器启动时自动推断并使用本构造器完成全部 5 个协作 Bean 的依赖注入（单构造器无需额外贴 {@code @Autowired}）。
+     *
+     * @param knowledgeService          本模块受断路器与重试保护的简历知识源服务（定义于 {@code service/TwinKnowledgeService.java}）
+     * @param visitorModuleApi          同进程访客域契约接口实现（定义于 {@code ja_lib_common/.../api/VisitorModuleApi.java}，生产对应 {@code sp_svc_visitor_jpa/.../VisitorService.java}）
+     * @param sessionManager            Redis 会话持久化与本地内存降级管理器（定义于 {@code manager/TwinSessionManager.java}）
+     * @param resumeAiTools             Spring AI 2.0 {@code @Tool} 工具集（定义于 {@code ai/TwinResumeAiTools.java}）
+     * @param chatClientBuilderProvider 可选的大模型 {@code ChatClient.Builder} 延迟提供器（未接入外部模型或单元测试中可返回 {@code null} 或直接传 {@code null}）
+     */
     public TwinChatService(
             // 参数含义：受 Resilience4j 断路器与重试保护的简历知识源服务 Bean，来自 service/TwinKnowledgeService.java
             TwinKnowledgeService knowledgeService,
@@ -133,17 +137,19 @@ public class TwinChatService {
     // 【分区】主对话入口、限流/舱壁降级回调与推荐提问列表
     // =========================================================================
 
-    /// 【作用与原理】在审计日志切面、Resilience4j 周期限流与信号量并发舱壁共同保护下完成一次完整数字分身问答，
-    /// 优先尝试外部 Spring AI 大模型，不可用时自动切入内置确定性规则引擎，并将本轮问答写入会话快照。
-    ///
-    /// @param request 已通过 `@Valid` 校验的对话请求入参（定义于 `dto/TwinChatRequest.java`，由 `controller/TwinController.java#chat` 传入）
-    /// @return 包含中文回答正文、工具链列表与是否降级标志的 [TwinChatResponseDto]（定义于 `ja_lib_common/.../dto/ResumeContracts.java`）
+    /**
+     * 【作用与原理】在审计日志切面、Resilience4j 周期限流与信号量并发舱壁共同保护下完成一次完整数字分身问答，
+     * 优先尝试外部 Spring AI 大模型，不可用时自动切入内置确定性规则引擎，并将本轮问答写入会话快照。
+     *
+     * @param request 已通过 {@code @Valid} 校验的对话请求入参（定义于 {@code dto/TwinChatRequest.java}，由 {@code controller/TwinController.java#chat} 传入）
+     * @return 包含中文回答正文、工具链列表与是否降级标志的 {@link TwinChatResponseDto}（定义于 {@code ja_lib_common/.../dto/ResumeContracts.java}）
+     */
     // 【注解】@AuditLog（来自公共库 ja_lib_common/.../annotation/AuditLog.java）：
     //   作用与效果：由 sp_lib_config/.../aspect/AuditAspect.java 环绕拦截，自动输出模块名 "twin"、动作名、执行耗时与成败状态。
     //   等效说明：等价于在方法首尾手写计时与结构化审计日志，声明式注解让业务主逻辑更聚焦。
     @AuditLog(module = "twin", action = "数字分身对话处理")
     // 【注解】@RateLimiter（来自 Resilience4j 2.4.0）：
-    //   作用与效果：绑定配置名 "twinChat"（定义于 sp_app_flsp_jpa/src/main/resources/application.yaml 与 src/test/resources/application.yaml，aspect-order = 3 位于外层）；
+    //   作用与效果：绑定配置名 "twinChat"（定义于 sp_app_flsp_jpa/src/main/resources/application.yml 与 vmodel/d_put/resources/application.yml，aspect-order = 3 位于外层）；
     //   默认每 10 秒周期允许 20 次调用（等待超时 200ms），超限时抛出 RequestNotPermitted 并由 fallbackMethod = "rateLimitedChatFallback" 接管；
     //   同时因为本切面包裹在内层 @Bulkhead(order = 4) 外侧，内层抛出的 BulkheadFullException 也会冒泡到此处并统一交由 rateLimitedChatFallback 分类处理。
     //   等效说明：与编程式 RateLimiter.decorateSupplier(...) 等效；声明式注解把周期配额与超时参数外置到 YAML 方便按环境调优。
@@ -231,14 +237,16 @@ public class TwinChatService {
         return new TwinChatResponseDto(answer, List.copyOf(toolsUsed), degraded);
     }
 
-    /// 【作用与原理】当外层 `@RateLimiter` 拒绝超额请求（抛出 `RequestNotPermitted`）或内层 `@Bulkhead` 并发许可已满（抛出 [BulkheadFullException] 并冒泡到外层）时，
-    /// 由 Resilience4j 自动回调的统一降级方法：按异常类型区分限流与并发满载，返回中文友好提示并标记 `degraded = true`，避免向前端返回 HTTP 500。
-    ///
-    /// 【规则级别】《框架强制》 Resilience4j 要求 `fallbackMethod` 必须与原方法在同一个类、返回类型完全一致、前序入参列表一致，并在末尾追加 1 个 [Throwable] 参数。
-    ///
-    /// @param request 触发保护机制时的原始对话请求入参（与 `#chat(TwinChatRequest)` 形参一致，允许防御性判空）
-    /// @param cause   导致本次降级的异常对象（可能是 `RequestNotPermitted` 或内层冒泡出的 [BulkheadFullException]）
-    /// @return 标记 `degraded = true`、携带 `TOOL_BULKHEAD_FULL` 或 `TOOL_RATE_LIMITED` 标识的友好中文提示 [TwinChatResponseDto]
+    /**
+     * 【作用与原理】当外层 {@code @RateLimiter} 拒绝超额请求（抛出 {@code RequestNotPermitted}）或内层 {@code @Bulkhead} 并发许可已满（抛出 {@link BulkheadFullException} 并冒泡到外层）时，
+     * 由 Resilience4j 自动回调的统一降级方法：按异常类型区分限流与并发满载，返回中文友好提示并标记 {@code degraded = true}，避免向前端返回 HTTP 500。
+     *
+     * 【规则级别】《框架强制》 Resilience4j 要求 {@code fallbackMethod} 必须与原方法在同一个类、返回类型完全一致、前序入参列表一致，并在末尾追加 1 个 {@link Throwable} 参数。
+     *
+     * @param request 触发保护机制时的原始对话请求入参（与 {@code #chat(TwinChatRequest)} 形参一致，允许防御性判空）
+     * @param cause   导致本次降级的异常对象（可能是 {@code RequestNotPermitted} 或内层冒泡出的 {@link BulkheadFullException}）
+     * @return 标记 {@code degraded = true}、携带 {@code TOOL_BULKHEAD_FULL} 或 {@code TOOL_RATE_LIMITED} 标识的友好中文提示 {@link TwinChatResponseDto}
+     */
     public TwinChatResponseDto rateLimitedChatFallback(
             // 参数含义：原 #chat(TwinChatRequest) 方法收到的入参对象，由 Resilience4j 切面原样透传（定义于 dto/TwinChatRequest.java）
             TwinChatRequest request,
@@ -263,10 +271,12 @@ public class TwinChatService {
         return new TwinChatResponseDto(message, List.of(toolTag), true);
     }
 
-    /// 【作用与原理】返回前端数字分身聊天抽屉首屏展示的 5 条快捷推荐提问文案，
-    /// 与对照组 `sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/service/TwinChatService.java#getSuggestions` 保持完全一致。
-    ///
-    /// @return 不可变快捷提问字符串列表，供 `controller/TwinController.java#suggestions` 直接返回
+    /**
+     * 【作用与原理】返回前端数字分身聊天抽屉首屏展示的 5 条快捷推荐提问文案，
+     * 与对照组 {@code sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/service/TwinChatService.java#getSuggestions} 保持完全一致。
+     *
+     * @return 不可变快捷提问字符串列表，供 {@code controller/TwinController.java#suggestions} 直接返回
+     */
     public List<String> getSuggestions() {
         // 返回覆盖履历、技能、架构、项目与面试邀约 5 个主题分支的推荐提问
         return List.of(
@@ -404,7 +414,7 @@ public class TwinChatService {
                 .collect(Collectors.joining("\n- "));
         return """
                 flsp 采用日本 SIer 主流的平铺式双栈 Monorepo + 双静态模块化单体（sp-app-flsp-mybatis / sp-app-flsp-jpa）架构：
-                - 前后端公共库对称拆分：后端 ja_lib_common / sp_lib_config 对应前端 da_pkg_common / fl_pkg_widget，跨模块通过纯 Java 契约接口（ResumeModuleApi / VisitorModuleApi）进程内直调。
+                - 前后端公共库对称拆分：后端 ja_lib_common / sp_lib_config 对应前端 js_lib_common / re_lib_ui，跨模块通过纯 Java 契约接口（ResumeModuleApi / VisitorModuleApi）进程内直调。
                 - 后端双静态对照入口：sp_app_flsp_mybatis（MyBatis + 虚拟线程 + Vendor）部署至 GCP Cloud Run，sp_app_flsp_jpa（JPA + R4J + Vanilla）部署至阿里云 FC 3.0。
                 - 云托管数据底座 + 异步闭环：生产直连双云托管 PostgreSQL（多 Schema 隔离）与托管 Redis（缓存 + Session + 会话），访客面试邀约异步通知通过 CloudEvents 1.0 对接 GCP Pub/Sub / 阿里云 EventBridge。
                 相关核心项目：

@@ -1,0 +1,16 @@
+/* 毛玻璃卡片基础样式：16px 圆角 + 暗青半透明背景 + 细青橙悬停边框 */
+.card {
+  background: var(--flsp-panel-card-surface);
+  border: 1px solid var(--flsp-hairline);
+  border-radius: var(--flsp-card-radius);
+  backdrop-filter: blur(var(--flsp-glass-blur));
+  padding: 16px;
+  transition:
+    border-color 200ms ease,
+    background-color 200ms ease;
+}
+
+.card:hover {
+  background: var(--flsp-panel-card-hover);
+  border-color: rgba(251, 146, 60, 0.45);
+}

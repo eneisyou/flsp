@@ -43,23 +43,25 @@ import org.springframework.web.bind.annotation.RestController;
 // 引入 JDK List 集合，承载留言列表与作品统计榜单返回值
 import java.util.List;
 
-/// 【文件定位】纯 Spring Data JPA 版访客留言、面试邀约与互动统计 REST 控制器
-///            （`sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/controller/VisitorController.java`）
-///
-/// - 所属层级：访客互动域模块（JPA 线，静态装入 `sp_app_flsp_jpa`） -> Web REST 接口（Controller）层。
-/// - 【作用与原理】
-///   对外暴露 `/api/v1/visitor/**` 全部 8 个 HTTP 接口，负责路由分发、`@Valid` 入参校验、客户端 IP 与追踪号解析、
-///   开启 Java 25 `ScopedValue` 只读作用域，并将业务结果统一包装在 [ApiResponse] JSON 中返回；
-///   任何校验错误（400）或业务异常（404/429）均交由 `sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/web/GlobalExceptionHandler.java` 统一拦截。
-/// - 【调用链路】
-///   1. 外部客户端：Flutter 前端 `da_pkg_common/lib/src/client/flsp_api_client.dart` 经单体 `sp_app_flsp_jpa` 访问 `/api/v1/visitor/**`
-///      -> 本控制器 -> [VisitorService] -> JPA Repository + `VisitorAuditManager`（`REQUIRES_NEW`） + `VisitorEventPublisher`（`AFTER_COMMIT`） -> [ApiResponse] JSON；
-///   2. 同进程模块：`sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/service/AdminGatewayService.java` 和
-///      `sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/ai/TwinResumeAiTools.java` 不经过本控制器，
-///      直接通过 `ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/VisitorModuleApi.java` 进程内调用 [VisitorService]。
-/// - 【对比学习】
-///   全部 8 个 URL 路径、HTTP 动词、请求参数和响应字段与对照组
-///   `sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/controller/VisitorController.java` 100% 一致。
+/**
+ * 【文件定位】纯 Spring Data JPA 版访客留言、面试邀约与互动统计 REST 控制器
+ *            （{@code sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/controller/VisitorController.java}）
+ *
+ * - 所属层级：访客互动域模块（JPA 线，静态装入 {@code sp_app_flsp_jpa}） -&gt; Web REST 接口（Controller）层。
+ * - 【作用与原理】
+ *   对外暴露 {@code /api/v1/visitor/**} 全部 8 个 HTTP 接口，负责路由分发、{@code @Valid} 入参校验、客户端 IP 与追踪号解析、
+ *   开启 Java 25 {@code ScopedValue} 只读作用域，并将业务结果统一包装在 {@link ApiResponse} JSON 中返回；
+ *   任何校验错误（400）或业务异常（404/429）均交由 {@code sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/web/GlobalExceptionHandler.java} 统一拦截。
+ * - 【调用链路】
+ *   1. 外部客户端：React 前端 {@code js_lib_common/src/data/client/flspApiClient.js} 经单体 {@code sp_app_flsp_jpa} 访问 {@code /api/v1/visitor/**}
+ *      -&gt; 本控制器 -&gt; {@link VisitorService} -&gt; JPA Repository + {@code VisitorAuditManager}（{@code REQUIRES_NEW}） + {@code VisitorEventPublisher}（{@code AFTER_COMMIT}） -&gt; {@link ApiResponse} JSON；
+ *   2. 同进程模块：{@code sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/service/AdminGatewayService.java} 和
+ *      {@code sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/ai/TwinResumeAiTools.java} 不经过本控制器，
+ *      直接通过 {@code ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/VisitorModuleApi.java} 进程内调用 {@link VisitorService}。
+ * - 【对比学习】
+ *   全部 8 个 URL 路径、HTTP 动词、请求参数和响应字段与对照组
+ *   {@code sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/controller/VisitorController.java} 100% 一致。
+ */
 // 【注解】@RestController（来自 Spring WebMVC）：等价于 `@Controller + @ResponseBody`，所有方法返回值直接由 Jackson 3 序列化为 JSON。
 @RestController
 // 【注解】@RequestMapping("/api/v1/visitor")（来自 Spring WebMVC）：为本类全部 8 个接口统一加上版本化路径前缀 `/api/v1/visitor`。
@@ -78,9 +80,11 @@ public class VisitorController {
     // 【分区】一、访客留言与面试邀约接口（公开展示、提交、后台审核与删除）
     // =========================================================================
 
-    /// 【作用与原理】返回所有已通过管理员审核（`approved = true`）的前台公开留言，未审核项在查询阶段即被过滤。
-    ///
-    /// @return 包含已审核公开留言列表的统一成功响应
+    /**
+     * 【作用与原理】返回所有已通过管理员审核（{@code approved = true}）的前台公开留言，未审核项在查询阶段即被过滤。
+     *
+     * @return 包含已审核公开留言列表的统一成功响应
+     */
     // 【注解】@GetMapping("/messages")（来自 Spring WebMVC）：映射 `GET /api/v1/visitor/messages`；等效于 `@RequestMapping(path = "/messages", method = RequestMethod.GET)`。
     @GetMapping("/messages")
     // 【注解】@Operation（来自 Swagger / OpenAPI 3）：标注 Swagger 文档摘要。
@@ -90,12 +94,14 @@ public class VisitorController {
         return ApiResponse.ok(visitorService.listApprovedMessages());
     }
 
-    /// 【作用与原理】接收访客提交的留言或面试邀约：解析客户端来源标识与追踪号后，在 Java 25 `ScopedValue`
-    /// 只读作用域内调用 [VisitorService#submitMessage]，退出作用域自动回收追踪编号，并将 `traceId` 一并写入响应体 `trace_id`。
-    ///
-    /// @param request 经过 `@Valid` 校验的访客留言/邀约请求体（定义于同模块 `dto/CreateVisitorMessageRequest.java`）
-    /// @param httpRequest 当前 Jakarta Servlet HTTP 请求对象，用于提取 `X-Forwarded-For`、远端 IP 与 `X-Trace-Id`
-    /// @return 包含落库后留言 DTO 及本次追踪编号 `traceId` 的统一成功响应
+    /**
+     * 【作用与原理】接收访客提交的留言或面试邀约：解析客户端来源标识与追踪号后，在 Java 25 {@code ScopedValue}
+     * 只读作用域内调用 {@link VisitorService#submitMessage}，退出作用域自动回收追踪编号，并将 {@code traceId} 一并写入响应体 {@code trace_id}。
+     *
+     * @param request 经过 {@code @Valid} 校验的访客留言/邀约请求体（定义于同模块 {@code dto/CreateVisitorMessageRequest.java}）
+     * @param httpRequest 当前 Jakarta Servlet HTTP 请求对象，用于提取 {@code X-Forwarded-For}、远端 IP 与 {@code X-Trace-Id}
+     * @return 包含落库后留言 DTO 及本次追踪编号 {@code traceId} 的统一成功响应
+     */
     // 【注解】@PostMapping("/messages")（来自 Spring WebMVC）：映射 `POST /api/v1/visitor/messages`；等效于 `@RequestMapping(path = "/messages", method = RequestMethod.POST)`。
     @PostMapping("/messages")
     // 【注解】@Operation（来自 Swagger / OpenAPI 3）：说明内置 `ScopedValue` 追踪与 `REQUIRES_NEW` 独立事务审计。
@@ -123,9 +129,11 @@ public class VisitorController {
         return ApiResponse.ok(saved, traceId);
     }
 
-    /// 【作用与原理】返回包含未审核项在内的全量访客留言列表，供管理后台（`sp_svc_admin_vanilla` 或调试接口）审核使用。
-    ///
-    /// @return 包含全量留言列表的统一成功响应
+    /**
+     * 【作用与原理】返回包含未审核项在内的全量访客留言列表，供管理后台（{@code sp_svc_admin_vanilla} 或调试接口）审核使用。
+     *
+     * @return 包含全量留言列表的统一成功响应
+     */
     // 【注解】@GetMapping("/messages/all")（来自 Spring WebMVC）：映射 `GET /api/v1/visitor/messages/all`；等效于 `@RequestMapping(path = "/messages/all", method = RequestMethod.GET)`。
     @GetMapping("/messages/all")
     // 【注解】@Operation（来自 Swagger / OpenAPI 3）：注明本接口返回全部状态留言。
@@ -135,10 +143,12 @@ public class VisitorController {
         return ApiResponse.ok(visitorService.listAllMessages());
     }
 
-    /// 【作用与原理】审核通过指定主键的留言，将 `approved` 置为 `true`；若主键不存在则抛 HTTP 404。
-    ///
-    /// @param id 待审核通过的留言主键 ID（对应列 `visitor.t_visitor_message.id`，来自 URL 路径占位符 `{id}`）
-    /// @return 审核通过后的最新留言 DTO 统一响应
+    /**
+     * 【作用与原理】审核通过指定主键的留言，将 {@code approved} 置为 {@code true}；若主键不存在则抛 HTTP 404。
+     *
+     * @param id 待审核通过的留言主键 ID（对应列 {@code visitor.t_visitor_message.id}，来自 URL 路径占位符 <code>{id}</code>）
+     * @return 审核通过后的最新留言 DTO 统一响应
+     */
     // 【注解】@PatchMapping("/messages/{id}/approve")（来自 Spring WebMVC）：映射局部状态更新 `PATCH /api/v1/visitor/messages/{id}/approve`；
     //   等效于 `@RequestMapping(path = "/messages/{id}/approve", method = RequestMethod.PATCH)`。
     // 【规则级别】《工程规范》 仅局部修改 `approved` 布尔标志，语义上应使用 `PATCH` 而非全量替换的 `PUT`。
@@ -154,10 +164,12 @@ public class VisitorController {
         return ApiResponse.ok(visitorService.approveMessage(id));
     }
 
-    /// 【作用与原理】按主键删除指定留言，记录不存在时抛 HTTP 404。
-    ///
-    /// @param id 待删除留言的主键 ID（对应列 `visitor.t_visitor_message.id`，来自 URL 路径占位符 `{id}`）
-    /// @return 无载荷的 code=200 统一成功响应
+    /**
+     * 【作用与原理】按主键删除指定留言，记录不存在时抛 HTTP 404。
+     *
+     * @param id 待删除留言的主键 ID（对应列 {@code visitor.t_visitor_message.id}，来自 URL 路径占位符 <code>{id}</code>）
+     * @return 无载荷的 code=200 统一成功响应
+     */
     // 【注解】@DeleteMapping("/messages/{id}")（来自 Spring WebMVC）：映射 `DELETE /api/v1/visitor/messages/{id}`；等效于 `@RequestMapping(path = "/messages/{id}", method = RequestMethod.DELETE)`。
     @DeleteMapping("/messages/{id}")
     // 【注解】@Operation（来自 Swagger / OpenAPI 3）：标注删除留言接口摘要。
@@ -177,9 +189,11 @@ public class VisitorController {
     // 【分区】二、作品互动统计接口（查询榜单、原子点赞加一、原子浏览加一）
     // =========================================================================
 
-    /// 【作用与原理】按点赞数降序查询全部作品的累计点赞与浏览统计榜单。
-    ///
-    /// @return 包含作品热度榜单的统一成功响应
+    /**
+     * 【作用与原理】按点赞数降序查询全部作品的累计点赞与浏览统计榜单。
+     *
+     * @return 包含作品热度榜单的统一成功响应
+     */
     // 【注解】@GetMapping("/stats")（来自 Spring WebMVC）：映射 `GET /api/v1/visitor/stats`；等效于 `@RequestMapping(path = "/stats", method = RequestMethod.GET)`。
     @GetMapping("/stats")
     // 【注解】@Operation（来自 Swagger / OpenAPI 3）：标注作品统计榜单接口摘要。
@@ -189,10 +203,12 @@ public class VisitorController {
         return ApiResponse.ok(visitorService.listProjectStats());
     }
 
-    /// 【作用与原理】为指定作品执行数据库行锁内原子点赞加一并返回最新统计；新作品首次点赞时自动新建统计行。
-    ///
-    /// @param slug 项目唯一短标识（对应列 `visitor.t_project_stats.project_slug`，来自 URL 路径占位符 `{slug}`）
-    /// @return 包含最新点赞数与浏览数的统计 DTO 统一响应
+    /**
+     * 【作用与原理】为指定作品执行数据库行锁内原子点赞加一并返回最新统计；新作品首次点赞时自动新建统计行。
+     *
+     * @param slug 项目唯一短标识（对应列 {@code visitor.t_project_stats.project_slug}，来自 URL 路径占位符 <code>{slug}</code>）
+     * @return 包含最新点赞数与浏览数的统计 DTO 统一响应
+     */
     // 【注解】@PostMapping("/stats/{slug}/like")（来自 Spring WebMVC）：映射 `POST /api/v1/visitor/stats/{slug}/like`；等效于 `@RequestMapping(path = "/stats/{slug}/like", method = RequestMethod.POST)`。
     @PostMapping("/stats/{slug}/like")
     // 【注解】@Operation（来自 Swagger / OpenAPI 3）：说明通过数据库原子递增防并发丢赞。
@@ -206,10 +222,12 @@ public class VisitorController {
         return ApiResponse.ok(visitorService.incrementLike(slug));
     }
 
-    /// 【作用与原理】为指定作品执行数据库行锁内原子浏览量加一并返回最新统计；新作品首次访问时自动新建统计行。
-    ///
-    /// @param slug 项目唯一短标识（对应列 `visitor.t_project_stats.project_slug`，来自 URL 路径占位符 `{slug}`）
-    /// @return 包含最新点赞数与浏览数的统计 DTO 统一响应
+    /**
+     * 【作用与原理】为指定作品执行数据库行锁内原子浏览量加一并返回最新统计；新作品首次访问时自动新建统计行。
+     *
+     * @param slug 项目唯一短标识（对应列 {@code visitor.t_project_stats.project_slug}，来自 URL 路径占位符 <code>{slug}</code>）
+     * @return 包含最新点赞数与浏览数的统计 DTO 统一响应
+     */
     // 【注解】@PostMapping("/stats/{slug}/view")（来自 Spring WebMVC）：映射 `POST /api/v1/visitor/stats/{slug}/view`；等效于 `@RequestMapping(path = "/stats/{slug}/view", method = RequestMethod.POST)`。
     @PostMapping("/stats/{slug}/view")
     // 【注解】@Operation（来自 Swagger / OpenAPI 3）：说明通过数据库原子递增累加浏览数。

@@ -2,7 +2,7 @@
 # 【文件定位】MuJoCo MJCF 物理体检与站立稳定性校验模块（py_algo_duckrl/src/py_algo_duckrl/sim/model_check.py）
 # ------------------------------------------------------------------------------
 # - 所属层级：强化学习与仿真工坊 -> `sim` 仿真子包 -> 物理资产准入门禁层（纯 CPU MuJoCo，
-#   零 PyTorch 依赖，`.github/workflows/put.yaml` 轻量 CI 必跑）。
+#   零 PyTorch 依赖，`.github/workflows/put.yml` 轻量 CI 必跑）。
 # - 【作用与原理】
 #   在把模型送往 Google Colab GPU 耗费算力训练前，先在本机或 CI 用原生 MuJoCo C 物理引擎对
 #   `py_algo_duckrl/assets/microduck/{scene.xml,duck.xml}` 执行四道硬体检：
@@ -14,7 +14,7 @@
 #      轴夹角余弦 `R[2, 2] = 1 - 2(qx² + qy²)` 的最小值 `min_upright_cos` 输出结构化体检报告。
 # - 【调用链路】
 #   * CLI 调用方：`py_algo_duckrl/src/py_algo_duckrl/cli.py`（`check-model` 子命令）；
-#   * 单元测试方：`py_algo_duckrl/tests/test_sim.py`（`test_microduck_mjcf_loads_and_stands_stably_in_mujoco`）；
+#   * 单元测试方：`py_algo_duckrl/vmodel/d_put/test_sim.py`（`test_microduck_mjcf_loads_and_stands_stably_in_mujoco`）；
 #   * 契约依赖源：`py_lib_common/src/py_lib_common/microduck_spec.py`。
 # - 【高频命令速查】
 #   uv run py-algo-duckrl check-model
@@ -88,7 +88,7 @@ def extract_actuated_joint_names(
 
 
 def validate_microduck_mjcf(
-    # 待体检的 MuJoCo 场景入口文件 `scene.xml` 路径；来自 `cli.py`（`check-model`）或 `tests/test_sim.py`。
+    # 待体检的 MuJoCo 场景入口文件 `scene.xml` 路径；来自 `cli.py`（`check-model`）或 `vmodel/d_put/test_sim.py`。
     scene_xml_path: Path,
     *,
     # 可选自定义机器人规格对象；留空时采用 `build_default_microduck_spec()`。

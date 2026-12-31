@@ -1,0 +1,47 @@
+// =============================================================================
+// 【文件定位】TypeScript 7.1 共享基础类型检查配置（vmodel/d_put/typescript/tsconfig.base.json，JSONC 格式）
+// -----------------------------------------------------------------------------
+// - 所属层级：仓库根目录 `vmodel/d_put/typescript/` -> 全部 4 个纯 JS/JSX 前端工作区子模块共同继承的 JSDoc 静态类型检查基线
+//   （原根目录 `tsconfig.base.json`；由根 `tsconfig.json` 通过 `"extends": "./vmodel/d_put/typescript/tsconfig.base.json"` 引入）。
+// - 【作用与原理】
+//   本仓库前端不直接编写 `.ts` / `.tsx` 文件，而是用纯 `.js` / `.jsx` 文件搭配 JSDoc 类型注释
+//   （`@typedef`、`@property`、`@param`、`@returns`、`@template`、`@import`）获得完整编译期类型检查。
+//   TypeScript 7（Go 原生编译器）默认只检查 `.ts`/`.tsx`，因此必须显式开启 `allowJs` 与 `checkJs`，
+//   并设置 `noEmit: true` 确保 `tsc` 仅承担静态类型校验而不往源码目录输出任何编译产物。
+// - 【规则级别】《框架强制》 TypeScript 7 已废弃旧版 JSDoc `@enum`、裸 `?` 与后缀 `!`，
+//   全仓一律使用标准 `@typedef`、`Object.freeze(...)` + `typeof` 以及 `@import { Type } from '...'`。
+// =============================================================================
+{
+  "compilerOptions": {
+    // 允许 TypeScript 编译器读取并解析 `.js` 与 `.jsx` 源文件。
+    "allowJs": true,
+    // 强制对所有 `.js` 与 `.jsx` 文件启用与 `.ts` 同等级别的 JSDoc 类型检查（无需在每个文件顶部手写 // @ts-check）。
+    "checkJs": true,
+    // 开启全部严格类型检查选项（含 strictNullChecks、noImplicitAny 等），提前拦截空值与隐式 any 错误。
+    "strict": true,
+    // 仅做静态类型校验，不生成任何 `.js` 或 `.d.ts` 输出文件（生产构建由 Vite+ 统一负责）。
+    "noEmit": true,
+    // 采用 React 17+ 自动 JSX 运行时转换模型，组件文件内无需手工 `import React from 'react'`。
+    "jsx": "react-jsx",
+    // 对齐现代 Node 26 LTS 与现代浏览器运行时特性，指定目标 ECMAScript 版本为 ES2025。
+    "target": "ES2025",
+    // 输出标准 ES 模块语义，与 Vite 8 / `package.json` 的 `"type": "module"` 保持一致。
+    "module": "ESNext",
+    // 采用 bundler 模块解析策略，准确识别 `package.json` 的 `exports` 字段与 CSS Modules。
+    "moduleResolution": "bundler",
+    // 允许直接导入 JSON 配置文件并自动推导字段类型。
+    "resolveJsonModule": true,
+    // 跳过第三方 `node_modules/**/*.d.ts` 的内部重复检查，显著加快全仓检查速度。
+    "skipLibCheck": true,
+    // 禁止出现跨平台大小写不一致的文件导入路径，避免 macOS 正常但 Linux CI 报错。
+    "forceConsistentCasingInFileNames": true,
+    // 允许从纯 JS 源模块直接进行默认导入与具名导入互操作。
+    "esModuleInterop": true,
+    // 确保每个文件可被独立无跨文件依赖地安全转译，匹配 Vite / Rolldown 单文件转译模型。
+    "isolatedModules": true,
+    // 允许使用 `import('./foo.js')` 等显式 `.js` 扩展名导入语句，保持原生 ESM 兼容性。
+    "allowImportingTsExtensions": false,
+    // 保留 JSDoc 与 ES 运行时类型推导所需标准库（浏览器 DOM、迭代器和 ESNext 内置 API）。
+    "lib": ["ES2025", "DOM", "DOM.Iterable"]
+  }
+}

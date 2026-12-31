@@ -19,24 +19,26 @@ import org.springframework.web.bind.annotation.RequestMapping;
 // 导入 Java 列表接口
 import java.util.List;
 
-/// 【文件定位】管理后台控制台总览首页 SSR 控制器（sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/controller/AdminDashboardController.java）
-///
-/// - 所属层级：后端管理后台 SSR 域（Vendor 路线）-> 服务端渲染控制层（`controller/`）。
-/// - 【作用与原理】
-///   处理已认证管理员对 `GET /admin` 的访问请求，通过带 Spring 7 `@Retryable` 保护的 [AdminGatewayService]
-///   在同进程内聚合简历域（`ResumeModuleApi`）与访客域（`VisitorModuleApi`）的运行状态、4 项核心指标和个人档案表单初值，
-///   写入 Spring MVC [Model] 后交由 Thymeleaf 组合渲染总览仪表盘页面。
-///   两路下游调用被拆分在独立的 `try/catch` 块中：即便其中一路重试耗尽后依然报错，另一路数据与整页界面仍能正常渲染，仅对应状态徽章降级显示。
-/// - 【多对多关联文件】
-///   * 安全防护前置：`sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/config/AdminSecurityConfig.java`（要求 `ROLE_ADMIN`）
-///   * 下游查询服务：`sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/service/AdminGatewayService.java`
-///   * 表单转换模型：`sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/dto/ProfileForm.java`
-///   * 渲染视图与子碎片：
-///     - `sp_svc_admin_vendor/src/main/resources/templates/dashboard/index.html`（主视图）
-///     - `sp_svc_admin_vendor/src/main/resources/templates/dashboard/stat-card.html`（4 张指标卡）
-///     - `sp_svc_admin_vendor/src/main/resources/templates/dashboard/profile-form.html`（个人档案表单）
-///     - `sp_svc_admin_vendor/src/main/resources/templates/common/navbar.html`（读取 `activeNav` 高亮当前菜单）
-///   * 对照组镜像：`sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/controller/AdminDashboardController.java`
+/**
+ * 【文件定位】管理后台控制台总览首页 SSR 控制器（sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/controller/AdminDashboardController.java）
+ *
+ * - 所属层级：后端管理后台 SSR 域（Vendor 路线）-&gt; 服务端渲染控制层（{@code controller/}）。
+ * - 【作用与原理】
+ *   处理已认证管理员对 {@code GET /admin} 的访问请求，通过带 Spring 7 {@code @Retryable} 保护的 {@link AdminGatewayService}
+ *   在同进程内聚合简历域（{@code ResumeModuleApi}）与访客域（{@code VisitorModuleApi}）的运行状态、4 项核心指标和个人档案表单初值，
+ *   写入 Spring MVC {@link Model} 后交由 Thymeleaf 组合渲染总览仪表盘页面。
+ *   两路下游调用被拆分在独立的 {@code try/catch} 块中：即便其中一路重试耗尽后依然报错，另一路数据与整页界面仍能正常渲染，仅对应状态徽章降级显示。
+ * - 【多对多关联文件】
+ *   * 安全防护前置：{@code sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/config/AdminSecurityConfig.java}（要求 {@code ROLE_ADMIN}）
+ *   * 下游查询服务：{@code sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/service/AdminGatewayService.java}
+ *   * 表单转换模型：{@code sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/dto/ProfileForm.java}
+ *   * 渲染视图与子碎片：
+ *     - {@code sp_svc_admin_vendor/src/main/resources/templates/dashboard/index.html}（主视图）
+ *     - {@code sp_svc_admin_vendor/src/main/resources/templates/dashboard/stat-card.html}（4 张指标卡）
+ *     - {@code sp_svc_admin_vendor/src/main/resources/templates/dashboard/profile-form.html}（个人档案表单）
+ *     - {@code sp_svc_admin_vendor/src/main/resources/templates/common/navbar.html}（读取 {@code activeNav} 高亮当前菜单）
+ *   * 对照组镜像：{@code sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/controller/AdminDashboardController.java}
+ */
 // 【注解】@Slf4j（来自 Lombok）：编译期生成静态 SLF4J 日志字段 log，用于在某一模块重试耗尽后打印降级告警（等效于手写 LoggerFactory.getLogger(...)）。
 @Slf4j
 // 【注解】@Controller（来自 Spring MVC）：声明本类为服务端渲染视图控制器，返回逻辑视图名 "dashboard/index" 交由 Thymeleaf 解析，且不被 GlobalExceptionHandler 转为 JSON。
@@ -54,11 +56,13 @@ public class AdminDashboardController {
     // 【分区】控制台总览仪表盘数据聚合与页面渲染
     // =========================================================================
 
-    /// 【作用与原理】同进程聚合简历模块与访客模块的在线状态、项目/经历/技能/待审核留言/累计获赞统计和个人档案初值，
-    /// 填充到 [Model] 后交由 Thymeleaf 渲染 `templates/dashboard/index.html`。
-    ///
-    /// @param model Spring MVC 自动为本次请求创建的视图模型容器，本方法向其中写入全部模板变量供 Thymeleaf 表达式 `${...}` 读取
-    /// @return 逻辑视图名 `"dashboard/index"`（对应 `templates/dashboard/index.html`）
+    /**
+     * 【作用与原理】同进程聚合简历模块与访客模块的在线状态、项目/经历/技能/待审核留言/累计获赞统计和个人档案初值，
+     * 填充到 {@link Model} 后交由 Thymeleaf 渲染 {@code templates/dashboard/index.html}。
+     *
+     * @param model Spring MVC 自动为本次请求创建的视图模型容器，本方法向其中写入全部模板变量供 Thymeleaf 表达式 <code>${...}</code> 读取
+     * @return 逻辑视图名 {@code "dashboard/index"}（对应 {@code templates/dashboard/index.html}）
+     */
     // 【注解】@GetMapping（来自 Spring Web）：不填子路径时直接匹配类级前缀 HTTP GET /admin（等效于 @RequestMapping(method = RequestMethod.GET)）。
     @GetMapping
     public String dashboard(

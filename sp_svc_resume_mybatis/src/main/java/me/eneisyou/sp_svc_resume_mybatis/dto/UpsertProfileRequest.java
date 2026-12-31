@@ -8,36 +8,38 @@ import jakarta.validation.constraints.NotBlank;
 // 引入 Jakarta Bean Validation 字符串长度限制注解
 import jakarta.validation.constraints.Size;
 
-/// 【文件定位】更新个人档案的 HTTP 请求入参对象（`sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/dto/UpsertProfileRequest.java`）
-///
-/// - 所属层级：简历业务域模块（MyBatis 线，静态装入 `sp_app_flsp_mybatis`） -> Web 请求模型（DTO）层。
-/// - 【作用与原理】
-///   定义 `PUT /api/v1/resume/profile` 接口允许客户端提交的全部可编辑档案字段，并通过 Jakarta Bean Validation 注解
-///   在进入业务层之前拦截非法长度或非法邮箱格式；同时把客户端输入与数据库主键 `id`、`updatedAt` 隔离，避免外部请求篡改服务端控制字段。
-/// - 【数据流向】
-///   1. 外部 HTTP 请求：`PUT /api/v1/resume/profile` JSON 请求体 -> Jackson 反序列化为本 `record` ->
-///      `sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/controller/ResumeController.java` 的 `updateProfile` 上 `@Valid` 校验 ->
-///      传入 `sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/service/ResumeMybatisService.java` 的 `updateProfile(UpsertProfileRequest)`；
-///   2. 同进程直调：`sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/service/AdminGatewayService.java`
-///      经 `ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/ResumeModuleApi.java` 传入 `UpdateProfileCommand` ->
-///      `ResumeMybatisService#updateProfile(UpdateProfileCommand)` 将其转换为本 `record` 后复用同一套入库逻辑；
-///   3. 持久化落地：`ResumeMybatisService` 把本 `record` 组装为 `ProfileEntity` -> `ProfileMapper` 写入表 `resume.t_profile`
-///      （表结构定义见 `sp_svc_resume_mybatis/src/main/resources/db/changelog/resume/001-init-resume-schema.yaml`）。
-/// - 【对比学习】
-///   - 与 Java 8/11 对比：旧写法需要普通类 + Lombok `@Value`（或手写 `private final` 字段 + 构造器 + getter）；
-///     Java 25 原生 `record` 由编译器直接生成不可变字段、全参构造器、无 `get` 前缀访问器（如 `fullName()`）与 `equals/hashCode/toString`，
-///     零注解处理器依赖，天然适配 Jackson 3 和 GraalVM AOT。
-///   - 与 JPA 对照组对比：与 `sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/dto/UpsertProfileRequest.java`
-///     的字段名、长度上限和校验提示语完全一致。
-/// - 【规则级别】《工程规范》 所有 `@Size(max = ...)` 上限必须与 Liquibase 建表脚本 `001-init-resume-schema.yaml` 中的列宽严格对齐，
-///   确保超长文本在 Controller 入口返回清晰的 HTTP 400，而不是等到数据库层抛出 SQL 截断异常返回 500。
+/**
+ * 【文件定位】更新个人档案的 HTTP 请求入参对象（{@code sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/dto/UpsertProfileRequest.java}）
+ *
+ * - 所属层级：简历业务域模块（MyBatis 线，静态装入 {@code sp_app_flsp_mybatis}） -&gt; Web 请求模型（DTO）层。
+ * - 【作用与原理】
+ *   定义 {@code PUT /api/v1/resume/profile} 接口允许客户端提交的全部可编辑档案字段，并通过 Jakarta Bean Validation 注解
+ *   在进入业务层之前拦截非法长度或非法邮箱格式；同时把客户端输入与数据库主键 {@code id}、{@code updatedAt} 隔离，避免外部请求篡改服务端控制字段。
+ * - 【数据流向】
+ *   1. 外部 HTTP 请求：{@code PUT /api/v1/resume/profile} JSON 请求体 -&gt; Jackson 反序列化为本 {@code record} -&gt;
+ *      {@code sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/controller/ResumeController.java} 的 {@code updateProfile} 上 {@code @Valid} 校验 -&gt;
+ *      传入 {@code sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/service/ResumeMybatisService.java} 的 {@code updateProfile(UpsertProfileRequest)}；
+ *   2. 同进程直调：{@code sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/service/AdminGatewayService.java}
+ *      经 {@code ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/ResumeModuleApi.java} 传入 {@code UpdateProfileCommand} -&gt;
+ *      {@code ResumeMybatisService#updateProfile(UpdateProfileCommand)} 将其转换为本 {@code record} 后复用同一套入库逻辑；
+ *   3. 持久化落地：{@code ResumeMybatisService} 把本 {@code record} 组装为 {@code ProfileEntity} -&gt; {@code ProfileMapper} 写入表 {@code resume.t_profile}
+ *      （表结构定义见 {@code sp_svc_resume_mybatis/src/main/resources/db/changelog/resume/001-init-resume-schema.yml}）。
+ * - 【对比学习】
+ *   - 与 Java 8/11 对比：旧写法需要普通类 + Lombok {@code @Value}（或手写 {@code private final} 字段 + 构造器 + getter）；
+ *     Java 25 原生 {@code record} 由编译器直接生成不可变字段、全参构造器、无 {@code get} 前缀访问器（如 {@code fullName()}）与 {@code equals/hashCode/toString}，
+ *     零注解处理器依赖，天然适配 Jackson 3 和 GraalVM AOT。
+ *   - 与 JPA 对照组对比：与 {@code sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/dto/UpsertProfileRequest.java}
+ *     的字段名、长度上限和校验提示语完全一致。
+ * - 【规则级别】《工程规范》 所有 {@code @Size(max = ...)} 上限必须与 Liquibase 建表脚本 {@code 001-init-resume-schema.yml} 中的列宽严格对齐，
+ *   确保超长文本在 Controller 入口返回清晰的 HTTP 400，而不是等到数据库层抛出 SQL 截断异常返回 500。
+ */
 public record UpsertProfileRequest(
         // 【参数】站主公开显示姓名；对应前端/管理台提交的 JSON 字段 `fullName`，最终写入 `resume.t_profile.full_name`（VARCHAR(64)）
         // 【注解】@NotBlank（来自 Jakarta Bean Validation）：
         //   1. 作用与效果：要求字符串非 null 且去除首尾空白后长度大于 0，不满足时由 GlobalExceptionHandler（sp_lib_config/.../GlobalExceptionHandler.java）返回 HTTP 400 与指定提示语。
         //   2. 等效替代：`@NotEmpty` 允许纯空格字符串通过，不够严格；手工在 Service 里写 `if (s == null || s.isBlank())` 虽等效但会把参数校验逻辑散落到业务层。
         // 【注解】@Size(max = 64)（来自 Jakarta Bean Validation）：
-        //   1. 作用与效果：限制字符数不超过 64，与 `001-init-resume-schema.yaml` 中 `t_profile.full_name VARCHAR(64)` 严格一致。
+        //   1. 作用与效果：限制字符数不超过 64，与 `001-init-resume-schema.yml` 中 `t_profile.full_name VARCHAR(64)` 严格一致。
         //   2. 等效替代：Hibernate Validator 专有注解 `@Length(max = 64)`，但 `@Size` 属于标准 Jakarta 规范注解，不绑定特定校验实现。
         @NotBlank(message = "姓名不能为空") @Size(max = 64) String fullName,
         // 【参数】一句话个人职业定位标题；对应 JSON 字段 `headline`，写入 `resume.t_profile.headline`（VARCHAR(200)）

@@ -31,27 +31,29 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 // 导入 Java 列表接口
 import java.util.List;
 
-/// 【文件定位】个人档案与作品集项目管理 SSR 控制器（sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/controller/ResumeAdminController.java）
-///
-/// - 所属层级：后端管理后台 SSR 域（Vendor 路线）-> 服务端渲染控制层（`controller/`）。
-/// - 【作用与原理】
-///   承担后台对简历域的全部页面读写操作：
-///   1. **作品集列表查询（`GET /admin/projects`）**：通过带 Spring 7 `@Retryable` 的 [AdminGatewayService#fetchProjects()] 拉取项目渲染列表页；
-///   2. **新建项目（`GET /admin/projects/new` + `POST /admin/projects`）**：采用标准 PRG（Post-Redirect-Get）模式，
-///      校验失败留在表单页原地回显错误，校验通过后经同进程 [ResumeModuleApi#createProject] 落库并 302 重定向防止 F5 重复提交；
-///   3. **作品集双路径删除（`POST /admin/projects/{id}/delete`）**：
-///      - 浏览器启用 JS 时，HTMX 携带 `HX-Request: true`（并由 `static/js/admin-htmx-csrf.js` 自动注入 CSRF 请求头）命中 [#deleteProjectHtmx(Long)]，
-///        调用同进程 [ResumeModuleApi#deleteProject(Long)] 成功后返回 `200 OK` 空响应体，由 `hx-target="closest tr"` + `hx-swap="outerHTML swap:200ms"` 淡出移除该行；
-///      - 浏览器禁用 JS 时，传统表单不含 `HX-Request` 请求头，自动命中 [#deleteProject(Long, RedirectAttributes)] 执行同进程删除并走 PRG 302 重定向；
-///   4. **仪表盘个人档案快捷更新（`POST /admin/profile`）**：校验通过后调用同进程 [ResumeModuleApi#updateProfile] 落库、清缓存并发布进程内简历更新事件。
-/// - 【多对多关联文件】
-///   * 下游只读查询与写契约：
-///     - `sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/service/AdminGatewayService.java`
-///     - `ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/ResumeModuleApi.java`（生产实现为 `sp_svc_resume_mybatis/.../ResumeMybatisService.java`）
-///   * 配套模板与脚本：
-///     - `templates/projects/list.html`、`templates/projects/project-row.html`、`templates/projects/form.html`
-///     - `templates/dashboard/profile-form.html`、`static/js/admin-htmx-csrf.js`
-///   * 自动化验证：`AdminVendorSecurityTest.java`、`AdminVendorPlaywrightIT.java`
+/**
+ * 【文件定位】个人档案与作品集项目管理 SSR 控制器（sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/controller/ResumeAdminController.java）
+ *
+ * - 所属层级：后端管理后台 SSR 域（Vendor 路线）-&gt; 服务端渲染控制层（{@code controller/}）。
+ * - 【作用与原理】
+ *   承担后台对简历域的全部页面读写操作：
+ *   1. <b>作品集列表查询（`GET /admin/projects`）</b>：通过带 Spring 7 {@code @Retryable} 的 {@link AdminGatewayService#fetchProjects()} 拉取项目渲染列表页；
+ *   2. <b>新建项目（`GET /admin/projects/new` + `POST /admin/projects`）</b>：采用标准 PRG（Post-Redirect-Get）模式，
+ *      校验失败留在表单页原地回显错误，校验通过后经同进程 {@link ResumeModuleApi#createProject} 落库并 302 重定向防止 F5 重复提交；
+ *   3. <b>作品集双路径删除（`POST /admin/projects/{id}/delete`）</b>：
+ *      - 浏览器启用 JS 时，HTMX 携带 {@code HX-Request: true}（并由 {@code static/js/admin-htmx-csrf.js} 自动注入 CSRF 请求头）命中 [#deleteProjectHtmx(Long)]，
+ *        调用同进程 {@link ResumeModuleApi#deleteProject(Long)} 成功后返回 {@code 200 OK} 空响应体，由 {@code hx-target="closest tr"} + {@code hx-swap="outerHTML swap:200ms"} 淡出移除该行；
+ *      - 浏览器禁用 JS 时，传统表单不含 {@code HX-Request} 请求头，自动命中 [#deleteProject(Long, RedirectAttributes)] 执行同进程删除并走 PRG 302 重定向；
+ *   4. <b>仪表盘个人档案快捷更新（`POST /admin/profile`）</b>：校验通过后调用同进程 {@link ResumeModuleApi#updateProfile} 落库、清缓存并发布进程内简历更新事件。
+ * - 【多对多关联文件】
+ *   * 下游只读查询与写契约：
+ *     - {@code sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/service/AdminGatewayService.java}
+ *     - {@code ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/ResumeModuleApi.java}（生产实现为 {@code sp_svc_resume_mybatis/.../ResumeMybatisService.java}）
+ *   * 配套模板与脚本：
+ *     - {@code templates/projects/list.html}、{@code templates/projects/project-row.html}、{@code templates/projects/form.html}
+ *     - {@code templates/dashboard/profile-form.html}、{@code static/js/admin-htmx-csrf.js}
+ *   * 自动化验证：{@code AdminVendorSecurityTest.java}、{@code AdminVendorPlaywrightIT.java}
+ */
 // 【注解】@Slf4j（来自 Lombok）：编译期生成静态 SLF4J 日志字段 log，用于记录同进程调用简历模块失败时的告警日志。
 @Slf4j
 // 【注解】@Controller（来自 Spring MVC）：声明本类为服务端渲染视图控制器，保证返回模板名和 redirect 指令正常解析，且不被 GlobalExceptionHandler 转为 JSON；
@@ -72,11 +74,13 @@ public class ResumeAdminController {
     // 【分区】一、作品集项目列表查询与新建项目表单（GET + POST PRG 模式）
     // =========================================================================
 
-    /// 【作用与原理】调用带自动重试的 [AdminGatewayService#fetchProjects()] 拉取全部作品集项目，写入 `Model` 后渲染 `templates/projects/list.html`
-    /// （列表内每一行复用 `templates/projects/project-row.html` 碎片）。
-    ///
-    /// @param model Spring MVC 视图模型容器，写入 `activeNav`、`projects`、`serviceOnline` 及异常时的 `errorMessage`
-    /// @return 逻辑视图名 `"projects/list"`（对应 `templates/projects/list.html`）
+    /**
+     * 【作用与原理】调用带自动重试的 {@link AdminGatewayService#fetchProjects()} 拉取全部作品集项目，写入 {@code Model} 后渲染 {@code templates/projects/list.html}
+     * （列表内每一行复用 {@code templates/projects/project-row.html} 碎片）。
+     *
+     * @param model Spring MVC 视图模型容器，写入 {@code activeNav}、{@code projects}、{@code serviceOnline} 及异常时的 {@code errorMessage}
+     * @return 逻辑视图名 {@code "projects/list"}（对应 {@code templates/projects/list.html}）
+     */
     // 【注解】@GetMapping("/projects")（来自 Spring Web）：映射 HTTP GET /admin/projects（等价于 @RequestMapping(path = "/projects", method = RequestMethod.GET)）。
     @GetMapping("/projects")
     public String listProjects(
@@ -102,10 +106,12 @@ public class ResumeAdminController {
         return "projects/list";
     }
 
-    /// 【作用与原理】向 `Model` 放入空的 [ProjectForm] 对象（若尚未存在）并渲染新建项目表单页 `templates/projects/form.html`。
-    ///
-    /// @param model Spring MVC 视图模型容器，写入 `activeNav` 与供 `th:object="${projectForm}"` 绑定的空表单对象
-    /// @return 逻辑视图名 `"projects/form"`（对应 `templates/projects/form.html`）
+    /**
+     * 【作用与原理】向 {@code Model} 放入空的 {@link ProjectForm} 对象（若尚未存在）并渲染新建项目表单页 {@code templates/projects/form.html}。
+     *
+     * @param model Spring MVC 视图模型容器，写入 {@code activeNav} 与供 <code>th:object="${projectForm}"</code> 绑定的空表单对象
+     * @return 逻辑视图名 {@code "projects/form"}（对应 {@code templates/projects/form.html}）
+     */
     // 【注解】@GetMapping("/projects/new")（来自 Spring Web）：映射 HTTP GET /admin/projects/new 请求。
     @GetMapping("/projects/new")
     public String newProjectForm(
@@ -121,16 +127,18 @@ public class ResumeAdminController {
         return "projects/form";
     }
 
-    /// 【作用与原理】处理新建项目表单提交（带 Spring Security CSRF 校验）：
-    /// 1. 若 `@Valid` 发现字段校验错误（保存在 `bindingResult`），直接返回 `"projects/form"` 原地保留输入并显示字段下方红字提示；
-    /// 2. 校验通过则调用 `form.toCommand()` 转为不可变 `CreateProjectCommand`，经同进程 [ResumeModuleApi#createProject] 落库并刷新缓存；
-    /// 3. 成功后写入一次性 Flash 提示并返回 `"redirect:/admin/projects"` 完成 PRG（Post-Redirect-Get）防重复提交。
-    ///
-    /// @param form               由 Spring MVC `@ModelAttribute` 绑定并触发 `@Valid` 校验的新建项目表单对象（定义于 `dto/ProjectForm.java`）
-    /// @param bindingResult      紧跟在 `@Valid` 参数之后的校验错误收集器；《框架强制》 必须紧邻被校验参数声明，否则校验失败时会直接抛异常而不进入本方法体
-    /// @param model              Spring MVC 视图模型容器，在校验失败或写库报错退回表单页时传递 `activeNav` 与 `errorMessage`
-    /// @param redirectAttributes Spring MVC 重定向一次性 Flash 属性容器，用于跨 302 跳转向列表页传递 `successMessage`
-    /// @return 校验/保存失败返回 `"projects/form"` 原地回显；保存成功返回 `"redirect:/admin/projects"`
+    /**
+     * 【作用与原理】处理新建项目表单提交（带 Spring Security CSRF 校验）：
+     * 1. 若 {@code @Valid} 发现字段校验错误（保存在 {@code bindingResult}），直接返回 {@code "projects/form"} 原地保留输入并显示字段下方红字提示；
+     * 2. 校验通过则调用 {@code form.toCommand()} 转为不可变 {@code CreateProjectCommand}，经同进程 {@link ResumeModuleApi#createProject} 落库并刷新缓存；
+     * 3. 成功后写入一次性 Flash 提示并返回 {@code "redirect:/admin/projects"} 完成 PRG（Post-Redirect-Get）防重复提交。
+     *
+     * @param form               由 Spring MVC {@code @ModelAttribute} 绑定并触发 {@code @Valid} 校验的新建项目表单对象（定义于 {@code dto/ProjectForm.java}）
+     * @param bindingResult      紧跟在 {@code @Valid} 参数之后的校验错误收集器；《框架强制》 必须紧邻被校验参数声明，否则校验失败时会直接抛异常而不进入本方法体
+     * @param model              Spring MVC 视图模型容器，在校验失败或写库报错退回表单页时传递 {@code activeNav} 与 {@code errorMessage}
+     * @param redirectAttributes Spring MVC 重定向一次性 Flash 属性容器，用于跨 302 跳转向列表页传递 {@code successMessage}
+     * @return 校验/保存失败返回 {@code "projects/form"} 原地回显；保存成功返回 {@code "redirect:/admin/projects"}
+     */
     // 【注解】@PostMapping("/projects")（来自 Spring Web）：映射 HTTP POST /admin/projects 表单提交（受 AdminSecurityConfig CSRF 保护）。
     @PostMapping("/projects")
     public String createProject(
@@ -169,13 +177,15 @@ public class ResumeAdminController {
     // 【分区】二、作品集项目删除（HTMX 局部无刷新分支 + 传统表单 PRG 回退分支）
     // =========================================================================
 
-    /// 【作用与原理】HTMX 局部无刷新删除分支：利用 `headers = "HX-Request=true"` 专收 HTMX 发起的删除请求；
-    /// 调用同进程 [ResumeModuleApi#deleteProject(Long)] 成功后返回 `200 OK` 空响应体，
-    /// 前端 `templates/projects/project-row.html` 上的 `hx-target="closest tr"` + `hx-swap="outerHTML swap:200ms"` 会把整行替换为“空”实现平滑淡出移除。
-    /// 【避坑提醒】下游删除失败时必须返回 5xx（此处返回 `502 Bad Gateway`），绝不能返回 `200 OK`，否则 HTMX 会在后端未删掉记录时误把前端行移除。
-    ///
-    /// @param id 从 URL 路径 `/admin/projects/{id}/delete` 提取的待删除项目数据库主键
-    /// @return 删除成功返回 `200 OK` 空体；失败返回 `502 Bad Gateway` 空体
+    /**
+     * 【作用与原理】HTMX 局部无刷新删除分支：利用 {@code headers = "HX-Request=true"} 专收 HTMX 发起的删除请求；
+     * 调用同进程 {@link ResumeModuleApi#deleteProject(Long)} 成功后返回 {@code 200 OK} 空响应体，
+     * 前端 {@code templates/projects/project-row.html} 上的 {@code hx-target="closest tr"} + {@code hx-swap="outerHTML swap:200ms"} 会把整行替换为“空”实现平滑淡出移除。
+     * 【避坑提醒】下游删除失败时必须返回 5xx（此处返回 {@code 502 Bad Gateway}），绝不能返回 {@code 200 OK}，否则 HTMX 会在后端未删掉记录时误把前端行移除。
+     *
+     * @param id 从 URL 路径 <code>/admin/projects/{id}/delete</code> 提取的待删除项目数据库主键
+     * @return 删除成功返回 {@code 200 OK} 空体；失败返回 {@code 502 Bad Gateway} 空体
+     */
     // 【注解】@PostMapping(value = "/projects/{id}/delete", headers = "HX-Request=true")（来自 Spring Web）：
     //   作用与效果：按请求头 HX-Request=true 精准分流 HTMX 异步删除请求，与下方无 headers 条件的传统表单方法共用同一 URL 而不冲突。
     @PostMapping(value = "/projects/{id}/delete", headers = "HX-Request=true")
@@ -200,12 +210,14 @@ public class ResumeAdminController {
         }
     }
 
-    /// 【作用与原理】传统 HTML 表单删除回退分支：当浏览器禁用 JavaScript 时，表单直接提交普通 POST（不带 `HX-Request` 请求头），
-    /// 由本方法调用同进程 [ResumeModuleApi#deleteProject(Long)] 删除后写入 Flash 提示并 302 重定向回列表页，实现渐进增强。
-    ///
-    /// @param id                 从 URL 路径 `/admin/projects/{id}/delete` 提取的待删除项目主键 ID
-    /// @param redirectAttributes 重定向一次性 Flash 属性容器，用于传回成功或失败横幅提示
-    /// @return 重定向视图指令 `"redirect:/admin/projects"`
+    /**
+     * 【作用与原理】传统 HTML 表单删除回退分支：当浏览器禁用 JavaScript 时，表单直接提交普通 POST（不带 {@code HX-Request} 请求头），
+     * 由本方法调用同进程 {@link ResumeModuleApi#deleteProject(Long)} 删除后写入 Flash 提示并 302 重定向回列表页，实现渐进增强。
+     *
+     * @param id                 从 URL 路径 <code>/admin/projects/{id}/delete</code> 提取的待删除项目主键 ID
+     * @param redirectAttributes 重定向一次性 Flash 属性容器，用于传回成功或失败横幅提示
+     * @return 重定向视图指令 {@code "redirect:/admin/projects"}
+     */
     // 【注解】@PostMapping("/projects/{id}/delete")（来自 Spring Web）：接收未带 HX-Request 头的原生 HTML form POST 删除请求（原生表单只支持 GET/POST）。
     @PostMapping("/projects/{id}/delete")
     public String deleteProject(
@@ -231,13 +243,15 @@ public class ResumeAdminController {
     // 【分区】三、仪表盘个人档案快捷更新
     // =========================================================================
 
-    /// 【作用与原理】处理控制台首页 `templates/dashboard/profile-form.html` 提交的个人档案更新表单，
-    /// 校验通过后转为不可变 `UpdateProfileCommand` 调用同进程 [ResumeModuleApi#updateProfile] 写库并触发缓存与数字分身快照刷新，最后 PRG 重定向回 `/admin`。
-    ///
-    /// @param form               由 `@ModelAttribute` 绑定并经 `@Valid` 校验的个人档案表单对象（定义于 `dto/ProfileForm.java`）
-    /// @param bindingResult      紧邻 `@Valid` 参数声明的校验结果收集器，用于判断必填项或邮箱格式是否合规
-    /// @param redirectAttributes 重定向一次性 Flash 属性容器，向 `/admin` 首页传递更新成功或错误提示
-    /// @return 统一返回重定向指令 `"redirect:/admin"`
+    /**
+     * 【作用与原理】处理控制台首页 {@code templates/dashboard/profile-form.html} 提交的个人档案更新表单，
+     * 校验通过后转为不可变 {@code UpdateProfileCommand} 调用同进程 {@link ResumeModuleApi#updateProfile} 写库并触发缓存与数字分身快照刷新，最后 PRG 重定向回 {@code /admin}。
+     *
+     * @param form               由 {@code @ModelAttribute} 绑定并经 {@code @Valid} 校验的个人档案表单对象（定义于 {@code dto/ProfileForm.java}）
+     * @param bindingResult      紧邻 {@code @Valid} 参数声明的校验结果收集器，用于判断必填项或邮箱格式是否合规
+     * @param redirectAttributes 重定向一次性 Flash 属性容器，向 {@code /admin} 首页传递更新成功或错误提示
+     * @return 统一返回重定向指令 {@code "redirect:/admin"}
+     */
     // 【注解】@PostMapping("/profile")（来自 Spring Web）：映射 HTTP POST /admin/profile 个人档案提交请求（受 CSRF 保护）。
     @PostMapping("/profile")
     public String updateProfile(

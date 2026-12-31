@@ -9,7 +9,7 @@
 # - 【调用链路】
 #   * 上游内部实现：`py_algo_duckrl/src/py_algo_duckrl/training/{colab_launcher,export,ppo}.py`；
 #   * 下游消费方：`py_algo_duckrl/src/py_algo_duckrl/cli.py` 与
-#     `py_algo_duckrl/tests/test_training_and_colab.py`。
+#     `py_algo_duckrl/vmodel/d_put/test_colab_launcher.py` / `vmodel/e_sit/test_training_ppo.py`。
 # ==============================================================================
 
 # 导出 Colab 远端调度配置类、精简打包函数、命令生成函数、调度入口与 CLI 二进制探测函数。

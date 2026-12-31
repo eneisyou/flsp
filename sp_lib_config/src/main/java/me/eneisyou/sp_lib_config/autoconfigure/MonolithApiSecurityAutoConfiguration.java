@@ -20,31 +20,33 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 
-/// 【文件定位】模块化单体 REST API 与云推送端点按需安全过滤链自动配置（sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/MonolithApiSecurityAutoConfiguration.java）
-///
-/// - 所属层级：后端基础设施公共库 -> Spring Boot 4 自动装配层（供双静态模块化单体共享，消除重复安全代码）。
-/// - 【作用与原理】
-///   在双静态模块化单体（`sp_app_flsp_mybatis` 与 `sp_app_flsp_jpa`）中，同一个进程同时对外提供两类认证方式完全不同的端点：
-///   1. Flutter Web 公开 REST API、Swagger、健康探针与云事件推送回调 -> 无状态 JSON、需跨域、无表单 CSRF（由本类注册的 `@Order(1)` 过滤链负责）；
-///   2. `/admin/**` Thymeleaf 管理后台 -> 有状态表单登录、Redis Spring Session、严格 CSRF（由管理台模块的 `@Order(2)` 过滤链负责）。
-///   为了不干扰 8 个独立 `sp_svc_*` 业务域库的单测与切片测试，本自动配置**默认关闭**（不写 `matchIfMissing = true`），
-///   只在两个静态总装入口的 `application.yaml` 显式配置 `me.eneisyou.sp-lib-config.monolith-security.enabled: true` 后才激活。
-/// - 【多对多关联文件】
-///   - 自动发现清单：sp_lib_config/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports
-///   - 显式开启本配置的双单体入口配置：
-///     1. sp_app_flsp_mybatis/src/main/resources/application.yaml（me.eneisyou.sp-lib-config.monolith-security.enabled=true）
-///     2. sp_app_flsp_jpa/src/main/resources/application.yaml（me.eneisyou.sp-lib-config.monolith-security.enabled=true）
-///   - 协同配合的 `@Order(2)` 管理台安全配置（提供 `UserDetailsService` 管理员账号并守护 `/admin/**`）：
-///     1. sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/config/AdminSecurityConfig.java
-///     2. sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/config/AdminSecurityConfig.java
-///   - 协同配合的跨域配置与云推送鉴权守卫：
-///     - sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/WebCommonAutoConfiguration.java
-///     - sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/EventPushGuard.java
-///   - 单元测试与装配测试：
-///     - sp_lib_config/src/test/java/me/eneisyou/sp_lib_config/AutoConfigurationTest.java
-///     - sp_app_flsp_mybatis/src/test/java/me/eneisyou/sp_app_flsp_mybatis/MybatisMonolithWiringTest.java
-///     - sp_app_flsp_jpa/src/test/java/me/eneisyou/sp_app_flsp_jpa/JpaMonolithWiringTest.java
-/// - 【规则级别】《框架强制》 同一应用注册多条 [SecurityFilterChain] 时，必须同时标明 `@Order` 优先级和互斥的 `securityMatcher`。
+/**
+ * 【文件定位】模块化单体 REST API 与云推送端点按需安全过滤链自动配置（sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/MonolithApiSecurityAutoConfiguration.java）
+ *
+ * - 所属层级：后端基础设施公共库 -&gt; Spring Boot 4 自动装配层（供双静态模块化单体共享，消除重复安全代码）。
+ * - 【作用与原理】
+ *   在双静态模块化单体（{@code sp_app_flsp_mybatis} 与 {@code sp_app_flsp_jpa}）中，同一个进程同时对外提供两类认证方式完全不同的端点：
+ *   1. Flutter Web 公开 REST API、Swagger、健康探针与云事件推送回调 -&gt; 无状态 JSON、需跨域、无表单 CSRF（由本类注册的 {@code @Order(1)} 过滤链负责）；
+ *   2. {@code /admin/**} Thymeleaf 管理后台 -&gt; 有状态表单登录、Redis Spring Session、严格 CSRF（由管理台模块的 {@code @Order(2)} 过滤链负责）。
+ *   为了不干扰 8 个独立 {@code sp_svc_*} 业务域库的单测与切片测试，本自动配置<b>默认关闭</b>（不写 {@code matchIfMissing = true}），
+ *   只在两个静态总装入口的 {@code application.yml} 显式配置 {@code me.eneisyou.sp-lib-config.monolith-security.enabled: true} 后才激活。
+ * - 【多对多关联文件】
+ *   - 自动发现清单：sp_lib_config/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports
+ *   - 显式开启本配置的双单体入口配置：
+ *     1. sp_app_flsp_mybatis/src/main/resources/application.yml（me.eneisyou.sp-lib-config.monolith-security.enabled=true）
+ *     2. sp_app_flsp_jpa/src/main/resources/application.yml（me.eneisyou.sp-lib-config.monolith-security.enabled=true）
+ *   - 协同配合的 {@code @Order(2)} 管理台安全配置（提供 {@code UserDetailsService} 管理员账号并守护 {@code /admin/**}）：
+ *     1. sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/config/AdminSecurityConfig.java
+ *     2. sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/config/AdminSecurityConfig.java
+ *   - 协同配合的跨域配置与云推送鉴权守卫：
+ *     - sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/WebCommonAutoConfiguration.java
+ *     - sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/EventPushGuard.java
+ *   - 单元测试与装配测试：
+ *     - sp_lib_config/vmodel/d_put/java/me/eneisyou/sp_lib_config/AutoConfigurationTest.java
+ *     - sp_app_flsp_mybatis/vmodel/d_put/java/me/eneisyou/sp_app_flsp_mybatis/MybatisMonolithWiringTest.java
+ *     - sp_app_flsp_jpa/vmodel/d_put/java/me/eneisyou/sp_app_flsp_jpa/JpaMonolithWiringTest.java
+ * - 【规则级别】《框架强制》 同一应用注册多条 {@link SecurityFilterChain} 时，必须同时标明 {@code @Order} 优先级和互斥的 {@code securityMatcher}。
+ */
 // 【注解】@AutoConfiguration（来自 Spring Boot 3/4）：声明为自动配置类，由 AutoConfiguration.imports 加载。
 @AutoConfiguration
 // 【注解】@ConditionalOnWebApplication(type = Type.SERVLET)：仅在 Servlet Web 环境下生效。
@@ -68,8 +70,10 @@ public class MonolithApiSecurityAutoConfiguration {
     // 【分区】高优先级无状态 REST API / 探针 / 云事件回调安全过滤链（@Order(1)）
     // =========================================================================
 
-    /// 【作用与原理】构建专职管辖公开与管理级 REST API、健康探针、Swagger 文档与云事件推送回调的 [SecurityFilterChain]。
-    /// 【参数】http 由 Spring Security 为每条过滤链独立创建的原型（Prototype）构建器对象。
+    /**
+     * 【作用与原理】构建专职管辖公开与管理级 REST API、健康探针、Swagger 文档与云事件推送回调的 {@link SecurityFilterChain}。
+     * 【参数】http 由 Spring Security 为每条过滤链独立创建的原型（Prototype）构建器对象。
+     */
     // 【注解】@Bean（来自 Spring Framework）：将构建完成的 SecurityFilterChain 注册为名为 monolithApiSecurityFilterChain 的容器 Bean。
     @Bean
     // 【注解】@Order(1)（来自 Spring Core）：
@@ -122,7 +126,7 @@ public class MonolithApiSecurityAutoConfiguration {
                         // -------------------------------------------------------------
                         // 放行全部浏览器的 CORS 跨域预检请求
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        // 放行根路径及 Actuator 存活探针（供 Cloud Run、阿里云 FC 3.0 与 sit.yaml / uat.yaml UAT-0 探活）
+                        // 放行根路径及 Actuator 存活探针（供 Cloud Run、阿里云 FC 3.0 与 sit.yml / uat.yml UAT-0 探活）
                         .requestMatchers("/", "/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
                         // 放行 OpenAPI 3 JSON 与 Swagger UI 调试页
                         .requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**").permitAll()

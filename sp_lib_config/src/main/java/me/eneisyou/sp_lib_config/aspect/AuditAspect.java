@@ -4,23 +4,25 @@ package me.eneisyou.sp_lib_config.aspect;
 import lombok.extern.slf4j.Slf4j;
 // 导入纯 Java 公共契约库中的自定义审计注解：ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/annotation/AuditLog.java
 import me.eneisyou.ja_lib_common.annotation.AuditLog;
-// 导入 AspectJ 环绕通知连接点与切面注解（来自 sp_lib_config/build.gradle.kts 引入的 spring-boot-starter-aspectj）
+// 导入 AspectJ 环绕通知连接点与切面注解（来自 sp_lib_config/pom.xml 中声明为 optional=true 的 spring-boot-starter-aspectj）
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
 
-/// 【文件定位】统一操作审计日志切面（sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/aspect/AuditAspect.java）
-///
-/// - 所属层级：后端基础设施公共库 -> Spring AOP 横切逻辑执行层。
-/// - 【作用与原理】
-///   与纯 Java 契约库里的 [AuditLog] 注解配合使用：当业务 Service 方法上标注了 `@AuditLog(module = "...", action = "...")` 时，
-///   Spring 容器在启动阶段会为该 Service Bean 创建动态代理；每次外部调用被标注方法时，代理先进入本类的 [#logExecution]，
-///   自动记录开始纳秒时刻、放行原方法执行、计算毫秒耗时并按 `key=value` 结构化格式输出审计日志，业务方法本身零样板代码。
-/// - 【多对多关联文件】
-///   - 注解定义来源：ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/annotation/AuditLog.java
-///   - 实例创建与条件注册方：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/AuditAopAutoConfiguration.java 中的 auditAspect()
-///     （本类刻意不贴 `@Component`，以便通过 `me.eneisyou.sp-lib-config.audit.enabled=false` 关闭或允许宿主应用用自定义 Bean 覆盖）
-///   - 被本切面拦截的全部业务模块：sp_svc_resume_{mybatis,jpa}、sp_svc_visitor_{mybatis,jpa}、sp_svc_twin_{vt,r4j} 中所有贴有 `@AuditLog` 的方法
+/**
+ * 【文件定位】统一操作审计日志切面（sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/aspect/AuditAspect.java）
+ *
+ * - 所属层级：后端基础设施公共库 -&gt; Spring AOP 横切逻辑执行层。
+ * - 【作用与原理】
+ *   与纯 Java 契约库里的 {@link AuditLog} 注解配合使用：当业务 Service 方法上标注了 {@code @AuditLog(module = "...", action = "...")} 时，
+ *   Spring 容器在启动阶段会为该 Service Bean 创建动态代理；每次外部调用被标注方法时，代理先进入本类的 [#logExecution]，
+ *   自动记录开始纳秒时刻、放行原方法执行、计算毫秒耗时并按 {@code key=value} 结构化格式输出审计日志，业务方法本身零样板代码。
+ * - 【多对多关联文件】
+ *   - 注解定义来源：ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/annotation/AuditLog.java
+ *   - 实例创建与条件注册方：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/AuditAopAutoConfiguration.java 中的 auditAspect()
+ *     （本类刻意不贴 {@code @Component}，以便通过 {@code me.eneisyou.sp-lib-config.audit.enabled=false} 关闭或允许宿主应用用自定义 Bean 覆盖）
+ *   - 被本切面拦截的全部业务模块：sp_svc_resume_{mybatis,jpa}、sp_svc_visitor_{mybatis,jpa}、sp_svc_twin_{vt,r4j} 中所有贴有 {@code @AuditLog} 的方法
+ */
 // 【注解】@Slf4j（来自 Lombok）：
 //   - 效果：编译期自动生成 `private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(AuditAspect.class);`。
 //   - 等效写法：完全等效于手动声明静态 Logger 字段；使用 SLF4J 接口而不是绑定 Logback 实现类，便于日志框架统一管理级别和输出格式。
@@ -39,11 +41,13 @@ public class AuditAspect {
     // 【分区】环绕通知：统计 @AuditLog 业务方法耗时并记录成功/失败结构化日志
     // =========================================================================
 
-    /// 【作用与原理】在目标业务方法执行前后自动包裹计时与日志逻辑：
-    /// 成功执行输出 `INFO` 日志，抛出异常输出 `WARN` 日志并**原样重抛异常**（严禁吞掉异常，否则外层 `@Transactional` 事务回滚和
-    /// `GlobalExceptionHandler` 错误响应都会失效）。
-    /// 【避坑提醒】Spring AOP 基于外部代理对象生效；若同一个 Service 类内部直接用 `this.otherMethod()` 自调用，
-    /// 调用未经过代理对象，本切面不会被触发。
+    /**
+     * 【作用与原理】在目标业务方法执行前后自动包裹计时与日志逻辑：
+     * 成功执行输出 {@code INFO} 日志，抛出异常输出 {@code WARN} 日志并<b>原样重抛异常</b>（严禁吞掉异常，否则外层 {@code @Transactional} 事务回滚和
+     * {@code GlobalExceptionHandler} 错误响应都会失效）。
+     * 【避坑提醒】Spring AOP 基于外部代理对象生效；若同一个 Service 类内部直接用 {@code this.otherMethod()} 自调用，
+     * 调用未经过代理对象，本切面不会被触发。
+     */
     // 【注解】@Around("@annotation(auditLog)")（来自 AspectJ）：
     //   - 效果：环绕通知，能同时控制目标方法执行前、执行中（是否放行与捕获异常）、执行后三个时机，是统计耗时的标准通知类型；
     //   - 绑定原理：切点表达式中的 `auditLog` 与下方方法参数 `AuditLog auditLog` 同名，Spring AOP 会把目标方法上的 @AuditLog 注解实例直接注入该参数，

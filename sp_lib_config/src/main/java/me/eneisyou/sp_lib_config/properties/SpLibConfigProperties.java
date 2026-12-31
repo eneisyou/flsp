@@ -9,29 +9,31 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/// 【文件定位】公共自动配置强类型属性绑定类（sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/properties/SpLibConfigProperties.java）
-///
-/// - 所属层级：后端基础设施公共库 -> 外部化配置读取与默认值规整层。
-/// - 【作用与原理】
-///   把 `application.yaml` 或云平台环境变量中以 `me.eneisyou.sp-lib-config` 开头的配置项，
-///   通过 Spring Boot 宽松绑定（Relaxed Binding）一次性映射为不可变 Java 25 `record` 树，
-///   替代容易写错字符串键名、缺少分组结构的零散 `@Value("${...}")`：
-///   1. `cors`：`/api/**` 跨域来源白名单；
-///   2. `audit`：`@AuditLog` 切面开关；
-///   3. `messaging`：双云 Serverless 异步事件适配器选择（`local` / `gcp-pubsub` / `aliyun-eventbridge`）、入站推送口令与云参数；
-///   4. `monolithSecurity`：双模块化单体共享的 `@Order(1)` REST API 安全过滤链启用开关（默认 `false`）。
-/// - 【多对多关联文件】
-///   - 激活本类注册为 Spring Bean 的 3 个自动配置类（均贴有 `@EnableConfigurationProperties(SpLibConfigProperties.class)`）：
-///     1. sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/WebCommonAutoConfiguration.java
-///     2. sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/CloudMessagingAutoConfiguration.java
-///     3. sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/MonolithApiSecurityAutoConfiguration.java
-///   - 写入本配置项的配置文件与云编排（多对多）：
-///     - sp_app_flsp_mybatis/src/main/resources/application.yaml 与 sp_app_flsp_jpa/src/main/resources/application.yaml
-///     - infra/gcp/services.tf 与 infra/aliyun/services.tf（通过环境变量注入 MESSAGING_PROVIDER、EVENT_PUSH_TOKEN 等）
-///   - 读取本属性对象的消费类：
-///     - WebCommonAutoConfiguration（读取 cors）
-///     - CloudMessagingAutoConfiguration、LocalDomainEventPublisher、GcpPubSubRestEventPublisher、AliyunEventBridgeHttpEventPublisher、EventPushGuard（读取 messaging）
-///     - AutoConfigurationTest（断言属性绑定与 SPRING_APPLICATION_JSON 带点号键映射）
+/**
+ * 【文件定位】公共自动配置强类型属性绑定类（sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/properties/SpLibConfigProperties.java）
+ *
+ * - 所属层级：后端基础设施公共库 -&gt; 外部化配置读取与默认值规整层。
+ * - 【作用与原理】
+ *   把 {@code application.yml} 或云平台环境变量中以 {@code me.eneisyou.sp-lib-config} 开头的配置项，
+ *   通过 Spring Boot 宽松绑定（Relaxed Binding）一次性映射为不可变 Java 25 {@code record} 树，
+ *   替代容易写错字符串键名、缺少分组结构的零散 <code>@Value("${...}")</code>：
+ *   1. {@code cors}：{@code /api/**} 跨域来源白名单；
+ *   2. {@code audit}：{@code @AuditLog} 切面开关；
+ *   3. {@code messaging}：双云 Serverless 异步事件适配器选择（{@code local} / {@code gcp-pubsub} / {@code aliyun-eventbridge}）、入站推送口令与云参数；
+ *   4. {@code monolithSecurity}：双模块化单体共享的 {@code @Order(1)} REST API 安全过滤链启用开关（默认 {@code false}）。
+ * - 【多对多关联文件】
+ *   - 激活本类注册为 Spring Bean 的 3 个自动配置类（均贴有 {@code @EnableConfigurationProperties(SpLibConfigProperties.class)}）：
+ *     1. sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/WebCommonAutoConfiguration.java
+ *     2. sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/CloudMessagingAutoConfiguration.java
+ *     3. sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/MonolithApiSecurityAutoConfiguration.java
+ *   - 写入本配置项的配置文件与云编排（多对多）：
+ *     - sp_app_flsp_mybatis/src/main/resources/application.yml 与 sp_app_flsp_jpa/src/main/resources/application.yml
+ *     - infra/gcp/services.tf 与 infra/aliyun/services.tf（通过环境变量注入 MESSAGING_PROVIDER、EVENT_PUSH_TOKEN 等）
+ *   - 读取本属性对象的消费类：
+ *     - WebCommonAutoConfiguration（读取 cors）
+ *     - CloudMessagingAutoConfiguration、LocalDomainEventPublisher、GcpPubSubRestEventPublisher、AliyunEventBridgeHttpEventPublisher、EventPushGuard（读取 messaging）
+ *     - AutoConfigurationTest（断言属性绑定与 SPRING_APPLICATION_JSON 带点号键映射）
+ */
 // 【注解】@ConfigurationProperties(prefix = "me.eneisyou.sp-lib-config")（来自 Spring Boot）：
 //   - 效果：告诉 Spring Boot 的配置绑定器收集所有前缀为 `me.eneisyou.sp-lib-config` 的配置项（自动兼容 YAML 中划线、Java 驼峰和大写下划线环境变量），
 //     通过 record 全参构造器生成不可变配置对象（构造器绑定，不需要写 setter）。
@@ -56,10 +58,12 @@ public record SpLibConfigProperties(
     // 【分区】一、顶层紧凑构造器：为未在 YAML 中声明的子分组补齐安全默认值
     // =========================================================================
 
-    /// 【作用与原理】当宿主应用的 `application.yaml` 完全未配置某些子分组时，Spring Boot 会向对应 record 参数传入 `null`；
-    /// 本紧凑构造器将所有 `null` 分组替换为非空默认值，保证下游调用 `properties.cors()` / `properties.messaging()` 等永远不会抛出 `NullPointerException`。
+    /**
+     * 【作用与原理】当宿主应用的 {@code application.yml} 完全未配置某些子分组时，Spring Boot 会向对应 record 参数传入 {@code null}；
+     * 本紧凑构造器将所有 {@code null} 分组替换为非空默认值，保证下游调用 {@code properties.cors()} / {@code properties.messaging()} 等永远不会抛出 {@code NullPointerException}。
+     */
     public SpLibConfigProperties {
-        // 默认放行本机 localhost 和 127.0.0.1 任意端口（适配 Flutter Web 本地随机调试端口）
+        // 默认放行本机 localhost 和 127.0.0.1 任意端口（适配 React/Vite+ 本地开发与预览端口）
         cors = (cors == null) ? new Cors(List.of("http://localhost:*", "http://127.0.0.1:*")) : cors;
         // 默认开启 @AuditLog 审计切面
         audit = (audit == null) ? new Audit(true) : audit;
@@ -73,8 +77,10 @@ public record SpLibConfigProperties(
     // 【分区】二、CORS 跨域、审计开关与单体安全链开关子分组
     // =========================================================================
 
-    /// 【作用与原理】对应 YAML 节点 `me.eneisyou.sp-lib-config.cors.allowed-origin-patterns`。
-    /// 【消费方】sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/WebCommonAutoConfiguration.java 中的 spLibConfigCorsConfigurer()。
+    /**
+     * 【作用与原理】对应 YAML 节点 {@code me.eneisyou.sp-lib-config.cors.allowed-origin-patterns}。
+     * 【消费方】sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/WebCommonAutoConfiguration.java 中的 spLibConfigCorsConfigurer()。
+     */
     public record Cors(
             // 【参数】允许跨域访问 `/api/**` 的浏览器 Origin 通配白名单列表（为空时紧凑构造器回退为 `http://localhost:*` 与 `http://127.0.0.1:*`）
             List<String> allowedOriginPatterns
@@ -87,16 +93,20 @@ public record SpLibConfigProperties(
         }
     }
 
-    /// 【作用与原理】对应 YAML 节点 `me.eneisyou.sp-lib-config.audit.enabled`，控制 [me.eneisyou.sp_lib_config.autoconfigure.AuditAopAutoConfiguration] 是否激活。
+    /**
+     * 【作用与原理】对应 YAML 节点 {@code me.eneisyou.sp-lib-config.audit.enabled}，控制 {@link me.eneisyou.sp_lib_config.autoconfigure.AuditAopAutoConfiguration} 是否激活。
+     */
     public record Audit(
             // 【参数】是否启用 `@AuditLog` 审计切面（默认 `true`，由 `AuditAopAutoConfiguration` 读取）
             boolean enabled
     ) {
     }
 
-    /// 【作用与原理】对应 YAML 节点 `me.eneisyou.sp-lib-config.monolith-security.enabled`，
-    /// 控制 [me.eneisyou.sp_lib_config.autoconfigure.MonolithApiSecurityAutoConfiguration] 是否激活；
-    /// 仅在 `sp_app_flsp_mybatis/src/main/resources/application.yaml` 与 `sp_app_flsp_jpa/src/main/resources/application.yaml` 中设为 `true`。
+    /**
+     * 【作用与原理】对应 YAML 节点 {@code me.eneisyou.sp-lib-config.monolith-security.enabled}，
+     * 控制 {@link me.eneisyou.sp_lib_config.autoconfigure.MonolithApiSecurityAutoConfiguration} 是否激活；
+     * 仅在 {@code sp_app_flsp_mybatis/src/main/resources/application.yml} 与 {@code sp_app_flsp_jpa/src/main/resources/application.yml} 中设为 {@code true}。
+     */
     public record MonolithSecurity(
             // 【参数】是否启用单体共享的 `@Order(1)` REST API 安全过滤链（默认 `false`，避免干扰独立业务域模块切片测试）
             boolean enabled
@@ -107,8 +117,10 @@ public record SpLibConfigProperties(
     // 【分区】三、双云 Serverless 异步事件配置分组（local / gcp-pubsub / aliyun-eventbridge）
     // =========================================================================
 
-    /// 【作用与原理】集中承载 CloudEvents 1.0 事件传输模式、入站推送鉴权口令与三套适配器参数。
-    /// 【消费方】CloudMessagingAutoConfiguration、LocalDomainEventPublisher、EventPushGuard。
+    /**
+     * 【作用与原理】集中承载 CloudEvents 1.0 事件传输模式、入站推送鉴权口令与三套适配器参数。
+     * 【消费方】CloudMessagingAutoConfiguration、LocalDomainEventPublisher、EventPushGuard。
+     */
     public record Messaging(
             // 当前生效的出站适配器标识（"local" | "gcp-pubsub" | "aliyun-eventbridge"），生产通常由环境变量 MESSAGING_PROVIDER 绑定
             String provider,
@@ -122,7 +134,9 @@ public record SpLibConfigProperties(
             AliyunEventBridge aliyun
     ) {
 
-        /// 【作用与原理】构造全缺省安全的 Messaging 配置（provider="local"、空令牌、空本地转发映射）。
+        /**
+         * 【作用与原理】构造全缺省安全的 Messaging 配置（provider="local"、空令牌、空本地转发映射）。
+         */
         public static Messaging defaults() {
             return new Messaging("local", "", Map.of(), GcpPubSub.defaults(), AliyunEventBridge.defaults());
         }
@@ -137,9 +151,11 @@ public record SpLibConfigProperties(
         }
     }
 
-    /// 【作用与原理】谷歌云 Pub/Sub REST 适配器配置（对应 `me.eneisyou.sp-lib-config.messaging.gcp.*`）。
-    /// 【消费方】sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/GcpPubSubRestEventPublisher.java
-    /// 【环境变量来源】infra/gcp/services.tf 中的 locals.monolith_env（GCP_PROJECT_ID、GCP_PUBSUB_TOPIC_PREFIX、GCP_TOPIC_VISITOR_INVITE）。
+    /**
+     * 【作用与原理】谷歌云 Pub/Sub REST 适配器配置（对应 {@code me.eneisyou.sp-lib-config.messaging.gcp.*}）。
+     * 【消费方】sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/GcpPubSubRestEventPublisher.java
+     * 【环境变量来源】infra/gcp/services.tf 中的 locals.monolith_env（GCP_PROJECT_ID、GCP_PUBSUB_TOPIC_PREFIX、GCP_TOPIC_VISITOR_INVITE）。
+     */
     public record GcpPubSub(
             // 谷歌云项目 ID（为空时发布器会安全跳过并打印告警，不阻断主业务）
             String projectId,
@@ -161,7 +177,9 @@ public record SpLibConfigProperties(
         public static final String DEFAULT_METADATA_TOKEN_URL =
                 "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token";
 
-        /// 【作用与原理】构造 GCP Pub/Sub 默认配置（空 projectId、前缀 "eneisyou"、官方默认 API 与 Metadata 地址）。
+        /**
+         * 【作用与原理】构造 GCP Pub/Sub 默认配置（空 projectId、前缀 "eneisyou"、官方默认 API 与 Metadata 地址）。
+         */
         public static GcpPubSub defaults() {
             return new GcpPubSub("", "eneisyou", DEFAULT_ENDPOINT, DEFAULT_METADATA_TOKEN_URL, "", Map.of());
         }
@@ -179,9 +197,11 @@ public record SpLibConfigProperties(
         }
     }
 
-    /// 【作用与原理】阿里云 EventBridge HTTP 事件源适配器配置（对应 `me.eneisyou.sp-lib-config.messaging.aliyun.*`）。
-    /// 【消费方】sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/AliyunEventBridgeHttpEventPublisher.java
-    /// 【环境变量来源】infra/aliyun/services.tf 中的 locals.monolith_function_env（ALIYUN_EVENTBRIDGE_WEBHOOK_URL 等）。
+    /**
+     * 【作用与原理】阿里云 EventBridge HTTP 事件源适配器配置（对应 {@code me.eneisyou.sp-lib-config.messaging.aliyun.*}）。
+     * 【消费方】sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/AliyunEventBridgeHttpEventPublisher.java
+     * 【环境变量来源】infra/aliyun/services.tf 中的 locals.monolith_function_env（ALIYUN_EVENTBRIDGE_WEBHOOK_URL 等）。
+     */
     public record AliyunEventBridge(
             // 默认自定义 HTTP 事件源 Webhook 地址（推荐同地域 VPC 内网地址，避免公网流量费与延迟）
             String defaultWebhookUrl,
@@ -189,7 +209,9 @@ public record SpLibConfigProperties(
             Map<String, String> webhookUrls
     ) {
 
-        /// 【作用与原理】构造阿里云 EventBridge 默认空配置。
+        /**
+         * 【作用与原理】构造阿里云 EventBridge 默认空配置。
+         */
         public static AliyunEventBridge defaults() {
             return new AliyunEventBridge("", Map.of());
         }

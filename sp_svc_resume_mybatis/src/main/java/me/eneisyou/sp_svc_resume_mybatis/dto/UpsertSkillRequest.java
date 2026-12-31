@@ -10,22 +10,24 @@ import jakarta.validation.constraints.NotBlank;
 // 引入 Jakarta Bean Validation 字符串长度限制注解
 import jakarta.validation.constraints.Size;
 
-/// 【文件定位】新增或更新技能条目的 HTTP 请求入参对象（`sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/dto/UpsertSkillRequest.java`）
-///
-/// - 所属层级：简历业务域模块（MyBatis 线，静态装入 `sp_app_flsp_mybatis`） -> Web 请求模型（DTO）层。
-/// - 【作用与原理】
-///   统一承载 `POST /api/v1/resume/skills`（新增）和 `PUT /api/v1/resume/skills/{id}`（更新）的请求体，
-///   在进入业务层前即完成技能分类、名称、简介长度以及熟练度 0~100 合法区间的校验。
-/// - 【数据流向】
-///   客户端提交 JSON -> Jackson 反序列化为本 `record` ->
-///   `sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/controller/ResumeController.java`（`createSkill` / `updateSkill`）
-///   上的 `@Valid` 校验 -> 传入 `sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/service/ResumeMybatisService.java`
-///   -> 构造 `SkillEntity` -> `SkillMapper` 执行插入（回填主键）或 `<script><set>` 动态更新，写入表 `resume.t_skill`
-///   （表结构定义见 `sp_svc_resume_mybatis/src/main/resources/db/changelog/resume/001-init-resume-schema.yaml`）。
-/// - 【对比学习】
-///   - 使用 Java 25 原生 `record` 替代旧版 Lombok `@Value`；
-///   - 与对照组 `sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/dto/UpsertSkillRequest.java`
-///     的所有校验规则与中文报错信息完全一致，保证两套实现对外行为等价。
+/**
+ * 【文件定位】新增或更新技能条目的 HTTP 请求入参对象（{@code sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/dto/UpsertSkillRequest.java}）
+ *
+ * - 所属层级：简历业务域模块（MyBatis 线，静态装入 {@code sp_app_flsp_mybatis}） -&gt; Web 请求模型（DTO）层。
+ * - 【作用与原理】
+ *   统一承载 {@code POST /api/v1/resume/skills}（新增）和 <code>PUT /api/v1/resume/skills/{id}</code>（更新）的请求体，
+ *   在进入业务层前即完成技能分类、名称、简介长度以及熟练度 0~100 合法区间的校验。
+ * - 【数据流向】
+ *   客户端提交 JSON -&gt; Jackson 反序列化为本 {@code record} -&gt;
+ *   {@code sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/controller/ResumeController.java}（{@code createSkill} / {@code updateSkill}）
+ *   上的 {@code @Valid} 校验 -&gt; 传入 {@code sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/service/ResumeMybatisService.java}
+ *   -&gt; 构造 {@code SkillEntity} -&gt; {@code SkillMapper} 执行插入（回填主键）或 {@code <script><set>} 动态更新，写入表 {@code resume.t_skill}
+ *   （表结构定义见 {@code sp_svc_resume_mybatis/src/main/resources/db/changelog/resume/001-init-resume-schema.yml}）。
+ * - 【对比学习】
+ *   - 使用 Java 25 原生 {@code record} 替代旧版 Lombok {@code @Value}；
+ *   - 与对照组 {@code sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/dto/UpsertSkillRequest.java}
+ *     的所有校验规则与中文报错信息完全一致，保证两套实现对外行为等价。
+ */
 public record UpsertSkillRequest(
         // 【参数】技能所属分类（例如 "Java / Spring"、"Cloud & AI"），同时也是 `SkillMapper#aggregateByCategory` 的 `GROUP BY category` 分组维度；
         // 写入表列 `resume.t_skill.category`（VARCHAR(60) NOT NULL）

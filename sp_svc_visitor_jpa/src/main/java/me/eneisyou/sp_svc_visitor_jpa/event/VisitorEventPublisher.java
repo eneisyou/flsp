@@ -23,20 +23,22 @@ import java.util.LinkedHashMap;
 // 引入 JDK Map 接口
 import java.util.Map;
 
-/// 【文件定位】事务提交后虚拟线程异步 CloudEvents 发布器（`sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/event/VisitorEventPublisher.java`）
-///
-/// - 所属层级：访客互动域模块（JPA 线，静态装入 `sp_app_flsp_jpa`） -> 事务后置异步事件发布层（`event`）。
-/// - 【作用与原理】
-///   监听 `VisitorService#submitMessage` 在主写事务中发布的 [VisitorMessageSubmittedEvent]：
-///   借助 `@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)` 确保仅在 JPA 事务真正 COMMIT 成功后，
-///   才由 `@Async` 切入 Java 25 虚拟线程构造标准 CloudEvents 1.0 信封，交由 [DomainEventPublisher] 发布
-///   （按 `MESSAGING_PROVIDER` 自动路由至本地日志、GCP Pub/Sub 或阿里云 EventBridge）；若主事务回滚则静默丢弃事件，杜绝幽灵消息。
-/// - 【依赖来源】
-///   - `domainEventPublisher`：由 `sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/CloudMessagingAutoConfiguration.java` 按配置自动装配；
-///   - `@Async` 虚拟线程调度：由 `sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/config/VisitorResilienceConfig.java` 的 `@EnableAsync`
-///     与 `spring.threads.virtual.enabled: true` 共同激活。
-/// - 【避坑提醒】
-///   绝不能在 `VisitorService#submitMessage` 事务提交前直接向外发送 HTTP 事件：既可能因后续回滚产生假消息，也会让慢网络拖住数据库连接不释放。
+/**
+ * 【文件定位】事务提交后虚拟线程异步 CloudEvents 发布器（{@code sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/event/VisitorEventPublisher.java}）
+ *
+ * - 所属层级：访客互动域模块（JPA 线，静态装入 {@code sp_app_flsp_jpa}） -&gt; 事务后置异步事件发布层（{@code event}）。
+ * - 【作用与原理】
+ *   监听 {@code VisitorService#submitMessage} 在主写事务中发布的 {@link VisitorMessageSubmittedEvent}：
+ *   借助 {@code @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)} 确保仅在 JPA 事务真正 COMMIT 成功后，
+ *   才由 {@code @Async} 切入 Java 25 虚拟线程构造标准 CloudEvents 1.0 信封，交由 {@link DomainEventPublisher} 发布
+ *   （按 {@code MESSAGING_PROVIDER} 自动路由至本地日志、GCP Pub/Sub 或阿里云 EventBridge）；若主事务回滚则静默丢弃事件，杜绝幽灵消息。
+ * - 【依赖来源】
+ *   - {@code domainEventPublisher}：由 {@code sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/CloudMessagingAutoConfiguration.java} 按配置自动装配；
+ *   - {@code @Async} 虚拟线程调度：由 {@code sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/config/VisitorResilienceConfig.java} 的 {@code @EnableAsync}
+ *     与 {@code spring.threads.virtual.enabled: true} 共同激活。
+ * - 【避坑提醒】
+ *   绝不能在 {@code VisitorService#submitMessage} 事务提交前直接向外发送 HTTP 事件：既可能因后续回滚产生假消息，也会让慢网络拖住数据库连接不释放。
+ */
 // 【注解】@Slf4j（来自 Lombok）：自动生成静态 `Logger log`，打印承载虚拟线程、云适配器名、事件 ID 与追踪编号。
 @Slf4j
 // 【注解】@Component（来自 Spring Framework）：注册为 Spring 单例 Bean，使容器自动登记事件监听方法并套上 `@Async` 代理；等效于 `@Service`。
@@ -56,11 +58,13 @@ public class VisitorEventPublisher {
     // 【分区】事务提交后异步 CloudEvents 发布回调（防事务回滚产生幽灵消息）
     // =========================================================================
 
-    /// 【作用与原理】仅在外层 JPA 主事务确认提交成功后，于独立 Java 25 虚拟线程中组装脱敏 CloudEvent（不含 `contact` 联系方式，
-    /// 正文仅取前 80 字预览）并通过 [DomainEventPublisher] 发布；外层主事务回滚时本方法完全不会被调用。
-    ///
-    /// @param event 由 `sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/service/VisitorService.java`
-    ///              在主写事务中发布的不可变事件（定义于同包 `VisitorMessageSubmittedEvent.java`）
+    /**
+     * 【作用与原理】仅在外层 JPA 主事务确认提交成功后，于独立 Java 25 虚拟线程中组装脱敏 CloudEvent（不含 {@code contact} 联系方式，
+     * 正文仅取前 80 字预览）并通过 {@link DomainEventPublisher} 发布；外层主事务回滚时本方法完全不会被调用。
+     *
+     * @param event 由 {@code sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/service/VisitorService.java}
+     *              在主写事务中发布的不可变事件（定义于同包 {@code VisitorMessageSubmittedEvent.java}）
+     */
     // 【注解】@Async（来自 Spring Framework）：切入后台 Java 25 虚拟线程异步执行外部推送，不阻塞主 HTTP 响应；
     //   等效替代为方法内手工 `CompletableFuture.runAsync(..., virtualThreadExecutor)`。
     @Async

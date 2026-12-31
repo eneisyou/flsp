@@ -5,25 +5,27 @@ import org.springframework.context.annotation.Configuration;
 // 导入 Spring Framework 7 内置方法容错总开关注解，向容器注册 RetryAnnotationBeanPostProcessor 与 ConcurrencyLimitBeanPostProcessor
 import org.springframework.resilience.annotation.EnableResilientMethods;
 
-/// 【文件定位】Spring Framework 7 原生重试能力总开关配置类（sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/config/AdminResilienceConfig.java）
-///
-/// - 所属层级：后端管理后台 SSR 域（Vendor 路线）-> 容错基础设施配置层（`config/`）。
-/// - 【作用与原理】
-///   在不引入 Resilience4j 或 Spring Retry 等任何外部依赖的前提下，开启 Spring Framework 7 内置的方法级容错支持，
-///   让 [me.eneisyou.sp_svc_admin_vendor.service.AdminGatewayService] 中标注了 `@Retryable` 的 4 个跨模块只读查询方法，
-///   在底层云托管 PostgreSQL 或托管 Redis 出现偶发短暂故障时按指数退避自动重试。
-/// - 【对比学习】全仓各业务域使用的容错组合分工：
-///   - 管理后台（`sp_svc_admin_vendor`、`sp_svc_admin_vanilla`）：仅使用 Spring 7 原生 `@Retryable` 保护幂等只读查询；
-///   - 访客互动域（`sp_svc_visitor_mybatis`、`sp_svc_visitor_jpa`）：使用 Spring 7 原生 `@ConcurrencyLimit` 控制并发上限，配合自定义每分钟滑动窗口限流；
-///   - 数字分身域（`sp_svc_twin_vt`）：使用 Spring 7 原生 `@Retryable` + `@ConcurrencyLimit` 混搭 Resilience4j `@CircuitBreaker`；
-///   - 数字分身域（`sp_svc_twin_r4j`）：使用 Resilience4j 完整容错四件套（`@CircuitBreaker`、`@Retry`、`@RateLimiter`、`@Bulkhead`）。
-/// - 【避坑提醒】
-///   若遗漏本类或漏写 `@EnableResilientMethods`，Spring 容器在独立运行本模块测试（`AdminVendorSecurityTest`）时不会创建重试代理，
-///   `AdminGatewayService` 上的 `@Retryable` 注解会被静默忽略且不会报错。
-/// - 【多对多关联文件】
-///   * 激活的目标业务类：`sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/service/AdminGatewayService.java`
-///   * 重试生效验证测试：`sp_svc_admin_vendor/src/test/java/me/eneisyou/sp_svc_admin_vendor/AdminVendorSecurityTest.java#shouldRetryTransientReadFailureViaSpring7Retryable`
-///   * 对照组同类配置：`sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/config/AdminResilienceConfig.java`
+/**
+ * 【文件定位】Spring Framework 7 原生重试能力总开关配置类（sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/config/AdminResilienceConfig.java）
+ *
+ * - 所属层级：后端管理后台 SSR 域（Vendor 路线）-&gt; 容错基础设施配置层（{@code config/}）。
+ * - 【作用与原理】
+ *   在不引入 Resilience4j 或 Spring Retry 等任何外部依赖的前提下，开启 Spring Framework 7 内置的方法级容错支持，
+ *   让 {@link me.eneisyou.sp_svc_admin_vendor.service.AdminGatewayService} 中标注了 {@code @Retryable} 的 4 个跨模块只读查询方法，
+ *   在底层云托管 PostgreSQL 或托管 Redis 出现偶发短暂故障时按指数退避自动重试。
+ * - 【对比学习】全仓各业务域使用的容错组合分工：
+ *   - 管理后台（{@code sp_svc_admin_vendor}、{@code sp_svc_admin_vanilla}）：仅使用 Spring 7 原生 {@code @Retryable} 保护幂等只读查询；
+ *   - 访客互动域（{@code sp_svc_visitor_mybatis}、{@code sp_svc_visitor_jpa}）：使用 Spring 7 原生 {@code @ConcurrencyLimit} 控制并发上限，配合自定义每分钟滑动窗口限流；
+ *   - 数字分身域（{@code sp_svc_twin_vt}）：使用 Spring 7 原生 {@code @Retryable} + {@code @ConcurrencyLimit} 混搭 Resilience4j {@code @CircuitBreaker}；
+ *   - 数字分身域（{@code sp_svc_twin_r4j}）：使用 Resilience4j 完整容错四件套（{@code @CircuitBreaker}、{@code @Retry}、{@code @RateLimiter}、{@code @Bulkhead}）。
+ * - 【避坑提醒】
+ *   若遗漏本类或漏写 {@code @EnableResilientMethods}，Spring 容器在独立运行本模块测试（{@code AdminVendorSecurityTest}）时不会创建重试代理，
+ *   {@code AdminGatewayService} 上的 {@code @Retryable} 注解会被静默忽略且不会报错。
+ * - 【多对多关联文件】
+ *   * 激活的目标业务类：{@code sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/service/AdminGatewayService.java}
+ *   * 重试生效验证测试：{@code sp_svc_admin_vendor/vmodel/d_put/java/me/eneisyou/sp_svc_admin_vendor/AdminVendorSecurityTest.java#shouldRetryTransientReadFailureViaSpring7Retryable}
+ *   * 对照组同类配置：{@code sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/config/AdminResilienceConfig.java}
+ */
 // 【注解】@Configuration（来自 Spring Framework）：
 //   作用与效果：声明本类为 Spring 配置类，确保不论是在总装单体 sp_app_flsp_mybatis 还是独立测试 AdminVendorTestApplication 中都能被组件扫描自动加载。
 //   等效说明：因本类不含内部 @Bean 互调方法，与 @Configuration(proxyBeanMethods = false) 效果等效；使用标准 @Configuration 保持全项目写法统一。

@@ -8,22 +8,24 @@ import org.springframework.resilience.annotation.EnableResilientMethods;
 // 引入 Spring 异步方法执行开关注解，激活 @Async
 import org.springframework.scheduling.annotation.EnableAsync;
 
-/// 【文件定位】虚拟线程异步执行与 Spring Framework 7 并发保护配置类（`sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/config/VisitorResilienceConfig.java`）
-///
-/// - 所属层级：访客互动域模块（JPA 线，静态装入 `sp_app_flsp_jpa`） -> 基础设施开关配置层（`config`）。
-/// - 【作用与原理】
-///   将两项全局横切代理开关从启动类（生产 `FlspJpaApplication` / 测试 `VisitorJpaTestApplication`）独立出来集中声明：
-///   1. [EnableAsync]：激活 `sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/event/VisitorEventPublisher.java`
-///      方法上的 `@Async`；结合 `spring.threads.virtual.enabled: true`，由 Spring Boot 4 自动使用 Java 25 虚拟线程异步发布 CloudEvents；
-///   2. [EnableResilientMethods]：激活 Spring Framework 7 原生韧性方法拦截器（无需第三方 Resilience4j），
-///      让 `sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/service/VisitorService.java` 上的
-///      `@ConcurrencyLimit(20)` 真正限制高并发写库请求数。
-/// - 【依赖来源】
-///   生产环境由 `sp_app_flsp_jpa/src/main/java/me/eneisyou/sp_app_flsp_jpa/FlspJpaApplication.java`（独立测试由
-///   `sp_svc_visitor_jpa/src/test/java/me/eneisyou/sp_svc_visitor_jpa/VisitorJpaTestApplication.java`）自动扫描注册。
-/// - 【避坑提醒】
-///   开启虚拟线程后 Tomcat 可同时接入大量并发连接，但底层 PostgreSQL 与 HikariCP 连接池仍有限；
-///   如果遗漏 `@EnableResilientMethods`，业务方法上的 `@ConcurrencyLimit(20)` 会被静默忽略，高并发写入会瞬间打满连接池。
+/**
+ * 【文件定位】虚拟线程异步执行与 Spring Framework 7 并发保护配置类（{@code sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/config/VisitorResilienceConfig.java}）
+ *
+ * - 所属层级：访客互动域模块（JPA 线，静态装入 {@code sp_app_flsp_jpa}） -&gt; 基础设施开关配置层（{@code config}）。
+ * - 【作用与原理】
+ *   将两项全局横切代理开关从启动类（生产 {@code FlspJpaApplication} / 测试 {@code VisitorJpaTestApplication}）独立出来集中声明：
+ *   1. {@link EnableAsync}：激活 {@code sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/event/VisitorEventPublisher.java}
+ *      方法上的 {@code @Async}；结合 {@code spring.threads.virtual.enabled: true}，由 Spring Boot 4 自动使用 Java 25 虚拟线程异步发布 CloudEvents；
+ *   2. {@link EnableResilientMethods}：激活 Spring Framework 7 原生韧性方法拦截器（无需第三方 Resilience4j），
+ *      让 {@code sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/service/VisitorService.java} 上的
+ *      {@code @ConcurrencyLimit(20)} 真正限制高并发写库请求数。
+ * - 【依赖来源】
+ *   生产环境由 {@code sp_app_flsp_jpa/src/main/java/me/eneisyou/sp_app_flsp_jpa/FlspJpaApplication.java}（独立测试由
+ *   {@code sp_svc_visitor_jpa/vmodel/d_put/java/me/eneisyou/sp_svc_visitor_jpa/VisitorJpaTestApplication.java}）自动扫描注册。
+ * - 【避坑提醒】
+ *   开启虚拟线程后 Tomcat 可同时接入大量并发连接，但底层 PostgreSQL 与 HikariCP 连接池仍有限；
+ *   如果遗漏 {@code @EnableResilientMethods}，业务方法上的 {@code @ConcurrencyLimit(20)} 会被静默忽略，高并发写入会瞬间打满连接池。
+ */
 // 【注解】@Configuration（来自 Spring Framework）：声明基础设施配置类，便于在切片测试中按需隔离而不污染启动类；
 //   若无内部互调 `@Bean` 方法，等效于 `@Configuration(proxyBeanMethods = false)`。
 // 【规则级别】《工程规范》 全局代理开关注解应拆入专用 `@Configuration` 类。

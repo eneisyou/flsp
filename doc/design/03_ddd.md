@@ -17,7 +17,7 @@
 | 维度 | 具体内容 |
 | :--- | :--- |
 | **上游输入（インプット）** | 经签字冻结的 **基本設計書 v1.0 一式**（见 [02_bdd.md 第三章](./02_bdd.md#三成果物一覧基本設計阶段标准交付物总表)：総則・命名規約、方式設計書、システム/ソフトウェア構成図、画面項目/イベント定義書、帳票レイアウト/項目定義書、バッチ一覧/ジョブネット図、外部 IF 定義書、内部 REST API 一覧、論理 ER 図・論理テーブル定義書・CRUD 図・コード定義書、共通仕様書 1/2、インフラ/運用/移行基本設計書）。 |
-| **本阶段核心任务** | 1. **アプリ内部構造設計**：确定各 Gradle 子模块内部包结构、クラス図、3 种前端与后端联动的シーケンス図、状態遷移図/表、IPO 処理仕様書与ディシジョンテーブル（決定表）；<br>2. **物理データ＆SQL 設計**：将逻辑表转化为 PostgreSQL 17 物理表定义、複合インデックス、Flyway DDL 脚本与 MyBatis Mapper 具体 SQL（含悲観/楽観ロック実装仕様）；<br>3. **バッチ・外部 IF・共通部品・基盤パラメータ確定**：定死 Spring Batch リスタート机制、文字コード/ゼロ埋め字节级变换、共通部品签名、構造化ログ＆例外階層、GCP 全量 **パラメータシート** 与可直接照着敲命令的 **運用手順書（初稿）**，并制定 **単体テスト計画書・UT 観点表**。 |
+| **本阶段核心任务** | 1. **アプリ内部構造設計**：确定各 Maven 子模块内部包结构、クラス図、3 种前端与后端联动的シーケンス図、状態遷移図/表、IPO 処理仕様書与ディシジョンテーブル（決定表）；<br>2. **物理データ＆SQL 設計**：将逻辑表转化为 PostgreSQL 17 物理表定义、複合インデックス、Flyway DDL 脚本与 MyBatis Mapper 具体 SQL（含悲観/楽観ロック実装仕様）；<br>3. **バッチ・外部 IF・共通部品・基盤パラメータ確定**：定死 Spring Batch リスタート机制、文字コード/ゼロ埋め字节级变换、共通部品签名、構造化ログ＆例外階層、GCP 全量 **パラメータシート** 与可直接照着敲命令的 **運用手順書（初稿）**，并制定 **単体テスト計画書・UT 観点表**。 |
 | **下游输出（アウトプット）** | **詳細設計書一式（`DD-DOC-01`〜`DD-DOC-21`）**、**単体テスト計画書・UT 観点表（`DD-DOC-22`）**、**要件トレーサビリティマトリクス更新版（`DD-DOC-23`）**（完整清单与跳转索引见本文 [第三章 成果物一覧](#三成果物一覧詳細設計阶段标准交付物总表)）。 |
 | **V 字右侧验证阶段** | 程序员与开发组长在 **[04_put.md](./04_put.md)** 的 **コードレビュー（源码评审）** 与 **UT（単体テスト）** 中，以本阶段的クラス仕様、ディシジョンテーブル、状態遷移表和 SQL 定義書为唯一真值基准，验证每一个公开方法、分支条件（C0/C1）与边界值是否准确实现。 |
 
@@ -140,7 +140,7 @@ DDD .right.> PUT : **単体テスト計画書・決定表・SQL定義に基づ�
 
 | 成果物 ID | 成果物名称（日文正式名） | 核心目的（回答什么问题） | 主作成者 | レビュー・承認者 | 常用形式 | 必須度 | V 字右側検証段階 | 本篇范本跳转 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **DD-DOC-01** | **詳細設計書（総則・パッケージ構成・クラス一覧）** | 规定各 Gradle 模块内部包可见性边界、分层职责与全类/组件清单 | SIer 方式・リード SE | SIer チーフアーキテクト | Markdown / Excel | **必須** | `04_put`（ArchUnit / レビュー） | [4.1 节](#41-詳細設計書総則パッケージ構成図クラス一覧dd-doc-01) |
+| **DD-DOC-01** | **詳細設計書（総則・パッケージ構成・クラス一覧）** | 规定各 Maven 模块内部包可见性边界、分层职责与全类/组件清单 | SIer 方式・リード SE | SIer チーフアーキテクト | Markdown / Excel | **必須** | `04_put`（Enforcer / ArchUnit / レビュー） | [4.1 节](#41-詳細設計書総則パッケージ構成図クラス一覧dd-doc-01) |
 | **DD-DOC-02** | **クラス図・モジュール公開 Facade 詳細設計** | 锁定跨模块 Facade 接口、DTO 不变记录类、Service 与 Mapper 的精确方法签名 | SIer リード SE / BP | SIer 方式・業務リード | PlantUML / Markdown | **必須** | `04_put`（コンパイル・UT） | [4.2 节](#42-クラス図モジュール公開-facade-詳細設計dd-doc-02) |
 | **DD-DOC-03** | **シーケンス図（フロント 3 方式別 ⇔ バックエンド連動）** | 按时间轴锁定前端组件、Controller、Service、跨模块 Facade、DB 锁与事务提交顺序 | SIer リード SE / BP | SIer 方式・フロントリード | PlantUML | **必須** | `04_put`（UT）・`05_sit`（ITa） | [4.3 节](#43-シーケンス図受注登録3-フロントエンド方式別対照dd-doc-03) |
 | **DD-DOC-04** | **状態遷移図・状態遷移表（伝票ライフサイクル詳細）** | 用二维矩阵穷举「当前状态 × 触发动作」的全部合法迁移与非法拦截错误码 | SIer 業務 SE / BP | SIer 業務リード SE | PlantUML / Excel | **必須** | `04_put`（状態遷移 UT） | [4.4 节](#44-状態遷移図状態遷移表受注出荷ライフサイクル詳細dd-doc-04) |
@@ -175,7 +175,7 @@ DDD .right.> PUT : **単体テスト計画書・決定表・SQL定義に基づ�
 
 #### （1）目的与缺省风险
 
-本分册承接 [02_bdd.md 4.1 基本設計総則](./02_bdd.md#41-基本設計書総則全体構成bd-doc-01) 与 [4.2 モジュラーモノリス 8 モジュール分割](./02_bdd.md#42-方式設計書アーキテクチャ技術方式選定bd-doc-02)，把每一个 Gradle 子模块内部的 **Java パッケージ階層、アクセス修飾子（公開 `api` パッケージ vs モジュール内封鎖 `internal` パッケージ）、全クラス台帳（`CLS-*`）** 一次性定死（ArchUnit 自動境界テストへの落とし込みは **[5.1 Spring Boot 后端](#51-spring-boot-4--mybatis-后端モジュラーモノリス内部統制--mybatis--spring-batch)** 参照）。
+本分册承接 [02_bdd.md 4.1 基本設計総則](./02_bdd.md#41-基本設計書総則全体構成bd-doc-01) 与 [4.2 モジュラーモノリス 8 モジュール分割](./02_bdd.md#42-方式設計書アーキテクチャ技術方式選定bd-doc-02)，把每一个 Maven 子模块内部的 **Java パッケージ階層、アクセス修飾子（公開 `api` パッケージ vs モジュール内封鎖 `internal` パッケージ）、全クラス台帳（`CLS-*`）** 一次性定死（ArchUnit 自動境界テストへの落とし込みは **[5.1 Spring Boot 后端](#51-spring-boot-4--mybatis-后端モジュラーモノリス内部統制--mybatis--spring-batch)** 参照）。
 **如果不定死包可见性结构**：程序员为了省事把 `OrderMapper` 声明成 `public` 并直接被 `erp-mod-billing` 跨模块调用，不到半年模块化单体就会退化成边界失效的高耦合单体代码。
 
 #### （2）《詳細設計総則・クラス一覧》目录与 Sheet 构成表
@@ -184,7 +184,7 @@ DDD .right.> PUT : **単体テスト計画書・決定表・SQL定義に基づ�
 | :--- | :--- | :--- |
 | **第 1 章** | パッケージ階層標準と可視性ルール | 各 `erp-mod-*` 共通の `api`（外部公開）と `internal.{web, application, domain, infrastructure}`（内部封鎖）の依存規則 |
 | **第 2 章** | Java 25 言語機能・アノテーション利用基準 | 不変 DTO への `record` 採用基準、コンストラクタ DI 規約、`@Transactional` 付与階層（`application` 層限定）の強制ルール |
-| **Sheet 1** | `クラス（モジュール）一覧台帳` | 全クラス ID（`CLS-*`）、所属 Gradle モジュール、パッケージ、物理クラス名、責務区分、対応機能 ID（`FR-*`） |
+| **Sheet 1** | `クラス（モジュール）一覧台帳` | 全クラス ID（`CLS-*`）、所属 Maven モジュール、パッケージ、物理クラス名、責務区分、対応機能 ID（`FR-*`） |
 
 #### （3）モジュラーモノリス内部パッケージ構成図（PlantUML）与クラス一覧表范本
 
@@ -240,7 +240,7 @@ OrdApp --> BilApi : 公開インターフェースのみ直調許可
 
 ##### ② クラス一覧台帳（`CLS-*` 代表抜粋）
 
-| クラス ID | Gradle モジュール | パッケージ階層 | 物理クラス / インターフェース名 | 種別 | 主な責務概要 | 関連基本設計 ID |
+| クラス ID | Maven モジュール | パッケージ階層 | 物理クラス / インターフェース名 | 種別 | 主な責務概要 | 関連基本設計 ID |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **`CLS-CMN-001`** | `erp-common` | `common.tax` | `InvoiceTaxCalculator` | 共通部品 | インボイス制度準拠の税率（10%/8%）別税抜集計と端数丸め計算 | `CD-003`, `CNS-001` |
 | **`CLS-CMN-002`** | `erp-common` | `common.idempotency` | `IdempotencyKeyFilter` | Filter | Redis を用いた `POST` 二重送信遮断・前回正常レスポンス再生 | `BD-DOC-02` |
@@ -1376,8 +1376,8 @@ CI/CD・運用チームは [02_bdd.md 5.8 パイプライン基本設計](./02_b
 
 | ワークフロー / ジョブ名 | 実行タイミング | 内部実行ステップ詳細（すべて非ゼロ終了で即時ブロック） | 生成・引き継ぎアーティファクト |
 | :--- | :--- | :--- | :--- |
-| `ci-verify.yml`<br>（PR 品質ゲート） | 全 Pull Request 作成・更新時 | ① バックエンド：Gradle `check`（コンパイル ＋ Spotless/Checkstyle ＋ SpotBugs ＋ ArchUnit `ARCH-01〜04` ＋ JUnit/Testcontainers 全 UT ＋ JaCoCo C0/C1 閾値検証）<br>② フロント：型検査（`tsc --noEmit` / `dart analyze`）＋ Lint ＋ Vitest / `flutter_test`<br>③ Python / IaC：`ruff check` ＋ `pytest` ＋ `terraform fmt -check` ＆ `validate` | JaCoCo カバレッジレポート、テスト結果 XML |
-| `cd-deploy-stg.yml`<br>（検証環境配備） | 統合ブランチマージ時 | Workload Identity で GCP `stg` 認証 → Jib で `erp-app-web` / `batch` OCI イメージビルド＆Artifact Registry Push → **`IMAGE_DIGEST (sha256:...)` 記録** → Cloud Run Job で Flyway `migrate` 先行実行 → `erp-app-web` 新リビジョン配備＆ヘルスチェック確認 | 不変 `IMAGE_DIGEST` マニフェスト |
+| `ci-verify.yml`<br>（PR 品質ゲート） | 全 Pull Request 作成・更新時 | ① バックエンド：Maven `test spotless:check spotbugs:check javadoc:javadoc`（コンパイル ＋ フォーマット ＋ SpotBugs ＋ Enforcer / ArchUnit ＋ JUnit 全 UT ＋ JaCoCo C0/C1 閾値検証）<br>② フロント：型検査（`tsc --noEmit` / `dart analyze`）＋ Lint ＋ Vitest / `flutter_test`<br>③ Python / IaC：`ruff check` ＋ `pytest` ＋ `terraform fmt -check` ＆ `validate` | JaCoCo カバレッジレポート、テスト結果 XML |
+| `cd-deploy-stg.yml`<br>（検証環境配備） | 統合ブランチマージ時 | Workload Identity で GCP `stg` 認証 → Buildpacks（`spring-boot:build-image`）で `erp-app-web` / `batch` OCI イメージビルド＆Artifact Registry Push → **`IMAGE_DIGEST (sha256:...)` 記録** → Cloud Run Job で Flyway `migrate` 先行実行 → `erp-app-web` 新リビジョン配備＆ヘルスチェック確認 | 不変 `IMAGE_DIGEST` マニフェスト |
 | `cd-release-prod.yml`<br>（本番承認配備） | タグまたは手動 Workflow Dispatch（承認者ゲート通過後） | **`stg` 検証合格済の `IMAGE_DIGEST` を指定して Artifact Registry から本番へ昇格（ソースからの再ビルド厳禁）** → Flyway 後方互換 DDL 適用 → Cloud Run `--no-traffic` で新リビジョン起動＆Warmup 確認 → トラフィック `100%` 切替（異常時は [4.15 `RUN-03`](#415-運用手順書初稿監視初動バッチリランpitr-復旧切り戻し手順dd-doc-21) で即時旧リビジョン復帰） | リリース監査証跡ログ |
 
 ---

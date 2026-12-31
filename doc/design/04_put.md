@@ -129,7 +129,7 @@ stop
 | 23 | **自工程完結（じこうていかんけつ）** | 绝不把本工序应发现的错误推给下游，在本阶段内彻底消化解决的日企制造业与 IT 核心理念 | 「自工程完結を徹底し、コンパイルや単項目チェックレベルのバグを ITa に絶対流さない。」 |
 | 24 | **横展開（よこてんかい）** | 某个类查出一类典型 Bug（如漏写 `lock_timeout`）后，立刻排查全仓其他所有模块是否也犯了同类错 | 「受注で楽観ロック漏れが見つかったため、発注・消込を含む全更新系へ横展開チェックした。」 |
 | 25 | **Linter / Formatter（自動整形）** | 统一代码缩进、换行、导包顺序和风格检查的自动化工具（Spotless / ESLint / Prettier / ruff） | 「フォーマット論争でレビュー時間を浪費しないよう、保存時自動整形＋CI 強制チェックを入れる。」 |
-| 26 | **ビルド再現性（Reproducible Build）** | 锁定全部依赖包版本（Lockfile），保证任何开发者电脑和 CI 服务器都能编出完全一致的产物 | 「`gradle.lockfile` / `package-lock.json` / `pubspec.lock` / `uv.lock` を必ず Git 管理する。」 |
+| 26 | **ビルド再現性（Reproducible Build）** | 锁定全部依赖包版本（Lockfile / 固定版本清单），保证任何开发者电脑和 CI 服务器都能编出完全一致的产物 | 「根 `pom.xml` のバージョン一元管理および `package-lock.json` / `pubspec.lock` / `uv.lock` を必ず Git 管理する。」 |
 | 27 | **モック過剰（テストの形骸化）** | 单元测试把真实业务规则或 SQL 也全部 Mock 掉，导致测试永远通过却测不出任何真实 Bug 的反模式 | 「MyBatis Mapper を Mockito でモックして終わらせる形骸化テストを禁止し実 DB で検証する。」 |
 | 28 | **境界チェック（Boundary Check）** | 验证数组越界、空集合、最大明细 50 行、0 円、闰年日期等极端输入的测试项 | 「50 行ちょうどの明細登録と 51 行エラーの境界チェックを全フロント仮説で自動化する。」 |
 | 29 | **フレーキーテスト（Flaky Test）** | 依赖系统当前时钟、随机数或未清理共享状态，导致时过时挂的不稳定自动化测试 | 「テスト内で `LocalDate.now()` を使わず、固定 `Clock` を注入してフレーキーテストを根絶する。」 |
@@ -206,7 +206,7 @@ stop
 #### （1）目的与缺省风险
 
 制造阶段 30 人同时向同一个 Monorepo（モジュラーモノリス＋フロント＋Python＋Terraform）提交代码，必须有清晰的 **Git ブランチ戦略、コミットメッセージ規約、Pull Request 粒度制限与マージ保護ルール**。
-**如果不规范 PR 粒度与 Lockfile 管理**：有人攒了两周一次性提一个改了 85 个文件、4,200 行的巨大 PR，评审人根本看不完只能盲目点 Approve；或者有人没提交 `gradle.lockfile` / `package-lock.json`，导致别人拉下代码编译报错。
+**如果不规范 PR 粒度与依赖锁定管理**：有人攒了两周一次性提一个改了 85 个文件、4,200 行的巨大 PR，评审人根本看不完只能盲目点 Approve；或者有人没同步提交根 `pom.xml` / `package-lock.json`，导致别人拉下代码编译报错。
 
 #### （2）《構成管理・Git 運用基準書》目录构成表
 
@@ -244,16 +244,16 @@ stop
 | :--- | :--- | :--- |
 | **第 1 章** | 前提ソフトウェア・バージョン一覧 | JDK 25、Docker Desktop / Colima、Node.js 20 LTS（React時）、Flutter 3.x（Flutter時）、Python 3.13 + `uv`、Terraform |
 | **第 2 章** | 初回セットアップ＆ローカル基盤起動 | リポジトリ Clone、Docker Compose（ローカル PostgreSQL 17 ＋ Redis 7 ＋ WireMock）起動、初期 Flyway 適用手順 |
-| **第 3 章** | 技術スタック別 ビルド・単体テスト・静的解析コマンド | バックエンド Gradle、3 フロントエンド、Python、Terraform のコピペ実行コマンド一覧 |
-| **第 4 章** | OCI コンテナイメージ / Fat JAR ビルド手順 | `./gradlew :erp-app-web:jibDockerBuild` および `:erp-app-web:bootJar` の実行確認とトラブルシューティング集 |
+| **第 3 章** | 技術スタック別 ビルド・単体テスト・静的解析コマンド | バックエンド Maven、3 フロントエンド、Python、Terraform のコピペ実行コマンド一覧 |
+| **第 4 章** | OCI コンテナイメージ / Fat JAR ビルド手順 | `./mvnw -pl erp-app-web -am spring-boot:build-image` および `./mvnw -pl erp-app-web -am package -DskipTests -DskipITs` の実行確認とトラブルシューティング集 |
 
 #### （3）全スタック標準ビルド＆ローカル検証コマンド一覧表范本
 
 | 技術スタック | ビルド / 依存解決コマンド | 静的解析・フォーマット検査コマンド | 単体テスト＆カバレッジ計測コマンド |
 | :--- | :--- | :--- | :--- |
-| **Spring Boot 4 + MyBatis**<br>(モジュラーモノリス) | `./gradlew compileJava compileTestJava` | `./gradlew spotlessCheck checkstyleMain spotbugsMain` | `./gradlew test jacocoTestReport jacocoTestCoverageVerification` |
+| **Spring Boot 4 + MyBatis**<br>(モジュラーモノリス) | `./mvnw test-compile` | `./mvnw spotless:check spotbugs:check javadoc:javadoc` | `./mvnw test`（JaCoCo レポート＋C0/C1 閾値検証を `test` フェーズで同時実行） |
 | **React 18 + TypeScript**<br>(`web-admin` / `web-portal`) | `npm ci && npm run build` | `npm run typecheck && npm run lint` | `npm run test:coverage`（Vitest + RTL + v8 カバレッジ） |
-| **Spring MVC + Thymeleaf** | `./gradlew :erp-app-web:compileJava` | `./gradlew spotlessCheck spotbugsMain` ＋ 補助 JS ESLint | `./gradlew :erp-app-web:test`（`MockMvc` HTML 検証含む） |
+| **Spring MVC + Thymeleaf** | `./mvnw -pl erp-app-web -am test-compile` | `./mvnw spotless:check spotbugs:check` ＋ 補助 JS ESLint | `./mvnw -pl erp-app-web test`（`MockMvc` HTML 検証含む） |
 | **Flutter Web (Dart 3)** | `flutter pub get && flutter build web --wasm` | `dart format --set-exit-if-changed . && dart analyze` | `flutter test --coverage`（Widget / Notifier / Bloc UT） |
 | **Python 3.13 (ETL ツール)** | `uv sync --frozen` | `uv run ruff format --check && uv run ruff check && uv run mypy` | `uv run pytest --cov=erp_migrator --cov-branch` |
 | **GCP Terraform (IaC)** | `terraform init -backend=false` | `terraform fmt -check -recursive && terraform validate && tflint` | `checkov -d infra/gcp`（セキュリティ設定静的検証） |
@@ -393,7 +393,7 @@ stop
 
 | テスト対象 | 正式エビデンスとして認める出力物 | 禁止する非効率・無効な取得方法 |
 | :--- | :--- | :--- |
-| **Java Service / Mapper / Batch UT** | Gradle CI 出力の JUnit HTML レポート（各 `@DisplayName` に `UT-ORD-001` 等の ID を刻印）＋ Testcontainers SQL 検証ログ | ローカル PC 上での緑バー手動スクショ（どのコミットで回したか証明不能） |
+| **Java Service / Mapper / Batch UT** | Maven CI 出力の Surefire / JaCoCo HTML レポート（各 `@DisplayName` に `UT-ORD-001` 等の ID を刻印）＋ Failsafe `*IT` Testcontainers SQL 検証ログ | ローカル PC 上での緑バー手動スクショ（どのコミットで回したか証明不能） |
 | **フロントエンドコンポーネント UT** | Vitest / `MockMvc` / `flutter_test` の CI 出力レポート（テスト名に `UT-FE-*` ID を刻印） | テストコードなしでブラウザ手動クリックしただけの静止画 |
 | **PDF 帳票（`RPT-003/004`）** | 自動テストが出力した **実 PDF ファイル一式**（15 行満行・2 頁改頁・赤伝 `▲`・8% `※` 印字の目視検印済セット） | PDF のバイナリサイズ `> 0` だけ確認して実際のレイアウト崩れを見ないこと |
 | **外部 IF CSV（`IF-001/003`）** | 期待ゴールデンファイルとのバイト単位完全一致（文字コード `UTF-8 BOM なし` / `MS932` ＆ `CRLF` バイナリ検証）ログ | Excel で開いて目視確認（Excel が先頭ゼロや文字コードを自動変換して誤魔化すため厳禁！） |
@@ -442,7 +442,7 @@ stop
 
 #### （4）【避坑提醒】常见写法错误
 
-- **在 `build.gradle.kts` 的 JaCoCo 除外清单里把 `*ServiceImpl*` 或 `*Controller*` 偷偷排除以骗过 CI 门禁**：JaCoCo 排除规则变更必须列为アーキテクト专属审批权限，普通业务开发人员严禁私自放宽覆盖率配置。
+- **在根 `pom.xml` 的 JaCoCo 除外清单里把 `*ServiceImpl*` 或 `*Controller*` 偷偷排除以骗过 CI 门禁**：JaCoCo 排除规则变更必须列为アーキテクト专属审批权限，普通业务开发人员严禁私自放宽覆盖率配置。
 
 ---
 
@@ -739,7 +739,7 @@ PM 与 PMO 在 PUT 阶段的四大进度与品质管控动作：
 | 08 | **品質分析（UCL/LCL）収束** | [4.10 品質分析報告書](#410-製造単体テスト品質分析報告書テスト密度バグ密度レビュー密度の上下限管理put-doc-11) にてテスト密度・バグ密度の異常モジュールに対する追試・再レビューがすべて完了収束しているか？ | バグ 0 件（LCL 割れ）モジュールを精査せずスルーして SIT に大量の未検出バグを流出させる |
 | 09 | **横展開・デグレ防止確認** | UT・レビューで見つかった典型バグ（排他・テナント分離・負数丸め等）が全モジュールへ横展開点検され、修正後に全モジュール全 UT のリグレッションが 100% 緑か？ | 1 箇所直した副作用で別テストが壊れたまま未確認で出荷する |
 | 10 | **機密情報・ログマスク確認** | Git 履歴内に平文パスワード・API Key・固定 JSON 鍵の混入が **0 件** であり、認証 DTO `toString()` とログ出力で機密が完全マスクされることが UT 実証済か？ | テスト用コードに誤って検証環境の実 SendGrid API Key を直書きコミットしている |
-| 11 | **コンテナビルド・Terraform 検証** | `erp-app-web` / `erp-app-batch` の OCI コンテナ起動疎通、および `stg` 環境向け `terraform plan` とパラメータシートの突合が完了しているか？ | `gradlew test` は通るがコンテナ内に日本語フォントが同梱されておらず起動後 PDF 出力で落ちる |
+| 11 | **コンテナビルド・Terraform 検証** | `erp-app-web` / `erp-app-batch` の OCI コンテナ起動疎通、および `stg` 環境向け `terraform plan` とパラメータシートの突合が完了しているか？ | `./mvnw test` は通るがコンテナ内に日本語フォントが同梱されておらず起動後 PDF 出力で落ちる |
 | 12 | **RTM 最新化完了** | [4.11 RTM PUT 更新版](#411-要件トレーサビリティマトリクスrtm-製造単体テスト更新版put-doc-12) に全 `UT-*` ID・最終 PR・C1 実績が漏れなく反映され、孤立機能が 0 件か？ | 追試で増やしたテスト仕様書と RTM の件数が食い違っている |
 
 ---

@@ -14,7 +14,7 @@
 #      时才按需调用 `bpy` 写出预览 `.blend` 工程）。
 # - 【调用链路】
 #   * 上游调用方：`py_model_blend/src/py_model_blend/cli.py`（`microduck` 子命令）与
-#     `py_model_blend/tests/{test_microduck,test_bpy_integration}.py`；
+#     `py_model_blend/put/{test_microduck,test_bpy_integration}.py`；
 #   * 内部协作方：`py_model_blend/src/py_model_blend/microduck/mjcf.py`、`core/runtime.py` 与
 #     `py_lib_common/src/py_lib_common/{asset_manifest,microduck_spec,paths}.py`；
 #   * 下游消费方：`py_algo_duckrl/assets/microduck/{duck.xml,scene.xml,manifest.json}`。

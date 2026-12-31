@@ -11,22 +11,24 @@ import lombok.Setter;
 import me.eneisyou.ja_lib_common.api.ResumeModuleApi.UpdateProfileCommand;
 import me.eneisyou.ja_lib_common.dto.ResumeContracts.ProfileDto;
 
-/// 【文件定位】个人档案编辑表单数据模型（sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/dto/ProfileForm.java）
-///
-/// - 所属层级：后端管理后台 SSR 域（Vendor 路线）-> 表单数据绑定层（`dto/`）。
-/// - 【作用与原理】
-///   专门对应 `templates/dashboard/profile-form.html` 的表单字段：
-///   1. 渲染总览页时，由 [#from(ProfileDto)] 把下游只读 [ProfileDto] 复制为可变表单对象供 `th:field="*{...}"` 回显初始值；
-///   2. 管理员提交 `POST /admin/profile` 时，Spring MVC 通过默认无参构造器与 setter 自动填充提交参数并执行 Jakarta 校验；
-///   3. 校验通过后，由 [#toCommand()] 转换为不可变 Java 25 `record`（[UpdateProfileCommand]）交由同进程 `ResumeModuleApi#updateProfile` 落库并刷缓存。
-/// - 【对比学习】为什么表单类用可变普通类（`@Getter` + `@Setter`），而下游契约命令 `UpdateProfileCommand` 用不可变 `record`？
-///   Spring MVC 表单参数绑定（`@ModelAttribute`）与 Thymeleaf 双向回显（`th:field`）需要标准无参构造器和可变 setter 来处理部分字段为空或校验失败原样回显；
-///   进入跨模块业务边界后再转为不可变 `record`，可以明确隔离“界面表单模型”与“模块通信契约”。
-/// - 【多对多关联文件】
-///   * 回显构造方：`sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/controller/AdminDashboardController.java`
-///   * 提交校验与转换方：`sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/controller/ResumeAdminController.java#updateProfile`
-///   * 绑定模板：`sp_svc_admin_vendor/src/main/resources/templates/dashboard/profile-form.html`
-///   * 下游列宽对齐：`sp_svc_resume_mybatis/src/main/resources/db/changelog/resume/001-init-resume-schema.yaml`（`resume.t_profile`）
+/**
+ * 【文件定位】个人档案编辑表单数据模型（sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/dto/ProfileForm.java）
+ *
+ * - 所属层级：后端管理后台 SSR 域（Vendor 路线）-&gt; 表单数据绑定层（{@code dto/}）。
+ * - 【作用与原理】
+ *   专门对应 {@code templates/dashboard/profile-form.html} 的表单字段：
+ *   1. 渲染总览页时，由 [#from(ProfileDto)] 把下游只读 {@link ProfileDto} 复制为可变表单对象供 <code>th:field="*{...}"</code> 回显初始值；
+ *   2. 管理员提交 {@code POST /admin/profile} 时，Spring MVC 通过默认无参构造器与 setter 自动填充提交参数并执行 Jakarta 校验；
+ *   3. 校验通过后，由 [#toCommand()] 转换为不可变 Java 25 {@code record}（{@link UpdateProfileCommand}）交由同进程 {@code ResumeModuleApi#updateProfile} 落库并刷缓存。
+ * - 【对比学习】为什么表单类用可变普通类（{@code @Getter} + {@code @Setter}），而下游契约命令 {@code UpdateProfileCommand} 用不可变 {@code record}？
+ *   Spring MVC 表单参数绑定（{@code @ModelAttribute}）与 Thymeleaf 双向回显（{@code th:field}）需要标准无参构造器和可变 setter 来处理部分字段为空或校验失败原样回显；
+ *   进入跨模块业务边界后再转为不可变 {@code record}，可以明确隔离“界面表单模型”与“模块通信契约”。
+ * - 【多对多关联文件】
+ *   * 回显构造方：{@code sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/controller/AdminDashboardController.java}
+ *   * 提交校验与转换方：{@code sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/controller/ResumeAdminController.java#updateProfile}
+ *   * 绑定模板：{@code sp_svc_admin_vendor/src/main/resources/templates/dashboard/profile-form.html}
+ *   * 下游列宽对齐：{@code sp_svc_resume_mybatis/src/main/resources/db/changelog/resume/001-init-resume-schema.yml}（{@code resume.t_profile}）
+ */
 // 【注解】@Getter（来自 Lombok）：
 //   作用与效果：在编译期为本类所有实例字段自动生成 public getXxx() / isOpenToWork() 方法，供 Thymeleaf th:field="*{...}" 读取回显值。
 //   等效说明：与手写 8 个 getter 方法完全等效；相比 @Data，此处仅使用 @Getter + @Setter 避免无意生成基于可变字段的 equals/hashCode。
@@ -83,11 +85,13 @@ public class ProfileForm {
     // 【分区】二、与跨模块不可变 DTO / 命令对象的双向转换方法
     // =========================================================================
 
-    /// 【作用与原理】静态工厂方法：将同进程简历模块返回的不可变 [ProfileDto] 复制为可变表单对象 [ProfileForm]，
-    /// 供 `AdminDashboardController#dashboard` 写入 `Model` 后在 `dashboard/profile-form.html` 回显当前资料。
-    ///
-    /// @param dto 来自 `ResumeModuleApi#getBundle()` 的只读个人资料 DTO（定义于 `ja_lib_common/.../dto/ResumeContracts.java#ProfileDto`，允许为 `null`）
-    /// @return 填充好初始值的可变 [ProfileForm] 实例；若 `dto` 为 `null` 则返回各字段为空的默认表单对象
+    /**
+     * 【作用与原理】静态工厂方法：将同进程简历模块返回的不可变 {@link ProfileDto} 复制为可变表单对象 {@link ProfileForm}，
+     * 供 {@code AdminDashboardController#dashboard} 写入 {@code Model} 后在 {@code dashboard/profile-form.html} 回显当前资料。
+     *
+     * @param dto 来自 {@code ResumeModuleApi#getBundle()} 的只读个人资料 DTO（定义于 {@code ja_lib_common/.../dto/ResumeContracts.java#ProfileDto}，允许为 {@code null}）
+     * @return 填充好初始值的可变 {@link ProfileForm} 实例；若 {@code dto} 为 {@code null} 则返回各字段为空的默认表单对象
+     */
     public static ProfileForm from(
             // 参数含义：从简历模块读取的只读个人档案 DTO（由 controller/AdminDashboardController.java#dashboard 传入，可能为 null）
             ProfileDto dto
@@ -110,10 +114,12 @@ public class ProfileForm {
         return form;
     }
 
-    /// 【作用与原理】在表单 `@Valid` 校验通过后，将本可变表单对象转换为不可变 Java 25 [UpdateProfileCommand] 记录，
-    /// 交给 `ResumeAdminController#updateProfile` 调用同进程 `ResumeModuleApi#updateProfile`。
-    ///
-    /// @return 包含 8 个已校验字段的不可变 [UpdateProfileCommand]（定义于 `ja_lib_common/.../api/ResumeModuleApi.java`）
+    /**
+     * 【作用与原理】在表单 {@code @Valid} 校验通过后，将本可变表单对象转换为不可变 Java 25 {@link UpdateProfileCommand} 记录，
+     * 交给 {@code ResumeAdminController#updateProfile} 调用同进程 {@code ResumeModuleApi#updateProfile}。
+     *
+     * @return 包含 8 个已校验字段的不可变 {@link UpdateProfileCommand}（定义于 {@code ja_lib_common/.../api/ResumeModuleApi.java}）
+     */
     public UpdateProfileCommand toCommand() {
         // 按 UpdateProfileCommand 规范构造器顺序封装不可变跨模块写指令
         return new UpdateProfileCommand(

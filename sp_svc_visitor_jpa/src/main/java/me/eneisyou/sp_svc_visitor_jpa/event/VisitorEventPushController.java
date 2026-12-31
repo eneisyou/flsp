@@ -29,22 +29,24 @@ import org.springframework.web.bind.annotation.RestController;
 // 引入 JDK Map 接口，承载 ACK 状态响应载荷
 import java.util.Map;
 
-/// 【文件定位】Serverless 访客邀约事件 HTTP Push 回调接收控制器
-///            （`sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/event/VisitorEventPushController.java`）
-///
-/// - 所属层级：访客互动域模块（JPA 线，静态装入 `sp_app_flsp_jpa`） -> Serverless 入站事件消费层（`event`）。
-/// - 【作用与原理】
-///   在阿里云 FC 3.0 与 GCP Cloud Run 支持缩容至 0 的 Serverless 运行模式下，暴露内部 HTTP Push 回调接口
-///   `POST /internal/events/visitor-invite` 替代传统常驻 TCP 消费者：
-///   1. 云端事件总线（`infra/aliyun/messaging.tf` 阿里云 EventBridge HTTP Target 或 `infra/gcp/messaging.tf` GCP Pub/Sub Push）
-///      收到访客邀约事件后主动 POST 本端点并按需唤醒容器；
-///   2. 经 [EventPushGuard#verifyToken] 校验请求头 `X-Event-Token` 或查询串 `?token=...`（非法返回 HTTP 401；
-///      本路径已在 `sp_lib_config/.../autoconfigure/MonolithApiSecurityAutoConfiguration.java` 中免除表单登录鉴权）；
-///   3. 经 [CloudEventPushDecoder#decode] 兼容解码 GCP Base64 信封、阿里云 EventBridge 信封或裸 CloudEvent JSON；
-///   4. 经 [EventPushGuard#tryAcquireIdempotency] 按 `event.id()` 幂等去重，返回 HTTP 200 即向云端发送 ACK，
-///      发生 5xx 系统异常则触发云端指数退避重试及死信队列（DLQ）。
-/// - 【依赖来源】
-///   `pushDecoder` 与 `pushGuard` 均由 `sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/CloudMessagingAutoConfiguration.java` 自动装配注入。
+/**
+ * 【文件定位】Serverless 访客邀约事件 HTTP Push 回调接收控制器
+ *            （{@code sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/event/VisitorEventPushController.java}）
+ *
+ * - 所属层级：访客互动域模块（JPA 线，静态装入 {@code sp_app_flsp_jpa}） -&gt; Serverless 入站事件消费层（{@code event}）。
+ * - 【作用与原理】
+ *   在阿里云 FC 3.0 与 GCP Cloud Run 支持缩容至 0 的 Serverless 运行模式下，暴露内部 HTTP Push 回调接口
+ *   {@code POST /internal/events/visitor-invite} 替代传统常驻 TCP 消费者：
+ *   1. 云端事件总线（{@code infra/aliyun/messaging.tf} 阿里云 EventBridge HTTP Target 或 {@code infra/gcp/messaging.tf} GCP Pub/Sub Push）
+ *      收到访客邀约事件后主动 POST 本端点并按需唤醒容器；
+ *   2. 经 {@link EventPushGuard#verifyToken} 校验请求头 {@code X-Event-Token} 或查询串 {@code ?token=...}（非法返回 HTTP 401；
+ *      本路径已在 {@code sp_lib_config/.../autoconfigure/MonolithApiSecurityAutoConfiguration.java} 中免除表单登录鉴权）；
+ *   3. 经 {@link CloudEventPushDecoder#decode} 兼容解码 GCP Base64 信封、阿里云 EventBridge 信封或裸 CloudEvent JSON；
+ *   4. 经 {@link EventPushGuard#tryAcquireIdempotency} 按 {@code event.id()} 幂等去重，返回 HTTP 200 即向云端发送 ACK，
+ *      发生 5xx 系统异常则触发云端指数退避重试及死信队列（DLQ）。
+ * - 【依赖来源】
+ *   {@code pushDecoder} 与 {@code pushGuard} 均由 {@code sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/CloudMessagingAutoConfiguration.java} 自动装配注入。
+ */
 // 【注解】@Slf4j（来自 Lombok）：生成日志记录器 `log`，打印云端事件消费与幂等去重轨迹。
 @Slf4j
 // 【注解】@RestController（来自 Spring WebMVC）：等价于 `@Controller + @ResponseBody`，所有方法返回值直接序列化为 JSON。
@@ -65,13 +67,15 @@ public class VisitorEventPushController {
     // 【分区】访客留言与面试邀约 HTTP Push 回调接口（兼容阿里云 EventBridge 与 GCP Pub/Sub）
     // =========================================================================
 
-    /// 【作用与原理】接收云端事件总线推送到 `POST /internal/events/visitor-invite` 的原始 JSON，顺序执行令牌鉴权、
-    /// 多云协议解码、按 `event.id()` 幂等防重并返回 HTTP 200 ACK。
-    ///
-    /// @param headerToken HTTP 请求头 `X-Event-Token` 中的推送密钥（阿里云 EventBridge HTTP Target 或本地直推使用；可为 `null`）
-    /// @param queryToken URL 查询参数 `?token=...` 中的推送密钥（GCP Pub/Sub Push 订阅 URL 使用；可为 `null`）
-    /// @param rawPayload 云端事件总线推送的原始 JSON 正文字符串
-    /// @return 包含处理状态（`PROCESSED` / `DUPLICATE_IGNORED`）、`event_id` 与 `event_type` 的统一响应，并携带原始 `traceId`
+    /**
+     * 【作用与原理】接收云端事件总线推送到 {@code POST /internal/events/visitor-invite} 的原始 JSON，顺序执行令牌鉴权、
+     * 多云协议解码、按 {@code event.id()} 幂等防重并返回 HTTP 200 ACK。
+     *
+     * @param headerToken HTTP 请求头 {@code X-Event-Token} 中的推送密钥（阿里云 EventBridge HTTP Target 或本地直推使用；可为 {@code null}）
+     * @param queryToken URL 查询参数 {@code ?token=...} 中的推送密钥（GCP Pub/Sub Push 订阅 URL 使用；可为 {@code null}）
+     * @param rawPayload 云端事件总线推送的原始 JSON 正文字符串
+     * @return 包含处理状态（{@code PROCESSED} / {@code DUPLICATE_IGNORED}）、{@code event_id} 与 {@code event_type} 的统一响应，并携带原始 {@code traceId}
+     */
     // 【注解】@PostMapping("/visitor-invite")（来自 Spring WebMVC）：映射 `POST /internal/events/visitor-invite`；
     //   等效于 `@RequestMapping(path = "/visitor-invite", method = RequestMethod.POST)`。
     @PostMapping("/visitor-invite")

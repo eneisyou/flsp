@@ -656,7 +656,7 @@ stop
 
 | 实务领域 | 具体操作要点与纪律要求 | 关联交付物 / 验证证迹 |
 | :--- | :--- | :--- |
-| **1. `RC-1` 零重编晋升（Rebuild 严禁）** | 本番部署（Step 4）严禁重新执行 `./gradlew bootBuildImage`。必须把 SIT 阶段已通过全部回归测试的 **`erp-app-web@sha256:9f3a8c...`** 与 **`erp-app-batch@sha256:4d1e7b...`** 直接通过 Artifact Registry Digest 晋升至 `nexasales-prod`，仅通过环境变量与 Secret Manager 注入本番配置。 | [4.6 本番リリース計画](#46-本番リリース計画書リリース手順書週末-58-時間切替タイムライン切り戻し計画uat-doc-08) / [4.7 納品物一覧](#47-検収書納品物一覧uat-doc-09) |
+| **1. `RC-1` 零重编晋升（Rebuild 严禁）** | 本番部署（Step 4）严禁重新执行 `./mvnw spring-boot:build-image`。必须把 SIT 阶段已通过全部回归测试的 **`erp-app-web@sha256:9f3a8c...`** 与 **`erp-app-batch@sha256:4d1e7b...`** 直接通过 Artifact Registry Digest 晋升至 `nexasales-prod`，仅通过环境变量与 Secret Manager 注入本番配置。 | [4.6 本番リリース計画](#46-本番リリース計画書リリース手順書週末-58-時間切替タイムライン切り戻し計画uat-doc-08) / [4.7 納品物一覧](#47-検収書納品物一覧uat-doc-09) |
 | **2. UAT 障害紧急修补的 `RC-2` 统制** | 若 UAT 期间不幸发现必须上线前修复的重要度 S/A/B 缺陷，严禁直接在生产分支热修。必须基于 `release/1.0` 拉出修补分支 → 补写防复发 UT → 走完 CI 与关键回归 → 生成新冻结版 `RC-2` 并在稼働判定会上重新公示新 Digest。 | [4.1 UAT 指摘分類ルール](#41-受入テスト計画書仕様書成績書uat-doc-01-uat-doc-02) |
 | **3. 本番 Flyway 与数据库只读防误操作** | 本番启动前由释放脚本以专用迁移账号执行 Flyway Schema 初始化（与业务运行时最小权限账号分离），确保应用运行时账号无 `DDL (DROP / ALTER)` 权限；并确认旧数据移行后所有 Sequence（`ord.seq_sales_order_no` 等）已推进至旧最大值 `+1`。 | [4.3 本番データ突合](#43-移行リハーサル計画書実績報告書--本番データ移行結果報告書uat-doc-04-uat-doc-05) |
 | **4. 初期流动 4 周真实负载监测** | 上线首月每日早晚检查 Cloud SQL Query Insights 真实慢查询、HikariCP 活跃连接峰值、JVM GC 停顿与 `t_wms_outbox` 未送信滞留数；重点陪跑第 4 周末真实首次 `BAT-004` 月次請求締め。 | [4.10 初期流動管理計画](#410-初期流動管理計画書ハイパーケア期間運用体制条件付推奨成果物uat-doc-13) |

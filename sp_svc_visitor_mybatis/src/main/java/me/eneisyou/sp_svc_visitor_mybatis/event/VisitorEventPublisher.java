@@ -23,23 +23,25 @@ import java.util.LinkedHashMap;
 // 引入 JDK Map 接口
 import java.util.Map;
 
-/// 【文件定位】事务提交后虚拟线程异步 CloudEvents 发布器（`sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/event/VisitorEventPublisher.java`）
-///
-/// - 所属层级：访客互动域模块（MyBatis 线，静态装入 `sp_app_flsp_mybatis`） -> 事务后置异步事件发布层（`event`）。
-/// - 【作用与原理】
-///   组合使用 `@TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)` 与 `@Async`：
-///   1. 当 `VisitorService#submitMessage` 发布 [VisitorMessageSubmittedEvent] 时，本方法不会立刻执行，
-///      而是先由 Spring 事务同步管理器暂存；
-///   2. 只有当外层 MyBatis JDBC 事务**真正 COMMIT 成功后**，才提交给 Java 25 虚拟线程异步构造标准 CloudEvents 1.0 信封，
-///      并委托 [DomainEventPublisher] 推送（生产按 `MESSAGING_PROVIDER` 自动切至 GCP Pub/Sub 或阿里云 EventBridge，离线单测走本地日志适配器）；
-///   3. 如果外层事务因限流或异常发生 ROLLBACK，该事件会被静默丢弃，彻底杜绝“库里没数据却发出了外部通知”的幽灵消息。
-/// - 【依赖来源】
-///   - `DomainEventPublisher` Bean：由 `sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/CloudMessagingAutoConfiguration.java`
-///     根据 `me.eneisyou.sp-lib-config.messaging.provider` 自动装配（`local` / `gcp-pubsub` / `aliyun-eventbridge`）；
-///   - `@Async` 开关：`sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/config/VisitorResilienceConfig.java` 上的 `@EnableAsync`。
-/// - 【对比学习】
-///   与对照组 `sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/event/VisitorEventPublisher.java` 逻辑完全一致，
-///   证明 Spring `@TransactionalEventListener` 依托统一的 `TransactionSynchronizationManager`，与底层用 MyBatis 还是 JPA 无关。
+/**
+ * 【文件定位】事务提交后虚拟线程异步 CloudEvents 发布器（{@code sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/event/VisitorEventPublisher.java}）
+ *
+ * - 所属层级：访客互动域模块（MyBatis 线，静态装入 {@code sp_app_flsp_mybatis}） -&gt; 事务后置异步事件发布层（{@code event}）。
+ * - 【作用与原理】
+ *   组合使用 {@code @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)} 与 {@code @Async}：
+ *   1. 当 {@code VisitorService#submitMessage} 发布 {@link VisitorMessageSubmittedEvent} 时，本方法不会立刻执行，
+ *      而是先由 Spring 事务同步管理器暂存；
+ *   2. 只有当外层 MyBatis JDBC 事务<b>真正 COMMIT 成功后</b>，才提交给 Java 25 虚拟线程异步构造标准 CloudEvents 1.0 信封，
+ *      并委托 {@link DomainEventPublisher} 推送（生产按 {@code MESSAGING_PROVIDER} 自动切至 GCP Pub/Sub 或阿里云 EventBridge，离线单测走本地日志适配器）；
+ *   3. 如果外层事务因限流或异常发生 ROLLBACK，该事件会被静默丢弃，彻底杜绝“库里没数据却发出了外部通知”的幽灵消息。
+ * - 【依赖来源】
+ *   - {@code DomainEventPublisher} Bean：由 {@code sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/CloudMessagingAutoConfiguration.java}
+ *     根据 {@code me.eneisyou.sp-lib-config.messaging.provider} 自动装配（{@code local} / {@code gcp-pubsub} / {@code aliyun-eventbridge}）；
+ *   - {@code @Async} 开关：{@code sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/config/VisitorResilienceConfig.java} 上的 {@code @EnableAsync}。
+ * - 【对比学习】
+ *   与对照组 {@code sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/event/VisitorEventPublisher.java} 逻辑完全一致，
+ *   证明 Spring {@code @TransactionalEventListener} 依托统一的 {@code TransactionSynchronizationManager}，与底层用 MyBatis 还是 JPA 无关。
+ */
 // 【注解】@Slf4j（来自 Lombok）：编译期自动生成 `private static final org.slf4j.Logger log = LoggerFactory.getLogger(...)`；
 //   等效替代为手工声明 `Logger` 静态常量。
 @Slf4j
@@ -61,11 +63,13 @@ public class VisitorEventPublisher {
     // 【分区】事务提交后异步 CloudEvents 发布回调（防事务回滚产生幽灵消息）
     // =========================================================================
 
-    /// 【作用与原理】仅在 `VisitorService#submitMessage` 对应的 JDBC 事务成功提交后，在独立 Java 25 虚拟线程中
-    /// 组装脱敏后的 CloudEvent（不含访客 `contact` 联系方式，正文仅保留前 80 字预览）并通过 [DomainEventPublisher] 发布。
-    ///
-    /// @param event 由 `sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/service/VisitorService.java`
-    ///              在主写事务中发布的不可变事件对象（定义于同包 `VisitorMessageSubmittedEvent.java`）
+    /**
+     * 【作用与原理】仅在 {@code VisitorService#submitMessage} 对应的 JDBC 事务成功提交后，在独立 Java 25 虚拟线程中
+     * 组装脱敏后的 CloudEvent（不含访客 {@code contact} 联系方式，正文仅保留前 80 字预览）并通过 {@link DomainEventPublisher} 发布。
+     *
+     * @param event 由 {@code sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/service/VisitorService.java}
+     *              在主写事务中发布的不可变事件对象（定义于同包 {@code VisitorMessageSubmittedEvent.java}）
+     */
     // 【注解】@Async（来自 Spring Framework）：
     //   1. 作用与效果：把本监听回调交给后台异步执行器运行（开启 `spring.threads.virtual.enabled=true` 后自动使用 Java 25 虚拟线程），
     //      使外部 HTTP 推送或网络抖动绝不拖慢主接口返回时间。

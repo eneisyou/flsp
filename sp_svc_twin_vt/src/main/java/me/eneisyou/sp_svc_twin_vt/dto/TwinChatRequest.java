@@ -8,26 +8,28 @@ import jakarta.validation.constraints.NotBlank;
 // 导入 Jakarta Bean Validation 长度上限校验注解，防止超长输入超出数据库列宽或消耗过多大模型上下文
 import jakarta.validation.constraints.Size;
 
-/// 【文件定位】数字分身对话请求入参 DTO（sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/dto/TwinChatRequest.java）
-///
-/// - 所属层级：后端 AI 数字分身域（虚拟线程路线）-> 接口请求数据传输层（`dto/`）。
-/// - 【作用与原理】
-///   使用 Java 25 不可变 `record` 承载 `POST /api/v1/twin/chat` 的 JSON 请求体，并在各组件上声明 Jakarta Bean Validation 约束；
-///   请求进入 `TwinController#chat` 时，由 Spring MVC 调用 Jackson 3 反序列化并触发 `@Valid` 校验，
-///   不合法的请求会直接抛出 `MethodArgumentNotValidException`，由公共基座 `sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/web/GlobalExceptionHandler.java` 统一返回 HTTP 400。
-/// - 【对比学习】
-///   本 DTO 的字段名、JSON 别名与长度约束和对照组 `sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/dto/TwinChatRequest.java` 完全一致；
-///   因此 Flutter 前端（`da_pkg_common/lib/src/client/flsp_api_client.dart`）通过 `--dart-define=API_BASE_URL`
-///   在 GCP Cloud Run（`sp_app_flsp_mybatis`）与阿里云 FC 3.0（`sp_app_flsp_jpa`）之间切换时，无需改动任何前端请求字段。
-/// - 【数据流向】
-///   Flutter 前端（`da_pkg_common/lib/src/client/flsp_api_client.dart#askDigitalTwin`）或 Swagger UI 发送 JSON →
-///   `sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/controller/TwinController.java#chat` 反序列化并校验 →
-///   `sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/service/TwinChatService.java#chat` 读取提问、计算会话键及组装面试邀约指令。
-///
-/// @param question    访客输入的提问正文，必填且最长 1000 字符；来源为 `POST /api/v1/twin/chat` 请求体字段 `question`（前端发送处见 `da_pkg_common/lib/src/client/flsp_api_client.dart`）
-/// @param visitorName 可选访客姓名，最长 64 字符（对齐 `visitor.t_visitor_message.visitor_name` 列宽）；支持 JSON 字段 `visitorName` 与别名 `visitor_name`
-/// @param company     可选访客所属公司或招聘团队名称，最长 120 字符（对齐 `visitor.t_visitor_message.company` 列宽）
-/// @param contact     可选访客联系方式，最长 120 字符（对齐 `visitor.t_visitor_message.contact` 列宽）；非空时优先被 `TwinChatService#resolveSessionKey` 选作 Redis 会话键后缀
+/**
+ * 【文件定位】数字分身对话请求入参 DTO（sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/dto/TwinChatRequest.java）
+ *
+ * - 所属层级：后端 AI 数字分身域（虚拟线程路线）-&gt; 接口请求数据传输层（{@code dto/}）。
+ * - 【作用与原理】
+ *   使用 Java 25 不可变 {@code record} 承载 {@code POST /api/v1/twin/chat} 的 JSON 请求体，并在各组件上声明 Jakarta Bean Validation 约束；
+ *   请求进入 {@code TwinController#chat} 时，由 Spring MVC 调用 Jackson 3 反序列化并触发 {@code @Valid} 校验，
+ *   不合法的请求会直接抛出 {@code MethodArgumentNotValidException}，由公共基座 {@code sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/web/GlobalExceptionHandler.java} 统一返回 HTTP 400。
+ * - 【对比学习】
+ *   本 DTO 的字段名、JSON 别名与长度约束和对照组 {@code sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/dto/TwinChatRequest.java} 完全一致；
+ *   因此 React 前端（{@code js_lib_common/src/data/client/flspApiClient.js}）通过 {@code VITE_API_BASE_URL}
+ *   在 GCP Cloud Run（{@code sp_app_flsp_mybatis}）与阿里云 FC 3.0（{@code sp_app_flsp_jpa}）之间切换时，无需改动任何前端请求字段。
+ * - 【数据流向】
+ *   React 前端（{@code js_lib_common/src/data/client/flspApiClient.js#askDigitalTwin}）或 Swagger UI 发送 JSON →
+ *   {@code sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/controller/TwinController.java#chat} 反序列化并校验 →
+ *   {@code sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/service/TwinChatService.java#chat} 读取提问、计算会话键及组装面试邀约指令。
+ *
+ * @param question    访客输入的提问正文，必填且最长 1000 字符；来源为 {@code POST /api/v1/twin/chat} 请求体字段 {@code question}（前端发送处见 {@code js_lib_common/src/data/client/flspApiClient.js}）
+ * @param visitorName 可选访客姓名，最长 64 字符（对齐 {@code visitor.t_visitor_message.visitor_name} 列宽）；支持 JSON 字段 {@code visitorName} 与别名 {@code visitor_name}
+ * @param company     可选访客所属公司或招聘团队名称，最长 120 字符（对齐 {@code visitor.t_visitor_message.company} 列宽）
+ * @param contact     可选访客联系方式，最长 120 字符（对齐 {@code visitor.t_visitor_message.contact} 列宽）；非空时优先被 {@code TwinChatService#resolveSessionKey} 选作 Redis 会话键后缀
+ */
 public record TwinChatRequest(
         // 【注解】@NotBlank（来自 Jakarta Bean Validation）：
         //   作用与效果：校验 question 既不能为 null，也不能在去掉首尾空白字符后长度为 0；校验失败时向客户端返回 message 中定义的中文提示。
@@ -45,7 +47,7 @@ public record TwinChatRequest(
         //   等效说明：区别于 @JsonProperty("visitor_name")——@JsonProperty 会同时强制改写序列化输出名且只认单一名字，而 @JsonAlias 仅在反序列化阶段增加兼容别名，不改变规范字段名。
         @JsonAlias("visitor_name")
         // 【注解】@Size(max = 64)（来自 Jakarta Bean Validation）：
-        //   作用与效果：限制可选访客姓名最多 64 字符，与 sp_svc_visitor_mybatis/src/main/resources/db/changelog/visitor/001-init-visitor-schema.yaml 中 visitor_name VARCHAR(64) 严格对齐；值为 null 时校验自动跳过。
+        //   作用与效果：限制可选访客姓名最多 64 字符，与 sp_svc_visitor_mybatis/src/main/resources/db/changelog/visitor/001-init-visitor-schema.yml 中 visitor_name VARCHAR(64) 严格对齐；值为 null 时校验自动跳过。
         @Size(max = 64)
         // 参数含义：访客姓名（可空），在代发面试邀约时传入 SubmitVisitorMessageCommand，或作为备选 Redis 会话键
         String visitorName,
@@ -62,10 +64,12 @@ public record TwinChatRequest(
         // 参数含义：访客联系方式如邮箱或微信（可空），非空时被 service/TwinChatService.java#resolveSessionKey 优先用作 Redis 键后缀
         String contact
 ) {
-    /// 【作用与原理】提供只传 `question` 的单参数便捷构造器，自动将可选的访客身份字段填为 `null`，
-    /// 便于匿名访客提问以及单元测试（如 `sp_svc_twin_vt/src/test/java/me/eneisyou/sp_svc_twin_vt/TwinVtChatServiceTest.java`）简洁构造请求对象。
-    ///
-    /// @param question 访客提问正文，将转发给本 `record` 的全参数规范构造器
+    /**
+     * 【作用与原理】提供只传 {@code question} 的单参数便捷构造器，自动将可选的访客身份字段填为 {@code null}，
+     * 便于匿名访客提问以及单元测试（如 {@code sp_svc_twin_vt/vmodel/d_put/java/me/eneisyou/sp_svc_twin_vt/TwinVtChatServiceTest.java}）简洁构造请求对象。
+     *
+     * @param question 访客提问正文，将转发给本 {@code record} 的全参数规范构造器
+     */
     public TwinChatRequest(
             // 参数含义：匿名提问场景或单元测试中仅需提供的提问文本，其余访客身份信息默认置 null
             String question

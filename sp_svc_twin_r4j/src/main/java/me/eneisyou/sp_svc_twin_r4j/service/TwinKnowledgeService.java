@@ -24,33 +24,35 @@ import org.springframework.stereotype.Service;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
-/// 【文件定位】受 Resilience4j 断路器与重试双重保护的简历知识源服务（sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/service/TwinKnowledgeService.java）
-///
-/// - 所属层级：后端 AI 数字分身域（Resilience4j 路线）-> 业务服务层（`service/`）。
-/// - 【作用与原理】
-///   专门负责通过同进程 Java 契约接口 [ResumeModuleApi] 读取最新全量简历，并在底层数据库或 Redis 出现故障时通过纯 Resilience4j 双切面保障可用性：
-///   1. **内层 Resilience4j `@Retry`（`retry-aspect-order: 2`）**：遇到短暂数据库/Redis 故障时按配置自动指数退避重试，最多尝试 3 次（首次 1 次 + 重试 2 次）；
-///   2. **外层 Resilience4j `@CircuitBreaker`（`circuit-breaker-aspect-order: 1`）**：在 Spring AOP 中 `order` 数值越小越靠外层；
-///      断路器闭合（`CLOSED`）时先放行给内层重试，全部 3 次尝试都失败后异常才抛回外层计入滑动窗口失败率并触发 [#fallbackResumeBundle(Throwable)]；
-///      一旦达标跳闸为 `OPEN`，后续请求由外层直接快速失败走降级，不再穿透进入内层空转重试；
-///   3. **两级降级策略**：降级时优先返回内存原子引用 `lastKnownBundle` 保存的最近一次实时简历，
-///      若进程启动后从未成功拉取过（或刚被 [#onResumeUpdated(ResumeUpdatedLocalEvent)] 清理），则返回内置静态默认简历。
-/// - 【对比学习】
-///   对照组 `sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/service/TwinKnowledgeService.java` 使用 Spring 7 原生 `@Retryable(maxRetries = 2)`
-///   并配合 `TwinResilienceConfig` 修改 `beforeExistingAdvisors = false` 来保证顺序；
-///   而本模块的两个切面全部来自 Resilience4j，因此无需额外配置类，直接在 `application.yaml` 里把 `circuit-breaker-aspect-order` 设为 `1`、`retry-aspect-order` 设为 `2` 即可，
-///   同时注意 Resilience4j 的 `max-attempts: 3` 是“包含首次在内的总尝试次数”（等价于 Spring 7 的 `maxRetries = 2`）。
-/// - 【避坑提醒】
-///   1. 若不覆写 `circuit-breaker-aspect-order`（1）和 `retry-aspect-order`（2），Resilience4j 默认优先级会把 `@Retry` 放在 `@CircuitBreaker` 外层，
-///      导致第 1 次失败就被内层断路器的 `fallbackMethod` 吞掉，外层重试一次都不会执行；
-///   2. [#loadResumeBundle()] 内部严禁自行 `try-catch` 吞掉异常，必须把异常原样抛给内层 `@Retry` 与外层 `@CircuitBreaker` 代理。
-/// - 【多对多关联文件】
-///   * 下游同进程简历实现：`sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/service/ResumeJpaService.java`（实现 `ResumeModuleApi` 并发布 `ResumeUpdatedLocalEvent`）
-///   * 容错参数配置来源：`sp_app_flsp_jpa/src/main/resources/application.yaml`、`sp_svc_twin_r4j/src/test/resources/application.yaml`
-///   * 上游调用方：
-///     - `sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/service/TwinChatService.java`
-///     - `sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/ai/TwinResumeAiTools.java`
-///   * 测试验证：`TwinR4jChatServiceTest.java`、`TwinR4jResilienceIntegrationTest.java`、`TwinR4jRedisIntegrationTest.java`
+/**
+ * 【文件定位】受 Resilience4j 断路器与重试双重保护的简历知识源服务（sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/service/TwinKnowledgeService.java）
+ *
+ * - 所属层级：后端 AI 数字分身域（Resilience4j 路线）-&gt; 业务服务层（{@code service/}）。
+ * - 【作用与原理】
+ *   专门负责通过同进程 Java 契约接口 {@link ResumeModuleApi} 读取最新全量简历，并在底层数据库或 Redis 出现故障时通过纯 Resilience4j 双切面保障可用性：
+ *   1. <b>内层 Resilience4j `@Retry`（`retry-aspect-order: 2`）</b>：遇到短暂数据库/Redis 故障时按配置自动指数退避重试，最多尝试 3 次（首次 1 次 + 重试 2 次）；
+ *   2. <b>外层 Resilience4j `@CircuitBreaker`（`circuit-breaker-aspect-order: 1`）</b>：在 Spring AOP 中 {@code order} 数值越小越靠外层；
+ *      断路器闭合（{@code CLOSED}）时先放行给内层重试，全部 3 次尝试都失败后异常才抛回外层计入滑动窗口失败率并触发 [#fallbackResumeBundle(Throwable)]；
+ *      一旦达标跳闸为 {@code OPEN}，后续请求由外层直接快速失败走降级，不再穿透进入内层空转重试；
+ *   3. <b>两级降级策略</b>：降级时优先返回内存原子引用 {@code lastKnownBundle} 保存的最近一次实时简历，
+ *      若进程启动后从未成功拉取过（或刚被 [#onResumeUpdated(ResumeUpdatedLocalEvent)] 清理），则返回内置静态默认简历。
+ * - 【对比学习】
+ *   对照组 {@code sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/service/TwinKnowledgeService.java} 使用 Spring 7 原生 {@code @Retryable(maxRetries = 2)}
+ *   并配合 {@code TwinResilienceConfig} 修改 {@code beforeExistingAdvisors = false} 来保证顺序；
+ *   而本模块的两个切面全部来自 Resilience4j，因此无需额外配置类，直接在 {@code application.yml} 里把 {@code circuit-breaker-aspect-order} 设为 {@code 1}、{@code retry-aspect-order} 设为 {@code 2} 即可，
+ *   同时注意 Resilience4j 的 {@code max-attempts: 3} 是“包含首次在内的总尝试次数”（等价于 Spring 7 的 {@code maxRetries = 2}）。
+ * - 【避坑提醒】
+ *   1. 若不覆写 {@code circuit-breaker-aspect-order}（1）和 {@code retry-aspect-order}（2），Resilience4j 默认优先级会把 {@code @Retry} 放在 {@code @CircuitBreaker} 外层，
+ *      导致第 1 次失败就被内层断路器的 {@code fallbackMethod} 吞掉，外层重试一次都不会执行；
+ *   2. [#loadResumeBundle()] 内部严禁自行 {@code try-catch} 吞掉异常，必须把异常原样抛给内层 {@code @Retry} 与外层 {@code @CircuitBreaker} 代理。
+ * - 【多对多关联文件】
+ *   * 下游同进程简历实现：{@code sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/service/ResumeJpaService.java}（实现 {@code ResumeModuleApi} 并发布 {@code ResumeUpdatedLocalEvent}）
+ *   * 容错参数配置来源：{@code sp_app_flsp_jpa/src/main/resources/application.yml}、{@code sp_svc_twin_r4j/vmodel/d_put/resources/application.yml}
+ *   * 上游调用方：
+ *     - {@code sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/service/TwinChatService.java}
+ *     - {@code sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/ai/TwinResumeAiTools.java}
+ *   * 测试验证：{@code TwinR4jChatServiceTest.java}、{@code TwinR4jResilienceIntegrationTest.java}、{@code TwinR4jRedisIT.java}
+ */
 // 【注解】@Slf4j（来自 Lombok）：
 //   作用与效果：编译期自动生成静态日志字段 log，用于记录熔断降级原因和清缓存日志。
 //   等效说明：与手写 SLF4J LoggerFactory.getLogger(TwinKnowledgeService.class) 完全等效。
@@ -87,13 +89,15 @@ public class TwinKnowledgeService {
     // 【分区】受双层 Resilience4j 代理保护的简历拉取、两级降级兜底与事件清缓存
     // =========================================================================
 
-    /// 【作用与原理】调用同进程 [ResumeModuleApi#getBundle()] 拉取最新简历聚合包；
-    /// 成功时原子刷新 `lastKnownBundle` 并返回非降级快照；
-    /// 若返回 `null` 或底层 JPA / PostgreSQL / Redis 抛出异常，方法不自行捕获，原样抛出给内层 `@Retry` 与外层 `@CircuitBreaker` 处理。
-    ///
-    /// @return 包含简历聚合数据、降级标志与数据源标识的 [KnowledgeSnapshot]
+    /**
+     * 【作用与原理】调用同进程 {@link ResumeModuleApi#getBundle()} 拉取最新简历聚合包；
+     * 成功时原子刷新 {@code lastKnownBundle} 并返回非降级快照；
+     * 若返回 {@code null} 或底层 JPA / PostgreSQL / Redis 抛出异常，方法不自行捕获，原样抛出给内层 {@code @Retry} 与外层 {@code @CircuitBreaker} 处理。
+     *
+     * @return 包含简历聚合数据、降级标志与数据源标识的 {@link KnowledgeSnapshot}
+     */
     // 【注解】@CircuitBreaker（来自 Resilience4j 2.4.0）：
-    //   作用与效果：绑定配置名 "resumeService"（定义于 sp_app_flsp_jpa/src/main/resources/application.yaml 与 src/test/resources/application.yaml，aspect-order = 1 居于外层）；
+    //   作用与效果：绑定配置名 "resumeService"（定义于 sp_app_flsp_jpa/src/main/resources/application.yml 与 vmodel/d_put/resources/application.yml，aspect-order = 1 居于外层）；
     //   统计最近 6 次调用（至少 3 次）失败率 >= 50% 即跳闸为 OPEN 持续 15 秒；内层重试耗尽或处于 OPEN 拒放时均路由到同类 fallbackResumeBundle 返回两级兜底数据。
     //   等效说明：与编程式 CircuitBreaker.decorateSupplier(...) + try/catch 降级等效；声明式注解把容错规则外置到 YAML 便于运行期调参。
     @CircuitBreaker(name = "resumeService", fallbackMethod = "fallbackResumeBundle")
@@ -115,14 +119,16 @@ public class TwinKnowledgeService {
         return new KnowledgeSnapshot(bundle, false, TOOL_LIVE_RESUME);
     }
 
-    /// 【作用与原理】外层 Resilience4j `@CircuitBreaker` 捕获异常或处于 `OPEN` 状态时自动回调的两级降级方法：
-    /// 优先返回内存中保留的最近一次实时简历，若从未拉取成功或刚被清空缓存，则返回内置静态默认简历。
-    ///
-    /// 【规则级别】《框架强制》 Resilience4j 要求 `fallbackMethod` 必须与原方法在同一个类、返回类型完全一致，
-    /// 且形参列表为原方法参数末尾追加 1 个 [Throwable]，从而同时接住底层数据库/Redis 异常、`IllegalStateException` 以及断路器 `OPEN` 抛出的 `CallNotPermittedException`。
-    ///
-    /// @param cause 触发本次降级的异常对象（由 Resilience4j 断路器切面自动传入，极端情况下可能为 `null`）
-    /// @return 标记 `degraded = true` 的两级降级 [KnowledgeSnapshot]（`TOOL_FALLBACK_CACHE` 或 `TOOL_FALLBACK_STATIC`）
+    /**
+     * 【作用与原理】外层 Resilience4j {@code @CircuitBreaker} 捕获异常或处于 {@code OPEN} 状态时自动回调的两级降级方法：
+     * 优先返回内存中保留的最近一次实时简历，若从未拉取成功或刚被清空缓存，则返回内置静态默认简历。
+     *
+     * 【规则级别】《框架强制》 Resilience4j 要求 {@code fallbackMethod} 必须与原方法在同一个类、返回类型完全一致，
+     * 且形参列表为原方法参数末尾追加 1 个 {@link Throwable}，从而同时接住底层数据库/Redis 异常、{@code IllegalStateException} 以及断路器 {@code OPEN} 抛出的 {@code CallNotPermittedException}。
+     *
+     * @param cause 触发本次降级的异常对象（由 Resilience4j 断路器切面自动传入，极端情况下可能为 {@code null}）
+     * @return 标记 {@code degraded = true} 的两级降级 {@link KnowledgeSnapshot}（{@code TOOL_FALLBACK_CACHE} 或 {@code TOOL_FALLBACK_STATIC}）
+     */
     public KnowledgeSnapshot fallbackResumeBundle(
             // 参数含义：导致本次降级的异常原因，由 Resilience4j @CircuitBreaker 切面自动传入（可能是底层调用异常或 CallNotPermittedException）
             Throwable cause
@@ -141,10 +147,12 @@ public class TwinKnowledgeService {
         return new KnowledgeSnapshot(defaultFallbackBundle(), true, TOOL_FALLBACK_STATIC);
     }
 
-    /// 【作用与原理】监听同进程简历模块写库后发布的 [ResumeUpdatedLocalEvent] 本地事件，零网络开销立即清空内存中的 `lastKnownBundle` 降级快照。
-    ///
-    /// @param event 同进程简历变更事件对象（定义于 `ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/event/ResumeUpdatedLocalEvent.java`，
-    ///              由 `sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/service/ResumeJpaService.java` 在更新简历后通过 `ApplicationEventPublisher` 发布）
+    /**
+     * 【作用与原理】监听同进程简历模块写库后发布的 {@link ResumeUpdatedLocalEvent} 本地事件，零网络开销立即清空内存中的 {@code lastKnownBundle} 降级快照。
+     *
+     * @param event 同进程简历变更事件对象（定义于 {@code ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/event/ResumeUpdatedLocalEvent.java}，
+     *              由 {@code sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/service/ResumeJpaService.java} 在更新简历后通过 {@code ApplicationEventPublisher} 发布）
+     */
     // 【注解】@EventListener（来自 Spring Framework）：
     //   作用与效果：将本方法注册为 Spring 同步事件监听器，容器内发布 ResumeUpdatedLocalEvent 时立即自动回调。
     //   等效说明：与实现 ApplicationListener<ResumeUpdatedLocalEvent> 接口效果完全等效；注解形式更简洁。
@@ -160,7 +168,9 @@ public class TwinKnowledgeService {
                 event.sourceModule(), event.reason());
     }
 
-    /// 【作用与原理】将内存原子引用 `lastKnownBundle` 清空为 `null`，供 [#onResumeUpdated(ResumeUpdatedLocalEvent)] 及测试前置复位（`TwinR4jResilienceIntegrationTest#resetResilienceState`）调用。
+    /**
+     * 【作用与原理】将内存原子引用 {@code lastKnownBundle} 清空为 {@code null}，供 [#onResumeUpdated(ResumeUpdatedLocalEvent)] 及测试前置复位（{@code TwinR4jResilienceIntegrationTest#resetResilienceState}）调用。
+     */
     public void evictCache() {
         // 原子置空缓存引用，保证并发可见性
         lastKnownBundle.set(null);
@@ -208,12 +218,14 @@ public class TwinKnowledgeService {
         return new ResumeBundleDto(profile, experiences, skills, projects);
     }
 
-    /// 【作用与原理】封装一次简历知识读取的不可变返回结果，同时携带简历数据、是否触发了降级与命中的数据源标识，
-    /// 供 `service/TwinChatService.java#chat` 拼接回答和组装 `TwinChatResponseDto`。
-    ///
-    /// @param bundle   本次返回的简历全量聚合对象（定义于 `ja_lib_common/.../dto/ResumeContracts.java#ResumeBundleDto`）
-    /// @param degraded 是否来自降级通道（`false` 表示实时读取成功，`true` 表示来自内存快照或静态兜底）
-    /// @param toolUsed 实际命中的数据源标识常量（本类的 `TOOL_LIVE_RESUME`、`TOOL_FALLBACK_CACHE` 或 `TOOL_FALLBACK_STATIC`）
+    /**
+     * 【作用与原理】封装一次简历知识读取的不可变返回结果，同时携带简历数据、是否触发了降级与命中的数据源标识，
+     * 供 {@code service/TwinChatService.java#chat} 拼接回答和组装 {@code TwinChatResponseDto}。
+     *
+     * @param bundle   本次返回的简历全量聚合对象（定义于 {@code ja_lib_common/.../dto/ResumeContracts.java#ResumeBundleDto}）
+     * @param degraded 是否来自降级通道（{@code false} 表示实时读取成功，{@code true} 表示来自内存快照或静态兜底）
+     * @param toolUsed 实际命中的数据源标识常量（本类的 {@code TOOL_LIVE_RESUME}、{@code TOOL_FALLBACK_CACHE} 或 {@code TOOL_FALLBACK_STATIC}）
+     */
     public record KnowledgeSnapshot(
             // 参数含义：读取到的全量简历聚合数据，类型定义于 ja_lib_common/.../dto/ResumeContracts.java
             ResumeBundleDto bundle,

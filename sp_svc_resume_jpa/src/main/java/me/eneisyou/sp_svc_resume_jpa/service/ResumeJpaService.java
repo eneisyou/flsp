@@ -65,31 +65,33 @@ import java.util.Arrays;
 // 引入 JDK List 集合接口
 import java.util.List;
 
-/// 【文件定位】纯 Spring Data JPA 版简历业务核心服务层（`sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/service/ResumeJpaService.java`）
-///
-/// - 所属层级：简历业务域模块（JPA 线，静态装入 `sp_app_flsp_jpa`） -> 业务逻辑（Service）层。
-/// - 【作用与原理】
-///   同时承担两个入口的真实业务执行：
-///   1. 外部 REST 接口入口：供同模块 `controller/ResumeController.java` 调用，完成首屏四表聚合查询、个人档案读写、
-///      精选项目增删改查（含 `@Version` 乐观锁防并发覆盖）、技能动态筛选与增删改查以及 JPQL `GROUP BY` 聚合报表；
-///   2. 进程内模块契约入口：实现 `ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/ResumeModuleApi.java`，
-///      供同进程 `sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/service/AdminGatewayService.java` 和
-///      `sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/service/TwinKnowledgeService.java` 直接通过 Java 接口调用。
-///   所有数据库写操作成功后都会按顺序执行两件事：
-///   - 调用 [ResumeCacheManager#evictResumeBundle()] 清空 Redis/内存中的首屏整包缓存；
-///   - 调用 [#publishLocalResumeUpdated(String)] 通过 Spring [ApplicationEventPublisher] 发布进程内本地事件
-///     [ResumeUpdatedLocalEvent]（注意：简历更新走同进程事件刷新数字分身降级快照，不发送外部 CloudEvents）。
-/// - 【调用链路】
-///   [me.eneisyou.sp_svc_resume_jpa.controller.ResumeController] 或跨模块 [ResumeModuleApi]
-///   -> 本 `ResumeJpaService`（经 Spring `@Transactional` 事务代理与 `sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/aspect/AuditAspect.java` 审计代理）
-///   -> [ResumeCacheManager]（缓存读写与失效） + 4 个 JPA Repository（Hibernate 访问 PostgreSQL `resume` Schema / H2）
-///   -> [ApplicationEventPublisher]（发布进程内 [ResumeUpdatedLocalEvent]）。
-/// - 【对比学习】
-///   本类 100% 使用 4 个 Spring Data JPA 仓储，与对照组 `sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/service/ResumeMybatisService.java`
-///   保持完全一致的业务规则、事务边界和返回 DTO，便于逐方法对比：
-///   - 受管实体脏检查 + `@Version` 自动乐观锁（JPA） vs 显式 SQL + 手写 CAS `WHERE version = #{version}`（MyBatis）；
-///   - `findById` / `existsById` 前置检查再写（JPA） vs 单条 `UPDATE`/`DELETE` 凭受影响行数判定 404（MyBatis）；
-///   - 闭式接口投影 + Java 层 `roundToOneDecimal`（JPA） vs 原生 `ROUND(CAST(AVG(...) AS NUMERIC), 1)` 直接构造 `record`（MyBatis）。
+/**
+ * 【文件定位】纯 Spring Data JPA 版简历业务核心服务层（{@code sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/service/ResumeJpaService.java}）
+ *
+ * - 所属层级：简历业务域模块（JPA 线，静态装入 {@code sp_app_flsp_jpa}） -&gt; 业务逻辑（Service）层。
+ * - 【作用与原理】
+ *   同时承担两个入口的真实业务执行：
+ *   1. 外部 REST 接口入口：供同模块 {@code controller/ResumeController.java} 调用，完成首屏四表聚合查询、个人档案读写、
+ *      精选项目增删改查（含 {@code @Version} 乐观锁防并发覆盖）、技能动态筛选与增删改查以及 JPQL {@code GROUP BY} 聚合报表；
+ *   2. 进程内模块契约入口：实现 {@code ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/ResumeModuleApi.java}，
+ *      供同进程 {@code sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/service/AdminGatewayService.java} 和
+ *      {@code sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/service/TwinKnowledgeService.java} 直接通过 Java 接口调用。
+ *   所有数据库写操作成功后都会按顺序执行两件事：
+ *   - 调用 {@link ResumeCacheManager#evictResumeBundle()} 清空 Redis/内存中的首屏整包缓存；
+ *   - 调用 [#publishLocalResumeUpdated(String)] 通过 Spring {@link ApplicationEventPublisher} 发布进程内本地事件
+ *     {@link ResumeUpdatedLocalEvent}（注意：简历更新走同进程事件刷新数字分身降级快照，不发送外部 CloudEvents）。
+ * - 【调用链路】
+ *   {@link me.eneisyou.sp_svc_resume_jpa.controller.ResumeController} 或跨模块 {@link ResumeModuleApi}
+ *   -&gt; 本 {@code ResumeJpaService}（经 Spring {@code @Transactional} 事务代理与 {@code sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/aspect/AuditAspect.java} 审计代理）
+ *   -&gt; {@link ResumeCacheManager}（缓存读写与失效） + 4 个 JPA Repository（Hibernate 访问 PostgreSQL {@code resume} Schema / H2）
+ *   -&gt; {@link ApplicationEventPublisher}（发布进程内 {@link ResumeUpdatedLocalEvent}）。
+ * - 【对比学习】
+ *   本类 100% 使用 4 个 Spring Data JPA 仓储，与对照组 {@code sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/service/ResumeMybatisService.java}
+ *   保持完全一致的业务规则、事务边界和返回 DTO，便于逐方法对比：
+ *   - 受管实体脏检查 + {@code @Version} 自动乐观锁（JPA） vs 显式 SQL + 手写 CAS <code>WHERE version = #{version}</code>（MyBatis）；
+ *   - {@code findById} / {@code existsById} 前置检查再写（JPA） vs 单条 {@code UPDATE}/{@code DELETE} 凭受影响行数判定 404（MyBatis）；
+ *   - 闭式接口投影 + Java 层 {@code roundToOneDecimal}（JPA） vs 原生 {@code ROUND(CAST(AVG(...) AS NUMERIC), 1)} 直接构造 {@code record}（MyBatis）。
+ */
 // 【注解】@Service（来自 Spring Framework）：
 //   1. 作用与效果：注册为 Spring 业务层单例 Bean，使其接受 `@Transactional` 与 `AuditAspect` 代理拦截，并作为 `ResumeModuleApi` 的唯一实现注入同进程其他模块。
 //   2. 等效替代：`@Component`（元注解相同，运行期注册机制一致）；`@Service` 明确表达业务服务层语义。
@@ -127,12 +129,14 @@ public class ResumeJpaService implements ResumeModuleApi {
     // 【分区】二、首屏完整简历聚合查询（先查声明式缓存，未命中再查 4 张 JPA 表）
     // =========================================================================
 
-    /// 【作用与原理】优先从 [ResumeCacheManager] 读取缓存键 `resumeBundle::default`；
-    /// 命中时零 SQL 直接返回，未命中时执行 Lambda 回调顺序查询 4 张 JPA 表并组装 [ResumeBundleDto] 自动回填缓存。
-    /// 【避坑提醒】必须外部调用独立 Bean [ResumeCacheManager#getOrLoadBundle] 以保证经过 Spring Cache 代理；
-    /// 内部 Lambda 调用本类 `getProfile()` 虽属同类自调用，但外层 `getBundle()` 已开启 `@Transactional(readOnly = true)`，因此仍在同一只读事务中执行。
-    ///
-    /// @return 包含个人档案、履历列表、技能列表和项目列表的完整简历聚合数据包
+    /**
+     * 【作用与原理】优先从 {@link ResumeCacheManager} 读取缓存键 {@code resumeBundle::default}；
+     * 命中时零 SQL 直接返回，未命中时执行 Lambda 回调顺序查询 4 张 JPA 表并组装 {@link ResumeBundleDto} 自动回填缓存。
+     * 【避坑提醒】必须外部调用独立 Bean {@link ResumeCacheManager#getOrLoadBundle} 以保证经过 Spring Cache 代理；
+     * 内部 Lambda 调用本类 {@code getProfile()} 虽属同类自调用，但外层 {@code getBundle()} 已开启 {@code @Transactional(readOnly = true)}，因此仍在同一只读事务中执行。
+     *
+     * @return 包含个人档案、履历列表、技能列表和项目列表的完整简历聚合数据包
+     */
     // 【注解】@Override：编译期校验严格实现 `ResumeModuleApi#getBundle()` 契约方法。
     @Override
     // 【注解】@AuditLog（自定义注解，定义于 `ja_lib_common/.../annotation/AuditLog.java`）：
@@ -165,9 +169,11 @@ public class ResumeJpaService implements ResumeModuleApi {
     // 【分区】三、个人档案读写（纯 Spring Data JPA 受管实体脏检查模式）
     // =========================================================================
 
-    /// 【作用与原理】按主键升序读取第一条个人档案，记录不存在时抛出 HTTP 404 [BusinessException]。
-    ///
-    /// @return 对外只读个人档案 [ProfileDto]
+    /**
+     * 【作用与原理】按主键升序读取第一条个人档案，记录不存在时抛出 HTTP 404 {@link BusinessException}。
+     *
+     * @return 对外只读个人档案 {@link ProfileDto}
+     */
     // 【注解】@Override：声明实现 `ResumeModuleApi#getProfile()`。
     @Override
     // 【注解】@Transactional(readOnly = true)：开启只读事务跳过 Hibernate 脏检查快照开销。
@@ -180,11 +186,13 @@ public class ResumeJpaService implements ResumeModuleApi {
         return toProfileDto(entity);
     }
 
-    /// 【作用与原理】新增或更新站主个人档案：查到已有记录时直接修改受管实体字段触发 Hibernate 脏检查 `UPDATE`，
-    /// 空表时新建 `ProfileEntity` 触发 `INSERT` 并返回回填自增主键后的受管实例；写库成功后清空缓存并发布本地刷新事件。
-    ///
-    /// @param req 经过 `@Valid` 校验的更新档案请求对象（定义于同模块 `dto/UpsertProfileRequest.java`）
-    /// @return 落库后的最新个人档案 [ProfileDto]
+    /**
+     * 【作用与原理】新增或更新站主个人档案：查到已有记录时直接修改受管实体字段触发 Hibernate 脏检查 {@code UPDATE}，
+     * 空表时新建 {@code ProfileEntity} 触发 {@code INSERT} 并返回回填自增主键后的受管实例；写库成功后清空缓存并发布本地刷新事件。
+     *
+     * @param req 经过 {@code @Valid} 校验的更新档案请求对象（定义于同模块 {@code dto/UpsertProfileRequest.java}）
+     * @return 落库后的最新个人档案 {@link ProfileDto}
+     */
     // 【注解】@AuditLog：由 `AuditAspect.java` 记录个人档案更新耗时与执行结果。
     @AuditLog(module = "resume-jpa", action = "更新个人档案")
     // 【注解】@Transactional(rollbackFor = Exception.class)（来自 Spring Transactions）：
@@ -220,11 +228,13 @@ public class ResumeJpaService implements ResumeModuleApi {
         return toProfileDto(saved);
     }
 
-    /// 【作用与原理】进程内模块契约适配方法：实现 [ResumeModuleApi#updateProfile(UpdateProfileCommand)]，
-    /// 供同进程管理后台 `sp_svc_admin_vanilla/.../AdminGatewayService.java` 直接调用更新档案，无需经过 HTTP 回环。
-    ///
-    /// @param command 跨模块更新档案命令（定义于 `ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/ResumeModuleApi.java`）
-    /// @return 更新后的个人档案 [ProfileDto]
+    /**
+     * 【作用与原理】进程内模块契约适配方法：实现 {@link ResumeModuleApi#updateProfile(UpdateProfileCommand)}，
+     * 供同进程管理后台 {@code sp_svc_admin_vanilla/.../AdminGatewayService.java} 直接调用更新档案，无需经过 HTTP 回环。
+     *
+     * @param command 跨模块更新档案命令（定义于 {@code ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/ResumeModuleApi.java}）
+     * @return 更新后的个人档案 {@link ProfileDto}
+     */
     // 【注解】@Override：声明实现 `ResumeModuleApi` 跨模块写接口。
     @Override
     // 【注解】@AuditLog：区分记录“进程内模块契约”调用来源的审计日志。
@@ -253,9 +263,11 @@ public class ResumeJpaService implements ResumeModuleApi {
     // 【分区】四、精选项目作品全套 CRUD（含 JPA @Version 自动乐观锁防并发覆盖）
     // =========================================================================
 
-    /// 【作用与原理】按 `displayOrder ASC, id ASC` 查询全部精选项目列表，供 REST 接口与 `ResumeModuleApi` 共用。
-    ///
-    /// @return 有序只读 [ProjectDto] 列表
+    /**
+     * 【作用与原理】按 {@code displayOrder ASC, id ASC} 查询全部精选项目列表，供 REST 接口与 {@code ResumeModuleApi} 共用。
+     *
+     * @return 有序只读 {@link ProjectDto} 列表
+     */
     // 【注解】@Override：声明实现 `ResumeModuleApi#listProjects()`。
     @Override
     // 【注解】@Transactional(readOnly = true)：开启只读事务查询项目全表。
@@ -266,10 +278,12 @@ public class ResumeJpaService implements ResumeModuleApi {
                 .stream().map(this::toProjectDto).toList();
     }
 
-    /// 【作用与原理】按 URL 唯一标识 `slug` 读取单条项目详情，不存在时抛出 HTTP 404 [BusinessException]。
-    ///
-    /// @param slug 项目 URL 唯一标识（对应列 `resume.t_project.slug`，源自 `ResumeController#getProjectBySlug`）
-    /// @return 命中的只读 [ProjectDto]
+    /**
+     * 【作用与原理】按 URL 唯一标识 {@code slug} 读取单条项目详情，不存在时抛出 HTTP 404 {@link BusinessException}。
+     *
+     * @param slug 项目 URL 唯一标识（对应列 {@code resume.t_project.slug}，源自 {@code ResumeController#getProjectBySlug}）
+     * @return 命中的只读 {@link ProjectDto}
+     */
     // 【注解】@AuditLog：记录按 `slug` 查询项目详情的操作日志与耗时。
     @AuditLog(module = "resume-jpa", action = "查询单个项目详情")
     // 【注解】@Transactional(readOnly = true)：开启只读事务精准检索项目详情。
@@ -285,11 +299,13 @@ public class ResumeJpaService implements ResumeModuleApi {
         return toProjectDto(entity);
     }
 
-    /// 【作用与原理】新增精选项目作品：先调用 `ProjectRepository#existsBySlug` 提前检查唯一性（重复抛 400），
-    /// 再写入新 `ProjectEntity`（初始 `version = 0L`）并经 `save()` 获取回填自增主键后的受管实体，随后清缓存并广播刷新事件。
-    ///
-    /// @param req 经过 `@Valid` 校验的新增项目请求对象（定义于同模块 `dto/UpsertProjectRequest.java`）
-    /// @return 包含回填后自增主键的只读 [ProjectDto]
+    /**
+     * 【作用与原理】新增精选项目作品：先调用 {@code ProjectRepository#existsBySlug} 提前检查唯一性（重复抛 400），
+     * 再写入新 {@code ProjectEntity}（初始 {@code version = 0L}）并经 {@code save()} 获取回填自增主键后的受管实体，随后清缓存并广播刷新事件。
+     *
+     * @param req 经过 {@code @Valid} 校验的新增项目请求对象（定义于同模块 {@code dto/UpsertProjectRequest.java}）
+     * @return 包含回填后自增主键的只读 {@link ProjectDto}
+     */
     // 【注解】@AuditLog：记录新增项目作品的审计日志与耗时。
     @AuditLog(module = "resume-jpa", action = "新增项目作品（JPA）")
     // 【注解】@Transactional(rollbackFor = Exception.class)：开启读写事务，保证查重与插入在同一事务内执行。
@@ -316,11 +332,13 @@ public class ResumeJpaService implements ResumeModuleApi {
         return toProjectDto(saved);
     }
 
-    /// 【作用与原理】进程内模块契约适配方法：实现 [ResumeModuleApi#createProject(CreateProjectCommand)]，
-    /// 供同进程管理后台 `sp_svc_admin_vanilla/.../AdminGatewayService.java` 直接创建项目，避免回环 HTTP 调用。
-    ///
-    /// @param command 跨模块新增项目命令（定义于 `ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/ResumeModuleApi.java`）
-    /// @return 新建项目对应的只读 [ProjectDto]
+    /**
+     * 【作用与原理】进程内模块契约适配方法：实现 {@link ResumeModuleApi#createProject(CreateProjectCommand)}，
+     * 供同进程管理后台 {@code sp_svc_admin_vanilla/.../AdminGatewayService.java} 直接创建项目，避免回环 HTTP 调用。
+     *
+     * @param command 跨模块新增项目命令（定义于 {@code ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/ResumeModuleApi.java}）
+     * @return 新建项目对应的只读 {@link ProjectDto}
+     */
     // 【注解】@Override：声明实现 `ResumeModuleApi` 跨模块新增项目契约。
     @Override
     // 【注解】@AuditLog：区分记录进程内模块契约创建项目的审计日志。
@@ -349,18 +367,20 @@ public class ResumeJpaService implements ResumeModuleApi {
         ));
     }
 
-    /// 【作用与原理】按主键更新指定项目作品，结合客户端版本号校验与 Hibernate `@Version` 自动乐观锁双重防止并发覆盖：
-    /// 1. 若调用方传入了 `expectedVersion`（客户端最初加载页面时读到的版本号）且与库中当前 `entity.getVersion()` 不一致，
-    ///    立即抛出 HTTP 409 [BusinessException] 阻止过期编辑提交覆盖最新数据；
-    /// 2. 通过后复制新字段并调用 `projectRepository.saveAndFlush(entity)` 立即刷盘，触发 Hibernate 生成带
-    ///    `SET ..., version = version + 1 WHERE id = ? AND version = ?` 的原子乐观锁更新 SQL。
-    /// 【避坑提醒】这里刻意使用 `saveAndFlush` 而非普通 `save`：普通 `save` 会把 `UPDATE` 延迟到方法返回、事务提交瞬间才发，
-    /// 提前 `flush` 能在当前方法内立即暴露数据库级并发冲突，避免冲突时误执行后面的清缓存和广播事件。
-    ///
-    /// @param id 待修改项目的主键 ID（对应列 `resume.t_project.id`，源自 `ResumeController#updateProject`）
-    /// @param req 经过 `@Valid` 校验的项目更新请求对象（定义于同模块 `dto/UpsertProjectRequest.java`）
-    /// @param expectedVersion 可选的客户端期望乐观锁版本号（源自查询参数 `?expectedVersion=...`，为 `null` 时仅由当前事务 `@Version` 保护）
-    /// @return 更新成功后的只读 [ProjectDto]
+    /**
+     * 【作用与原理】按主键更新指定项目作品，结合客户端版本号校验与 Hibernate {@code @Version} 自动乐观锁双重防止并发覆盖：
+     * 1. 若调用方传入了 {@code expectedVersion}（客户端最初加载页面时读到的版本号）且与库中当前 {@code entity.getVersion()} 不一致，
+     *    立即抛出 HTTP 409 {@link BusinessException} 阻止过期编辑提交覆盖最新数据；
+     * 2. 通过后复制新字段并调用 {@code projectRepository.saveAndFlush(entity)} 立即刷盘，触发 Hibernate 生成带
+     *    {@code SET ..., version = version + 1 WHERE id = ? AND version = ?} 的原子乐观锁更新 SQL。
+     * 【避坑提醒】这里刻意使用 {@code saveAndFlush} 而非普通 {@code save}：普通 {@code save} 会把 {@code UPDATE} 延迟到方法返回、事务提交瞬间才发，
+     * 提前 {@code flush} 能在当前方法内立即暴露数据库级并发冲突，避免冲突时误执行后面的清缓存和广播事件。
+     *
+     * @param id 待修改项目的主键 ID（对应列 {@code resume.t_project.id}，源自 {@code ResumeController#updateProject}）
+     * @param req 经过 {@code @Valid} 校验的项目更新请求对象（定义于同模块 {@code dto/UpsertProjectRequest.java}）
+     * @param expectedVersion 可选的客户端期望乐观锁版本号（源自查询参数 {@code ?expectedVersion=...}，为 {@code null} 时仅由当前事务 {@code @Version} 保护）
+     * @return 更新成功后的只读 {@link ProjectDto}
+     */
     // 【注解】@AuditLog：记录更新项目与乐观锁校验的耗时与结果。
     @AuditLog(module = "resume-jpa", action = "更新项目作品（JPA @Version 乐观锁）")
     // 【注解】@Transactional(rollbackFor = Exception.class)：开启读写事务保护查重、版本校验与刷盘原子执行。
@@ -402,10 +422,12 @@ public class ResumeJpaService implements ResumeModuleApi {
         return toProjectDto(saved);
     }
 
-    /// 【作用与原理】按主键删除项目作品：先调用 `existsById` 确认记录存在（否则抛 404，避免 Spring Data JPA 对不存在主键静默成功），
-    /// 再执行删除、清除缓存并广播刷新事件。同时供 REST 接口与 `ResumeModuleApi#deleteProject` 共用。
-    ///
-    /// @param id 待删除项目的主键 ID（对应列 `resume.t_project.id`，源自 `ResumeController#deleteProject` 或 `AdminGatewayService`）
+    /**
+     * 【作用与原理】按主键删除项目作品：先调用 {@code existsById} 确认记录存在（否则抛 404，避免 Spring Data JPA 对不存在主键静默成功），
+     * 再执行删除、清除缓存并广播刷新事件。同时供 REST 接口与 {@code ResumeModuleApi#deleteProject} 共用。
+     *
+     * @param id 待删除项目的主键 ID（对应列 {@code resume.t_project.id}，源自 {@code ResumeController#deleteProject} 或 {@code AdminGatewayService}）
+     */
     // 【注解】@Override：声明实现 `ResumeModuleApi#deleteProject(Long)` 跨模块删除契约。
     @Override
     // 【注解】@AuditLog：记录删除项目作品的审计日志与耗时。
@@ -432,12 +454,14 @@ public class ResumeJpaService implements ResumeModuleApi {
     // 【分区】五、技能条目全套 CRUD、JPQL 动态条件筛选与 GROUP BY 聚合统计报表
     // =========================================================================
 
-    /// 【作用与原理】规范化可选分类参数（将 `null` 或纯空格统一转为 `null`，有效分类去除首尾空格），
-    /// 调用 [SkillRepository#searchByCondition] 执行 JPQL 可选多条件过滤。
-    ///
-    /// @param category 可选技能分类精准匹配条件（源自 `ResumeController#listSkills` 的 `?category=...`）
-    /// @param minProficiency 可选最低熟练度下限（源自 `ResumeController#listSkills` 的 `?minProficiency=...`）
-    /// @return 符合筛选条件的有序只读 [SkillDto] 列表
+    /**
+     * 【作用与原理】规范化可选分类参数（将 {@code null} 或纯空格统一转为 {@code null}，有效分类去除首尾空格），
+     * 调用 {@link SkillRepository#searchByCondition} 执行 JPQL 可选多条件过滤。
+     *
+     * @param category 可选技能分类精准匹配条件（源自 {@code ResumeController#listSkills} 的 {@code ?category=...}）
+     * @param minProficiency 可选最低熟练度下限（源自 {@code ResumeController#listSkills} 的 {@code ?minProficiency=...}）
+     * @return 符合筛选条件的有序只读 {@link SkillDto} 列表
+     */
     // 【注解】@Transactional(readOnly = true)：开启只读事务执行 JPQL 条件筛选查询。
     @Transactional(readOnly = true)
     public List<SkillDto> listSkills(
@@ -453,10 +477,12 @@ public class ResumeJpaService implements ResumeModuleApi {
                 .stream().map(this::toSkillDto).toList();
     }
 
-    /// 【作用与原理】按主键查询单条技能条目，未找到时抛出 HTTP 404 [BusinessException]。
-    ///
-    /// @param id 待查询技能主键 ID（对应列 `resume.t_skill.id`，源自 `ResumeController#getSkillById`）
-    /// @return 命中的只读 [SkillDto]
+    /**
+     * 【作用与原理】按主键查询单条技能条目，未找到时抛出 HTTP 404 {@link BusinessException}。
+     *
+     * @param id 待查询技能主键 ID（对应列 {@code resume.t_skill.id}，源自 {@code ResumeController#getSkillById}）
+     * @return 命中的只读 {@link SkillDto}
+     */
     // 【注解】@Transactional(readOnly = true)：开启只读事务按主键读取技能。
     @Transactional(readOnly = true)
     public SkillDto getSkillById(
@@ -470,10 +496,12 @@ public class ResumeJpaService implements ResumeModuleApi {
         return toSkillDto(entity);
     }
 
-    /// 【作用与原理】新增一条技能条目，经 `SkillRepository#save` 写入并获取回填自增主键后的受管实体，随后清缓存并广播刷新事件。
-    ///
-    /// @param req 经过 `@Valid` 校验的新增技能请求对象（定义于同模块 `dto/UpsertSkillRequest.java`）
-    /// @return 包含回填后自增主键的只读 [SkillDto]
+    /**
+     * 【作用与原理】新增一条技能条目，经 {@code SkillRepository#save} 写入并获取回填自增主键后的受管实体，随后清缓存并广播刷新事件。
+     *
+     * @param req 经过 {@code @Valid} 校验的新增技能请求对象（定义于同模块 {@code dto/UpsertSkillRequest.java}）
+     * @return 包含回填后自增主键的只读 {@link SkillDto}
+     */
     // 【注解】@AuditLog：记录新增技能条目的审计日志与耗时。
     @AuditLog(module = "resume-jpa", action = "新增技能条目（JPA）")
     // 【注解】@Transactional(rollbackFor = Exception.class)：开启读写事务保护技能保存。
@@ -495,12 +523,14 @@ public class ResumeJpaService implements ResumeModuleApi {
         return toSkillDto(saved);
     }
 
-    /// 【作用与原理】按主键查出受管 `SkillEntity`（不存在抛 404），修改字段后交由 `save()` 触发 Hibernate 脏检查 `UPDATE`，
-    /// 随后清除缓存并发布本地刷新事件。
-    ///
-    /// @param id 待修改技能主键 ID（对应列 `resume.t_skill.id`，源自 `ResumeController#updateSkill`）
-    /// @param req 经过 `@Valid` 校验的技能更新请求对象（定义于同模块 `dto/UpsertSkillRequest.java`）
-    /// @return 更新成功后的只读 [SkillDto]
+    /**
+     * 【作用与原理】按主键查出受管 {@code SkillEntity}（不存在抛 404），修改字段后交由 {@code save()} 触发 Hibernate 脏检查 {@code UPDATE}，
+     * 随后清除缓存并发布本地刷新事件。
+     *
+     * @param id 待修改技能主键 ID（对应列 {@code resume.t_skill.id}，源自 {@code ResumeController#updateSkill}）
+     * @param req 经过 {@code @Valid} 校验的技能更新请求对象（定义于同模块 {@code dto/UpsertSkillRequest.java}）
+     * @return 更新成功后的只读 {@link SkillDto}
+     */
     // 【注解】@AuditLog：记录更新技能条目的审计日志与耗时。
     @AuditLog(module = "resume-jpa", action = "更新技能条目（JPA）")
     // 【注解】@Transactional(rollbackFor = Exception.class)：开启读写事务，使受管实体在事务内完成脏检查更新。
@@ -525,9 +555,11 @@ public class ResumeJpaService implements ResumeModuleApi {
         return toSkillDto(saved);
     }
 
-    /// 【作用与原理】先检查技能主键是否存在（不存在抛 404），再按主键删除、清除缓存并广播刷新事件。
-    ///
-    /// @param id 待删除技能主键 ID（对应列 `resume.t_skill.id`，源自 `ResumeController#deleteSkill`）
+    /**
+     * 【作用与原理】先检查技能主键是否存在（不存在抛 404），再按主键删除、清除缓存并广播刷新事件。
+     *
+     * @param id 待删除技能主键 ID（对应列 {@code resume.t_skill.id}，源自 {@code ResumeController#deleteSkill}）
+     */
     // 【注解】@AuditLog：记录删除技能条目的审计日志与耗时。
     @AuditLog(module = "resume-jpa", action = "删除技能条目（JPA）")
     // 【注解】@Transactional(rollbackFor = Exception.class)：开启读写事务保护存在性检查与删除。
@@ -548,11 +580,13 @@ public class ResumeJpaService implements ResumeModuleApi {
         publishLocalResumeUpdated("skill_deleted:" + id);
     }
 
-    /// 【作用与原理】调用 [SkillRepository#aggregateByCategory] 执行 JPQL `GROUP BY` 闭式接口投影查询，
-    /// 在 Java 层经 [#roundToOneDecimal(Double)] 统一将平均熟练度四舍五入保留 1 位小数，并结合项目计数组装 [ResumeAnalyticsDto]。
-    /// 【对比学习】与 `sp_svc_resume_mybatis/.../ResumeMybatisService.java` 的 `getAnalytics()` 返回完全相同的字段结构与数值精度。
-    ///
-    /// @return 包含技能总数、项目总数、精选项目数与分类统计列表的只读 [ResumeAnalyticsDto]
+    /**
+     * 【作用与原理】调用 {@link SkillRepository#aggregateByCategory} 执行 JPQL {@code GROUP BY} 闭式接口投影查询，
+     * 在 Java 层经 [#roundToOneDecimal(Double)] 统一将平均熟练度四舍五入保留 1 位小数，并结合项目计数组装 {@link ResumeAnalyticsDto}。
+     * 【对比学习】与 {@code sp_svc_resume_mybatis/.../ResumeMybatisService.java} 的 {@code getAnalytics()} 返回完全相同的字段结构与数值精度。
+     *
+     * @return 包含技能总数、项目总数、精选项目数与分类统计列表的只读 {@link ResumeAnalyticsDto}
+     */
     // 【注解】@AuditLog：记录聚合报表查询耗时，便于与 MyBatis 原生 `GROUP BY` 对比。
     @AuditLog(module = "resume-jpa", action = "查询简历聚合分析统计（JPA JPQL）")
     // 【注解】@Transactional(readOnly = true)：在同一个只读事务中连续执行 4 次聚合查询，保证统计口径一致。

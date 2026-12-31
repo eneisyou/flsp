@@ -7,7 +7,7 @@
  *   定义与前台 Flutter 界面统一的深色青橙主题色板变量；经 CLI 压缩编译后生成
  *   sp_svc_admin_vendor/src/main/resources/static/css/vendor/tailwind.css（产物已纳入 Git）。
  * - 【多对多关联文件】
- *   * 构建任务调用方：sp_svc_admin_vendor/build.gradle.kts（buildTailwindCss 任务通过 -i 传入本文件）
+ *   * 构建任务调用方：sp_svc_admin_vendor/pom.xml（exec-maven-plugin 的 exec:exec 通过 -i 传入本文件）
  *   * 扫描目标目录：sp_svc_admin_vendor/src/main/resources/templates（全部 13 个 Thymeleaf 模板）
  *   * 编译产物引用方：sp_svc_admin_vendor/src/main/resources/templates/common/head.html（加载 /css/vendor/tailwind.css）
  * - 【对比学习】

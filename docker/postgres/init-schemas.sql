@@ -8,8 +8,8 @@
 --   Liquibase 启动时负责在对应 Schema 内建表，但 PostgreSQL 要求目标 Schema 必须先存在，因此本脚本先建好 3 个 Schema。
 -- - 【多对多关联文件】
 --   * 本地预览与 SIT 真容器 E2E 自动挂载方：
---     - docker-compose.yaml（只读挂载到 /docker-entrypoint-initdb.d/01-init-schemas.sql，首次初始化空库时自动执行）
---     - .github/workflows/sit.yaml（直接复用 docker-compose.yaml 拉起 PG 17 进行真容器 E2E）
+--     - docker-compose.yml（只读挂载到 /docker-entrypoint-initdb.d/01-init-schemas.sql，首次初始化空库时自动执行）
+--     - .github/workflows/sit.yml（直接复用 docker-compose.yml 拉起 PG 17 进行真容器 E2E）
 --   * 生产云托管 PostgreSQL 首次建库手动执行（见 infra/gcp/network_and_data.tf 与 infra/aliyun/network_and_data.tf 注释说明）：
 --     - psql "<云托管 PostgreSQL 连接串>" -f docker/postgres/init-schemas.sql
 --   * 在这 3 个 Schema 中建表和读写的后端模块：

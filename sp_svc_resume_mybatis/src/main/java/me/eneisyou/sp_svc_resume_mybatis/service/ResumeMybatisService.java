@@ -67,30 +67,32 @@ import java.util.List;
 // 引入 JDK Optional 容器类
 import java.util.Optional;
 
-/// 【文件定位】纯 MyBatis 4.0.1 版简历业务核心服务层（`sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/service/ResumeMybatisService.java`）
-///
-/// - 所属层级：简历业务域模块（MyBatis 线，静态装入 `sp_app_flsp_mybatis`） -> 业务逻辑（Service）层。
-/// - 【作用与原理】
-///   同时承担两个入口的真实业务执行：
-///   1. 外部 REST 接口入口：供同模块 `controller/ResumeController.java` 调用，完成首屏聚合查询、档案修改、项目增删改查（含手写 CAS 乐观锁）、
-///      技能动态筛选与增删改查以及原生 `GROUP BY` 统计报表；
-///   2. 进程内模块契约入口：实现 `ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/ResumeModuleApi.java`，
-///      供同进程 `sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/service/AdminGatewayService.java` 和
-///      `sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/service/TwinKnowledgeService.java` 直接通过 Java 方法调用，严禁走回环 HTTP。
-///   所有数据库写操作成功后都会按固定顺序执行两件事：
-///   - 调用 [ResumeCacheManager#evictResumeBundle()] 清空 Redis/内存中的首屏整包缓存；
-///   - 调用 [#publishLocalResumeUpdated(String)] 发布进程内 [ResumeUpdatedLocalEvent]，通知同进程
-///     `sp_svc_twin_vt/.../TwinKnowledgeService.java` 刷新其本地降级快照。
-/// - 【依赖来源】
-///   由 Lombok `@RequiredArgsConstructor` 生成 6 参数构造器，Spring 自动注入：
-///   - 4 个 MyBatis `@Mapper` 动态代理 Bean（[ProfileMapper]、[ExperienceMapper]、[ProjectMapper]、[SkillMapper]），由 `mybatis-spring-boot-starter` 自动注册；
-///   - [ResumeCacheManager]：同模块 `manager/ResumeCacheManager.java`；
-///   - [ApplicationEventPublisher]：Spring 容器内置事件发布接口。
-/// - 【对比学习】与对照组 `sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/service/ResumeJpaService.java` 对比的 3 处关键差异：
-///   1. 新增回填主键：MyBatis 依靠 `@Options(useGeneratedKeys = true)` 原地把数据库自增 ID 写回入参实体；JPA 依靠 `save()` 返回持久化后的受管实体；
-///   2. 技能更新与删除：MyBatis 直接发一条 `UPDATE`/`DELETE` SQL 并凭受影响行数是否为 `0` 判断 404，比 JPA 先 `findById` 再写少一次数据库往返；
-///   3. 项目并发乐观锁：MyBatis 调用 [ProjectMapper#updateWithOptimisticLock] 执行手写 `WHERE id = #{id} AND version = #{version}`，
-///      受影响行数为 `0` 时手动抛出 HTTP 409 [BusinessException]；JPA 则依赖 `@Version` 由 Hibernate 抛出 `ObjectOptimisticLockingFailureException` 再由全局异常处理器转 409。
+/**
+ * 【文件定位】纯 MyBatis 4.0.1 版简历业务核心服务层（{@code sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/service/ResumeMybatisService.java}）
+ *
+ * - 所属层级：简历业务域模块（MyBatis 线，静态装入 {@code sp_app_flsp_mybatis}） -&gt; 业务逻辑（Service）层。
+ * - 【作用与原理】
+ *   同时承担两个入口的真实业务执行：
+ *   1. 外部 REST 接口入口：供同模块 {@code controller/ResumeController.java} 调用，完成首屏聚合查询、档案修改、项目增删改查（含手写 CAS 乐观锁）、
+ *      技能动态筛选与增删改查以及原生 {@code GROUP BY} 统计报表；
+ *   2. 进程内模块契约入口：实现 {@code ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/ResumeModuleApi.java}，
+ *      供同进程 {@code sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/service/AdminGatewayService.java} 和
+ *      {@code sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/service/TwinKnowledgeService.java} 直接通过 Java 方法调用，严禁走回环 HTTP。
+ *   所有数据库写操作成功后都会按固定顺序执行两件事：
+ *   - 调用 {@link ResumeCacheManager#evictResumeBundle()} 清空 Redis/内存中的首屏整包缓存；
+ *   - 调用 [#publishLocalResumeUpdated(String)] 发布进程内 {@link ResumeUpdatedLocalEvent}，通知同进程
+ *     {@code sp_svc_twin_vt/.../TwinKnowledgeService.java} 刷新其本地降级快照。
+ * - 【依赖来源】
+ *   由 Lombok {@code @RequiredArgsConstructor} 生成 6 参数构造器，Spring 自动注入：
+ *   - 4 个 MyBatis {@code @Mapper} 动态代理 Bean（{@link ProfileMapper}、{@link ExperienceMapper}、{@link ProjectMapper}、{@link SkillMapper}），由 {@code mybatis-spring-boot-starter} 自动注册；
+ *   - {@link ResumeCacheManager}：同模块 {@code manager/ResumeCacheManager.java}；
+ *   - {@link ApplicationEventPublisher}：Spring 容器内置事件发布接口。
+ * - 【对比学习】与对照组 {@code sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/service/ResumeJpaService.java} 对比的 3 处关键差异：
+ *   1. 新增回填主键：MyBatis 依靠 {@code @Options(useGeneratedKeys = true)} 原地把数据库自增 ID 写回入参实体；JPA 依靠 {@code save()} 返回持久化后的受管实体；
+ *   2. 技能更新与删除：MyBatis 直接发一条 {@code UPDATE}/{@code DELETE} SQL 并凭受影响行数是否为 {@code 0} 判断 404，比 JPA 先 {@code findById} 再写少一次数据库往返；
+ *   3. 项目并发乐观锁：MyBatis 调用 {@link ProjectMapper#updateWithOptimisticLock} 执行手写 <code>WHERE id = #{id} AND version = #{version}</code>，
+ *      受影响行数为 {@code 0} 时手动抛出 HTTP 409 {@link BusinessException}；JPA 则依赖 {@code @Version} 由 Hibernate 抛出 {@code ObjectOptimisticLockingFailureException} 再由全局异常处理器转 409。
+ */
 // 【注解】@Service（来自 Spring Framework）：
 //   1. 作用与效果：把本类注册为 Spring 单例业务 Bean，使其可被 `@Transactional` 事务代理、`AuditAspect` 切面代理包裹，并作为 `ResumeModuleApi` 的唯一实现注入同进程其他模块。
 //   2. 等效替代：`@Component`（`@Service` 本身以 `@Component` 为元注解，运行时装配机制完全相同）；使用 `@Service` 能清晰标明业务逻辑层职责。
@@ -128,11 +130,13 @@ public class ResumeMybatisService implements ResumeModuleApi {
     // 【分区】二、首屏完整简历聚合查询（走独立缓存组件，未命中时查 4 张表）
     // =========================================================================
 
-    /// 【作用与原理】优先从 [ResumeCacheManager] 读取缓存键 `resumeBundle::default`；
-    /// 缓存命中时零 SQL 直接返回，未命中时执行 Lambda 回调顺序查询 4 张表组装 [ResumeBundleDto] 并自动回填缓存。
-    /// 【数据流向】`ResumeCacheManager`（未命中时查 4 个 Mapper） -> 实体转不可变 DTO -> [ResumeBundleDto]。
-    ///
-    /// @return 包含个人档案、履历列表、技能列表和项目列表的完整简历聚合数据包
+    /**
+     * 【作用与原理】优先从 {@link ResumeCacheManager} 读取缓存键 {@code resumeBundle::default}；
+     * 缓存命中时零 SQL 直接返回，未命中时执行 Lambda 回调顺序查询 4 张表组装 {@link ResumeBundleDto} 并自动回填缓存。
+     * 【数据流向】{@code ResumeCacheManager}（未命中时查 4 个 Mapper） -&gt; 实体转不可变 DTO -&gt; {@link ResumeBundleDto}。
+     *
+     * @return 包含个人档案、履历列表、技能列表和项目列表的完整简历聚合数据包
+     */
     // 【注解】@Override（Java 标准注解）：编译期校验本方法严格实现 `ResumeModuleApi#getBundle()` 契约签名，防止接口变更后遗漏。
     @Override
     // 【注解】@AuditLog（自定义注解，定义于 `ja_lib_common/.../annotation/AuditLog.java`）：
@@ -166,9 +170,11 @@ public class ResumeMybatisService implements ResumeModuleApi {
     // 【分区】三、个人档案读取与更新（显式区分首次插入与按主键定向更新）
     // =========================================================================
 
-    /// 【作用与原理】读取 `resume.t_profile` 中按主键升序排列的第一条个人档案，记录不存在时抛出 HTTP 404 [BusinessException]。
-    ///
-    /// @return 对外只读个人档案 [ProfileDto]
+    /**
+     * 【作用与原理】读取 {@code resume.t_profile} 中按主键升序排列的第一条个人档案，记录不存在时抛出 HTTP 404 {@link BusinessException}。
+     *
+     * @return 对外只读个人档案 {@link ProfileDto}
+     */
     // 【注解】@Override：声明实现 `ResumeModuleApi#getProfile()`。
     @Override
     // 【注解】@Transactional(readOnly = true)：开启只读 JDBC 事务读取单条档案；等效于编程式只读 `TransactionTemplate`。
@@ -181,13 +187,15 @@ public class ResumeMybatisService implements ResumeModuleApi {
         return toProfileDto(entity);
     }
 
-    /// 【作用与原理】新增或更新站主个人档案：表为空时调用 `ProfileMapper#insert` 插入并回填自增主键，
-    /// 已有记录时调用 `ProfileMapper#updateById` 定向更新；写库成功后清空简历整包缓存并发布进程内刷新事件。
-    /// 【避坑提醒】Spring 默认 `@Transactional` 仅遇到 `RuntimeException` 和 `Error` 才回滚，
-    /// 显式写 `rollbackFor = Exception.class` 能保证任何受检异常同样触发事务回滚。
-    ///
-    /// @param req 经过 `@Valid` 校验的更新档案请求对象（定义于同模块 `dto/UpsertProfileRequest.java`）
-    /// @return 落库后的最新个人档案 [ProfileDto]
+    /**
+     * 【作用与原理】新增或更新站主个人档案：表为空时调用 {@code ProfileMapper#insert} 插入并回填自增主键，
+     * 已有记录时调用 {@code ProfileMapper#updateById} 定向更新；写库成功后清空简历整包缓存并发布进程内刷新事件。
+     * 【避坑提醒】Spring 默认 {@code @Transactional} 仅遇到 {@code RuntimeException} 和 {@code Error} 才回滚，
+     * 显式写 {@code rollbackFor = Exception.class} 能保证任何受检异常同样触发事务回滚。
+     *
+     * @param req 经过 {@code @Valid} 校验的更新档案请求对象（定义于同模块 {@code dto/UpsertProfileRequest.java}）
+     * @return 落库后的最新个人档案 {@link ProfileDto}
+     */
     // 【注解】@AuditLog：由 `sp_lib_config/.../AuditAspect.java` 记录档案更新操作耗时与结果。
     @AuditLog(module = "resume-mybatis", action = "更新个人档案")
     // 【注解】@Transactional(rollbackFor = Exception.class)（来自 Spring Transactions）：
@@ -243,11 +251,13 @@ public class ResumeMybatisService implements ResumeModuleApi {
         return toProfileDto(entity);
     }
 
-    /// 【作用与原理】进程内模块契约适配方法：实现 [ResumeModuleApi#updateProfile(UpdateProfileCommand)]，
-    /// 供同进程管理后台 `sp_svc_admin_vendor/.../AdminGatewayService.java` 直接调用更新档案，无需经过 HTTP 网络。
-    ///
-    /// @param command 跨模块公共更新档案命令（定义于 `ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/ResumeModuleApi.java`）
-    /// @return 更新后的个人档案 [ProfileDto]
+    /**
+     * 【作用与原理】进程内模块契约适配方法：实现 {@link ResumeModuleApi#updateProfile(UpdateProfileCommand)}，
+     * 供同进程管理后台 {@code sp_svc_admin_vendor/.../AdminGatewayService.java} 直接调用更新档案，无需经过 HTTP 网络。
+     *
+     * @param command 跨模块公共更新档案命令（定义于 {@code ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/ResumeModuleApi.java}）
+     * @return 更新后的个人档案 {@link ProfileDto}
+     */
     // 【注解】@Override：声明实现 `ResumeModuleApi` 跨模块写接口。
     @Override
     // 【注解】@AuditLog：区分记录“进程内模块契约”调用来源的审计日志。
@@ -276,9 +286,11 @@ public class ResumeMybatisService implements ResumeModuleApi {
     // 【分区】四、精选项目作品增删改查（含手写 CAS SQL 乐观锁）
     // =========================================================================
 
-    /// 【作用与原理】按 `display_order ASC, id ASC` 查询全部精选项目列表，供 REST 接口与同进程 `ResumeModuleApi` 共用。
-    ///
-    /// @return 有序的只读 [ProjectDto] 列表
+    /**
+     * 【作用与原理】按 {@code display_order ASC, id ASC} 查询全部精选项目列表，供 REST 接口与同进程 {@code ResumeModuleApi} 共用。
+     *
+     * @return 有序的只读 {@link ProjectDto} 列表
+     */
     // 【注解】@Override：声明实现 `ResumeModuleApi#listProjects()`。
     @Override
     // 【注解】@Transactional(readOnly = true)：开启只读 JDBC 事务查询项目全表。
@@ -289,10 +301,12 @@ public class ResumeMybatisService implements ResumeModuleApi {
                 .stream().map(this::toProjectDto).toList();
     }
 
-    /// 【作用与原理】按 URL 唯一标识 `slug` 查询单条项目详情，未找到时抛出 HTTP 404 [BusinessException]。
-    ///
-    /// @param slug 项目唯一路径标识（源自 `ResumeController#getProjectBySlug` 的 `@PathVariable String slug`）
-    /// @return 命中的项目详情 [ProjectDto]
+    /**
+     * 【作用与原理】按 URL 唯一标识 {@code slug} 查询单条项目详情，未找到时抛出 HTTP 404 {@link BusinessException}。
+     *
+     * @param slug 项目唯一路径标识（源自 {@code ResumeController#getProjectBySlug} 的 {@code @PathVariable String slug}）
+     * @return 命中的项目详情 {@link ProjectDto}
+     */
     // 【注解】@AuditLog：记录按 `slug` 查询项目详情的操作日志与耗时。
     @AuditLog(module = "resume-mybatis", action = "查询单个项目详情")
     // 【注解】@Transactional(readOnly = true)：开启只读 JDBC 事务按 `slug` 精准读取项目。
@@ -308,11 +322,13 @@ public class ResumeMybatisService implements ResumeModuleApi {
         return toProjectDto(entity);
     }
 
-    /// 【作用与原理】按主键读取完整持久化实体（包含乐观锁版本号 `version`），主要供单元测试 `ResumeMybatisServiceTest.java`
-    /// 或内部排错流程核对数据库当前版本号使用。
-    ///
-    /// @param id 项目主键 ID（对应列 `resume.t_project.id`，由测试或内部调用方传入）
-    /// @return 包含最新 `version` 字段的 [ProjectEntity]
+    /**
+     * 【作用与原理】按主键读取完整持久化实体（包含乐观锁版本号 {@code version}），主要供单元测试 {@code ResumeMybatisServiceTest.java}
+     * 或内部排错流程核对数据库当前版本号使用。
+     *
+     * @param id 项目主键 ID（对应列 {@code resume.t_project.id}，由测试或内部调用方传入）
+     * @return 包含最新 {@code version} 字段的 {@link ProjectEntity}
+     */
     // 【注解】@Transactional(readOnly = true)：开启只读 JDBC 事务读取项目实体及版本号。
     @Transactional(readOnly = true)
     public ProjectEntity getProjectEntityById(
@@ -324,11 +340,13 @@ public class ResumeMybatisService implements ResumeModuleApi {
                 .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "项目不存在 id=" + id));
     }
 
-    /// 【作用与原理】新增一条精选项目：先用 `ProjectMapper#existsBySlug` 预检唯一性（重复则抛 400），
-    /// 随后构造初始版本号为 `0L` 的实体调用 `ProjectMapper#insert` 回填自增主键，最后清除缓存并广播本地更新事件。
-    ///
-    /// @param req 经过 `@Valid` 校验的新增项目请求对象（定义于同模块 `dto/UpsertProjectRequest.java`）
-    /// @return 包含回填后自增主键的只读 [ProjectDto]
+    /**
+     * 【作用与原理】新增一条精选项目：先用 {@code ProjectMapper#existsBySlug} 预检唯一性（重复则抛 400），
+     * 随后构造初始版本号为 {@code 0L} 的实体调用 {@code ProjectMapper#insert} 回填自增主键，最后清除缓存并广播本地更新事件。
+     *
+     * @param req 经过 {@code @Valid} 校验的新增项目请求对象（定义于同模块 {@code dto/UpsertProjectRequest.java}）
+     * @return 包含回填后自增主键的只读 {@link ProjectDto}
+     */
     // 【注解】@AuditLog：记录新增项目作品的操作日志与耗时。
     @AuditLog(module = "resume-mybatis", action = "新增项目作品（MyBatis）")
     // 【注解】@Transactional(rollbackFor = Exception.class)：开启全异常回滚读写事务，保证查重与插入在同一个事务边界内完成。
@@ -354,11 +372,13 @@ public class ResumeMybatisService implements ResumeModuleApi {
         return toProjectDto(entity);
     }
 
-    /// 【作用与原理】进程内模块契约适配方法：实现 [ResumeModuleApi#createProject(CreateProjectCommand)]，
-    /// 供同进程管理后台 `sp_svc_admin_vendor/.../AdminGatewayService.java` 直接创建项目，避免回环 HTTP 调用。
-    ///
-    /// @param command 跨模块创建项目命令（定义于 `ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/ResumeModuleApi.java`）
-    /// @return 创建完成后的只读 [ProjectDto]
+    /**
+     * 【作用与原理】进程内模块契约适配方法：实现 {@link ResumeModuleApi#createProject(CreateProjectCommand)}，
+     * 供同进程管理后台 {@code sp_svc_admin_vendor/.../AdminGatewayService.java} 直接创建项目，避免回环 HTTP 调用。
+     *
+     * @param command 跨模块创建项目命令（定义于 {@code ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/ResumeModuleApi.java}）
+     * @return 创建完成后的只读 {@link ProjectDto}
+     */
     // 【注解】@Override：声明实现 `ResumeModuleApi` 跨模块新增项目契约。
     @Override
     // 【注解】@AuditLog：区分记录进程内模块契约创建项目的审计日志。
@@ -387,20 +407,22 @@ public class ResumeMybatisService implements ResumeModuleApi {
         ));
     }
 
-    /// 【作用与原理】执行手写 CAS SQL 乐观锁更新项目：
-    /// 1. 先按主键查出当前记录（不存在直接抛 404）；
-    /// 2. 如果修改了 `slug`，查重确认新 `slug` 未被其他项目占用（占用抛 400）；
-    /// 3. 确定待比对的版本号 `versionToMatch`（调用方显式传入则用传入值，未传则用刚查到的当前版本号），组装实体后调用
-    ///    [ProjectMapper#updateWithOptimisticLock] 执行原子 `UPDATE ... SET version = version + 1 WHERE id = #{id} AND version = #{version}`；
-    /// 4. 受影响行数为 `0` 时说明数据库版本已变化，立即抛出 HTTP 409 [BusinessException] 阻止旧版本覆盖新版本；
-    /// 5. 更新成功后推进内存对象版本号、清除缓存并广播本地更新事件。
-    /// 【对比学习】与 `sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/service/ResumeJpaService.java` 中
-    /// 借助 Hibernate `@Version` 自动抛 `ObjectOptimisticLockingFailureException` 形成对照。
-    ///
-    /// @param id 待修改项目的主键 ID（对应列 `resume.t_project.id`，源自 `ResumeController#updateProject` 的 `@PathVariable Long id`）
-    /// @param req 经过 `@Valid` 校验的项目更新请求对象（定义于同模块 `dto/UpsertProjectRequest.java`）
-    /// @param expectedVersion 可选的期望乐观锁版本号（源自查询参数 `?expectedVersion=...`；为 `null` 时回退取当前数据库版本号）
-    /// @return 更新成功后的只读 [ProjectDto]
+    /**
+     * 【作用与原理】执行手写 CAS SQL 乐观锁更新项目：
+     * 1. 先按主键查出当前记录（不存在直接抛 404）；
+     * 2. 如果修改了 {@code slug}，查重确认新 {@code slug} 未被其他项目占用（占用抛 400）；
+     * 3. 确定待比对的版本号 {@code versionToMatch}（调用方显式传入则用传入值，未传则用刚查到的当前版本号），组装实体后调用
+     *    {@link ProjectMapper#updateWithOptimisticLock} 执行原子 <code>UPDATE ... SET version = version + 1 WHERE id = #{id} AND version = #{version}</code>；
+     * 4. 受影响行数为 {@code 0} 时说明数据库版本已变化，立即抛出 HTTP 409 {@link BusinessException} 阻止旧版本覆盖新版本；
+     * 5. 更新成功后推进内存对象版本号、清除缓存并广播本地更新事件。
+     * 【对比学习】与 {@code sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/service/ResumeJpaService.java} 中
+     * 借助 Hibernate {@code @Version} 自动抛 {@code ObjectOptimisticLockingFailureException} 形成对照。
+     *
+     * @param id 待修改项目的主键 ID（对应列 {@code resume.t_project.id}，源自 {@code ResumeController#updateProject} 的 {@code @PathVariable Long id}）
+     * @param req 经过 {@code @Valid} 校验的项目更新请求对象（定义于同模块 {@code dto/UpsertProjectRequest.java}）
+     * @param expectedVersion 可选的期望乐观锁版本号（源自查询参数 {@code ?expectedVersion=...}；为 {@code null} 时回退取当前数据库版本号）
+     * @return 更新成功后的只读 {@link ProjectDto}
+     */
     // 【注解】@AuditLog：记录手写 CAS 乐观锁更新项目的耗时与结果。
     @AuditLog(module = "resume-mybatis", action = "更新项目作品（MyBatis 手写 CAS 乐观锁）")
     // 【注解】@Transactional(rollbackFor = Exception.class)：开启全异常回滚读写事务，保护存在性查询、查重与 CAS 更新。
@@ -449,10 +471,12 @@ public class ResumeMybatisService implements ResumeModuleApi {
         return toProjectDto(toUpdate);
     }
 
-    /// 【作用与原理】按主键直接删除项目作品：单条 `DELETE` 返回受影响行数 `0` 时直接抛 404，省去前置 `SELECT` 查询；
-    /// 删除成功后清除首屏缓存并发布进程内刷新事件。同时供 REST 接口与 `ResumeModuleApi#deleteProject` 共用。
-    ///
-    /// @param id 待删除项目的主键 ID（对应列 `resume.t_project.id`，源自 `ResumeController#deleteProject` 或 `AdminGatewayService`）
+    /**
+     * 【作用与原理】按主键直接删除项目作品：单条 {@code DELETE} 返回受影响行数 {@code 0} 时直接抛 404，省去前置 {@code SELECT} 查询；
+     * 删除成功后清除首屏缓存并发布进程内刷新事件。同时供 REST 接口与 {@code ResumeModuleApi#deleteProject} 共用。
+     *
+     * @param id 待删除项目的主键 ID（对应列 {@code resume.t_project.id}，源自 {@code ResumeController#deleteProject} 或 {@code AdminGatewayService}）
+     */
     // 【注解】@Override：声明实现 `ResumeModuleApi#deleteProject(Long)` 跨模块删除契约。
     @Override
     // 【注解】@AuditLog：记录删除项目作品的操作日志与耗时。
@@ -479,12 +503,14 @@ public class ResumeMybatisService implements ResumeModuleApi {
     // 【分区】五、技能条目增删改查、动态 SQL 条件筛选与原生 GROUP BY 统计报表
     // =========================================================================
 
-    /// 【作用与原理】规范化可选分类参数（将 `null` 或纯空格统一转为 `null`，有效文本去除首尾空格），
-    /// 随后调用 [SkillMapper#searchByCondition] 执行 `<script><where><if>` 动态条件查询。
-    ///
-    /// @param category 可选技能分类精准匹配条件（源自 `ResumeController#listSkills` 的 `?category=...`）
-    /// @param minProficiency 可选最低熟练度下限（源自 `ResumeController#listSkills` 的 `?minProficiency=...`）
-    /// @return 符合条件的有序只读 [SkillDto] 列表
+    /**
+     * 【作用与原理】规范化可选分类参数（将 {@code null} 或纯空格统一转为 {@code null}，有效文本去除首尾空格），
+     * 随后调用 {@link SkillMapper#searchByCondition} 执行 {@code <script><where><if>} 动态条件查询。
+     *
+     * @param category 可选技能分类精准匹配条件（源自 {@code ResumeController#listSkills} 的 {@code ?category=...}）
+     * @param minProficiency 可选最低熟练度下限（源自 {@code ResumeController#listSkills} 的 {@code ?minProficiency=...}）
+     * @return 符合条件的有序只读 {@link SkillDto} 列表
+     */
     // 【注解】@Transactional(readOnly = true)：开启只读 JDBC 事务执行技能动态筛选查询。
     @Transactional(readOnly = true)
     public List<SkillDto> listSkills(
@@ -500,10 +526,12 @@ public class ResumeMybatisService implements ResumeModuleApi {
                 .stream().map(this::toSkillDto).toList();
     }
 
-    /// 【作用与原理】按主键查询单条技能条目，未找到时抛出 HTTP 404 [BusinessException]。
-    ///
-    /// @param id 技能主键 ID（对应列 `resume.t_skill.id`，源自 `ResumeController#getSkillById`）
-    /// @return 命中的只读 [SkillDto]
+    /**
+     * 【作用与原理】按主键查询单条技能条目，未找到时抛出 HTTP 404 {@link BusinessException}。
+     *
+     * @param id 技能主键 ID（对应列 {@code resume.t_skill.id}，源自 {@code ResumeController#getSkillById}）
+     * @return 命中的只读 {@link SkillDto}
+     */
     // 【注解】@Transactional(readOnly = true)：开启只读 JDBC 事务读取单条技能记录。
     @Transactional(readOnly = true)
     public SkillDto getSkillById(
@@ -517,10 +545,12 @@ public class ResumeMybatisService implements ResumeModuleApi {
         return toSkillDto(entity);
     }
 
-    /// 【作用与原理】新增一条技能条目，通过 MyBatis 自增主键回填机制拿到数据库生成的主键，随后清缓存并发布本地刷新事件。
-    ///
-    /// @param req 经过 `@Valid` 校验的新增技能请求对象（定义于同模块 `dto/UpsertSkillRequest.java`）
-    /// @return 包含回填后自增主键的只读 [SkillDto]
+    /**
+     * 【作用与原理】新增一条技能条目，通过 MyBatis 自增主键回填机制拿到数据库生成的主键，随后清缓存并发布本地刷新事件。
+     *
+     * @param req 经过 {@code @Valid} 校验的新增技能请求对象（定义于同模块 {@code dto/UpsertSkillRequest.java}）
+     * @return 包含回填后自增主键的只读 {@link SkillDto}
+     */
     // 【注解】@AuditLog：记录新增技能条目的操作日志与耗时。
     @AuditLog(module = "resume-mybatis", action = "新增技能条目（MyBatis）")
     // 【注解】@Transactional(rollbackFor = Exception.class)：开启全异常回滚读写事务保护插入操作。
@@ -548,12 +578,14 @@ public class ResumeMybatisService implements ResumeModuleApi {
         return toSkillDto(entity);
     }
 
-    /// 【作用与原理】使用 [SkillMapper#updateDynamic] 执行 `<script><set>` 动态更新 SQL，
-    /// 直接凭受影响行数是否为 `0` 判定目标主键是否存在（不存在则抛 404），比 JPA 先查再改少一次数据库往返。
-    ///
-    /// @param id 待修改技能的主键 ID（对应列 `resume.t_skill.id`，源自 `ResumeController#updateSkill`）
-    /// @param req 经过 `@Valid` 校验的技能更新请求对象（定义于同模块 `dto/UpsertSkillRequest.java`）
-    /// @return 更新成功后的只读 [SkillDto]
+    /**
+     * 【作用与原理】使用 {@link SkillMapper#updateDynamic} 执行 {@code <script><set>} 动态更新 SQL，
+     * 直接凭受影响行数是否为 {@code 0} 判定目标主键是否存在（不存在则抛 404），比 JPA 先查再改少一次数据库往返。
+     *
+     * @param id 待修改技能的主键 ID（对应列 {@code resume.t_skill.id}，源自 {@code ResumeController#updateSkill}）
+     * @param req 经过 {@code @Valid} 校验的技能更新请求对象（定义于同模块 {@code dto/UpsertSkillRequest.java}）
+     * @return 更新成功后的只读 {@link SkillDto}
+     */
     // 【注解】@AuditLog：记录使用动态 `<set>` SQL 更新技能条目的操作日志。
     @AuditLog(module = "resume-mybatis", action = "更新技能条目（MyBatis）")
     // 【注解】@Transactional(rollbackFor = Exception.class)：开启全异常回滚读写事务保护技能更新。
@@ -587,9 +619,11 @@ public class ResumeMybatisService implements ResumeModuleApi {
         return toSkillDto(entity);
     }
 
-    /// 【作用与原理】按主键直接删除技能条目，受影响行数为 `0` 时抛出 404，删除成功后清缓存并发布本地刷新事件。
-    ///
-    /// @param id 待删除技能的主键 ID（对应列 `resume.t_skill.id`，源自 `ResumeController#deleteSkill`）
+    /**
+     * 【作用与原理】按主键直接删除技能条目，受影响行数为 {@code 0} 时抛出 404，删除成功后清缓存并发布本地刷新事件。
+     *
+     * @param id 待删除技能的主键 ID（对应列 {@code resume.t_skill.id}，源自 {@code ResumeController#deleteSkill}）
+     */
     // 【注解】@AuditLog：记录删除技能条目的操作日志与耗时。
     @AuditLog(module = "resume-mybatis", action = "删除技能条目（MyBatis）")
     // 【注解】@Transactional(rollbackFor = Exception.class)：开启全异常回滚读写事务保护删除操作。
@@ -610,10 +644,12 @@ public class ResumeMybatisService implements ResumeModuleApi {
         publishLocalResumeUpdated("skill_deleted:" + id);
     }
 
-    /// 【作用与原理】组合调用 [SkillMapper#countAll]、[SkillMapper#aggregateByCategory]（原生 `GROUP BY` 直接构造 Java `record`）、
-    /// [ProjectMapper#countAll] 和 [ProjectMapper#countByHighlightTrue]，汇总生成简历分析报表。
-    ///
-    /// @return 包含技能总数、项目总数、精选项目数与分类聚合统计列表的只读 [ResumeAnalyticsDto]
+    /**
+     * 【作用与原理】组合调用 {@link SkillMapper#countAll}、{@link SkillMapper#aggregateByCategory}（原生 {@code GROUP BY} 直接构造 Java {@code record}）、
+     * {@link ProjectMapper#countAll} 和 {@link ProjectMapper#countByHighlightTrue}，汇总生成简历分析报表。
+     *
+     * @return 包含技能总数、项目总数、精选项目数与分类聚合统计列表的只读 {@link ResumeAnalyticsDto}
+     */
     // 【注解】@AuditLog：记录聚合报表查询耗时，方便与 JPA 接口投影版本做性能对比。
     @AuditLog(module = "resume-mybatis", action = "查询简历聚合分析统计（MyBatis GROUP BY）")
     // 【注解】@Transactional(readOnly = true)：在同一个只读事务中连续执行 4 条统计查询，保持读视图口径一致。

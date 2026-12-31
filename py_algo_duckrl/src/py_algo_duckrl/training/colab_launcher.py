@@ -2,9 +2,9 @@
 # 【文件定位】本机 Google Colab CLI 一键打包与远端训练调度器（py_algo_duckrl/src/py_algo_duckrl/training/colab_launcher.py）
 # ------------------------------------------------------------------------------
 # - 所属层级：强化学习与仿真工坊 -> `training` 训练与上云子包 -> 本机到 Google Colab GPU 远端调度层
-#   （纯标准库 + Pydantic，零 PyTorch 依赖，`.github/workflows/put.yaml` 轻量 CI 必跑单测）。
+#   （纯标准库 + Pydantic，零 PyTorch 依赖，`.github/workflows/put.yml` 轻量 CI 必跑单测）。
 # - 【作用与原理】
-#   解决多栈大型 Monorepo 不便直接整仓上传或让 Colab 克隆全部 Java/Flutter/Blender 文件的痛点：
+#   解决多栈大型 Monorepo 不便直接整仓上传或让 Colab 克隆全部 Java/React/Blender 文件的痛点：
 #   1. 瘦身打包（`create_colab_bundle`）：仅将 `py_lib_common/` 与 `py_algo_duckrl/`（包含
 #      `assets/microduck/{duck.xml,scene.xml,manifest.json}`，自动剔除 `__pycache__`/`runs`/`.pt`/`.mp4`），
 #      配合一份仅含这两个成员的精简根 `pyproject.toml` 和 `.python-version` 打成极小 `.tar.gz`；
@@ -14,7 +14,7 @@
 #      `finally` 块也会保证执行 `colab stop` 自动释放远端 GPU 会话。
 # - 【调用链路】
 #   * 上游调用方：`py_algo_duckrl/src/py_algo_duckrl/cli.py`（`colab-launch` 子命令）与
-#     `py_algo_duckrl/tests/test_training_and_colab.py`；
+#     `py_algo_duckrl/vmodel/d_put/test_colab_launcher.py`；
 #   * 远端执行脚本：`py_algo_duckrl/src/py_algo_duckrl/training/colab_runner.py`；
 #   * 路径依赖源：`py_lib_common/src/py_lib_common/paths.py`（`resolve_workspace_paths`）。
 # - 【高频命令速查】
@@ -73,7 +73,7 @@ py_lib_common = { workspace = true }
 py_algo_duckrl = { workspace = true }
 """
 
-# 打包时必须跳过的缓存、虚拟环境与历史实验输出目录名集合，防止误把几百 MB 的旧训练权重传回云端。
+# 打包时必须跳过的缓存、虚拟环境、历史实验输出及非运行目录（`doc` 与整个 `vmodel` 六阶段目录）。
 _EXCLUDED_DIR_NAMES = frozenset(
     {
         "__pycache__",
@@ -83,6 +83,8 @@ _EXCLUDED_DIR_NAMES = frozenset(
         "logs",
         "wandb",
         ".venv",
+        "doc",
+        "vmodel",
     }
 )
 
@@ -133,7 +135,7 @@ def resolve_colab_binary() -> str:
 
 
 def create_colab_bundle(
-    # 目标 `.tar.gz` 精简归档输出路径，来自 `launch_colab_training` 或 `tests/test_training_and_colab.py`。
+    # 目标 `.tar.gz` 精简归档输出路径，来自 `launch_colab_training` 或 `py_algo_duckrl/vmodel/d_put/test_colab_launcher.py`。
     output_archive: Path,
     *,
     # 可选的显式仓库根目录覆盖路径；留空时由 `resolve_workspace_paths()` 自动向上探测。
@@ -148,7 +150,7 @@ def create_colab_bundle(
         _add_bytes(tar, "pyproject.toml", _COLAB_ROOT_PYPROJECT.encode("utf-8"))
         _add_bytes(tar, ".python-version", b"3.13\n")
 
-        # 只遍历 `py_lib_common` 与 `py_algo_duckrl`，天然彻底排除 `py_model_blend`、Java 12 模块、Flutter 5 包与 IaC。
+        # 只遍历 `py_lib_common` 与 `py_algo_duckrl`，天然彻底排除 `py_model_blend`、Java 12 模块、React 4 模块与 IaC。
         for sub_dir in (paths.py_lib_common_dir, paths.py_algo_duckrl_dir):
             if not sub_dir.is_dir():
                 raise FileNotFoundError(f"缺少工作区子目录：{sub_dir}")

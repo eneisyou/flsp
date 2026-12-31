@@ -11,7 +11,7 @@
 #      供离线分析或硬件在环对拍验证。
 # - 【调用链路】
 #   * 上游调用方：`py_algo_duckrl/src/py_algo_duckrl/cli.py`（`play` 子命令）与
-#     `py_algo_duckrl/tests/test_training_and_colab.py`；
+#     `py_algo_duckrl/vmodel/d_put/test_colab_launcher.py` / `vmodel/e_sit/test_training_ppo.py`；
 #   * 依赖模块：`py_lib_common/src/py_lib_common/{microduck_spec,math3d}.py`；
 #   * 模型来源：`py_algo_duckrl/src/py_algo_duckrl/training/export.py` 导出的 `policy.onnx`。
 # - 【高频命令速查】
@@ -59,7 +59,7 @@ class RolloutSummary(BaseModel):
 
 def run_onnx_rollout(
     *,
-    # MuJoCo 场景入口文件 `scene.xml` 路径，来自 `cli.py`（`play`）或 `tests/test_training_and_colab.py`。
+    # MuJoCo 场景入口文件 `scene.xml` 路径，来自 `cli.py`（`play`）或 `vmodel/d_put/test_colab_launcher.py` / `vmodel/e_sit/test_training_ppo.py`。
     scene_xml_path: Path,
     # 已导出的 `policy.onnx` 模型文件路径（输入 `"obs"` 形状 `(1, 61)`、输出 `"action"` 形状 `(1, 15)`）。
     policy_onnx_path: Path,

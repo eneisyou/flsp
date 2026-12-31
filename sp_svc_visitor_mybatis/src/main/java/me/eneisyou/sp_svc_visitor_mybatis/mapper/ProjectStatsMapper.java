@@ -23,24 +23,26 @@ import java.util.List;
 // 引入 JDK Optional，承载按 project_slug 查询可能不存在的单条统计记录
 import java.util.Optional;
 
-/// 【文件定位】项目作品互动统计纯 MyBatis 4.0.1 数据访问接口（`sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/mapper/ProjectStatsMapper.java`）
-///
-/// - 所属层级：访客互动域模块（MyBatis 线，静态装入 `sp_app_flsp_mybatis`） -> 数据访问（Mapper）层（操作表 `visitor.t_project_stats`）。
-/// - 【作用与原理】
-///   承担 `visitor.t_project_stats` 表的热度榜单查询、按 `project_slug` 单条查询、新作品首次建行，
-///   以及高并发核心能力——**数据库行锁内原子递增点赞数与浏览数 SQL**。
-/// - 【依赖来源】
-///   本接口无手写实现类：应用启动时由 `mybatis-spring-boot-starter` 扫描 `@Mapper` 并通过 `MapperFactoryBean`
-///   注册为 JDK 动态代理 Bean，随后通过构造器注入到
-///   `sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/service/VisitorService.java` 中调用。
-/// - 【对比学习】
-///   对照组 `sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/repository/ProjectStatsRepository.java`
-///   必须使用 `@Modifying(clearAutomatically = true) + @Query("UPDATE ...")` 并小心清空 Hibernate 一级缓存防读到旧值；
-///   而纯 MyBatis 直接写标准原子 SQL，且 MyBatis 执行 `@Update` 后默认刷新当前会话缓存，紧接着调用 [#findByProjectSlug(String)]
-///   天然读到数据库刚刚加 1 后的最新计数。
-/// - 【避坑提醒】
-///   1. 严禁写成“先 `SELECT` 读出旧值 -> Java 内存 `+ 1` -> 再 `UPDATE` 写回”，高并发虚拟线程下会严重丢赞/丢浏览；
-///   2. 多参数方法必须逐个显式标注 `@Param` 并全部使用 `#{...}` 预编译占位符防 SQL 注入。
+/**
+ * 【文件定位】项目作品互动统计纯 MyBatis 4.0.1 数据访问接口（{@code sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/mapper/ProjectStatsMapper.java}）
+ *
+ * - 所属层级：访客互动域模块（MyBatis 线，静态装入 {@code sp_app_flsp_mybatis}） -&gt; 数据访问（Mapper）层（操作表 {@code visitor.t_project_stats}）。
+ * - 【作用与原理】
+ *   承担 {@code visitor.t_project_stats} 表的热度榜单查询、按 {@code project_slug} 单条查询、新作品首次建行，
+ *   以及高并发核心能力——<b>数据库行锁内原子递增点赞数与浏览数 SQL</b>。
+ * - 【依赖来源】
+ *   本接口无手写实现类：应用启动时由 {@code mybatis-spring-boot-starter} 扫描 {@code @Mapper} 并通过 {@code MapperFactoryBean}
+ *   注册为 JDK 动态代理 Bean，随后通过构造器注入到
+ *   {@code sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/service/VisitorService.java} 中调用。
+ * - 【对比学习】
+ *   对照组 {@code sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/repository/ProjectStatsRepository.java}
+ *   必须使用 {@code @Modifying(clearAutomatically = true) + @Query("UPDATE ...")} 并小心清空 Hibernate 一级缓存防读到旧值；
+ *   而纯 MyBatis 直接写标准原子 SQL，且 MyBatis 执行 {@code @Update} 后默认刷新当前会话缓存，紧接着调用 [#findByProjectSlug(String)]
+ *   天然读到数据库刚刚加 1 后的最新计数。
+ * - 【避坑提醒】
+ *   1. 严禁写成“先 {@code SELECT} 读出旧值 -&gt; Java 内存 {@code + 1} -&gt; 再 {@code UPDATE} 写回”，高并发虚拟线程下会严重丢赞/丢浏览；
+ *   2. 多参数方法必须逐个显式标注 {@code @Param} 并全部使用 <code>#{...}</code> 预编译占位符防 SQL 注入。
+ */
 // 【注解】@Mapper（来自 MyBatis）：
 //   1. 作用与效果：指示 MyBatis Spring Boot 4 自动为本接口生成动态代理 Bean 并注册进 Spring 容器。
 //   2. 等效替代：在启动类或配置类上贴 `@MapperScan("me.eneisyou.sp_svc_visitor_mybatis.mapper")`；逐接口贴 `@Mapper` 更清晰且对 GraalVM AOT 更友好。
@@ -51,10 +53,12 @@ public interface ProjectStatsMapper {
     // 【分区】一、作品热度统计榜单与按 slug 单条查询
     // =========================================================================
 
-    /// 【作用与原理】按累计点赞数降序、作品标识 `project_slug` 升序查询全部作品统计榜单，
-    /// 排序规则与对照组 JPA `ProjectStatsRepository#findAllByOrderByLikeCountDescProjectSlugAsc` 完全一致。
-    ///
-    /// @return 按热度降序排列的 [ProjectStatsEntity] 列表（定义于同模块 `entity/ProjectStatsEntity.java`）
+    /**
+     * 【作用与原理】按累计点赞数降序、作品标识 {@code project_slug} 升序查询全部作品统计榜单，
+     * 排序规则与对照组 JPA {@code ProjectStatsRepository#findAllByOrderByLikeCountDescProjectSlugAsc} 完全一致。
+     *
+     * @return 按热度降序排列的 {@link ProjectStatsEntity} 列表（定义于同模块 {@code entity/ProjectStatsEntity.java}）
+     */
     // 【注解】@Select（来自 MyBatis）：执行有序全表查询，蛇形列名经全局驼峰开关自动映射到 `ProjectStatsEntity`；
     //   等效替代为 XML Mapper 中的 `<select id="findAllOrdered">`。
     @Select("""
@@ -64,10 +68,12 @@ public interface ProjectStatsMapper {
             """)
     List<ProjectStatsEntity> findAllOrdered();
 
-    /// 【作用与原理】按唯一键 `project_slug` 精准读取单条作品统计；紧接在原子递增 SQL 之后调用，可立即拿到数据库加 1 后的实时总数。
-    ///
-    /// @param slug 归一化为小写的作品短标识（对应列 `visitor.t_project_stats.project_slug`，由 `VisitorService` 传入）
-    /// @return 命中时返回包含 [ProjectStatsEntity] 的 `Optional`，不存在时返回 `Optional.empty()`
+    /**
+     * 【作用与原理】按唯一键 {@code project_slug} 精准读取单条作品统计；紧接在原子递增 SQL 之后调用，可立即拿到数据库加 1 后的实时总数。
+     *
+     * @param slug 归一化为小写的作品短标识（对应列 {@code visitor.t_project_stats.project_slug}，由 {@code VisitorService} 传入）
+     * @return 命中时返回包含 {@link ProjectStatsEntity} 的 {@code Optional}，不存在时返回 {@code Optional.empty()}
+     */
     // 【注解】@Select（来自 MyBatis）：使用预编译参数 `#{slug}` 命中 `project_slug` 唯一索引查询单行；等效替代为 XML `<select id="findByProjectSlug">`。
     @Select("""
             SELECT id, project_slug, like_count, view_count, updated_at
@@ -84,12 +90,14 @@ public interface ProjectStatsMapper {
     // 【分区】二、数据库行锁内高并发原子递增与新作品首次建行
     // =========================================================================
 
-    /// 【作用与原理】在数据库行锁保护下，单条原子 SQL 把 `like_count` 加 1 并刷新 `updated_at`；
-    /// 返回受影响行数 `1` 表示递增成功；返回 `0` 表示新作品首次收到点赞，由 `VisitorService#incrementLike` 调用 [#insert] 初始化首行。
-    ///
-    /// @param slug 归一化后的作品短标识（对应列 `visitor.t_project_stats.project_slug`）
-    /// @param now 本次点赞的服务器当前 UTC 时间戳（由 Java 侧统一传入，避开不同数据库 `NOW()` 方言差异）
-    /// @return 数据库受影响的行数（已存在行递增成功返回 `1`，尚无统计行返回 `0`）
+    /**
+     * 【作用与原理】在数据库行锁保护下，单条原子 SQL 把 {@code like_count} 加 1 并刷新 {@code updated_at}；
+     * 返回受影响行数 {@code 1} 表示递增成功；返回 {@code 0} 表示新作品首次收到点赞，由 {@code VisitorService#incrementLike} 调用 [#insert] 初始化首行。
+     *
+     * @param slug 归一化后的作品短标识（对应列 {@code visitor.t_project_stats.project_slug}）
+     * @param now 本次点赞的服务器当前 UTC 时间戳（由 Java 侧统一传入，避开不同数据库 {@code NOW()} 方言差异）
+     * @return 数据库受影响的行数（已存在行递增成功返回 {@code 1}，尚无统计行返回 {@code 0}）
+     */
     // 【注解】@Update（来自 MyBatis）：将 `like_count = like_count + 1` 下推至数据库引擎原子执行，消除高并发读-改-写丢失更新；
     //   等效替代为 XML `<update id="incrementLikeCountAtomically">`。
     @Update("UPDATE visitor.t_project_stats SET like_count = like_count + 1, updated_at = #{now} WHERE project_slug = #{slug}")
@@ -102,11 +110,13 @@ public interface ProjectStatsMapper {
             @Param("now") Instant now
     );
 
-    /// 【作用与原理】在数据库行锁内用单条原子 SQL 将 `view_count` 加 1 并刷新 `updated_at`，防止并发打开详情页丢浏览计数。
-    ///
-    /// @param slug 归一化后的作品短标识（对应列 `visitor.t_project_stats.project_slug`）
-    /// @param now 本次浏览的服务器当前 UTC 时间戳
-    /// @return 数据库受影响的行数（递增成功返回 `1`，尚无统计行返回 `0`）
+    /**
+     * 【作用与原理】在数据库行锁内用单条原子 SQL 将 {@code view_count} 加 1 并刷新 {@code updated_at}，防止并发打开详情页丢浏览计数。
+     *
+     * @param slug 归一化后的作品短标识（对应列 {@code visitor.t_project_stats.project_slug}）
+     * @param now 本次浏览的服务器当前 UTC 时间戳
+     * @return 数据库受影响的行数（递增成功返回 {@code 1}，尚无统计行返回 {@code 0}）
+     */
     // 【注解】@Update（来自 MyBatis）：执行 `view_count = view_count + 1` 原子更新；等效替代为 XML `<update id="incrementViewCountAtomically">`。
     @Update("UPDATE visitor.t_project_stats SET view_count = view_count + 1, updated_at = #{now} WHERE project_slug = #{slug}")
     int incrementViewCountAtomically(
@@ -118,10 +128,12 @@ public interface ProjectStatsMapper {
             @Param("now") Instant now
     );
 
-    /// 【作用与原理】当从未记录过统计行的新作品首次收到点赞或浏览时，向 `visitor.t_project_stats` 插入首行记录并回填自增主键 `id`。
-    ///
-    /// @param entity 待插入的首条作品统计实体（定义于同模块 `entity/ProjectStatsEntity.java`，由 `VisitorService` 构建传入）
-    /// @return 数据库受影响的行数（正常插入成功返回 `1`）
+    /**
+     * 【作用与原理】当从未记录过统计行的新作品首次收到点赞或浏览时，向 {@code visitor.t_project_stats} 插入首行记录并回填自增主键 {@code id}。
+     *
+     * @param entity 待插入的首条作品统计实体（定义于同模块 {@code entity/ProjectStatsEntity.java}，由 {@code VisitorService} 构建传入）
+     * @return 数据库受影响的行数（正常插入成功返回 {@code 1}）
+     */
     // 【注解】@Insert（来自 MyBatis）：声明预编译插入语句，配合 `project_slug` 数据库唯一约束防止建出重复行；等效替代为 XML `<insert id="insert">`。
     @Insert("""
             INSERT INTO visitor.t_project_stats (project_slug, like_count, view_count, updated_at)

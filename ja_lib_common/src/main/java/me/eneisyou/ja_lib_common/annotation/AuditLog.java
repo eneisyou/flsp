@@ -11,24 +11,26 @@ import java.lang.annotation.RetentionPolicy;
 // 导入 @Target 元注解：配合 ElementType 约束注解合法使用位置
 import java.lang.annotation.Target;
 
-/// 【文件定位】自定义业务操作审计注解（ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/annotation/AuditLog.java）
-///
-/// - 所属层级：后端纯 Java 公共契约库 -> 横切关注点标记注解（零 Spring 依赖）。
-/// - 【作用与原理】
-///   把本注解贴在核心业务方法上方后，无需在业务方法内手写重复的“记录开始时间 -> 执行业务 -> 打印耗时与结果”日志代码，
-///   Spring AOP 会在运行期于方法外部自动织入统一的耗时统计与成功/失败审计日志。
-///   将“注解声明”放在纯 Java 库 `ja_lib_common`，将“切面实现”放在 `sp_lib_config`，使业务方法只依赖轻量标记，
-///   与具体日志框架和切面实现解耦。
-/// - 【多对多关联文件】
-///   - 标注使用方（多个业务域 Service）：
-///     - sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/service/ResumeMybatisService.java
-///     - sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/service/ResumeJpaService.java
-///     - sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/service/VisitorService.java
-///     - sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/service/VisitorService.java
-///     - sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/service/TwinChatService.java
-///     - sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/service/TwinChatService.java
-///   - 运行期拦截执行方：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/aspect/AuditAspect.java 中的 logExecution()
-///   - 自动装配注册方：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/AuditAopAutoConfiguration.java
+/**
+ * 【文件定位】自定义业务操作审计注解（ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/annotation/AuditLog.java）
+ *
+ * - 所属层级：后端纯 Java 公共契约库 -&gt; 横切关注点标记注解（零 Spring 依赖）。
+ * - 【作用与原理】
+ *   把本注解贴在核心业务方法上方后，无需在业务方法内手写重复的“记录开始时间 -&gt; 执行业务 -&gt; 打印耗时与结果”日志代码，
+ *   Spring AOP 会在运行期于方法外部自动织入统一的耗时统计与成功/失败审计日志。
+ *   将“注解声明”放在纯 Java 库 {@code ja_lib_common}，将“切面实现”放在 {@code sp_lib_config}，使业务方法只依赖轻量标记，
+ *   与具体日志框架和切面实现解耦。
+ * - 【多对多关联文件】
+ *   - 标注使用方（多个业务域 Service）：
+ *     - sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/service/ResumeMybatisService.java
+ *     - sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/service/ResumeJpaService.java
+ *     - sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/service/VisitorService.java
+ *     - sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/service/VisitorService.java
+ *     - sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/service/TwinChatService.java
+ *     - sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/service/TwinChatService.java
+ *   - 运行期拦截执行方：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/aspect/AuditAspect.java 中的 logExecution()
+ *   - 自动装配注册方：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/AuditAopAutoConfiguration.java
+ */
 // 【注解】@Target(ElementType.METHOD)（JDK 标准元注解）：
 //   - 效果：限定 @AuditLog 只能标注在方法上；如果误贴在类、字段或参数上，javac 直接报编译错误。
 //   - 等效写法：不写 @Target 时默认允许贴在几乎所有声明位置，显式写 @Target({ElementType.METHOD}) 与单值写法完全等效。
@@ -53,12 +55,16 @@ public @interface AuditLog {
     // 【分区】审计注解的必填属性定义（无 default 默认值，强制调用处显式填写）
     // =========================================================================
 
-    /// 【作用与原理】声明当前业务方法所属的业务模块标识（例如 `"resume-mybatis"`、`"visitor-jpa"`、`"twin-vt"`）。
-    /// 不提供 `default` 值，确保每次标注时必须明确写出模块名，便于线上日志按模块过滤检索。
-    /// 【读取位置】sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/aspect/AuditAspect.java 中的 logExecution()（auditLog.module()）。
+    /**
+     * 【作用与原理】声明当前业务方法所属的业务模块标识（例如 {@code "resume-mybatis"}、{@code "visitor-jpa"}、{@code "twin-vt"}）。
+     * 不提供 {@code default} 值，确保每次标注时必须明确写出模块名，便于线上日志按模块过滤检索。
+     * 【读取位置】sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/aspect/AuditAspect.java 中的 logExecution()（auditLog.module()）。
+     */
     String module();
 
-    /// 【作用与原理】用简明中文短语说明本次业务动作内容（例如 `"加载完整简历聚合数据"`、`"提交访客留言"`）。
-    /// 【读取位置】sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/aspect/AuditAspect.java 中的 logExecution()（auditLog.action()）。
+    /**
+     * 【作用与原理】用简明中文短语说明本次业务动作内容（例如 {@code "加载完整简历聚合数据"}、{@code "提交访客留言"}）。
+     * 【读取位置】sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/aspect/AuditAspect.java 中的 logExecution()（auditLog.action()）。
+     */
     String action();
 }

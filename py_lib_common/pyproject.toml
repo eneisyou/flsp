@@ -1,8 +1,8 @@
 # ==============================================================================
 # 【文件定位】纯 Python 公共底座子项目配置（py_lib_common/pyproject.toml）
 # ------------------------------------------------------------------------------
-# - 所属层级：Python `uv` Workspace 底层共享库配置（与后端 `ja_lib_common/build.gradle.kts`、
-#   前端 `da_pkg_common/pubspec.yaml` 处于完全对称的底层契约库位置）。
+# - 所属层级：Python `uv` Workspace 底层共享库配置（与后端 `ja_lib_common/pom.xml`、
+#   前端 `js_lib_common/package.json` 处于完全对称的底层契约库位置）。
 # - 【作用与原理】
 #   声明 `py-lib-common`（导入名 `py_lib_common`）的构建后端、包名、Python 3.13 版本约束、
 #   极简运行期依赖（仅 NumPy、Pydantic 与 Pydantic Settings）以及 wheel 打包源码目录。

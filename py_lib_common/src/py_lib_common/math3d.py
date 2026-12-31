@@ -12,7 +12,7 @@
 # - 【调用链路】
 #   * 仿真观测调用方：`py_algo_duckrl/src/py_algo_duckrl/sim/vec_env.py` 与
 #     `py_algo_duckrl/src/py_algo_duckrl/sim/play.py` 调用 `project_gravity_body` 构建 61 维观测；
-#   * 单元测试方：`py_lib_common/tests/test_math3d_and_manifest.py` 验证欧拉角往返精度与直立/前倾重力投影。
+#   * 单元测试方：`py_lib_common/vmodel/d_put/test_math3d_and_manifest.py` 验证欧拉角往返精度与直立/前倾重力投影。
 # - 【避坑提醒】
 #   SciPy、ROS 与 Isaac Gym 普遍采用 `(x, y, z, w)` 顺序，而 **MuJoCo 与 Blender 均为 `(w, x, y, z)`**。
 #   混用顺序会导致姿态旋转完全错误、重力投影方向反向进而引发策略发散，因此全仓强制统一为 `wxyz`。

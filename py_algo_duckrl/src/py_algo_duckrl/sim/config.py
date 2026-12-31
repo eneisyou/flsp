@@ -15,7 +15,7 @@
 # - 【调用链路】
 #   * 下游消费方：`py_algo_duckrl/src/py_algo_duckrl/sim/{rewards,vec_env}.py`、
 #     `py_algo_duckrl/src/py_algo_duckrl/training/{ppo,colab_launcher}.py`、
-#     `py_algo_duckrl/src/py_algo_duckrl/cli.py` 与 `py_algo_duckrl/tests/`。
+#     `py_algo_duckrl/src/py_algo_duckrl/cli.py` 与 `py_algo_duckrl/vmodel/d_put/`。
 # ==============================================================================
 
 # 延迟求值类型注解（PEP 563），统一现代 Python 3.13 类型语法。
@@ -129,7 +129,7 @@ class DuckEnvConfig(BaseModel):
 
 
 def build_preset_config(
-    # 目标算力档位枚举值；来自 `cli.py`（`--preset`）、`training/ppo.py` 或单元测试 `tests/test_sim.py`。
+    # 目标算力档位枚举值；来自 `cli.py`（`--preset`）、`training/ppo.py` 或单元测试 `vmodel/d_put/test_sim.py`。
     preset: ColabGpuPreset,
 ) -> DuckEnvConfig:
     """【作用与原理】按目标算力档位返回预设好并行环境数与迭代轮数的不可变 `DuckEnvConfig`。"""

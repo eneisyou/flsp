@@ -18,21 +18,23 @@ import org.springframework.context.annotation.ImportRuntimeHints;
 import org.springframework.web.servlet.config.annotation.CorsRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-/// 【文件定位】Servlet Web 公共设施自动配置类（sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/WebCommonAutoConfiguration.java）
-///
-/// - 所属层级：后端基础设施公共库 -> Spring Boot 4 自动装配层。
-/// - 【作用与原理】
-///   在任意 Servlet Web 应用（双静态模块化单体 `sp_app_flsp_mybatis` / `sp_app_flsp_jpa` 及各 `sp_svc_*` 测试上下文）启动时，
-///   自动装配 3 项 Web 公共能力：
-///   1. 注册 [GlobalExceptionHandler]：统一拦截全部 `@RestController` 异常并输出标准 `ApiResponse` JSON；
-///   2. 注册命名 `WebMvcConfigurer`：读取 `me.eneisyou.sp-lib-config.cors.allowed-origin-patterns`，统一配置 `/api/**` 跨域白名单；
-///   3. 挂载 [SpLibConfigRuntimeHints]：在 AOT 与 GraalVM 原生编译时保护 Liquibase YAML 脚本与 Thymeleaf HTML 模板不被裁剪。
-/// - 【多对多关联文件】
-///   - 自动发现清单：sp_lib_config/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports
-///   - 配置属性来源：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/properties/SpLibConfigProperties.java（Cors）
-///   - 下游协同配置：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/MonolithApiSecurityAutoConfiguration.java
-///     （其 `.cors(Customizer.withDefaults())` 会自动复用本类注册的 CORS 规则）
-///   - 单元测试验证：sp_lib_config/src/test/java/me/eneisyou/sp_lib_config/AutoConfigurationTest.java
+/**
+ * 【文件定位】Servlet Web 公共设施自动配置类（sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/WebCommonAutoConfiguration.java）
+ *
+ * - 所属层级：后端基础设施公共库 -&gt; Spring Boot 4 自动装配层。
+ * - 【作用与原理】
+ *   在任意 Servlet Web 应用（双静态模块化单体 {@code sp_app_flsp_mybatis} / {@code sp_app_flsp_jpa} 及各 {@code sp_svc_*} 测试上下文）启动时，
+ *   自动装配 3 项 Web 公共能力：
+ *   1. 注册 {@link GlobalExceptionHandler}：统一拦截全部 {@code @RestController} 异常并输出标准 {@code ApiResponse} JSON；
+ *   2. 注册命名 {@code WebMvcConfigurer}：读取 {@code me.eneisyou.sp-lib-config.cors.allowed-origin-patterns}，统一配置 {@code /api/**} 跨域白名单；
+ *   3. 挂载 {@link SpLibConfigRuntimeHints}：在 AOT 与 GraalVM 原生编译时保护 Liquibase YAML 脚本与 Thymeleaf HTML 模板不被裁剪。
+ * - 【多对多关联文件】
+ *   - 自动发现清单：sp_lib_config/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports
+ *   - 配置属性来源：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/properties/SpLibConfigProperties.java（Cors）
+ *   - 下游协同配置：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/MonolithApiSecurityAutoConfiguration.java
+ *     （其 {@code .cors(Customizer.withDefaults())} 会自动复用本类注册的 CORS 规则）
+ *   - 单元测试验证：sp_lib_config/vmodel/d_put/java/me/eneisyou/sp_lib_config/AutoConfigurationTest.java
+ */
 // 【注解】@AutoConfiguration（来自 Spring Boot 3/4）：声明本类由 AutoConfiguration.imports 自动加载，默认 proxyBeanMethods = false。
 @AutoConfiguration
 // 【注解】@ConditionalOnWebApplication(type = Type.SERVLET)（来自 Spring Boot 条件装配注解）：
@@ -55,8 +57,10 @@ public class WebCommonAutoConfiguration {
     // 【分区】一、全局 REST 异常处理器 Bean 注册
     // =========================================================================
 
-    /// 【作用与原理】注册默认 [GlobalExceptionHandler] 单例；Spring MVC 的 `ExceptionHandlerExceptionResolver`
-    /// 会自动发现容器中所有带 `@RestControllerAdvice` 的 Bean 并接管 `@RestController` 异常。
+    /**
+     * 【作用与原理】注册默认 {@link GlobalExceptionHandler} 单例；Spring MVC 的 {@code ExceptionHandlerExceptionResolver}
+     * 会自动发现容器中所有带 {@code @RestControllerAdvice} 的 Bean 并接管 {@code @RestController} 异常。
+     */
     // 【注解】@Bean（来自 Spring Framework）：将方法返回值注册为容器单例 Bean（默认名 globalExceptionHandler）。
     @Bean
     // 【注解】@ConditionalOnMissingBean（来自 Spring Boot）：默认按返回类型 GlobalExceptionHandler.class 判断，允许宿主应用自定义覆盖。
@@ -69,8 +73,10 @@ public class WebCommonAutoConfiguration {
     // 【分区】二、Flutter Web 跨源资源共享（CORS）规则 Bean 注册
     // =========================================================================
 
-    /// 【作用与原理】为 `/api/**` 接口配置浏览器跨域访问规则，使本地随机端口运行的 Flutter Web 调试站与云端 CDN 静态站都能合法调用后端 REST 接口。
-    /// 【参数】properties 由顶部 `@EnableConfigurationProperties(SpLibConfigProperties.class)` 自动绑定并注入。
+    /**
+     * 【作用与原理】为 {@code /api/**} 接口配置浏览器跨域访问规则，使本地随机端口运行的 Flutter Web 调试站与云端 CDN 静态站都能合法调用后端 REST 接口。
+     * 【参数】properties 由顶部 {@code @EnableConfigurationProperties(SpLibConfigProperties.class)} 自动绑定并注入。
+     */
     // 【注解】@Bean（来自 Spring Framework）：注册名为 spLibConfigCorsConfigurer 的 WebMvcConfigurer Bean；
     //   Spring MVC 启动时会收集所有 WebMvcConfigurer Bean 并依次回调其 addCorsMappings(...)。
     @Bean

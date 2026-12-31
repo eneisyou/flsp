@@ -14,31 +14,33 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/// 【文件定位】HTTP Push 事件端点安全鉴权与幂等防重守卫（sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/EventPushGuard.java）
-///
-/// - 所属层级：后端基础设施公共库 -> Serverless 入站回调安全与幂等组件。
-/// - 【作用与原理】
-///   双静态模块化单体的 `/internal/events/visitor-invite` 端点暴露在云平台 HTTP 入口之下（由 `MonolithApiSecurityAutoConfiguration`
-///   放行以便 GCP Pub/Sub 和阿里云 EventBridge 回调），因此由本类守住两道生产安全与可靠性底线：
-///   1. **防公网伪造推送（[#verifyToken]）**：
-///      一旦配置了 `me.eneisyou.sp-lib-config.messaging.push-token`（环境变量 `EVENT_PUSH_TOKEN`），
-///      入站请求必须在请求头 `X-Event-Token` 或查询参数 `?token=...` 中携带完全匹配的口令，否则抛出 HTTP 401；
-///      内部使用 [MessageDigest#isEqual(byte[], byte[])] 做常量时间比对，防止通过响应时间差逐字节猜测口令的计时攻击（Timing Attack）；
-///   2. **防重复消费（[#tryAcquireIdempotency]）**：
-///      GCP Pub/Sub 与阿里云 EventBridge 均为「至少一次投递（At-Least-Once）」，网络抖动时会重推相同 `event.id()`；
-///      本类通过 `ConcurrentHashMap` 维护 1 小时有效期、最多 10,000 条的去重记录：首次见到返回 `true` 执行业务，
-///      窗口期内重复到达返回 `false`，控制器直接返回 HTTP 200 ACK 确认即可，不重复触发下游通知。
-/// - 【多对多关联文件】
-///   - 注册入口：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/CloudMessagingAutoConfiguration.java 中的 eventPushGuard()
-///   - 配置属性来源：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/properties/SpLibConfigProperties.java（Messaging.pushToken）
-///   - 云端口令注入方：infra/gcp/services.tf（EVENT_PUSH_TOKEN）与 infra/aliyun/services.tf（EVENT_PUSH_TOKEN）
-///   - 入站控制器调用方：
-///     1. sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/event/VisitorEventPushController.java
-///     2. sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/event/VisitorEventPushController.java
-///   - 本地直推配套附带同一请求头：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/LocalDomainEventPublisher.java
-///   - 单元测试验证：sp_lib_config/src/test/java/me/eneisyou/sp_lib_config/AutoConfigurationTest.java 中的 shouldEnforceTokenAuthAndIdempotency()
-/// - 【演进边界说明】高并发多实例资金/订单扣款场景应把幂等表下沉至 Redis `SETNX` 或数据库唯一键；
-///   本项目的访客邀约日志/通知属于低频 Serverless 场景，进程内有界窗口配合业务天然幂等足够轻快可靠。
+/**
+ * 【文件定位】HTTP Push 事件端点安全鉴权与幂等防重守卫（sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/EventPushGuard.java）
+ *
+ * - 所属层级：后端基础设施公共库 -&gt; Serverless 入站回调安全与幂等组件。
+ * - 【作用与原理】
+ *   双静态模块化单体的 {@code /internal/events/visitor-invite} 端点暴露在云平台 HTTP 入口之下（由 {@code MonolithApiSecurityAutoConfiguration}
+ *   放行以便 GCP Pub/Sub 和阿里云 EventBridge 回调），因此由本类守住两道生产安全与可靠性底线：
+ *   1. <b>防公网伪造推送（[#verifyToken]）</b>：
+ *      一旦配置了 {@code me.eneisyou.sp-lib-config.messaging.push-token}（环境变量 {@code EVENT_PUSH_TOKEN}），
+ *      入站请求必须在请求头 {@code X-Event-Token} 或查询参数 {@code ?token=...} 中携带完全匹配的口令，否则抛出 HTTP 401；
+ *      内部使用 [MessageDigest#isEqual(byte[], byte[])] 做常量时间比对，防止通过响应时间差逐字节猜测口令的计时攻击（Timing Attack）；
+ *   2. <b>防重复消费（[#tryAcquireIdempotency]）</b>：
+ *      GCP Pub/Sub 与阿里云 EventBridge 均为「至少一次投递（At-Least-Once）」，网络抖动时会重推相同 {@code event.id()}；
+ *      本类通过 {@code ConcurrentHashMap} 维护 1 小时有效期、最多 10,000 条的去重记录：首次见到返回 {@code true} 执行业务，
+ *      窗口期内重复到达返回 {@code false}，控制器直接返回 HTTP 200 ACK 确认即可，不重复触发下游通知。
+ * - 【多对多关联文件】
+ *   - 注册入口：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/CloudMessagingAutoConfiguration.java 中的 eventPushGuard()
+ *   - 配置属性来源：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/properties/SpLibConfigProperties.java（Messaging.pushToken）
+ *   - 云端口令注入方：infra/gcp/services.tf（EVENT_PUSH_TOKEN）与 infra/aliyun/services.tf（EVENT_PUSH_TOKEN）
+ *   - 入站控制器调用方：
+ *     1. sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/event/VisitorEventPushController.java
+ *     2. sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/event/VisitorEventPushController.java
+ *   - 本地直推配套附带同一请求头：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/LocalDomainEventPublisher.java
+ *   - 单元测试验证：sp_lib_config/vmodel/d_put/java/me/eneisyou/sp_lib_config/AutoConfigurationTest.java 中的 shouldEnforceTokenAuthAndIdempotency()
+ * - 【演进边界说明】高并发多实例资金/订单扣款场景应把幂等表下沉至 Redis {@code SETNX} 或数据库唯一键；
+ *   本项目的访客邀约日志/通知属于低频 Serverless 场景，进程内有界窗口配合业务天然幂等足够轻快可靠。
+ */
 public class EventPushGuard {
 
     // 作用：约定的入站鉴权请求头名称，同时被 LocalDomainEventPublisher（发送方）和 VisitorEventPushController（接收方）引用。
@@ -53,7 +55,9 @@ public class EventPushGuard {
     // 作用：线程安全并发映射，记录「eventId -> 首次消费 UTC 时刻」，支持虚拟线程高并发无锁竞争访问。
     private final ConcurrentHashMap<String, Instant> processedEventIds = new ConcurrentHashMap<>();
 
-    /// 【作用与原理】单参构造器，由 `CloudMessagingAutoConfiguration#eventPushGuard` 注入配置实例。
+    /**
+     * 【作用与原理】单参构造器，由 {@code CloudMessagingAutoConfiguration#eventPushGuard} 注入配置实例。
+     */
     public EventPushGuard(
             // 【参数】由 `CloudMessagingAutoConfiguration#eventPushGuard` 注入的消息子配置对象（读取 `pushToken` 共享验签口令）
             SpLibConfigProperties.Messaging messaging
@@ -61,8 +65,10 @@ public class EventPushGuard {
         this.messaging = messaging;
     }
 
-    /// 【作用与原理】校验入站云推送请求携带的共享口令（优先读取 `X-Event-Token` 请求头，其次读取 `?token=` 查询参数）。
-    /// 当未配置 `pushToken`（本地开发或纯单元测试）时直接放行；配置了 `pushToken` 且不匹配时抛出 HTTP 401 [BusinessException]。
+    /**
+     * 【作用与原理】校验入站云推送请求携带的共享口令（优先读取 {@code X-Event-Token} 请求头，其次读取 {@code ?token=} 查询参数）。
+     * 当未配置 {@code pushToken}（本地开发或纯单元测试）时直接放行；配置了 {@code pushToken} 且不匹配时抛出 HTTP 401 {@link BusinessException}。
+     */
     public void verifyToken(
             // 【参数】入站 HTTP 请求头 `X-Event-Token` 中的令牌值（来自 `VisitorEventPushController` 的 `@RequestHeader`，优先采用，可为 `null`）
             String headerToken,
@@ -89,9 +95,11 @@ public class EventPushGuard {
         }
     }
 
-    /// 【作用与原理】以原子并发操作尝试获取指定 `eventId` 的本次消费权：
-    /// - 首次见到该 `eventId`，或上次记录已超过 1 小时 TTL -> 登记当前时刻并返回 `true`（允许执行业务）；
-    /// - 1 小时窗口内已被消费过 -> 返回 `false`（控制器跳过业务并直接回 HTTP 200 告知云端停止重试）。
+    /**
+     * 【作用与原理】以原子并发操作尝试获取指定 {@code eventId} 的本次消费权：
+     * - 首次见到该 {@code eventId}，或上次记录已超过 1 小时 TTL -&gt; 登记当前时刻并返回 {@code true}（允许执行业务）；
+     * - 1 小时窗口内已被消费过 -&gt; 返回 {@code false}（控制器跳过业务并直接回 HTTP 200 告知云端停止重试）。
+     */
     public boolean tryAcquireIdempotency(
             // 【参数】当前解码得到的标准 CloudEvent 唯一编号 `event.id()`（来自 `CloudEventPushDecoder#decode`），用于 1 小时窗口去重
             String eventId
@@ -117,7 +125,9 @@ public class EventPushGuard {
         return false;
     }
 
-    /// 【作用与原理】清空全部内存幂等记录，仅用于自动化测试在用例之间重置环境状态。
+    /**
+     * 【作用与原理】清空全部内存幂等记录，仅用于自动化测试在用例之间重置环境状态。
+     */
     public void clearIdempotencyStore() {
         processedEventIds.clear();
     }

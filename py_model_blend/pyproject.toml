@@ -4,12 +4,12 @@
 # - 所属层级：Python `uv` Workspace 3D 建模与资产处理应用配置（位于仓库根目录扁平子项目层）。
 # - 【包内二级子包划分（彻底解耦两条 3D 业务闭环）】
 #   * `py_model_blend.core`      ：公共 Blender 运行时底座（`bpy` 延迟导入、Cycles Metal GPU 配置、通用相机与面光源工具）；
-#   * `py_model_blend.avatar`    ：闭环 1 —— 个人 3D 肖像精修、黑·青·橙三点光棚与 Flutter `.webp` 序列帧渲染；
+#   * `py_model_blend.avatar`    ：闭环 1 —— 个人 3D 肖像精修、黑·青·橙三点光棚与 React `.webp` 序列帧渲染；
 #   * `py_model_blend.microduck` ：闭环 2 —— MicroDuck 15-DoF 外部网格二次加工、凸包碰撞体与原生 MuJoCo MJCF 导出。
 # - 【作用与原理】
 #   将依赖分为默认核心组与 `[blender]` 可选组，兼顾本机 Apple Silicon 渲染与轻量 CI 测试：
 #   1. 默认核心依赖仅含 `py-lib-common`、`pillow`（PNG 转 WebP）与 `typer`（CLI 解析），
-#      不安装体积庞大的 `bpy`，使 `.github/workflows/put.yaml` 可在数秒内完成依赖安装并跑通纯 Python 单测；
+#      不安装体积庞大的 `bpy`，使 `.github/workflows/put.yml` 可在数秒内完成依赖安装并跑通纯 Python 单测；
 #   2. 可选依赖 `[blender]` 声明 PyPI 官方 `bpy>=5.0.0`（绑定 Python 3.13），供本机 macOS 通过
 #      `uv sync --all-packages --extra blender` 启用无头 Blender + Metal GPU Cycles 光追。
 # - 【多对多关联与调用链路】
@@ -17,7 +17,7 @@
 #   * 依赖公共底座：`py_lib_common/pyproject.toml`（工作区源码直连）；
 #   * CLI 入口映射：`py-model-blend` 命令指向 `py_model_blend/src/py_model_blend/cli.py` 中的 `app`；
 #   * 下游消费方：`py_algo_duckrl/assets/microduck/`（接收 `duck.xml`、`scene.xml` 与 `manifest.json`）及
-#     Flutter `fl_pkg_widget/lib/src/stage/avatar_stage.dart`（接收 `.webp` 序列帧）。
+#     React `re_lib_ui/src/stage/AvatarStage.jsx`（接收 `.webp` 序列帧）。
 # - 【高频命令速查（在仓库根目录执行）】
 #   # 1. 检查本机 PyPI bpy 与版本号是否就绪
 #   uv run py-model-blend check-env
@@ -25,7 +25,7 @@
 #   # 2. 个人 3D 肖像：用内置占位胸像低采样快速预览渲染全链路
 #   uv run py-model-blend avatar --frames 8 --size 360 --samples 8
 #
-#   # 3. 个人 3D 肖像：放入图生 3D 粗糙模型后自动减面、布光并渲染 96 张 Flutter WebP 序列帧
+#   # 3. 个人 3D 肖像：放入图生 3D 粗糙模型后自动减面、布光并渲染 96 张 React WebP 序列帧
 #   uv run py-model-blend avatar --input-glb py_model_blend/assets/raw/avatar/self.glb --frames 96 --samples 32
 #
 #   # 4. MicroDuck 15-DoF：占位模式生成标准 MuJoCo duck.xml + scene.xml（直写 py_algo_duckrl/assets/microduck）

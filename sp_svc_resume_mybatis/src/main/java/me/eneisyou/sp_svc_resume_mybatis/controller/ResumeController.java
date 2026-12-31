@@ -51,26 +51,28 @@ import org.springframework.web.bind.annotation.RestController;
 // 引入 JDK List 集合，承载项目列表与技能列表返回值
 import java.util.List;
 
-/// 【文件定位】纯 MyBatis 4.0.1 版简历业务域 REST 控制器（`sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/controller/ResumeController.java`）
-///
-/// - 所属层级：简历业务域模块（MyBatis 线，静态装入 `sp_app_flsp_mybatis`） -> Web 接口（Controller）层。
-/// - 【作用与原理】
-///   暴露 `/api/v1/resume/**` 全部外部 REST 接口，专门负责：HTTP 路由分发、路径参数/查询参数/JSON 请求体解析、
-///   通过 `@Valid` 触发输入合法性校验、把业务处理委托给 [ResumeMybatisService]，最后使用 [ApiResponse#ok(Object)] 包装成统一外层 JSON。
-///   本类不编写 `try-catch` 处理异常，所有参数校验失败（400）、业务异常（400/404/409）与系统异常均由
-///   `sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/web/GlobalExceptionHandler.java` 统一拦截并转换为标准错误 JSON。
-/// - 【依赖来源】
-///   通过 Lombok `@RequiredArgsConstructor` 生成单参构造器，由 Spring 自动注入 [ResumeMybatisService] 单例 Bean。
-/// - 【调用链路】
-///   1. 外部客户端调用：Flutter 前端 `da_pkg_common/lib/src/client/flsp_api_client.dart` 经单体入口 `sp_app_flsp_mybatis` 访问 `/api/v1/resume/**`
-///      -> 本控制器 -> [ResumeMybatisService] -> `ResumeCacheManager` + 4 个 MyBatis `@Mapper` -> PostgreSQL `resume` Schema -> [ApiResponse] JSON；
-///   2. 同进程模块调用：`sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/service/TwinKnowledgeService.java` 和
-///      `sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/service/AdminGatewayService.java` 不经过本控制器，
-///      直接通过 `ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/ResumeModuleApi.java` 进程内调用 [ResumeMybatisService]。
-/// - 【对比学习】
-///   本控制器的全部路径、HTTP 方法、请求参数、校验规则和响应 JSON 字段，与对照组
-///   `sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/controller/ResumeController.java` 100% 一致，
-///   确保 3 套 Flutter 客户端对接 `sp_app_flsp_mybatis`（GCP Cloud Run）或 `sp_app_flsp_jpa`（阿里云 FC 3.0）时完全无感知。
+/**
+ * 【文件定位】纯 MyBatis 4.0.1 版简历业务域 REST 控制器（{@code sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/controller/ResumeController.java}）
+ *
+ * - 所属层级：简历业务域模块（MyBatis 线，静态装入 {@code sp_app_flsp_mybatis}） -&gt; Web 接口（Controller）层。
+ * - 【作用与原理】
+ *   暴露 {@code /api/v1/resume/**} 全部外部 REST 接口，专门负责：HTTP 路由分发、路径参数/查询参数/JSON 请求体解析、
+ *   通过 {@code @Valid} 触发输入合法性校验、把业务处理委托给 {@link ResumeMybatisService}，最后使用 {@link ApiResponse#ok(Object)} 包装成统一外层 JSON。
+ *   本类不编写 {@code try-catch} 处理异常，所有参数校验失败（400）、业务异常（400/404/409）与系统异常均由
+ *   {@code sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/web/GlobalExceptionHandler.java} 统一拦截并转换为标准错误 JSON。
+ * - 【依赖来源】
+ *   通过 Lombok {@code @RequiredArgsConstructor} 生成单参构造器，由 Spring 自动注入 {@link ResumeMybatisService} 单例 Bean。
+ * - 【调用链路】
+ *   1. 外部客户端调用：React 前端 {@code js_lib_common/src/data/client/flspApiClient.js} 经单体入口 {@code sp_app_flsp_mybatis} 访问 {@code /api/v1/resume/**}
+ *      -&gt; 本控制器 -&gt; {@link ResumeMybatisService} -&gt; {@code ResumeCacheManager} + 4 个 MyBatis {@code @Mapper} -&gt; PostgreSQL {@code resume} Schema -&gt; {@link ApiResponse} JSON；
+ *   2. 同进程模块调用：{@code sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/service/TwinKnowledgeService.java} 和
+ *      {@code sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/service/AdminGatewayService.java} 不经过本控制器，
+ *      直接通过 {@code ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/ResumeModuleApi.java} 进程内调用 {@link ResumeMybatisService}。
+ * - 【对比学习】
+ *   本控制器的全部路径、HTTP 方法、请求参数、校验规则和响应 JSON 字段，与对照组
+ *   {@code sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/controller/ResumeController.java} 100% 一致，
+ *   确保 2 套 React 客户端对接 {@code sp_app_flsp_mybatis}（GCP Cloud Run）或 {@code sp_app_flsp_jpa}（阿里云 FC 3.0）时完全无感知。
+ */
 // 【注解】@RestController（来自 Spring WebMVC）：
 //   1. 作用与效果：组合注解，把本类注册为 Spring MVC 控制器 Bean，并把每个映射方法的返回值直接经 Jackson 序列化为 JSON 写进 HTTP 响应体（不走视图模板解析）。
 //   2. 等效替代：在类上同时贴 `@Controller` + `@ResponseBody`（两者在 Spring 源码中完全等价）；`@RestController` 是纯 JSON API 的标准简写。
@@ -99,7 +101,7 @@ public class ResumeController {
 
     // 【注解】@GetMapping("/bundle")（来自 Spring WebMVC）：
     //   1. 作用与效果：映射 `GET /api/v1/resume/bundle`，一次性返回个人档案、履历、技能和项目 4 份数据，减少前端首屏 HTTP 请求次数；
-    //      由前端 `da_pkg_common/lib/src/client/flsp_api_client.dart` 的 `fetchResumeBundle()` 调用。
+    //      由前端 `js_lib_common/src/data/client/flspApiClient.js` 的 `fetchResumeBundle()` 调用。
     //   2. 等效替代：`@RequestMapping(path = "/bundle", method = RequestMethod.GET)`；`@GetMapping` 是其更简洁的语义化元注解。
     @GetMapping("/bundle")
     // 【注解】@Operation（来自 Swagger / OpenAPI 3）：在 Swagger UI 中声明当前接口的简短标题和详细描述；无框架运行期拦截作用。

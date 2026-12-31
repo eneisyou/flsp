@@ -1,25 +1,16 @@
-// ============================================================================
-// 【文件定位】基于 HTML5 原生 <dialog> 的危险操作二次确认拦截器
-//   （sp_svc_admin_vanilla/src/main/resources/static/js/confirm-dialog.js）
-// ----------------------------------------------------------------------------
-// - 所属层级：前端原生 JavaScript 交互组件层（第 2 个执行的脚本，位于 admin-csrf.js 之后、visitor-actions.js 之前）。
-// - 【作用与原理】
-//   驱动 sp_svc_admin_vanilla/src/main/resources/templates/common/layout.html 底部内嵌的
-//   HTML5 原生 <dialog id="flsp-confirm-dialog"> 模态框：
-//   1. 将原本依赖事件的弹窗开关封装成返回 Promise<boolean> 的 window.FlspConfirm.ask(message) 方法，
-//      方便 async/await 业务脚本按同步阅读顺序等待用户点击「确认删除」或「取消 / ESC」；
-//   2. 在 document 级别监听 submit 事件，自动拦截带有 data-confirm 属性（且未标注
-//      data-async-action 交给 visitor-actions.js 处理）的普通危险表单，确认后再调用 form.submit() 放行。
-// - 【调用链路】
-//   * 加载顺序：templates/common/head.html 通过 <script th:src="@{/js/confirm-dialog.js}" defer> 第二个加载；
-//   * 异步删除表单：templates/projects/project-row.html 与 templates/visitors/visitor-row.html 提交 ->
-//     static/js/visitor-actions.js 调用 await window.FlspConfirm.ask(...) -> 用户确认后发起 fetch()；
-//   * 普通同步危险表单：不带 data-async-action 但带 data-confirm 的表单提交 -> 本文件第 2 分区拦截确认。
-// - 【对比学习】
-//   对比 sp_svc_admin_vendor 使用 Alpine.js 在每个表格行里维护 x-data="{ confirming: false }" 局部确认按钮，
-//   本文件直接依托浏览器原生 <dialog>.showModal() 与 Promise，零外部库即自带顶层毛玻璃遮罩、
-//   ESC 取消与无障碍焦点陷阱；若在极老浏览器或未挂载弹窗的页面运行，会自动回退到 window.confirm()。
-// ============================================================================
+/**
+ * 【文件定位】基于 HTML5 原生 `<dialog>` 的危险操作二次确认拦截器
+ *   （sp_svc_admin_vanilla/src/main/resources/static/js/confirm-dialog.js）
+ *
+ * - 所属层级：前端原生 JavaScript 交互组件层（第 2 个执行的脚本，位于 `admin-csrf.js` 之后、`visitor-actions.js` 之前）。
+ * - 【作用与原理】
+ *   驱动 `sp_svc_admin_vanilla/src/main/resources/templates/common/layout.html` 底部内嵌的
+ *   HTML5 原生 `<dialog id="flsp-confirm-dialog">` 模态框：
+ *   1. 将原本依赖事件的弹窗开关封装成返回 `Promise<boolean>` 的 `window.FlspConfirm.ask(message)` 方法，
+ *      方便 `async/await` 业务脚本按同步阅读顺序等待用户点击「确认删除」或「取消 / ESC」；
+ *   2. 在 `document` 级别监听 `submit` 事件，自动拦截带有 `data-confirm` 属性（且未标注
+ *      `data-async-action` 交给 `visitor-actions.js` 处理）的普通危险表单，确认后再调用 `form.submit()` 放行。
+ */
 
 // 使用 IIFE 封闭内部变量作用域，只通过冻结的 window.FlspConfirm 对外暴露 ask 方法
 (function () {
@@ -30,10 +21,13 @@
     // 【分区】一、Promise 化的原生 <dialog> 二次确认弹窗调用入口
     // =========================================================================
 
-    // 【作用与原理】打开页面底部的 <dialog id="flsp-confirm-dialog"> 并监听其 close 事件：
-    // 点击弹窗内 value="confirm" 按钮时 Promise 解析为 true；点击 value="cancel" 或按 ESC 时解析为 false。
-    // 参数 message：来自触发删除表单的 data-confirm 属性文案（由 static/js/visitor-actions.js 或下方
-    // submit 委托监听器传入），为空时使用默认确认提示语。
+    /**
+     * 【作用与原理】打开页面底部的 `<dialog id="flsp-confirm-dialog">` 并监听其 `close` 事件：
+     * 点击弹窗内 `value="confirm"` 按钮时 Promise 解析为 `true`；点击 `value="cancel"` 或按 ESC 时解析为 `false`。
+     *
+     * @param {string} message - 来自触发删除表单的 `data-confirm` 属性文案，为空时使用默认确认提示语。
+     * @returns {Promise<boolean>} 用户点击确认返回 `true`，取消或按 ESC 返回 `false`。
+     */
     function ask(message) {
         // 查找 templates/common/layout.html 底部渲染的原生 <dialog> 元素
         const dialog = document.getElementById('flsp-confirm-dialog');
