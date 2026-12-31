@@ -15,7 +15,7 @@
 # - 【调用链路】
 #   * 上游调用方：`py_algo_duckrl/src/py_algo_duckrl/training/ppo.py`（训练收尾时调用 `export_actor_policy`）；
 #   * 依赖模块：`py_lib_common/src/py_lib_common/{microduck_spec,asset_manifest}.py`；
-#   * 下游消费方：`py_algo_duckrl/src/py_algo_duckrl/sim/play.py` 与 `py_algo_duckrl/tests/test_training_and_colab.py`。
+#   * 下游消费方：`py_algo_duckrl/src/py_algo_duckrl/sim/play.py` 与 `py_algo_duckrl/vmodel/d_put/test_colab_launcher.py` / `vmodel/e_sit/test_training_ppo.py`。
 # ==============================================================================
 
 # 延迟求值类型注解（PEP 563），统一现代 Python 3.13 类型语法。

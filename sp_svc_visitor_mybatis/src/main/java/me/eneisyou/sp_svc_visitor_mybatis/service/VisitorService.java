@@ -55,31 +55,33 @@ import java.util.Locale;
 // 引入 JDK 线程安全并发哈希表 ConcurrentHashMap，维护按 clientKey 隔离的滑动限流桶
 import java.util.concurrent.ConcurrentHashMap;
 
-/// 【文件定位】纯 MyBatis 4.0.1 版访客留言、面试邀约与互动统计核心业务服务层
-///            （`sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/service/VisitorService.java`）
-///
-/// - 所属层级：访客互动域模块（MyBatis 线，静态装入 `sp_app_flsp_mybatis`） -> 业务逻辑与事务编排（Service）层。
-/// - 【作用与原理】
-///   同时服务于外部 REST 接口（`controller/VisitorController.java`）和同进程模块契约
-///   （`ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/VisitorModuleApi.java`，由
-///   `sp_svc_admin_vendor/.../AdminGatewayService.java` 与 `sp_svc_twin_vt/.../TwinResumeAiTools.java` 直接调用），
-///   在完全不含 JPA/Hibernate 的纯 MyBatis + Spring JDBC（`DataSourceTransactionManager`）环境下，集中演示 4 项事务与并发机制：
-///   1. `@Transactional(readOnly = true)`：全部只读查询方法统一标记只读事务；
-///   2. `@Transactional(rollbackFor = Exception.class)`：全部写方法对受检与非受检异常一律回滚；
-///   3. `Propagation.REQUIRES_NEW`：跨 Bean 调用 [VisitorAuditManager#recordAudit] 在独立新连接提交审计流水，
-///      即使外层主事务因 429 限流或异常回滚，审计证据仍稳妥留存；
-///   4. `@TransactionalEventListener(AFTER_COMMIT) + @Async`：提交留言后通过 [ApplicationEventPublisher] 发布
-///      [VisitorMessageSubmittedEvent]，只有当前 JDBC 事务真正提交成功后才由 `VisitorEventPublisher` 在 Java 25 虚拟线程异步推送双云 CloudEvent。
-/// - 【依赖来源】
-///   - [VisitorMessageMapper]、[ProjectStatsMapper]：同模块 `mapper/` 下带 `@Mapper` 的 MyBatis 动态代理 Bean；
-///   - [VisitorAuditManager]：同模块 `manager/VisitorAuditManager.java`（独立 `@Component` Bean，确保跨 Bean 调用触发 `REQUIRES_NEW`）；
-///   - [ApplicationEventPublisher]：Spring 容器内置事件发布接口；
-///   - `maxSubmissionsPerMinute`：通过 `@Value` 读取配置项 `me.eneisyou.sp-svc-visitor.rate-limit-per-minute`（默认 10，测试压低为 3）；
-///   - `@ConcurrencyLimit(20)` 由 `config/VisitorResilienceConfig.java` 上的 `@EnableResilientMethods` 激活；
-///   - `@AuditLog` 由 `sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/aspect/AuditAspect.java` 拦截。
-/// - 【对比学习】
-///   与对照组 `sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/service/VisitorService.java`
-///   业务规则、错误码、限流策略和事务传播行为完全一致；差别仅在于本类驱动纯 MyBatis 显式 SQL 与 `DataSourceTransactionManager`。
+/**
+ * 【文件定位】纯 MyBatis 4.0.1 版访客留言、面试邀约与互动统计核心业务服务层
+ *            （{@code sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/service/VisitorService.java}）
+ *
+ * - 所属层级：访客互动域模块（MyBatis 线，静态装入 {@code sp_app_flsp_mybatis}） -&gt; 业务逻辑与事务编排（Service）层。
+ * - 【作用与原理】
+ *   同时服务于外部 REST 接口（{@code controller/VisitorController.java}）和同进程模块契约
+ *   （{@code ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/VisitorModuleApi.java}，由
+ *   {@code sp_svc_admin_vendor/.../AdminGatewayService.java} 与 {@code sp_svc_twin_vt/.../TwinResumeAiTools.java} 直接调用），
+ *   在完全不含 JPA/Hibernate 的纯 MyBatis + Spring JDBC（{@code DataSourceTransactionManager}）环境下，集中演示 4 项事务与并发机制：
+ *   1. {@code @Transactional(readOnly = true)}：全部只读查询方法统一标记只读事务；
+ *   2. {@code @Transactional(rollbackFor = Exception.class)}：全部写方法对受检与非受检异常一律回滚；
+ *   3. {@code Propagation.REQUIRES_NEW}：跨 Bean 调用 {@link VisitorAuditManager#recordAudit} 在独立新连接提交审计流水，
+ *      即使外层主事务因 429 限流或异常回滚，审计证据仍稳妥留存；
+ *   4. {@code @TransactionalEventListener(AFTER_COMMIT) + @Async}：提交留言后通过 {@link ApplicationEventPublisher} 发布
+ *      {@link VisitorMessageSubmittedEvent}，只有当前 JDBC 事务真正提交成功后才由 {@code VisitorEventPublisher} 在 Java 25 虚拟线程异步推送双云 CloudEvent。
+ * - 【依赖来源】
+ *   - {@link VisitorMessageMapper}、{@link ProjectStatsMapper}：同模块 {@code mapper/} 下带 {@code @Mapper} 的 MyBatis 动态代理 Bean；
+ *   - {@link VisitorAuditManager}：同模块 {@code manager/VisitorAuditManager.java}（独立 {@code @Component} Bean，确保跨 Bean 调用触发 {@code REQUIRES_NEW}）；
+ *   - {@link ApplicationEventPublisher}：Spring 容器内置事件发布接口；
+ *   - {@code maxSubmissionsPerMinute}：通过 {@code @Value} 读取配置项 {@code me.eneisyou.sp-svc-visitor.rate-limit-per-minute}（默认 10，测试压低为 3）；
+ *   - {@code @ConcurrencyLimit(20)} 由 {@code config/VisitorResilienceConfig.java} 上的 {@code @EnableResilientMethods} 激活；
+ *   - {@code @AuditLog} 由 {@code sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/aspect/AuditAspect.java} 拦截。
+ * - 【对比学习】
+ *   与对照组 {@code sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/service/VisitorService.java}
+ *   业务规则、错误码、限流策略和事务传播行为完全一致；差别仅在于本类驱动纯 MyBatis 显式 SQL 与 {@code DataSourceTransactionManager}。
+ */
 /*
 【调用链路】访客提交事务全景（ScopedValue + REQUIRES_NEW 独立审计 + AFTER_COMMIT 防假消息）
 @startuml
@@ -124,7 +126,7 @@ public class VisitorService implements VisitorModuleApi {
     private final VisitorAuditManager visitorAuditManager;
     // Spring 内置事件发布器，将 `VisitorMessageSubmittedEvent` 投递给 `VisitorEventPublisher`（`AFTER_COMMIT`）
     private final ApplicationEventPublisher applicationEventPublisher;
-    // 单客户端每分钟允许成功提交的最大次数（生产默认 10，单元测试在 `application-test.yaml` 中设为 3，集成测试设为 2）
+    // 单客户端每分钟允许成功提交的最大次数（生产默认 10，单元测试在 `application-test.yml` 中设为 3，集成测试设为 2）
     private final int maxSubmissionsPerMinute;
 
     // 单实例内存滑动窗口限流桶：键为客户端标识 `clientKey`，值为该客户端最近 1 分钟历次成功提交的 UTC 时间戳队列
@@ -141,7 +143,7 @@ public class VisitorService implements VisitorModuleApi {
             VisitorAuditManager visitorAuditManager,
             // Spring 容器内置事件发布接口，由 `ApplicationContext` 自动注入
             ApplicationEventPublisher applicationEventPublisher,
-            // 每分钟单客户端最大提交次数阈值（来源：`application.yaml` / `application-test.yaml` 或环境变量 `VISITOR_RATE_LIMIT_PER_MINUTE`）
+            // 每分钟单客户端最大提交次数阈值（来源：`application.yml` / `application-test.yml` 或环境变量 `VISITOR_RATE_LIMIT_PER_MINUTE`）
             // 【注解】@Value("${me.eneisyou.sp-svc-visitor.rate-limit-per-minute:10}")（来自 Spring Framework）：
             //   1. 作用与效果：从 Spring Environment 读取 `me.eneisyou.sp-svc-visitor.rate-limit-per-minute` 并转为 `int`，未配置时回退默认值 `10`。
             //   2. 等效替代：定义 `@ConfigurationProperties(prefix = "me.eneisyou.sp-svc-visitor")` 强类型配置类；仅有一个标量配置项时 `@Value` 更轻便。
@@ -158,9 +160,11 @@ public class VisitorService implements VisitorModuleApi {
     // 【分区】一、访客留言查询、提交（限流 + REQUIRES_NEW 审计 + AFTER_COMMIT 推送）、审核与删除
     // =========================================================================
 
-    /// 【作用与原理】查询所有已通过管理员审核（`approved = TRUE`）的公开访客留言，按时间与主键倒序返回。
-    ///
-    /// @return 对外只读 [VisitorMessageDto] 列表
+    /**
+     * 【作用与原理】查询所有已通过管理员审核（{@code approved = TRUE}）的公开访客留言，按时间与主键倒序返回。
+     *
+     * @return 对外只读 {@link VisitorMessageDto} 列表
+     */
     // 【注解】@Transactional(readOnly = true)（来自 Spring Transactions）：开启只读 JDBC 事务，传递只读优化提示；等效于只读 `TransactionTemplate`。
     @Transactional(readOnly = true)
     public List<VisitorMessageDto> listApprovedMessages() {
@@ -171,9 +175,11 @@ public class VisitorService implements VisitorModuleApi {
                 .toList();
     }
 
-    /// 【作用与原理】查询包含未审核项在内的全量访客留言与面试邀约，供同进程管理后台 `sp_svc_admin_vendor` 审核与清理使用。
-    ///
-    /// @return 全量只读 [VisitorMessageDto] 列表
+    /**
+     * 【作用与原理】查询包含未审核项在内的全量访客留言与面试邀约，供同进程管理后台 {@code sp_svc_admin_vendor} 审核与清理使用。
+     *
+     * @return 全量只读 {@link VisitorMessageDto} 列表
+     */
     // 【注解】@Override：编译期校验严格实现 `VisitorModuleApi#listAllMessages()` 契约。
     @Override
     // 【注解】@Transactional(readOnly = true)：开启只读 JDBC 事务读取全表留言。
@@ -186,17 +192,19 @@ public class VisitorService implements VisitorModuleApi {
                 .toList();
     }
 
-    /// 【作用与原理】处理访客提交留言或面试邀约的完整写事务，顺序执行 4 步：
-    /// 1. 滑动窗口防刷检查：超限时先跨 Bean 调用 [VisitorAuditManager#recordAudit] 在 `REQUIRES_NEW` 独立子事务中提交
-    ///    `REJECTED_RATE_LIMIT` 审计记录，再抛 HTTP 429 [BusinessException] 回滚外层主事务；
-    /// 2. 组装默认待审核（`approved = false`）的 [VisitorMessageEntity] 并调用 [VisitorMessageMapper#insert] 写入数据库及回填自增主键；
-    /// 3. 跨 Bean 调用 [VisitorAuditManager#recordAudit] 写入脱敏的 `ACCEPTED` 受理审计流水（绝不记录 `contact`）；
-    /// 4. 通过 [ApplicationEventPublisher] 发布 [VisitorMessageSubmittedEvent]，等当前 JDBC 事务成功 COMMIT 后再由
-    ///    `VisitorEventPublisher` 在 Java 25 虚拟线程异步发送双云 CloudEvent。
-    ///
-    /// @param req 经过 `@Valid` 校验的访客留言/邀约请求对象（定义于同模块 `dto/CreateVisitorMessageRequest.java`）
-    /// @param clientKey 请求来源客户端标识（源自 `VisitorController#submitMessage` 解析的 IP，或数字分身传入的调用方标识；空白时兜底 `"anonymous"`）
-    /// @return 包含回填后自增主键的只读 [VisitorMessageDto]
+    /**
+     * 【作用与原理】处理访客提交留言或面试邀约的完整写事务，顺序执行 4 步：
+     * 1. 滑动窗口防刷检查：超限时先跨 Bean 调用 {@link VisitorAuditManager#recordAudit} 在 {@code REQUIRES_NEW} 独立子事务中提交
+     *    {@code REJECTED_RATE_LIMIT} 审计记录，再抛 HTTP 429 {@link BusinessException} 回滚外层主事务；
+     * 2. 组装默认待审核（{@code approved = false}）的 {@link VisitorMessageEntity} 并调用 {@link VisitorMessageMapper#insert} 写入数据库及回填自增主键；
+     * 3. 跨 Bean 调用 {@link VisitorAuditManager#recordAudit} 写入脱敏的 {@code ACCEPTED} 受理审计流水（绝不记录 {@code contact}）；
+     * 4. 通过 {@link ApplicationEventPublisher} 发布 {@link VisitorMessageSubmittedEvent}，等当前 JDBC 事务成功 COMMIT 后再由
+     *    {@code VisitorEventPublisher} 在 Java 25 虚拟线程异步发送双云 CloudEvent。
+     *
+     * @param req 经过 {@code @Valid} 校验的访客留言/邀约请求对象（定义于同模块 {@code dto/CreateVisitorMessageRequest.java}）
+     * @param clientKey 请求来源客户端标识（源自 {@code VisitorController#submitMessage} 解析的 IP，或数字分身传入的调用方标识；空白时兜底 {@code "anonymous"}）
+     * @return 包含回填后自增主键的只读 {@link VisitorMessageDto}
+     */
     // 【注解】@AuditLog（自定义注解，定义于 `ja_lib_common/.../annotation/AuditLog.java`）：由 `sp_lib_config/.../AuditAspect.java` 环绕记录耗时与结果。
     @AuditLog(module = "visitor", action = "提交访客留言或面试邀约")
     // 【注解】@ConcurrencyLimit(20)（来自 Spring Framework 7）：
@@ -268,13 +276,15 @@ public class VisitorService implements VisitorModuleApi {
         return toMessageDto(entity);
     }
 
-    /// 【作用与原理】进程内模块契约适配方法：实现 [VisitorModuleApi#submitMessage(SubmitVisitorMessageCommand, String)]，
-    /// 供同进程 AI 数字分身 `sp_svc_twin_vt/.../ai/TwinResumeAiTools.java` 直接代发面试邀约，
-    /// 完整复用滑动窗口限流、`REQUIRES_NEW` 独立审计与 `AFTER_COMMIT` 双云异步事件通知闭环。
-    ///
-    /// @param command 跨模块提交访客留言/邀约命令（定义于 `ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/VisitorModuleApi.java`）
-    /// @param clientKey 调用方来源标识（如 `"twin-ai-tool"` 或会话 ID，用于滑动窗口限流与审计追踪）
-    /// @return 落库后的只读 [VisitorMessageDto]
+    /**
+     * 【作用与原理】进程内模块契约适配方法：实现 {@link VisitorModuleApi#submitMessage(SubmitVisitorMessageCommand, String)}，
+     * 供同进程 AI 数字分身 {@code sp_svc_twin_vt/.../ai/TwinResumeAiTools.java} 直接代发面试邀约，
+     * 完整复用滑动窗口限流、{@code REQUIRES_NEW} 独立审计与 {@code AFTER_COMMIT} 双云异步事件通知闭环。
+     *
+     * @param command 跨模块提交访客留言/邀约命令（定义于 {@code ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/VisitorModuleApi.java}）
+     * @param clientKey 调用方来源标识（如 {@code "twin-ai-tool"} 或会话 ID，用于滑动窗口限流与审计追踪）
+     * @return 落库后的只读 {@link VisitorMessageDto}
+     */
     // 【注解】@Override：声明实现 `VisitorModuleApi` 跨模块写契约。
     @Override
     // 【注解】@AuditLog：区分记录“进程内模块契约”调用来源的审计日志。
@@ -301,11 +311,13 @@ public class VisitorService implements VisitorModuleApi {
         ), clientKey);
     }
 
-    /// 【作用与原理】管理员审核通过指定留言：先执行单条定向 `UPDATE` 将 `approved` 置为 `TRUE`，
-    /// 受影响行数为 `0` 时直接抛 404，否则重新查回最新记录并转为只读 DTO 返回。
-    ///
-    /// @param id 待审核通过的留言主键 ID（对应列 `visitor.t_visitor_message.id`，源自 `VisitorController#approveMessage` 或 `AdminGatewayService`）
-    /// @return 已审核状态的最新 [VisitorMessageDto]
+    /**
+     * 【作用与原理】管理员审核通过指定留言：先执行单条定向 {@code UPDATE} 将 {@code approved} 置为 {@code TRUE}，
+     * 受影响行数为 {@code 0} 时直接抛 404，否则重新查回最新记录并转为只读 DTO 返回。
+     *
+     * @param id 待审核通过的留言主键 ID（对应列 {@code visitor.t_visitor_message.id}，源自 {@code VisitorController#approveMessage} 或 {@code AdminGatewayService}）
+     * @return 已审核状态的最新 {@link VisitorMessageDto}
+     */
     // 【注解】@Override：声明实现 `VisitorModuleApi#approveMessage(Long)` 跨模块审核契约。
     @Override
     // 【注解】@AuditLog：记录管理员审核通过的操作耗时与结果。
@@ -327,9 +339,11 @@ public class VisitorService implements VisitorModuleApi {
         return toMessageDto(refreshed);
     }
 
-    /// 【作用与原理】按主键直接删除指定留言，凭受影响行数是否为 `0` 判断目标是否存在（比先查再删少一次往返），不存在则抛 HTTP 404。
-    ///
-    /// @param id 待删除留言的主键 ID（对应列 `visitor.t_visitor_message.id`，源自 `VisitorController#deleteMessage` 或 `AdminGatewayService`）
+    /**
+     * 【作用与原理】按主键直接删除指定留言，凭受影响行数是否为 {@code 0} 判断目标是否存在（比先查再删少一次往返），不存在则抛 HTTP 404。
+     *
+     * @param id 待删除留言的主键 ID（对应列 {@code visitor.t_visitor_message.id}，源自 {@code VisitorController#deleteMessage} 或 {@code AdminGatewayService}）
+     */
     // 【注解】@Override：声明实现 `VisitorModuleApi#deleteMessage(Long)` 跨模块删除契约。
     @Override
     // 【注解】@AuditLog：为不可逆的删除操作留下结构化审计日志。
@@ -351,9 +365,11 @@ public class VisitorService implements VisitorModuleApi {
     // 【分区】二、项目作品点赞与浏览统计业务（MyBatis 数据库行锁原子 SQL 递增）
     // =========================================================================
 
-    /// 【作用与原理】按点赞数降序查询全部作品的累计点赞与浏览榜单，转换为只读 DTO 列表返回。
-    ///
-    /// @return 按热度降序排列的 [ProjectLikeStatsDto] 列表
+    /**
+     * 【作用与原理】按点赞数降序查询全部作品的累计点赞与浏览榜单，转换为只读 DTO 列表返回。
+     *
+     * @return 按热度降序排列的 {@link ProjectLikeStatsDto} 列表
+     */
     // 【注解】@Override：声明实现 `VisitorModuleApi#listProjectStats()` 跨模块统计查询契约。
     @Override
     // 【注解】@Transactional(readOnly = true)：开启只读 JDBC 事务查询榜单。
@@ -366,12 +382,14 @@ public class VisitorService implements VisitorModuleApi {
                 .toList();
     }
 
-    /// 【作用与原理】为指定作品原子增加一次点赞：优先调用 [ProjectStatsMapper#incrementLikeCountAtomically]
-    /// 在数据库行锁内执行 `like_count = like_count + 1`（杜绝高并发丢赞）；
-    /// 仅当受影响行数为 `0`（新作品首次点赞）时插入首条初始统计行（`likeCount = 1, viewCount = 0`）。
-    ///
-    /// @param slug 项目唯一短标识（对应列 `visitor.t_project_stats.project_slug`，源自 `VisitorController#likeProject`）
-    /// @return 包含最新点赞数与浏览数的只读 [ProjectLikeStatsDto]
+    /**
+     * 【作用与原理】为指定作品原子增加一次点赞：优先调用 {@link ProjectStatsMapper#incrementLikeCountAtomically}
+     * 在数据库行锁内执行 {@code like_count = like_count + 1}（杜绝高并发丢赞）；
+     * 仅当受影响行数为 {@code 0}（新作品首次点赞）时插入首条初始统计行（{@code likeCount = 1, viewCount = 0}）。
+     *
+     * @param slug 项目唯一短标识（对应列 {@code visitor.t_project_stats.project_slug}，源自 {@code VisitorController#likeProject}）
+     * @return 包含最新点赞数与浏览数的只读 {@link ProjectLikeStatsDto}
+     */
     // 【注解】@AuditLog：记录项目点赞操作的耗时与执行状态。
     @AuditLog(module = "visitor", action = "项目点赞加一")
     // 【注解】@Transactional(rollbackFor = Exception.class)：保障原子更新、首次建行与回查最新值在同一事务边界内完成。
@@ -404,11 +422,13 @@ public class VisitorService implements VisitorModuleApi {
         return toStatsDto(refreshed);
     }
 
-    /// 【作用与原理】为指定作品原子增加一次浏览量：优先执行数据库原子 `UPDATE view_count = view_count + 1`，
-    /// 尚无统计行时初始化首行（`likeCount = 0, viewCount = 1`）。
-    ///
-    /// @param slug 项目唯一短标识（对应列 `visitor.t_project_stats.project_slug`，源自 `VisitorController#viewProject`）
-    /// @return 包含最新点赞数与浏览数的只读 [ProjectLikeStatsDto]
+    /**
+     * 【作用与原理】为指定作品原子增加一次浏览量：优先执行数据库原子 {@code UPDATE view_count = view_count + 1}，
+     * 尚无统计行时初始化首行（{@code likeCount = 0, viewCount = 1}）。
+     *
+     * @param slug 项目唯一短标识（对应列 {@code visitor.t_project_stats.project_slug}，源自 {@code VisitorController#viewProject}）
+     * @return 包含最新点赞数与浏览数的只读 {@link ProjectLikeStatsDto}
+     */
     // 【注解】@AuditLog：记录项目浏览量递增的耗时与执行结果。
     @AuditLog(module = "visitor", action = "项目浏览加一")
     // 【注解】@Transactional(rollbackFor = Exception.class)：保障原子浏览更新、首次建行与回查最新值在同一事务内执行。

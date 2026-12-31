@@ -28,30 +28,32 @@ import org.springframework.web.bind.annotation.RestController;
 // 导入 Java 列表接口，作为推荐提问列表的返回载荷类型
 import java.util.List;
 
-/// 【文件定位】Java 25 虚拟线程路线数字分身对外 REST 控制器（sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/controller/TwinController.java）
-///
-/// - 所属层级：后端 AI 数字分身域（虚拟线程路线）-> Web 接口控制层（`controller/`）。
-/// - 【作用与原理】
-///   暴露两个公开 REST 接口（无需登录，已由 `sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/MonolithApiSecurityAutoConfiguration.java`
-///   对 `/api/v1/twin/**` 配置 `permitAll()`）：
-///   1. `POST /api/v1/twin/chat`：反序列化并校验 [TwinChatRequest]，解析或生成 `traceId`，
-///      通过 Java 25 [ScopedValue] 在当前虚拟线程作用域内执行 [TwinChatService#chat(TwinChatRequest)]，
-///      最后把回答内容和同一个 `traceId` 一并封装为 [ApiResponse] 返回 JSON；
-///   2. `GET /api/v1/twin/suggestions`：返回前端聊天输入框上方的 5 条快捷推荐提问列表。
-/// - 【对比学习】
-///   本控制器的路由路径、请求体与响应 JSON 格式和对照组 `sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/controller/TwinController.java` 完全一致；
-///   差异在于本模块（装入 `sp_app_flsp_mybatis`）在 `#chat` 入口绑定了 Java 25 `ScopedValue` 请求追踪作用域并将 `trace_id` 写入响应，
-///   而 `sp_svc_twin_r4j`（装入 `sp_app_flsp_jpa`）不绑定 `ScopedValue`，直接委托给 Resilience4j 保护的服务方法。
-/// - 【多对多关联文件】
-///   * 上游前端调用方：
-///     - `da_pkg_common/lib/src/client/flsp_api_client.dart`（`askDigitalTwin()` 调用 `/api/v1/twin/chat`、`fetchSuggestedQuestions()` 调用 `/api/v1/twin/suggestions`）
-///     - `da_pkg_common/lib/src/repository/twin_repository.dart`
-///   * 安全放行配置：`sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/MonolithApiSecurityAutoConfiguration.java`（`/api/v1/twin/**` 放行）
-///   * 全局异常兜底：`sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/web/GlobalExceptionHandler.java`（拦截 `@Valid` 校验失败返回 400）
-///   * 下游编排与上下文：
-///     - `sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/context/TwinTraceContext.java`
-///     - `sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/service/TwinChatService.java`
-///   * 接口测试覆盖：`TwinVtResilienceIntegrationTest.java`、`sp_app_flsp_mybatis/.../MybatisMonolithWiringTest.java`、`sp_app_flsp_mybatis/.../MybatisMonolithFullStackIT.java`
+/**
+ * 【文件定位】Java 25 虚拟线程路线数字分身对外 REST 控制器（sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/controller/TwinController.java）
+ *
+ * - 所属层级：后端 AI 数字分身域（虚拟线程路线）-&gt; Web 接口控制层（{@code controller/}）。
+ * - 【作用与原理】
+ *   暴露两个公开 REST 接口（无需登录，已由 {@code sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/MonolithApiSecurityAutoConfiguration.java}
+ *   对 {@code /api/v1/twin/**} 配置 {@code permitAll()}）：
+ *   1. {@code POST /api/v1/twin/chat}：反序列化并校验 {@link TwinChatRequest}，解析或生成 {@code traceId}，
+ *      通过 Java 25 {@link ScopedValue} 在当前虚拟线程作用域内执行 {@link TwinChatService#chat(TwinChatRequest)}，
+ *      最后把回答内容和同一个 {@code traceId} 一并封装为 {@link ApiResponse} 返回 JSON；
+ *   2. {@code GET /api/v1/twin/suggestions}：返回前端聊天输入框上方的 5 条快捷推荐提问列表。
+ * - 【对比学习】
+ *   本控制器的路由路径、请求体与响应 JSON 格式和对照组 {@code sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/controller/TwinController.java} 完全一致；
+ *   差异在于本模块（装入 {@code sp_app_flsp_mybatis}）在 {@code #chat} 入口绑定了 Java 25 {@code ScopedValue} 请求追踪作用域并将 {@code trace_id} 写入响应，
+ *   而 {@code sp_svc_twin_r4j}（装入 {@code sp_app_flsp_jpa}）不绑定 {@code ScopedValue}，直接委托给 Resilience4j 保护的服务方法。
+ * - 【多对多关联文件】
+ *   * 上游前端调用方：
+ *     - {@code js_lib_common/src/data/client/flspApiClient.js}（{@code askDigitalTwin()} 调用 {@code /api/v1/twin/chat}、{@code fetchSuggestedQuestions()} 调用 {@code /api/v1/twin/suggestions}）
+ *     - {@code js_lib_common/src/data/repository/twinRepository.js}
+ *   * 安全放行配置：{@code sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/MonolithApiSecurityAutoConfiguration.java}（{@code /api/v1/twin/**} 放行）
+ *   * 全局异常兜底：{@code sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/web/GlobalExceptionHandler.java}（拦截 {@code @Valid} 校验失败返回 400）
+ *   * 下游编排与上下文：
+ *     - {@code sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/context/TwinTraceContext.java}
+ *     - {@code sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/service/TwinChatService.java}
+ *   * 接口测试覆盖：{@code TwinVtResilienceIntegrationTest.java}、{@code sp_app_flsp_mybatis/.../MybatisMonolithWiringTest.java}、{@code sp_app_flsp_mybatis/.../MybatisMonolithFullStackIT.java}
+ */
 // 【注解】@RestController（来自 Spring MVC）：
 //   作用与效果：组合注解（等价于同时贴 @Controller + @ResponseBody），告诉 Spring MVC 本类所有处理方法的返回值均直接经 Jackson 3 序列化为 JSON 写入 HTTP 响应体，而不走 Thymeleaf 模板视图解析。
 @RestController
@@ -74,13 +76,15 @@ public class TwinController {
     // 【分区】对外公开 REST 接口（ScopedValue 对话入口 + 推荐提问列表）
     // =========================================================================
 
-    /// 【作用与原理】接收访客对话请求，解析或自动生成链路追踪号 `traceId`，
-    /// 通过 Java 25 [ScopedValue] 把 `traceId` 绑定到当前虚拟线程作用域后执行 [TwinChatService#chat(TwinChatRequest)]，
-    /// 并将业务结果与同一个 `traceId` 封装进 [ApiResponse#ok(Object, String)] 返回。
-    ///
-    /// @param request     从 HTTP 请求体 JSON 反序列化并经 `@Valid` 校验的对话入参（定义于 `dto/TwinChatRequest.java`）
-    /// @param httpRequest 当前请求的 Jakarta Servlet 对象，由 Tomcat 容器自动注入，用于读取可选的 `X-Trace-Id` 请求头
-    /// @return 包含 `code=200`、`data`（[TwinChatResponseDto]）与 `trace_id` 字段的统一响应信封 [ApiResponse]
+    /**
+     * 【作用与原理】接收访客对话请求，解析或自动生成链路追踪号 {@code traceId}，
+     * 通过 Java 25 {@link ScopedValue} 把 {@code traceId} 绑定到当前虚拟线程作用域后执行 {@link TwinChatService#chat(TwinChatRequest)}，
+     * 并将业务结果与同一个 {@code traceId} 封装进 {@link ApiResponse#ok(Object, String)} 返回。
+     *
+     * @param request     从 HTTP 请求体 JSON 反序列化并经 {@code @Valid} 校验的对话入参（定义于 {@code dto/TwinChatRequest.java}）
+     * @param httpRequest 当前请求的 Jakarta Servlet 对象，由 Tomcat 容器自动注入，用于读取可选的 {@code X-Trace-Id} 请求头
+     * @return 包含 {@code code=200}、{@code data}（{@link TwinChatResponseDto}）与 {@code trace_id} 字段的统一响应信封 {@link ApiResponse}
+     */
     // 【注解】@PostMapping("/chat")（来自 Spring MVC）：
     //   作用与效果：将 HTTP POST /api/v1/twin/chat 请求路由到本方法（在 sp_app_flsp_mybatis 开启虚拟线程时由独立虚拟线程执行）。
     //   等效说明：是 @RequestMapping(path = "/chat", method = RequestMethod.POST) 的简写形式，语义更直观。
@@ -108,9 +112,11 @@ public class TwinController {
         return ApiResponse.ok(response, traceId);
     }
 
-    /// 【作用与原理】返回前端聊天抽屉首屏展示的 5 条快捷引导提问，接口路径与响应数据结构与对照组 `sp_svc_twin_r4j` 完全一致。
-    ///
-    /// @return 包含 5 条中文推荐提问的统一响应信封 [ApiResponse]
+    /**
+     * 【作用与原理】返回前端聊天抽屉首屏展示的 5 条快捷引导提问，接口路径与响应数据结构与对照组 {@code sp_svc_twin_r4j} 完全一致。
+     *
+     * @return 包含 5 条中文推荐提问的统一响应信封 {@link ApiResponse}
+     */
     // 【注解】@GetMapping("/suggestions")（来自 Spring MVC）：
     //   作用与效果：将幂等只读请求 HTTP GET /api/v1/twin/suggestions 路由到本方法。
     //   等效说明：是 @RequestMapping(path = "/suggestions", method = RequestMethod.GET) 的简写形式。

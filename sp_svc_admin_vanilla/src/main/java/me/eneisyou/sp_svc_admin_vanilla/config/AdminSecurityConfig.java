@@ -30,39 +30,41 @@ import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 // 导入 SecurityFilterChain 接口，代表一条按匹配路径生效的完整 HTTP 安全过滤链
 import org.springframework.security.web.SecurityFilterChain;
 
-/// 【文件定位】Spring Security 7 表单登录、角色权限与 CSRF 安全核心配置类（`sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/config/AdminSecurityConfig.java`）
-///
-/// - 所属层级：后端安全配置层（`config/`）。
-/// - 【作用与原理】
-///   向 Spring 容器注册纯原生管理后台专属的 3 个核心安全组件：
-///   1. [SecurityFilterChain]（`@Order(2)`）：通过 `securityMatcher("/admin/**", "/css/**", "/js/**", "/images/**")`
-///      将本条过滤链严格限定在管理台页面与纯原生静态资源范围内，强制所有 `/admin/**` 页面、普通表单和原生 `fetch()`
-///      写接口必须持有 `ADMIN` 角色并通过 CSRF 防护校验，与 `sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/MonolithApiSecurityAutoConfiguration.java`
-///      中 `@Order(1)` 的无状态 API 过滤链（管辖 `/api/**`、`/internal/events/**`、`/actuator/**`、`/swagger-ui/**`、`/v3/api-docs/**`）
-///      分工清晰、互不冲突；
-///   2. [PasswordEncoder]：注册 `BCryptPasswordEncoder`，避免在内存中以明文保存管理员口令；
-///   3. [UserDetailsService]：读取外部注入的单管理员账号密码并托管在内存中，同时服务管理台表单登录与
-///      `MonolithApiSecurityAutoConfiguration` 开启的 REST 管理写接口 Basic Auth 认证。
-/// - 【依赖来源】
-///   - 配置项来源：总装配置 `sp_app_flsp_jpa/src/main/resources/application.yaml` 或单测配置
-///     `sp_svc_admin_vanilla/src/test/resources/application.yaml` 中的 `me.eneisyou.admin.username` / `me.eneisyou.admin.password`
-///     （可被环境变量 `ADMIN_USERNAME` / `ADMIN_PASSWORD` 覆盖）；
-///   - 内部协作：[#userDetailsService(String, String, PasswordEncoder)] 方法的第 3 个参数 `passwordEncoder`
-///     由 Spring 自动注入本类 [#passwordEncoder()] 注册的 `BCryptPasswordEncoder` Bean；
-///   - 模板协作：自定义登录页由 [me.eneisyou.sp_svc_admin_vanilla.controller.LoginController#loginPage()]
-///     返回 `sp_svc_admin_vanilla/src/main/resources/templates/auth/login.html`，`POST /admin/login` 与
-///     `POST /admin/logout` 直接由本过滤链内置过滤器接管。
-/// - 【数据流向】
-///   浏览器请求 `/admin/**` → 本 `@Order(2)` 过滤链校验 Session 登录态（生产环境由 `sp_app_flsp_jpa` 的 Spring Session
-///   托管在云托管 Redis 中实现多实例共享）与 `ROLE_ADMIN` 角色 → 未登录则 302 跳转 `/admin/login`，普通 `USER` 角色返回 403 →
-///   合法管理员的写请求再由默认启用的 CSRF 过滤器核验令牌（普通表单靠 Thymeleaf `th:action` 自动生成的隐藏字段 `_csrf`，
-///   原生 `fetch()` 靠 `sp_svc_admin_vanilla/src/main/resources/static/js/admin-csrf.js` 从 `<meta name="_csrf">` 读取令牌并放入请求头）→
-///   全部通过后放行进入对应 `@Controller`。
-/// - 【避坑提醒】
-///   1. 千万不要关闭 `.csrf(...)`：本后台依赖浏览器 Cookie + Session 维持登录态，一旦关闭 CSRF 防护，
-///      恶意第三方网页就能在管理员不知情时伪造表单直接删除作品或审核留言；
-///   2. `/actuator/**` 健康检查探针由 `sp_lib_config/.../MonolithApiSecurityAutoConfiguration.java` 的 `@Order(1)` 链负责放行，
-///      不属于本 `@Order(2)` 管理台过滤链的匹配范围，因此不需要在本类重复写 `/actuator/**`。
+/**
+ * 【文件定位】Spring Security 7 表单登录、角色权限与 CSRF 安全核心配置类（{@code sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/config/AdminSecurityConfig.java}）
+ *
+ * - 所属层级：后端安全配置层（{@code config/}）。
+ * - 【作用与原理】
+ *   向 Spring 容器注册纯原生管理后台专属的 3 个核心安全组件：
+ *   1. {@link SecurityFilterChain}（{@code @Order(2)}）：通过 {@code securityMatcher("/admin/**", "/css/**", "/js/**", "/images/**")}
+ *      将本条过滤链严格限定在管理台页面与纯原生静态资源范围内，强制所有 {@code /admin/**} 页面、普通表单和原生 {@code fetch()}
+ *      写接口必须持有 {@code ADMIN} 角色并通过 CSRF 防护校验，与 {@code sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/MonolithApiSecurityAutoConfiguration.java}
+ *      中 {@code @Order(1)} 的无状态 API 过滤链（管辖 {@code /api/**}、{@code /internal/events/**}、{@code /actuator/**}、{@code /swagger-ui/**}、{@code /v3/api-docs/**}）
+ *      分工清晰、互不冲突；
+ *   2. {@link PasswordEncoder}：注册 {@code BCryptPasswordEncoder}，避免在内存中以明文保存管理员口令；
+ *   3. {@link UserDetailsService}：读取外部注入的单管理员账号密码并托管在内存中，同时服务管理台表单登录与
+ *      {@code MonolithApiSecurityAutoConfiguration} 开启的 REST 管理写接口 Basic Auth 认证。
+ * - 【依赖来源】
+ *   - 配置项来源：总装配置 {@code sp_app_flsp_jpa/src/main/resources/application.yml} 或单测配置
+ *     {@code sp_svc_admin_vanilla/vmodel/d_put/resources/application.yml} 中的 {@code me.eneisyou.admin.username} / {@code me.eneisyou.admin.password}
+ *     （可被环境变量 {@code ADMIN_USERNAME} / {@code ADMIN_PASSWORD} 覆盖）；
+ *   - 内部协作：[#userDetailsService(String, String, PasswordEncoder)] 方法的第 3 个参数 {@code passwordEncoder}
+ *     由 Spring 自动注入本类 [#passwordEncoder()] 注册的 {@code BCryptPasswordEncoder} Bean；
+ *   - 模板协作：自定义登录页由 {@link me.eneisyou.sp_svc_admin_vanilla.controller.LoginController#loginPage()}
+ *     返回 {@code sp_svc_admin_vanilla/src/main/resources/templates/auth/login.html}，{@code POST /admin/login} 与
+ *     {@code POST /admin/logout} 直接由本过滤链内置过滤器接管。
+ * - 【数据流向】
+ *   浏览器请求 {@code /admin/**} → 本 {@code @Order(2)} 过滤链校验 Session 登录态（生产环境由 {@code sp_app_flsp_jpa} 的 Spring Session
+ *   托管在云托管 Redis 中实现多实例共享）与 {@code ROLE_ADMIN} 角色 → 未登录则 302 跳转 {@code /admin/login}，普通 {@code USER} 角色返回 403 →
+ *   合法管理员的写请求再由默认启用的 CSRF 过滤器核验令牌（普通表单靠 Thymeleaf {@code th:action} 自动生成的隐藏字段 {@code _csrf}，
+ *   原生 {@code fetch()} 靠 {@code sp_svc_admin_vanilla/src/main/resources/static/js/admin-csrf.js} 从 {@code <meta name="_csrf">} 读取令牌并放入请求头）→
+ *   全部通过后放行进入对应 {@code @Controller}。
+ * - 【避坑提醒】
+ *   1. 千万不要关闭 {@code .csrf(...)}：本后台依赖浏览器 Cookie + Session 维持登录态，一旦关闭 CSRF 防护，
+ *      恶意第三方网页就能在管理员不知情时伪造表单直接删除作品或审核留言；
+ *   2. {@code /actuator/**} 健康检查探针由 {@code sp_lib_config/.../MonolithApiSecurityAutoConfiguration.java} 的 {@code @Order(1)} 链负责放行，
+ *      不属于本 {@code @Order(2)} 管理台过滤链的匹配范围，因此不需要在本类重复写 {@code /actuator/**}。
+ */
 // 【注解】@Configuration（来自 Spring Framework）：
 //   - 实际效果：把本类注册为 Spring 配置源，容器启动时执行类中全部 @Bean 工厂方法并托管返回值。
 //   - 等效写法：等效于 @Configuration(proxyBeanMethods = true)；不可写成 proxyBeanMethods = false 的轻量模式时直接内部互调 @Bean 方法，
@@ -86,17 +88,19 @@ public class AdminSecurityConfig {
     // 【分区】一、HTTP 请求安全过滤链（白名单、角色鉴权、表单登录与安全退出）
     // =========================================================================
 
-    /// 【作用与原理】组装纯原生管理台专属 Spring Security 7 过滤链（`@Order(2)`），通过 `securityMatcher`
-    /// 精准收口在 `/admin/**` 及本模块纯原生 CSS/JS/图片静态资源路径，遵循“具体公开白名单在前、角色限制居中、
-    /// 最小权限兜底在后”的规则顺序，并默认保留完整 CSRF 保护与有状态 Session 认证。
-    /// 【规则级别】《框架强制》 路径匹配规则按声明顺序自上而下短路生效，必须把 `/admin/login` 写在 `/admin/**` 之前，
-    /// 否则未登录访客重定向到 `/admin/login` 时会被再次拦截，造成浏览器无限重定向死循环。
-    ///
-    /// @param http 由 Spring Security 7（`HttpSecurityConfiguration`）为每条 `@Bean` 过滤链全新创建并注入的
-    ///             [HttpSecurity] 构建器实例，用于声明匹配范围、URL 授权规则、表单登录及登出行为。
-    /// @return 构造完成的管理台 [SecurityFilterChain] 实例，按 `@Order(2)` 排在
-    ///         `sp_lib_config/.../MonolithApiSecurityAutoConfiguration.java` 的 `@Order(1)` API 过滤链之后。
-    /// @throws Exception 当 `HttpSecurity` DSL 装配或底层 `http.build()` 初始化过滤器链失败时抛出。
+    /**
+     * 【作用与原理】组装纯原生管理台专属 Spring Security 7 过滤链（{@code @Order(2)}），通过 {@code securityMatcher}
+     * 精准收口在 {@code /admin/**} 及本模块纯原生 CSS/JS/图片静态资源路径，遵循“具体公开白名单在前、角色限制居中、
+     * 最小权限兜底在后”的规则顺序，并默认保留完整 CSRF 保护与有状态 Session 认证。
+     * 【规则级别】《框架强制》 路径匹配规则按声明顺序自上而下短路生效，必须把 {@code /admin/login} 写在 {@code /admin/**} 之前，
+     * 否则未登录访客重定向到 {@code /admin/login} 时会被再次拦截，造成浏览器无限重定向死循环。
+     *
+     * @param http 由 Spring Security 7（{@code HttpSecurityConfiguration}）为每条 {@code @Bean} 过滤链全新创建并注入的
+     *             {@link HttpSecurity} 构建器实例，用于声明匹配范围、URL 授权规则、表单登录及登出行为。
+     * @return 构造完成的管理台 {@link SecurityFilterChain} 实例，按 {@code @Order(2)} 排在
+     *         {@code sp_lib_config/.../MonolithApiSecurityAutoConfiguration.java} 的 {@code @Order(1)} API 过滤链之后。
+     * @throws Exception 当 {@code HttpSecurity} DSL 装配或底层 {@code http.build()} 初始化过滤器链失败时抛出。
+     */
     // 【注解】@Bean（来自 Spring Framework）：
     //   - 实际效果：将组装好的 SecurityFilterChain 注册到容器，由 FilterChainProxy 按 @Order 顺序路由匹配每个 HTTP 请求。
     //   - 等效写法：可省略自定义 Bean 而退回 Spring Boot 默认全站保护链，但无法自定义登录页路径与多链路径隔离。
@@ -155,11 +159,13 @@ public class AdminSecurityConfig {
     // 【分区】二、BCrypt 密码哈希编码器与内存态单管理员身份源
     // =========================================================================
 
-    /// 【作用与原理】向 Spring 容器注册基于 BCrypt 算法的 [PasswordEncoder] 实例；
-    /// 管理员登录时，`DaoAuthenticationProvider` 会自动取出本 Bean，用随机盐单向哈希比对输入密码与内存中的密文哈希。
-    ///
-    /// @return 默认强度（strength = 10）的 [BCryptPasswordEncoder] 实例，供本类 [#userDetailsService(String, String, PasswordEncoder)]
-    ///         以及 Spring Security 认证提供者共同使用。
+    /**
+     * 【作用与原理】向 Spring 容器注册基于 BCrypt 算法的 {@link PasswordEncoder} 实例；
+     * 管理员登录时，{@code DaoAuthenticationProvider} 会自动取出本 Bean，用随机盐单向哈希比对输入密码与内存中的密文哈希。
+     *
+     * @return 默认强度（strength = 10）的 {@link BCryptPasswordEncoder} 实例，供本类 [#userDetailsService(String, String, PasswordEncoder)]
+     *         以及 Spring Security 认证提供者共同使用。
+     */
     // 【注解】@Bean（来自 Spring Framework）：
     //   - 实际效果：把 BCryptPasswordEncoder 注册为全局 PasswordEncoder Bean，供认证管理器和下方 userDetailsService 自动注入。
     //   - 等效写法：也可通过 PasswordEncoderFactories.createDelegatingPasswordEncoder() 注册带 {bcrypt} 前缀的多算法委托编码器。
@@ -170,19 +176,21 @@ public class AdminSecurityConfig {
         return new BCryptPasswordEncoder();
     }
 
-    /// 【作用与原理】从外部配置或环境变量读取单个管理员账号和原始口令，立即调用 [PasswordEncoder#encode(CharSequence)]
-    /// 生成不可逆的 BCrypt 密文哈希，再构建 `ROLE_ADMIN` 身份交由 [InMemoryUserDetailsManager] 保管，确保运行期内存中不存明文口令。
-    /// 【依赖来源】
-    /// - `username` 与 `password` 来自 `sp_app_flsp_jpa/src/main/resources/application.yaml`
-    ///   （或 `sp_svc_admin_vanilla/src/test/resources/application.yaml`）及生产环境变量 `ADMIN_USERNAME` / `ADMIN_PASSWORD`；
-    /// - `passwordEncoder` 由 Spring 自动注入上方 [#passwordEncoder()] 创建的 `BCryptPasswordEncoder` Bean。
-    ///
-    /// @param username        管理员登录账号名，通过 `@Value` 读取配置键 `me.eneisyou.admin.username`
-    ///                        （兜底环境变量 `ADMIN_USERNAME`，最终默认值 `"admin"`）。
-    /// @param password        管理员原始口令，通过 `@Value` 读取配置键 `me.eneisyou.admin.password`
-    ///                        （兜底环境变量 `ADMIN_PASSWORD`，本地默认值 `"admin2026"`，生产由阿里云 FC 环境变量注入）。
-    /// @param passwordEncoder 由本类 [#passwordEncoder()] 注册并自动注入的 [PasswordEncoder] 实例，用于计算 BCrypt 密码哈希。
-    /// @return 包含唯一 `ADMIN` 角色管理员账号的 [InMemoryUserDetailsManager] 实例，供表单登录与 REST Basic Auth 共用。
+    /**
+     * 【作用与原理】从外部配置或环境变量读取单个管理员账号和原始口令，立即调用 {@link PasswordEncoder#encode(CharSequence)}
+     * 生成不可逆的 BCrypt 密文哈希，再构建 {@code ROLE_ADMIN} 身份交由 {@link InMemoryUserDetailsManager} 保管，确保运行期内存中不存明文口令。
+     * 【依赖来源】
+     * - {@code username} 与 {@code password} 来自 {@code sp_app_flsp_jpa/src/main/resources/application.yml}
+     *   （或 {@code sp_svc_admin_vanilla/vmodel/d_put/resources/application.yml}）及生产环境变量 {@code ADMIN_USERNAME} / {@code ADMIN_PASSWORD}；
+     * - {@code passwordEncoder} 由 Spring 自动注入上方 [#passwordEncoder()] 创建的 {@code BCryptPasswordEncoder} Bean。
+     *
+     * @param username        管理员登录账号名，通过 {@code @Value} 读取配置键 {@code me.eneisyou.admin.username}
+     *                        （兜底环境变量 {@code ADMIN_USERNAME}，最终默认值 {@code "admin"}）。
+     * @param password        管理员原始口令，通过 {@code @Value} 读取配置键 {@code me.eneisyou.admin.password}
+     *                        （兜底环境变量 {@code ADMIN_PASSWORD}，本地默认值 {@code "admin2026"}，生产由阿里云 FC 环境变量注入）。
+     * @param passwordEncoder 由本类 [#passwordEncoder()] 注册并自动注入的 {@link PasswordEncoder} 实例，用于计算 BCrypt 密码哈希。
+     * @return 包含唯一 {@code ADMIN} 角色管理员账号的 {@link InMemoryUserDetailsManager} 实例，供表单登录与 REST Basic Auth 共用。
+     */
     // 【注解】@Bean（来自 Spring Framework）：
     //   - 实际效果：注册全局唯一 UserDetailsService Bean，Spring Security 自动将其接入 DaoAuthenticationProvider，
     //     从而同时支撑本模块的表单登录与 sp_lib_config/.../MonolithApiSecurityAutoConfiguration.java 的 Basic Auth 鉴权。
@@ -195,13 +203,13 @@ public class AdminSecurityConfig {
             //     未配置时读环境变量 ADMIN_USERNAME，仍未配置时回退默认字面量 "admin"。
             //   - 等效写法：可抽成 @ConfigurationProperties(prefix = "me.eneisyou.admin") 记录类统一绑定。
             //   - 选择原因：这里仅涉及账号和密码两个标量项，在工厂方法形参上直接使用 @Value 代码最紧凑。
-            // 形参 username：读取自 application.yaml 或环境变量 ADMIN_USERNAME 的管理员登录名
+            // 形参 username：读取自 application.yml 或环境变量 ADMIN_USERNAME 的管理员登录名
             @Value("${me.eneisyou.admin.username:${ADMIN_USERNAME:admin}}") String username,
             // 【注解】@Value（来自 Spring Framework）：
             //   - 实际效果：优先读 me.eneisyou.admin.password，未配置时读环境变量 ADMIN_PASSWORD，本地测试回退 "admin2026"。
             //   - 等效写法：同上，可迁移为 @ConfigurationProperties 绑定类。
             //   - 选择原因：保持与 sp_svc_admin_vendor/.../AdminSecurityConfig.java 完全相同的配置键名与默认值，便于双云统一部署。
-            // 形参 password：读取自 application.yaml 或环境变量 ADMIN_PASSWORD 的管理员原始口令（随后立刻做 BCrypt 哈希）
+            // 形参 password：读取自 application.yml 或环境变量 ADMIN_PASSWORD 的管理员原始口令（随后立刻做 BCrypt 哈希）
             @Value("${me.eneisyou.admin.password:${ADMIN_PASSWORD:admin2026}}") String password,
             // 形参 passwordEncoder：由本类上方 passwordEncoder() 方法注册并自动注入的 BCryptPasswordEncoder Bean
             PasswordEncoder passwordEncoder

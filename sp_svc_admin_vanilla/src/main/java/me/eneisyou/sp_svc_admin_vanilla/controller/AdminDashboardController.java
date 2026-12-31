@@ -27,27 +27,29 @@ import org.springframework.web.bind.annotation.RequestMapping;
 // 导入 List 接口，接收访客留言和点赞统计集合
 import java.util.List;
 
-/// 【文件定位】管理后台总览仪表盘服务端渲染控制器（`sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/controller/AdminDashboardController.java`）
-///
-/// - 所属层级：后端 Web 控制层（`controller/`）→ 仪表盘业务域。
-/// - 【作用与原理】
-///   通过同进程只读网关 [AdminGatewayService] 聚合拉取简历模块（`sp_svc_resume_jpa`）与访客模块（`sp_svc_visitor_jpa`）的
-///   运行状态、核心统计 KPI 以及个人档案快照，全部装入 Spring MVC [Model] 后交由 Thymeleaf 渲染
-///   `sp_svc_admin_vanilla/src/main/resources/templates/dashboard/index.html`。
-///   两个业务模块的拉取被拆分在两个独立的 `try/catch` 块中做局部降级：即便其中一个模块在重试耗尽后仍抛出异常，
-///   也只会把该模块徽章渲染为「降级」并记录告警日志，绝不会导致整个后台首页白屏崩溃。
-/// - 【依赖来源】
-///   构造器注入的 [AdminGatewayService] 由 `sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/service/AdminGatewayService.java`
-///   注册为 `@Service`，并由 `AdminResilienceConfig` 织入 Spring 7 原生 `@Retryable` 重试拦截代理。
-/// - 【调用链路】
-///   浏览器 `GET /admin` → `AdminSecurityConfig` 校验 Session 与 `ROLE_ADMIN` → [#dashboard(Model)] →
-///   `AdminGatewayService`（进程内直调 `ResumeModuleApi` 与 `VisitorModuleApi`）→
-///   Thymeleaf 渲染 `templates/dashboard/index.html`（继承 `templates/common/layout.html`，复用 4 次
-///   `templates/dashboard/stat-card.html` 与 1 次 `templates/dashboard/profile-form.html`）→ 返回完整 HTML。
-/// - 【避坑提醒】
-///   本类必须标注 `@Controller` 而不是 `@RestController`：一方面为了按 Thymeleaf 逻辑视图名渲染网页，
-///   另一方面因为 `sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/web/GlobalExceptionHandler.java`
-///   限定了 `@RestControllerAdvice(annotations = RestController.class)`，普通 `@Controller` 才不会被强行转为 JSON 异常响应。
+/**
+ * 【文件定位】管理后台总览仪表盘服务端渲染控制器（{@code sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/controller/AdminDashboardController.java}）
+ *
+ * - 所属层级：后端 Web 控制层（{@code controller/}）→ 仪表盘业务域。
+ * - 【作用与原理】
+ *   通过同进程只读网关 {@link AdminGatewayService} 聚合拉取简历模块（{@code sp_svc_resume_jpa}）与访客模块（{@code sp_svc_visitor_jpa}）的
+ *   运行状态、核心统计 KPI 以及个人档案快照，全部装入 Spring MVC {@link Model} 后交由 Thymeleaf 渲染
+ *   {@code sp_svc_admin_vanilla/src/main/resources/templates/dashboard/index.html}。
+ *   两个业务模块的拉取被拆分在两个独立的 {@code try/catch} 块中做局部降级：即便其中一个模块在重试耗尽后仍抛出异常，
+ *   也只会把该模块徽章渲染为「降级」并记录告警日志，绝不会导致整个后台首页白屏崩溃。
+ * - 【依赖来源】
+ *   构造器注入的 {@link AdminGatewayService} 由 {@code sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/service/AdminGatewayService.java}
+ *   注册为 {@code @Service}，并由 {@code AdminResilienceConfig} 织入 Spring 7 原生 {@code @Retryable} 重试拦截代理。
+ * - 【调用链路】
+ *   浏览器 {@code GET /admin} → {@code AdminSecurityConfig} 校验 Session 与 {@code ROLE_ADMIN} → [#dashboard(Model)] →
+ *   {@code AdminGatewayService}（进程内直调 {@code ResumeModuleApi} 与 {@code VisitorModuleApi}）→
+ *   Thymeleaf 渲染 {@code templates/dashboard/index.html}（继承 {@code templates/common/layout.html}，复用 4 次
+ *   {@code templates/dashboard/stat-card.html} 与 1 次 {@code templates/dashboard/profile-form.html}）→ 返回完整 HTML。
+ * - 【避坑提醒】
+ *   本类必须标注 {@code @Controller} 而不是 {@code @RestController}：一方面为了按 Thymeleaf 逻辑视图名渲染网页，
+ *   另一方面因为 {@code sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/web/GlobalExceptionHandler.java}
+ *   限定了 {@code @RestControllerAdvice(annotations = RestController.class)}，普通 {@code @Controller} 才不会被强行转为 JSON 异常响应。
+ */
 // 【注解】@Slf4j（来自 Lombok）：
 //   - 实际效果：编译期自动生成 private static final org.slf4j.Logger log = LoggerFactory.getLogger(AdminDashboardController.class)。
 //   - 等效写法：手工编写上述 LoggerFactory.getLogger(...) 常量声明。
@@ -77,16 +79,18 @@ public class AdminDashboardController {
     // 【分区】控制台总览页聚合查询与局部降级渲染
     // =========================================================================
 
-    /// 【作用与原理】分别通过同进程只读网关向简历模块（`ResumeModuleApi`）与访客模块（`VisitorModuleApi`）拉取数据，
-    /// 计算项目/技能/经历总数、总留言数、待审核留言数与累计点赞数，并将结果与 [ProfileForm] 写入 `model`
-    /// 后渲染 `sp_svc_admin_vanilla/src/main/resources/templates/dashboard/index.html`。
-    /// 【数据流向】
-    /// `ResumeBundleDto` → 拆出 `projectCount` / `skillCount` / `experienceCount` 与 `ProfileForm` 初始回显；
-    /// `VisitorMessageDto` 与 `ProjectLikeStatsDto` → 拆出 `messageCount` / `pendingCount` / `totalLikes` → 统一写入 `model`。
-    ///
-    /// @param model 由 Spring MVC（`DispatcherServlet` / `ModelFactory`）在每次请求时自动创建并注入的视图数据容器 [Model]，
-    ///              承载重定向带入的 Flash 属性以及本方法填充的 10 项仪表盘模板变量。
-    /// @return Thymeleaf 逻辑视图名 `"dashboard/index"`（对应 `templates/dashboard/index.html`）。
+    /**
+     * 【作用与原理】分别通过同进程只读网关向简历模块（{@code ResumeModuleApi}）与访客模块（{@code VisitorModuleApi}）拉取数据，
+     * 计算项目/技能/经历总数、总留言数、待审核留言数与累计点赞数，并将结果与 {@link ProfileForm} 写入 {@code model}
+     * 后渲染 {@code sp_svc_admin_vanilla/src/main/resources/templates/dashboard/index.html}。
+     * 【数据流向】
+     * {@code ResumeBundleDto} → 拆出 {@code projectCount} / {@code skillCount} / {@code experienceCount} 与 {@code ProfileForm} 初始回显；
+     * {@code VisitorMessageDto} 与 {@code ProjectLikeStatsDto} → 拆出 {@code messageCount} / {@code pendingCount} / {@code totalLikes} → 统一写入 {@code model}。
+     *
+     * @param model 由 Spring MVC（{@code DispatcherServlet} / {@code ModelFactory}）在每次请求时自动创建并注入的视图数据容器 {@link Model}，
+     *              承载重定向带入的 Flash 属性以及本方法填充的 10 项仪表盘模板变量。
+     * @return Thymeleaf 逻辑视图名 {@code "dashboard/index"}（对应 {@code templates/dashboard/index.html}）。
+     */
     // 【注解】@GetMapping（来自 Spring MVC）：
     //   - 实际效果：未填子路径时直接继承类上的 "/admin"，映射 HTTP GET /admin 请求。
     //   - 等效写法：@RequestMapping(method = RequestMethod.GET)。

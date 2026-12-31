@@ -24,25 +24,27 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/// 【文件定位】谷歌云 Pub/Sub REST 轻量事件发布适配器（sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/GcpPubSubRestEventPublisher.java）
-///
-/// - 所属层级：后端基础设施公共库 -> 六边形架构 GCP 出站适配器（实现 [DomainEventPublisher]）。
-/// - 【作用与原理】
-///   当 `sp-app-flsp-mybatis` 部署到 GCP Cloud Run 且注入 `MESSAGING_PROVIDER=gcp-pubsub` 时，
-///   由 [me.eneisyou.sp_lib_config.autoconfigure.CloudMessagingAutoConfiguration] 自动装配本类，用纯 HTTP + JSON 完成 4 步发送：
-///   1. 将 [CloudEventEnvelope] 序列化为 UTF-8 JSON 并做 Base64 编码（满足 GCP Pub/Sub REST API 负载规范）；
-///   2. 在 `attributes` 中附带 `ce-*` 元数据，供 Pub/Sub 订阅过滤与链路追踪；
-///   3. 从 Cloud Run 内置 Metadata Server（携带请求头 `Metadata-Flavor: Google`）免静态私钥获取短期 OAuth2 Bearer Token，
-///      并用 `volatile` + 双重检查锁在内存中缓存至过期前 60 秒自动续期；
-///   4. 用 Spring 7 [RestClient] 调用 `POST {endpoint}/v1/projects/{project}/topics/{topic}:publish`。
-/// - 【技术选型说明】不引入官方 `google-cloud-pubsub` gRPC Java SDK，是为了避免数十 MB 的 Netty/Protobuf/gRPC 传递依赖
-///   与复杂反射配置拖慢或破坏 GraalVM Native Image 编译，同时让本类可在单元测试中通过修改 `endpoint` 直接对接本地模拟 HTTP 服务。
-/// - 【多对多关联文件】
-///   - 注册入口：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/CloudMessagingAutoConfiguration.java
-///   - 配置属性定义：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/properties/SpLibConfigProperties.java 中的 GcpPubSub
-///   - 云端环境变量与 Topic 编排：infra/gcp/services.tf 与 infra/gcp/messaging.tf
-///   - 对应入站解码器：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/CloudEventPushDecoder.java 中的 decodeGcpPubSubPush()
-///   - 单元测试验证：sp_lib_config/src/test/java/me/eneisyou/sp_lib_config/AutoConfigurationTest.java 中的 shouldPublishViaGcpPubSubRestAndCacheMetadataToken()
+/**
+ * 【文件定位】谷歌云 Pub/Sub REST 轻量事件发布适配器（sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/GcpPubSubRestEventPublisher.java）
+ *
+ * - 所属层级：后端基础设施公共库 -&gt; 六边形架构 GCP 出站适配器（实现 {@link DomainEventPublisher}）。
+ * - 【作用与原理】
+ *   当 {@code sp-app-flsp-mybatis} 部署到 GCP Cloud Run 且注入 {@code MESSAGING_PROVIDER=gcp-pubsub} 时，
+ *   由 {@link me.eneisyou.sp_lib_config.autoconfigure.CloudMessagingAutoConfiguration} 自动装配本类，用纯 HTTP + JSON 完成 4 步发送：
+ *   1. 将 {@link CloudEventEnvelope} 序列化为 UTF-8 JSON 并做 Base64 编码（满足 GCP Pub/Sub REST API 负载规范）；
+ *   2. 在 {@code attributes} 中附带 {@code ce-*} 元数据，供 Pub/Sub 订阅过滤与链路追踪；
+ *   3. 从 Cloud Run 内置 Metadata Server（携带请求头 {@code Metadata-Flavor: Google}）免静态私钥获取短期 OAuth2 Bearer Token，
+ *      并用 {@code volatile} + 双重检查锁在内存中缓存至过期前 60 秒自动续期；
+ *   4. 用 Spring 7 {@link RestClient} 调用 <code>POST {endpoint}/v1/projects/{project}/topics/{topic}:publish</code>。
+ * - 【技术选型说明】不引入官方 {@code google-cloud-pubsub} gRPC Java SDK，是为了避免数十 MB 的 Netty/Protobuf/gRPC 传递依赖
+ *   与复杂反射配置拖慢或破坏 GraalVM Native Image 编译，同时让本类可在单元测试中通过修改 {@code endpoint} 直接对接本地模拟 HTTP 服务。
+ * - 【多对多关联文件】
+ *   - 注册入口：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/CloudMessagingAutoConfiguration.java
+ *   - 配置属性定义：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/properties/SpLibConfigProperties.java 中的 GcpPubSub
+ *   - 云端环境变量与 Topic 编排：infra/gcp/services.tf 与 infra/gcp/messaging.tf
+ *   - 对应入站解码器：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/CloudEventPushDecoder.java 中的 decodeGcpPubSubPush()
+ *   - 单元测试验证：sp_lib_config/vmodel/d_put/java/me/eneisyou/sp_lib_config/AutoConfigurationTest.java 中的 shouldPublishViaGcpPubSubRestAndCacheMetadataToken()
+ */
 // 【注解】@Slf4j（来自 Lombok）：编译期自动生成静态日志记录器 log，输出投递结果与降级告警。
 @Slf4j
 public class GcpPubSubRestEventPublisher implements DomainEventPublisher {
@@ -64,7 +66,9 @@ public class GcpPubSubRestEventPublisher implements DomainEventPublisher {
     // 为什么加 volatile：配合下方 resolveAccessToken() 的双重检查锁（DCL），保证多线程/虚拟线程并发读取时的内存可见性与禁止指令重排。
     private volatile CachedToken cachedToken;
 
-    /// 【作用与原理】全参构造器，由 `CloudMessagingAutoConfiguration#gcpPubSubRestEventPublisher` 创建并注入依赖。
+    /**
+     * 【作用与原理】全参构造器，由 {@code CloudMessagingAutoConfiguration#gcpPubSubRestEventPublisher} 创建并注入依赖。
+     */
     public GcpPubSubRestEventPublisher(
             // 【参数】谷歌云 Pub/Sub 子配置记录（来自 `SpLibConfigProperties.GcpPubSub`），提供 `projectId`、Topic 映射与 Metadata URL
             SpLibConfigProperties.GcpPubSub gcp,
@@ -144,9 +148,11 @@ public class GcpPubSubRestEventPublisher implements DomainEventPublisher {
         return PROVIDER;
     }
 
-    /// 【作用与原理】根据事件类型解析目标 GCP Pub/Sub Topic ID：
-    /// 优先查显式映射表 `gcp.topics`（例如 `infra/gcp/services.tf` 注入的 `GCP_TOPIC_VISITOR_INVITE`）；
-    /// 未命中时将事件类型中的点号等非字母数字字符替换为中划线并拼上 `topicPrefix`。
+    /**
+     * 【作用与原理】根据事件类型解析目标 GCP Pub/Sub Topic ID：
+     * 优先查显式映射表 {@code gcp.topics}（例如 {@code infra/gcp/services.tf} 注入的 {@code GCP_TOPIC_VISITOR_INVITE}）；
+     * 未命中时将事件类型中的点号等非字母数字字符替换为中划线并拼上 {@code topicPrefix}。
+     */
     // 包级可见以便单元测试直接校验命名规范
     String resolveTopicId(
             // 【参数】CloudEvent 事件业务类型（来自 `event.type()`，如 `"me.eneisyou.visitor.invite.created"`），用于查找显式映射或推导默认 Topic 名
@@ -160,9 +166,11 @@ public class GcpPubSubRestEventPublisher implements DomainEventPublisher {
         return gcp.topicPrefix() + "-" + normalized;
     }
 
-    /// 【作用与原理】获取 GCP Pub/Sub 调用凭据（OAuth2 Bearer Token）：
-    /// 1. 若配置了静态 `accessToken`（本地调试用），直接返回；
-    /// 2. 否则通过双重检查锁读取内存缓存 `cachedToken`，未命中或临近过期（提前 60 秒）时向 Cloud Run Metadata Server 刷新。
+    /**
+     * 【作用与原理】获取 GCP Pub/Sub 调用凭据（OAuth2 Bearer Token）：
+     * 1. 若配置了静态 {@code accessToken}（本地调试用），直接返回；
+     * 2. 否则通过双重检查锁读取内存缓存 {@code cachedToken}，未命中或临近过期（提前 60 秒）时向 Cloud Run Metadata Server 刷新。
+     */
     private String resolveAccessToken() {
         // 优先使用显式静态调试令牌
         if (!gcp.accessToken().isBlank()) {

@@ -5,13 +5,13 @@
 # - 【作用与原理】
 #   1. `compute_narrative_camera_pose(progress)`（纯 Python 零 `bpy` 依赖）：将单轴滚轮进度
 #      `0.00 ~ 3.20` 精确划分为四个连续阶段，算出每一帧的 3D 相机空间坐标、注视点与焦距，
-#      与前端 `fl_pkg_widget/lib/src/stage/narrative_scroll_controller.dart` 的四阶段叙事节奏
+#      与前端 `re_lib_ui/src/stage/narrativeScrollController.js` 的四阶段叙事节奏
 #      1:1 严格对齐；
 #   2. `setup_cinematic_teal_orange_studio(bpy)`（依赖 `bpy`）：按 `doc/vision.md` 配色搭建
 #      「深邃墨黑世界背景 + 左侧深海青蓝主光 + 右后暖日落橙轮廓光 + 正面暖白补光」三点电影光棚。
 # - 【调用链路】
 #   * `compute_narrative_camera_pose`：被 `py_model_blend/src/py_model_blend/avatar/pipeline.py`
-#     在逐帧渲染循环中调用，并由 `py_model_blend/tests/test_avatar.py` 脱离 Blender 单独单测；
+#     在逐帧渲染循环中调用，并由 `py_model_blend/vmodel/d_put/test_avatar.py` 脱离 Blender 单独单测；
 #   * `setup_cinematic_teal_orange_studio`：被 `avatar/pipeline.py` 在 `run_avatar_pipeline` 中调用，
 #     内部复用 `py_model_blend/src/py_model_blend/core/runtime.py` 的 `add_area_light`。
 # ==============================================================================

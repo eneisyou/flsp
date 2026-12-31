@@ -14,19 +14,21 @@ import me.eneisyou.ja_lib_common.api.ResumeModuleApi.CreateProjectCommand;
 import java.util.Arrays;
 import java.util.List;
 
-/// 【文件定位】新建作品集项目表单数据模型（sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/dto/ProjectForm.java）
-///
-/// - 所属层级：后端管理后台 SSR 域（Vendor 路线）-> 表单数据绑定层（`dto/`）。
-/// - 【作用与原理】
-///   专门对应 `templates/projects/form.html` 的输入字段：
-///   1. 接收 `POST /admin/projects` 的表单参数并执行 Jakarta Bean Validation 字段校验；
-///   2. 校验失败时原样保存在 Spring MVC `Model` 中，配合 `th:field` 与 `th:errors` 实现原地保留输入并逐项红字报错；
-///   3. 校验通过后通过 [#toCommand()] 把逗号分隔的 `techStackText` 清洗拆分为 `List<String>`，
-///      封装为不可变 [CreateProjectCommand] 交由同进程 `ResumeModuleApi#createProject` 落库。
-/// - 【多对多关联文件】
-///   * 表单准备与提交处理方：`sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/controller/ResumeAdminController.java`（`newProjectForm()`、`createProject()`）
-///   * 绑定模板：`sp_svc_admin_vendor/src/main/resources/templates/projects/form.html`
-///   * 下游列宽对齐：`sp_svc_resume_mybatis/src/main/resources/db/changelog/resume/001-init-resume-schema.yaml`（`resume.t_project`）
+/**
+ * 【文件定位】新建作品集项目表单数据模型（sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/dto/ProjectForm.java）
+ *
+ * - 所属层级：后端管理后台 SSR 域（Vendor 路线）-&gt; 表单数据绑定层（{@code dto/}）。
+ * - 【作用与原理】
+ *   专门对应 {@code templates/projects/form.html} 的输入字段：
+ *   1. 接收 {@code POST /admin/projects} 的表单参数并执行 Jakarta Bean Validation 字段校验；
+ *   2. 校验失败时原样保存在 Spring MVC {@code Model} 中，配合 {@code th:field} 与 {@code th:errors} 实现原地保留输入并逐项红字报错；
+ *   3. 校验通过后通过 [#toCommand()] 把逗号分隔的 {@code techStackText} 清洗拆分为 {@code List<String>}，
+ *      封装为不可变 {@link CreateProjectCommand} 交由同进程 {@code ResumeModuleApi#createProject} 落库。
+ * - 【多对多关联文件】
+ *   * 表单准备与提交处理方：{@code sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/controller/ResumeAdminController.java}（{@code newProjectForm()}、{@code createProject()}）
+ *   * 绑定模板：{@code sp_svc_admin_vendor/src/main/resources/templates/projects/form.html}
+ *   * 下游列宽对齐：{@code sp_svc_resume_mybatis/src/main/resources/db/changelog/resume/001-init-resume-schema.yml}（{@code resume.t_project}）
+ */
 // 【注解】@Getter（来自 Lombok）：编译期生成全部字段的 getter，供 Thymeleaf th:field="*{...}" 读取表单值与回显内容（相比 @Data 避免对可变表单类生成 equals/hashCode）。
 @Getter
 // 【注解】@Setter（来自 Lombok）：编译期生成全部字段的 setter，供 Spring MVC @ModelAttribute 自动填充 POST 请求参数。
@@ -96,10 +98,12 @@ public class ProjectForm {
     // 【分区】二、清洗表单字段并转换为跨模块不可变写指令
     // =========================================================================
 
-    /// 【作用与原理】将页面输入的逗号分隔字符串 `techStackText` 清洗拆分为去空白、无空项的不可变 `List<String>`，
-    /// 再按字段顺序封装为不可变 [CreateProjectCommand]，供 `ResumeAdminController#createProject` 提交给同进程 `ResumeModuleApi#createProject`。
-    ///
-    /// @return 包含完整项目字段的不可变 [CreateProjectCommand]（定义于 `ja_lib_common/.../api/ResumeModuleApi.java`）
+    /**
+     * 【作用与原理】将页面输入的逗号分隔字符串 {@code techStackText} 清洗拆分为去空白、无空项的不可变 {@code List<String>}，
+     * 再按字段顺序封装为不可变 {@link CreateProjectCommand}，供 {@code ResumeAdminController#createProject} 提交给同进程 {@code ResumeModuleApi#createProject}。
+     *
+     * @return 包含完整项目字段的不可变 {@link CreateProjectCommand}（定义于 {@code ja_lib_common/.../api/ResumeModuleApi.java}）
+     */
     public CreateProjectCommand toCommand() {
         // 当 techStackText 为空或纯空白时返回空不可变列表；否则按英文逗号切分、去除每项首尾空白并剔除连续逗号导致的空字符串
         List<String> techStack = (techStackText == null || techStackText.isBlank())

@@ -11,7 +11,7 @@
     * 引入方：sp_svc_admin_vendor/src/main/resources/templates/common/layout.html
     * 传入 activeNav 的控制器：AdminDashboardController.java、ResumeAdminController.java、VisitorAdminController.java
     * 处理 POST /admin/logout 的安全配置：sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/config/AdminSecurityConfig.java
-    * 依赖方言声明：sp_svc_admin_vendor/build.gradle.kts（thymeleaf-extras-springsecurity）
+    * 依赖方言声明：sp_svc_admin_vendor/pom.xml（thymeleaf-extras-springsecurity6）
   - 【避坑提醒】
     退出登录必须写成 POST 表单 + th:action="@{/admin/logout}"（自动生成隐藏 _csrf 令牌），绝不能写成普通 GET 链接，
     防止第三方站点通过隐藏图片或跨站链接强制把管理员踢下线。

@@ -8,26 +8,28 @@ import org.springframework.resilience.annotation.EnableResilientMethods;
 // 引入 Spring 异步方法执行开关注解，激活 @Async
 import org.springframework.scheduling.annotation.EnableAsync;
 
-/// 【文件定位】虚拟线程异步执行与 Spring Framework 7 并发保护配置类（`sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/config/VisitorResilienceConfig.java`）
-///
-/// - 所属层级：访客互动域模块（MyBatis 线，静态装入 `sp_app_flsp_mybatis`） -> 基础设施开关配置层（`config`）。
-/// - 【作用与原理】
-///   把两项全局横切代理开关从启动类独立到专用配置类中集中声明：
-///   1. 通过 [EnableAsync] 激活 `sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/event/VisitorEventPublisher.java`
-///      的 `onVisitorMessageSubmitted` 上的 `@Async` 注解；配合 `spring.threads.virtual.enabled: true`
-///      （见 `sp_app_flsp_mybatis/src/main/resources/application.yaml` 与 `sp_svc_visitor_mybatis/src/test/resources/application.yaml`），
-///      Spring Boot 4 会自动把默认异步任务执行器切换为 Java 25 虚拟线程执行器；
-///   2. 通过 [EnableResilientMethods] 激活 Spring Framework 7 原生韧性方法拦截器（无需额外引入 Resilience4j），
-///      让 `sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/service/VisitorService.java`
-///      的 `submitMessage` 方法上的 `@ConcurrencyLimit(20)` 真正限制高并发写库流量。
-/// - 【依赖来源】
-///   生产环境由 `sp_app_flsp_mybatis/src/main/java/me/eneisyou/sp_app_flsp_mybatis/FlspMybatisApplication.java`（独立测试由
-///   `sp_svc_visitor_mybatis/src/test/java/me/eneisyou/sp_svc_visitor_mybatis/VisitorMybatisTestApplication.java`）自动扫描加载。
-/// - 【对比学习】
-///   与 `sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/config/VisitorResilienceConfig.java` 写法完全一致。
-/// - 【避坑提醒】
-///   启用 Java 25 虚拟线程后，Web 容器可以极低内存接住大量并发连接，但底层 PostgreSQL 与 HikariCP 连接池仍是有限资源；
-///   若漏写 `@EnableResilientMethods`，业务方法上的 `@ConcurrencyLimit(20)` 不会编译报错但完全不生效，高并发写入会耗尽数据库连接池。
+/**
+ * 【文件定位】虚拟线程异步执行与 Spring Framework 7 并发保护配置类（{@code sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/config/VisitorResilienceConfig.java}）
+ *
+ * - 所属层级：访客互动域模块（MyBatis 线，静态装入 {@code sp_app_flsp_mybatis}） -&gt; 基础设施开关配置层（{@code config}）。
+ * - 【作用与原理】
+ *   把两项全局横切代理开关从启动类独立到专用配置类中集中声明：
+ *   1. 通过 {@link EnableAsync} 激活 {@code sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/event/VisitorEventPublisher.java}
+ *      的 {@code onVisitorMessageSubmitted} 上的 {@code @Async} 注解；配合 {@code spring.threads.virtual.enabled: true}
+ *      （见 {@code sp_app_flsp_mybatis/src/main/resources/application.yml} 与 {@code sp_svc_visitor_mybatis/vmodel/d_put/resources/application.yml}），
+ *      Spring Boot 4 会自动把默认异步任务执行器切换为 Java 25 虚拟线程执行器；
+ *   2. 通过 {@link EnableResilientMethods} 激活 Spring Framework 7 原生韧性方法拦截器（无需额外引入 Resilience4j），
+ *      让 {@code sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/service/VisitorService.java}
+ *      的 {@code submitMessage} 方法上的 {@code @ConcurrencyLimit(20)} 真正限制高并发写库流量。
+ * - 【依赖来源】
+ *   生产环境由 {@code sp_app_flsp_mybatis/src/main/java/me/eneisyou/sp_app_flsp_mybatis/FlspMybatisApplication.java}（独立测试由
+ *   {@code sp_svc_visitor_mybatis/vmodel/d_put/java/me/eneisyou/sp_svc_visitor_mybatis/VisitorMybatisTestApplication.java}）自动扫描加载。
+ * - 【对比学习】
+ *   与 {@code sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/config/VisitorResilienceConfig.java} 写法完全一致。
+ * - 【避坑提醒】
+ *   启用 Java 25 虚拟线程后，Web 容器可以极低内存接住大量并发连接，但底层 PostgreSQL 与 HikariCP 连接池仍是有限资源；
+ *   若漏写 {@code @EnableResilientMethods}，业务方法上的 {@code @ConcurrencyLimit(20)} 不会编译报错但完全不生效，高并发写入会耗尽数据库连接池。
+ */
 // 【注解】@Configuration（来自 Spring Framework）：
 //   1. 作用与效果：声明本类为 Spring 基础设施配置类，集中承载全局开关而不污染引导类。
 //   2. 等效替代：若本类无内部互调 `@Bean` 方法，等效于 `@Configuration(proxyBeanMethods = false)`；标准 `@Configuration` 便于后续按需追加自定义 `AsyncConfigurer`。

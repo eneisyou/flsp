@@ -1,0 +1,32 @@
+/* 3D 叙事舞台底层画布与轻量胶片颗粒叠层样式 */
+.stageLayer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.frameImage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transition: transform 180ms ease-out;
+}
+
+/* 轻微胶片细颗粒质感：避免大面积渐变出现数码色带 */
+.grainOverlay {
+  position: absolute;
+  inset: 0;
+  opacity: 0.06;
+  background-image: radial-gradient(rgba(246, 244, 239, 0.7) 0.5px, transparent 0.5px);
+  background-size: 4px 4px;
+  pointer-events: none;
+}

@@ -27,27 +27,29 @@ import lombok.ToString;
 // 引入 JDK UTC 时间戳类型 Instant，对应数据库 created_at 列
 import java.time.Instant;
 
-/// 【文件定位】精选项目作品 Spring Data JPA 持久化实体类（`sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/entity/ProjectEntity.java`）
-///
-/// - 所属层级：简历业务域模块（JPA 线，静态装入 `sp_app_flsp_jpa`） -> 数据库持久化实体层（映射物理表 `resume.t_project`）。
-/// - 【作用与原理】
-///   映射 `resume.t_project` 表的全部 15 个字段，并在 `version` 字段上标注 JPA [Version] 实现 Hibernate 自动乐观锁：
-///   每当受管实体被修改并刷盘（例如 `ProjectRepository#saveAndFlush`）时，Hibernate 会自动生成
-///   `UPDATE resume.t_project SET ..., version = version + 1 WHERE id = ? AND version = ?`；
-///   若并发期间已有另一笔事务改过该记录导致受影响行数为 `0`，Hibernate 会立即抛出 `ObjectOptimisticLockingFailureException`
-///   （并由 `sp_lib_config/.../GlobalExceptionHandler.java` 统一转换为 HTTP 409）阻止旧数据静默覆盖新数据。
-/// - 【对比学习】JPA `@Version` 自动乐观锁 vs MyBatis 手写 CAS 乐观锁：
-///   - 本模块：只需贴 `@Version`，SQL 条件、版本号自增与受影响行数检查由 Hibernate 自动接管；
-///   - 对照组 `sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/mapper/ProjectMapper.java`：
-///     由开发者在 `updateWithOptimisticLock` 中显式手写 `SET ..., version = version + 1 WHERE id = #{id} AND version = #{version}` 并判断返回行数是否为 0。
-/// - 【调用链路】
-///   物理表由 `001-init-resume-schema.yaml` 创建并由 `003-add-project-version-column.yaml` 增量追加 `version` 列 ->
-///   [me.eneisyou.sp_svc_resume_jpa.repository.ProjectRepository] 读写本实体 ->
-///   `sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/service/ResumeJpaService.java`
-///   转换为对外只读 `ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/dto/ResumeContracts.java` 中的 `ProjectDto`。
-/// - 【避坑提醒】
-///   JPA 实体严禁使用 `@Data`！本类拆分使用 `@Getter` + `@Setter` + `@ToString` + `@EqualsAndHashCode(onlyExplicitlyIncluded = true)`
-///   并仅勾选主键 `id`，确保修改标题、简介或 `@Version` 自动递增后对象哈希值保持稳定。
+/**
+ * 【文件定位】精选项目作品 Spring Data JPA 持久化实体类（{@code sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/entity/ProjectEntity.java}）
+ *
+ * - 所属层级：简历业务域模块（JPA 线，静态装入 {@code sp_app_flsp_jpa}） -&gt; 数据库持久化实体层（映射物理表 {@code resume.t_project}）。
+ * - 【作用与原理】
+ *   映射 {@code resume.t_project} 表的全部 15 个字段，并在 {@code version} 字段上标注 JPA {@link Version} 实现 Hibernate 自动乐观锁：
+ *   每当受管实体被修改并刷盘（例如 {@code ProjectRepository#saveAndFlush}）时，Hibernate 会自动生成
+ *   {@code UPDATE resume.t_project SET ..., version = version + 1 WHERE id = ? AND version = ?}；
+ *   若并发期间已有另一笔事务改过该记录导致受影响行数为 {@code 0}，Hibernate 会立即抛出 {@code ObjectOptimisticLockingFailureException}
+ *   （并由 {@code sp_lib_config/.../GlobalExceptionHandler.java} 统一转换为 HTTP 409）阻止旧数据静默覆盖新数据。
+ * - 【对比学习】JPA {@code @Version} 自动乐观锁 vs MyBatis 手写 CAS 乐观锁：
+ *   - 本模块：只需贴 {@code @Version}，SQL 条件、版本号自增与受影响行数检查由 Hibernate 自动接管；
+ *   - 对照组 {@code sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/mapper/ProjectMapper.java}：
+ *     由开发者在 {@code updateWithOptimisticLock} 中显式手写 <code>SET ..., version = version + 1 WHERE id = #{id} AND version = #{version}</code> 并判断返回行数是否为 0。
+ * - 【调用链路】
+ *   物理表由 {@code 001-init-resume-schema.yml} 创建并由 {@code 003-add-project-version-column.yml} 增量追加 {@code version} 列 -&gt;
+ *   {@link me.eneisyou.sp_svc_resume_jpa.repository.ProjectRepository} 读写本实体 -&gt;
+ *   {@code sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/service/ResumeJpaService.java}
+ *   转换为对外只读 {@code ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/dto/ResumeContracts.java} 中的 {@code ProjectDto}。
+ * - 【避坑提醒】
+ *   JPA 实体严禁使用 {@code @Data}！本类拆分使用 {@code @Getter} + {@code @Setter} + {@code @ToString} + {@code @EqualsAndHashCode(onlyExplicitlyIncluded = true)}
+ *   并仅勾选主键 {@code id}，确保修改标题、简介或 {@code @Version} 自动递增后对象哈希值保持稳定。
+ */
 // 【注解】@Getter（来自 Lombok）：自动生成全部 15 个字段的 getter（布尔字段为 `isHighlight()`）。
 @Getter
 // 【注解】@Setter（来自 Lombok）：自动生成全部 15 个字段的 setter，供 `ResumeJpaService#applyProjectFields` 修改受管实体。
@@ -76,7 +78,7 @@ public class ProjectEntity {
     private Long id;
 
     // =========================================================================
-    // 【分区】项目内容、技术栈与外链字段（与 001-init-resume-schema.yaml 一一对应）
+    // 【分区】项目内容、技术栈与外链字段（与 001-init-resume-schema.yml 一一对应）
     // =========================================================================
 
     // 【注解】@Column（来自 Jakarta Persistence）：映射到非空且带数据库级唯一约束的 `slug` 列（VARCHAR(80)），与 Service 查重共同防重。
@@ -132,7 +134,7 @@ public class ProjectEntity {
     private Instant createdAt = Instant.now();
 
     // =========================================================================
-    // 【分区】乐观锁并发控制字段（对应 003-add-project-version-column.yaml 增量加列）
+    // 【分区】乐观锁并发控制字段（对应 003-add-project-version-column.yml 增量加列）
     // =========================================================================
 
     // 【注解】@Version（来自 Jakarta Persistence）：

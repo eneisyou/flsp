@@ -11,7 +11,7 @@
 #   * 上游内部实现模块：`py_lib_common/src/py_lib_common/{asset_manifest,logging_config,math3d,microduck_spec,paths}.py`；
 #   * 下游消费方：`py_model_blend/src/py_model_blend/`（`cli.py`、`avatar/pipeline.py`、`microduck/{mjcf,pipeline}.py`）、
 #     `py_algo_duckrl/src/py_algo_duckrl/`（`cli.py`、`sim/{model_check,play,vec_env}.py`、
-#     `training/{colab_launcher,export,ppo}.py`）以及三包 `tests/` 下的单元测试。
+#     `training/{colab_launcher,export,ppo}.py`）以及三包 `vmodel/d_put/` 与 `vmodel/e_sit/` 下的测试。
 # ==============================================================================
 
 # 导出资产产物记录、肖像/MicroDuck 清单模型及流式 SHA-256 计算函数（定义于 `py_lib_common/src/py_lib_common/asset_manifest.py`）。

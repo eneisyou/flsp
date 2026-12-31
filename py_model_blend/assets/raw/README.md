@@ -2,7 +2,7 @@
 
 > 本目录对应 `py_lib_common/src/py_lib_common/paths.py` 中 `WorkspacePaths.blend_raw_dir` 路径，仅用于在本地存放个人 3D 原始输入文件；根目录 `.gitignore` 已排除大体积 `.glb` / `.stl` / `.obj` 源文件，避免撑大 Git 仓库体积。
 
-1. **个人 3D 肖像（对接 `doc/vision.md` 与 `fl_pkg_widget/lib/src/stage/avatar_stage.dart`）**：
+1. **个人 3D 肖像（对接 `doc/vision.md` 与 `re_lib_ui/src/stage/AvatarStage.jsx`）**：
    - 将照片生 3D 工具导出的原始高模放到：`py_model_blend/assets/raw/avatar/self.glb`
    - 运行以下命令，由 `py_model_blend/src/py_model_blend/avatar/pipeline.py` 自动完成减面、归零缩放、黑·青·橙三点光棚打光并渲染 96 张透明背景 `.webp` 序列帧（默认输出到 `py_model_blend/assets/exported/avatar/`）：
      ```bash

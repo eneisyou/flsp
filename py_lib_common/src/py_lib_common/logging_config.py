@@ -9,7 +9,7 @@
 # - 【调用链路】
 #   * 入口绑定与初始化方：`py_model_blend/src/py_model_blend/cli.py` 与
 #     `py_algo_duckrl/src/py_algo_duckrl/cli.py` 在 CLI 命令入口调用 `configure_logging()` 与 `bind_trace_id()`；
-#   * 单元测试方：`py_lib_common/tests/test_math3d_and_manifest.py` 验证 `bind_trace_id` 嵌套还原行为。
+#   * 单元测试方：`py_lib_common/vmodel/d_put/test_math3d_and_manifest.py` 验证 `bind_trace_id` 嵌套还原行为。
 # - 【对比学习】
 #   本模块的 `ContextVar` + `Token` 自动还原机制，与后端 Java 25 的 `ScopedValue`
 #   （见 `sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/context/TwinTraceContext.java`、

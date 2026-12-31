@@ -1,27 +1,29 @@
 package me.eneisyou.ja_lib_common.model;
 
-// 导入 Jakarta Bean Validation 数值范围校验注解（来自 ja_lib_common/build.gradle.kts 通过 api 引入的 jakarta-validation-api）
+// 导入 Jakarta Bean Validation 数值范围校验注解（由 ja_lib_common/pom.xml 引入的 jakarta.validation-api）
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
-// 导入 Lombok 编译期代码生成注解（由 gradle/build-logic/.../me.eneisyou.put-tool.gradle.kts 统一引入）
+// 导入 Lombok 编译期代码生成注解（由根 pom.xml 统一以 provided + optional=true 引入）
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-/// 【文件定位】通用分页与关键词查询入参对象（ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/model/PageQuery.java）
-///
-/// - 所属层级：后端纯 Java 公共契约库 -> 通用查询入参模型层（零 Spring 依赖）。
-/// - 【作用与原理】
-///   用于统一接收分页查询接口的 3 个高频查询参数（页码 `page`、每页条数 `size`、搜索关键词 `keyword`），
-///   并在入口参数上通过 Jakarta Validation 注解直接拦截非法页码与恶意超大分页请求。
-/// - 【多对多关联文件】
-///   - 校验执行引擎：各业务域模块引入的 `spring-boot-starter-validation`（Hibernate Validator）在 Controller 入口遇到 `@Valid` 时执行本类注解规则；
-///   - 校验失败拦截方：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/web/GlobalExceptionHandler.java（将校验异常转为 HTTP 400 JSON）；
-///   - 默认值回归测试：ja_lib_common/src/test/java/me/eneisyou/ja_lib_common/ApiResponseTest.java 中的 shouldProvideDefaultPageQueryValues()。
-/// - 【对比学习】为什么本类使用传统 `class` + Lombok，而不是像 [ApiResponse] 那样写成 Java 25 `record`？
-///   在 Spring MVC 绑定 URL 查询参数（如 `?page=2&size=20`）或 Thymeleaf 表单回显时，可变对象可先由无参构造器创建带默认值的实例，
-///   再由框架按实际传入参数逐个调用 setter 覆盖；保留本类可与不可变 `record`（[ApiResponse]）形成直观的场景对照。
+/**
+ * 【文件定位】通用分页与关键词查询入参对象（ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/model/PageQuery.java）
+ *
+ * - 所属层级：后端纯 Java 公共契约库 -&gt; 通用查询入参模型层（零 Spring 依赖）。
+ * - 【作用与原理】
+ *   用于统一接收分页查询接口的 3 个高频查询参数（页码 {@code page}、每页条数 {@code size}、搜索关键词 {@code keyword}），
+ *   并在入口参数上通过 Jakarta Validation 注解直接拦截非法页码与恶意超大分页请求。
+ * - 【多对多关联文件】
+ *   - 校验执行引擎：各业务域模块引入的 {@code spring-boot-starter-validation}（Hibernate Validator）在 Controller 入口遇到 {@code @Valid} 时执行本类注解规则；
+ *   - 校验失败拦截方：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/web/GlobalExceptionHandler.java（将校验异常转为 HTTP 400 JSON）；
+ *   - 默认值回归测试：ja_lib_common/vmodel/d_put/java/me/eneisyou/ja_lib_common/ApiResponseTest.java 中的 shouldProvideDefaultPageQueryValues()。
+ * - 【对比学习】为什么本类使用传统 {@code class} + Lombok，而不是像 {@link ApiResponse} 那样写成 Java 25 {@code record}？
+ *   在 Spring MVC 绑定 URL 查询参数（如 {@code ?page=2&size=20}）或 Thymeleaf 表单回显时，可变对象可先由无参构造器创建带默认值的实例，
+ *   再由框架按实际传入参数逐个调用 setter 覆盖；保留本类可与不可变 {@code record}（{@link ApiResponse}）形成直观的场景对照。
+ */
 // 【注解】@Data（来自 Lombok）：
 //   - 效果：编译期自动生成全部字段的 getter、setter、toString()、equals()/hashCode() 以及必要参数构造器。
 //   - 等效写法：完全等效于同时贴 @Getter + @Setter + @ToString + @EqualsAndHashCode + @RequiredArgsConstructor。
@@ -51,7 +53,7 @@ public class PageQuery {
     // 【注解】@Builder.Default（来自 Lombok）：
     //   - 效果：让 PageQuery.builder().build() 在未调用 .page(...) 时保留下方初始值 1；
     //   - 不写的后果：Lombok Builder 会忽略字段上的 `= 1`，把基本类型 int page 初始化为 0，随后立刻触发 @Min(1) 校验失败。
-    //   - 回归验证位置：ja_lib_common/src/test/java/me/eneisyou/ja_lib_common/ApiResponseTest.java
+    //   - 回归验证位置：ja_lib_common/vmodel/d_put/java/me/eneisyou/ja_lib_common/ApiResponseTest.java
     @Builder.Default
     // 【注解】@Min(value = 1)（Jakarta Bean Validation 校验注解）：
     //   - 效果：被 @Valid 触发校验时，要求 page >= 1，否则抛出校验失败异常并带回 message 文案。
@@ -72,6 +74,8 @@ public class PageQuery {
     @Max(value = 100, message = "每页条数不能超过 100")
     private int size = 20;
 
-    /// 【作用与原理】可选模糊搜索关键词；当调用方不传时为 `null`，表示不做关键词过滤。
+    /**
+     * 【作用与原理】可选模糊搜索关键词；当调用方不传时为 {@code null}，表示不做关键词过滤。
+     */
     private String keyword;
 }

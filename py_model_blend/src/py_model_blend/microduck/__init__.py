@@ -8,7 +8,7 @@
 # - 【调用链路】
 #   * 上游实现：`py_model_blend/src/py_model_blend/microduck/{mjcf,pipeline}.py`；
 #   * 下游消费方：`py_model_blend/src/py_model_blend/__init__.py`、`cli.py` 与
-#     `py_model_blend/tests/{test_microduck,test_bpy_integration}.py`。
+#     `py_model_blend/put/{test_microduck,test_bpy_integration}.py`。
 # ==============================================================================
 
 # 导出视觉/碰撞网格映射模型、本体/场景 XML 生成函数与成套写盘函数（纯 Python，零 `bpy` 依赖）。

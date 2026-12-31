@@ -25,22 +25,24 @@ import lombok.ToString;
 // 引入 JDK UTC 时间戳类型 Instant，对应数据库 updated_at 列
 import java.time.Instant;
 
-/// 【文件定位】项目作品点赞与浏览计数 Spring Data JPA 持久化实体类
-///            （`sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/entity/ProjectStatsEntity.java`）
-///
-/// - 所属层级：访客互动域模块（JPA 线，静态装入 `sp_app_flsp_jpa`） -> 数据库持久化实体层（映射表 `visitor.t_project_stats`）。
-/// - 【作用与原理】
-///   存储每个作品的高频可变点赞数与浏览数，与 `resume.t_project` 的低频静态项目正文分 Schema 隔离，
-///   仅凭 `projectSlug` 做逻辑关联（严禁跨 Schema SQL JOIN），防止高频点赞反复击穿简历域的 Redis 首屏缓存。
-/// - 【调用链路】
-///   [me.eneisyou.sp_svc_visitor_jpa.repository.ProjectStatsRepository] 负责榜单查询、首次建行与原子 JPQL 更新 ->
-///   `sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/service/VisitorService.java` 转为只读
-///   `ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/dto/ResumeContracts.java` 中的 `ProjectLikeStatsDto`。
-/// - 【避坑提醒】
-///   1. JPA 实体严禁使用 `@Data`：本实体的 `likeCount`/`viewCount`/`updatedAt` 高频变化，必须拆写 `@Getter`/`@Setter`/`@ToString`
-///      与 `@EqualsAndHashCode(onlyExplicitlyIncluded = true)` 并仅按主键 `id` 判等；
-///   2. 已有作品的点赞/浏览加一必须调用 `ProjectStatsRepository` 的 `@Modifying(clearAutomatically = true)` 原子 JPQL，
-///      严禁先查出实体在 Java 内存加 1 再 `save` 导致并发丢失更新。
+/**
+ * 【文件定位】项目作品点赞与浏览计数 Spring Data JPA 持久化实体类
+ *            （{@code sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/entity/ProjectStatsEntity.java}）
+ *
+ * - 所属层级：访客互动域模块（JPA 线，静态装入 {@code sp_app_flsp_jpa}） -&gt; 数据库持久化实体层（映射表 {@code visitor.t_project_stats}）。
+ * - 【作用与原理】
+ *   存储每个作品的高频可变点赞数与浏览数，与 {@code resume.t_project} 的低频静态项目正文分 Schema 隔离，
+ *   仅凭 {@code projectSlug} 做逻辑关联（严禁跨 Schema SQL JOIN），防止高频点赞反复击穿简历域的 Redis 首屏缓存。
+ * - 【调用链路】
+ *   {@link me.eneisyou.sp_svc_visitor_jpa.repository.ProjectStatsRepository} 负责榜单查询、首次建行与原子 JPQL 更新 -&gt;
+ *   {@code sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/service/VisitorService.java} 转为只读
+ *   {@code ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/dto/ResumeContracts.java} 中的 {@code ProjectLikeStatsDto}。
+ * - 【避坑提醒】
+ *   1. JPA 实体严禁使用 {@code @Data}：本实体的 {@code likeCount}/{@code viewCount}/{@code updatedAt} 高频变化，必须拆写 {@code @Getter}/{@code @Setter}/{@code @ToString}
+ *      与 {@code @EqualsAndHashCode(onlyExplicitlyIncluded = true)} 并仅按主键 {@code id} 判等；
+ *   2. 已有作品的点赞/浏览加一必须调用 {@code ProjectStatsRepository} 的 {@code @Modifying(clearAutomatically = true)} 原子 JPQL，
+ *      严禁先查出实体在 Java 内存加 1 再 {@code save} 导致并发丢失更新。
+ */
 // 【注解】@Getter（来自 Lombok）：自动生成全部 5 个字段的 getter；等效于手写 getter 方法。
 @Getter
 // 【注解】@Setter（来自 Lombok）：自动生成全部 5 个字段的 setter，供首次初始化建行与 Hibernate 反射装配使用。
@@ -59,7 +61,7 @@ public class ProjectStatsEntity {
     // 【注解】@Id（来自 Jakarta Persistence）：声明 `id` 为表 `visitor.t_project_stats` 的主键列。
     @Id
     // 【注解】@GeneratedValue(strategy = GenerationType.IDENTITY)（来自 Jakarta Persistence）：交由 PostgreSQL/H2 自增列生成并回填主键，
-    //   与 `001-init-visitor-schema.yaml` 的 `autoIncrement: true` 严格匹配；等效替代为 `SEQUENCE`（需另建序列）。
+    //   与 `001-init-visitor-schema.yml` 的 `autoIncrement: true` 严格匹配；等效替代为 `SEQUENCE`（需另建序列）。
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     // 【注解】@EqualsAndHashCode.Include（来自 Lombok）：将主键 `id` 设为 `equals`/`hashCode` 唯一依据。
     @EqualsAndHashCode.Include

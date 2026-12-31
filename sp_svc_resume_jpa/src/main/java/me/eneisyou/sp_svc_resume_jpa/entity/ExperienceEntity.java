@@ -22,23 +22,25 @@ import lombok.Setter;
 // 引入 Lombok toString 代码生成注解
 import lombok.ToString;
 
-/// 【文件定位】履历时间线 Spring Data JPA 持久化实体类（`sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/entity/ExperienceEntity.java`）
-///
-/// - 所属层级：简历业务域模块（JPA 线，静态装入 `sp_app_flsp_jpa`） -> 数据库持久化实体层（映射物理表 `resume.t_experience`）。
-/// - 【作用与原理】
-///   映射 `resume.t_experience` 表的一行履历记录（表结构由 `sp_svc_resume_jpa/src/main/resources/db/changelog/resume/001-init-resume-schema.yaml` 创建），
-///   支撑前端滚动时间线展示；每条记录附带 3D 镜头机位预设（`cameraPreset`），滚动经过该阶段时供 Flutter 舞台切换特写视角。
-///   在真实 PostgreSQL 运行环境（`spring.jpa.hibernate.ddl-auto: validate`）下，Hibernate 会在启动时逐列核对本实体与物理表结构是否一致。
-/// - 【调用链路】
-///   [me.eneisyou.sp_svc_resume_jpa.repository.ExperienceRepository] 按 `displayOrder ASC, id ASC` 查询返回本实体列表 ->
-///   `sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/service/ResumeJpaService.java` 的 `toExperienceDto`
-///   把竖线拼接的 `highlightsCsv` 拆成 `List<String>` 并转为对外只读的
-///   `ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/dto/ResumeContracts.java` 中的 `ExperienceDto`。
-/// - 【对比学习与避坑提醒】
-///   对比纯 MyBatis 版 `sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/entity/ExperienceEntity.java`：
-///   JPA 实体严禁使用 Lombok `@Data`！因为 `@Data` 会把所有可变业务字段纳入 `equals`/`hashCode`，放入 `Set`/`Map` 后一旦修改字段或持久化回填主键会导致哈希变化，
-///   而且未来若新增双向关联字段还会在 `toString`/`hashCode` 中触发懒加载甚至无限递归。因此 JPA 实体必须拆分使用 `@Getter` + `@Setter` + `@ToString`
-///   + `@EqualsAndHashCode(onlyExplicitlyIncluded = true)`，且仅勾选主键 `id`。
+/**
+ * 【文件定位】履历时间线 Spring Data JPA 持久化实体类（{@code sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/entity/ExperienceEntity.java}）
+ *
+ * - 所属层级：简历业务域模块（JPA 线，静态装入 {@code sp_app_flsp_jpa}） -&gt; 数据库持久化实体层（映射物理表 {@code resume.t_experience}）。
+ * - 【作用与原理】
+ *   映射 {@code resume.t_experience} 表的一行履历记录（表结构由 {@code sp_svc_resume_jpa/src/main/resources/db/changelog/resume/001-init-resume-schema.yml} 创建），
+ *   支撑前端滚动时间线展示；每条记录附带 3D 镜头机位预设（{@code cameraPreset}），滚动经过该阶段时供 Flutter 舞台切换特写视角。
+ *   在真实 PostgreSQL 运行环境（{@code spring.jpa.hibernate.ddl-auto: validate}）下，Hibernate 会在启动时逐列核对本实体与物理表结构是否一致。
+ * - 【调用链路】
+ *   {@link me.eneisyou.sp_svc_resume_jpa.repository.ExperienceRepository} 按 {@code displayOrder ASC, id ASC} 查询返回本实体列表 -&gt;
+ *   {@code sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/service/ResumeJpaService.java} 的 {@code toExperienceDto}
+ *   把竖线拼接的 {@code highlightsCsv} 拆成 {@code List<String>} 并转为对外只读的
+ *   {@code ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/dto/ResumeContracts.java} 中的 {@code ExperienceDto}。
+ * - 【对比学习与避坑提醒】
+ *   对比纯 MyBatis 版 {@code sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/entity/ExperienceEntity.java}：
+ *   JPA 实体严禁使用 Lombok {@code @Data}！因为 {@code @Data} 会把所有可变业务字段纳入 {@code equals}/{@code hashCode}，放入 {@code Set}/{@code Map} 后一旦修改字段或持久化回填主键会导致哈希变化，
+ *   而且未来若新增双向关联字段还会在 {@code toString}/{@code hashCode} 中触发懒加载甚至无限递归。因此 JPA 实体必须拆分使用 {@code @Getter} + {@code @Setter} + {@code @ToString}
+ *   + {@code @EqualsAndHashCode(onlyExplicitlyIncluded = true)}，且仅勾选主键 {@code id}。
+ */
 // 【注解】@Getter（来自 Lombok）：编译期为所有字段生成 getter 方法；等效于手工编写 8 个 `getXxx()` 方法。
 @Getter
 // 【注解】@Setter（来自 Lombok）：编译期为所有字段生成 setter 方法，供 Hibernate 反射赋值和业务层修改；等效于手工编写 8 个 `setXxx(...)` 方法。
@@ -69,14 +71,14 @@ public class ExperienceEntity {
     // 【注解】@GeneratedValue(strategy = GenerationType.IDENTITY)（来自 Jakarta Persistence）：
     //   1. 作用与效果：把主键值生成交给数据库自增列（PostgreSQL `BIGSERIAL`/Identity 或 H2 `AUTO_INCREMENT`），插入后自动回填到 `id`。
     //   2. 等效替代：`GenerationType.SEQUENCE`（配合 `@SequenceGenerator`，适合需要 JDBC 批量插入合并的场景）或 `GenerationType.AUTO`（交由方言猜测，跨库行为不稳定）；
-    //      本表在 `001-init-resume-schema.yaml` 中采用 `autoIncrement: true`，因此 `IDENTITY` 与表结构完全匹配。
+    //      本表在 `001-init-resume-schema.yml` 中采用 `autoIncrement: true`，因此 `IDENTITY` 与表结构完全匹配。
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     // 【注解】@EqualsAndHashCode.Include（来自 Lombok）：显式把主键 `id` 纳入 `equals`/`hashCode` 计算。
     @EqualsAndHashCode.Include
     private Long id;
 
     // =========================================================================
-    // 【分区】履历时间线业务字段（与 001-init-resume-schema.yaml 建表定义一一对应）
+    // 【分区】履历时间线业务字段（与 001-init-resume-schema.yml 建表定义一一对应）
     // =========================================================================
 
     // 【注解】@Column（来自 Jakarta Persistence）：映射到非空列 `period`（VARCHAR(40)）；省略 `name` 时默认取同名字段 `period`。

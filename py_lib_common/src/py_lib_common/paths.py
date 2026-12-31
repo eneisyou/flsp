@@ -18,7 +18,7 @@
 #   * `py_algo_duckrl/src/py_algo_duckrl/cli.py`、`training/ppo.py`、`training/colab_launcher.py`：
 #     读取 `microduck_mjcf_dir`（`duck.xml` / `scene.xml`）、`py_lib_common_dir`、`py_algo_duckrl_dir`
 #     与 `duckrl_runs_dir`；
-#   * 单元测试：`py_lib_common/tests/test_math3d_and_manifest.py`、`py_algo_duckrl/tests/`。
+#   * 单元测试：`py_lib_common/vmodel/d_put/test_math3d_and_manifest.py`、`py_algo_duckrl/vmodel/d_put/`。
 # ==============================================================================
 
 # 延迟求值类型注解（PEP 563），支持 `Path | None` 等现代 Python 3.13 联合类型标注。
@@ -134,14 +134,14 @@ class WorkspacePaths:
         """存放本地训练或 Google Colab 回传的检查点、`policy.onnx`、`weights.bin` 与评估报告。"""
         return self.py_algo_duckrl_dir / "runs"
 
-    # 【注解】@property：只读派生属性，指向前端肖像序列帧接入示例目录。
+    # 【注解】@property：只读派生属性，指向前端 React 肖像序列帧静态资产目录。
     @property
-    def flutter_avatar_frames_dir(
+    def web_avatar_frames_dir(
         # 当前 `WorkspacePaths` 实例引用。
         self,
     ) -> Path:
-        """【调用链路】指向 `fl_app_client_riverpod/assets/frames`（对应 `doc/vision.md` 中 Flutter 客户端序列帧资产约定路径）。"""
-        return self.repo_root / "fl_app_client_riverpod" / "assets" / "frames"
+        """【调用链路】指向 `re_app_client_zustand/public/assets/frames`（对应 `doc/vision.md` 中 React 客户端序列帧静态资源约定路径）。"""
+        return self.repo_root / "re_app_client_zustand" / "public" / "assets" / "frames"
 
 
 def detect_repo_root(

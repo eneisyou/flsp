@@ -11,29 +11,31 @@ import jakarta.validation.constraints.Size;
 // 引入 JDK List 接口，用于接收前端提交的技术栈标签字符串数组
 import java.util.List;
 
-/// 【文件定位】新增或更新精选项目作品的 HTTP 请求入参对象（`sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/dto/UpsertProjectRequest.java`）
-///
-/// - 所属层级：简历业务域模块（MyBatis 线，静态装入 `sp_app_flsp_mybatis`） -> Web 请求模型（DTO）层。
-/// - 【作用与原理】
-///   统一承载 `POST /api/v1/resume/projects`（新增）和 `PUT /api/v1/resume/projects/{id}`（更新）的请求体，
-///   在 Controller 入口即通过 Jakarta Bean Validation 完成必填项、`slug` 路由安全字符集和数据库列宽校验。
-/// - 【数据流向】
-///   1. 外部 HTTP 请求：JSON 请求体 -> Jackson 反序列化为本 `record` ->
-///      `sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/controller/ResumeController.java`（`createProject` / `updateProject`）
-///      上的 `@Valid` 校验 -> 传入 `sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/service/ResumeMybatisService.java`；
-///   2. 同进程直调：`sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/service/AdminGatewayService.java`
-///      通过 `ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/ResumeModuleApi.java` 传入 `CreateProjectCommand` ->
-///      `ResumeMybatisService#createProject(CreateProjectCommand)` 转为本 `record` 复用同一套查重和入库流程；
-///   3. 持久化落地：`ResumeMybatisService#buildProjectEntity` 将本 `record` 转成 `ProjectEntity`（其中 `techStack` 列表会用逗号拼成 `techStackCsv`）
-///      -> `ProjectMapper` 执行插入或带手写 CAS 乐观锁的更新，写入表 `resume.t_project`
-///      （表结构见 `sp_svc_resume_mybatis/src/main/resources/db/changelog/resume/001-init-resume-schema.yaml`）。
-/// - 【避坑提醒】
-///   即使 MyBatis 实体 `ProjectEntity` 是普通 Java 对象而非 JPA 受管实体，也不能把它直接用作 Controller 请求体参数；
-///   使用本 `record` 隔离后，外部客户端无法在 JSON 中塞入 `id`、`version`、`createdAt` 来篡改主键或绕过乐观锁版本号校验。
-/// - 【对比学习】
-///   - 使用 Java 25 原生 `record` 替代旧版 Lombok `@Value`；
-///   - 与对照组 `sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/dto/UpsertProjectRequest.java`
-///     的所有字段名、正则规则和校验错误提示完全一致。
+/**
+ * 【文件定位】新增或更新精选项目作品的 HTTP 请求入参对象（{@code sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/dto/UpsertProjectRequest.java}）
+ *
+ * - 所属层级：简历业务域模块（MyBatis 线，静态装入 {@code sp_app_flsp_mybatis}） -&gt; Web 请求模型（DTO）层。
+ * - 【作用与原理】
+ *   统一承载 {@code POST /api/v1/resume/projects}（新增）和 <code>PUT /api/v1/resume/projects/{id}</code>（更新）的请求体，
+ *   在 Controller 入口即通过 Jakarta Bean Validation 完成必填项、{@code slug} 路由安全字符集和数据库列宽校验。
+ * - 【数据流向】
+ *   1. 外部 HTTP 请求：JSON 请求体 -&gt; Jackson 反序列化为本 {@code record} -&gt;
+ *      {@code sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/controller/ResumeController.java}（{@code createProject} / {@code updateProject}）
+ *      上的 {@code @Valid} 校验 -&gt; 传入 {@code sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/service/ResumeMybatisService.java}；
+ *   2. 同进程直调：{@code sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/service/AdminGatewayService.java}
+ *      通过 {@code ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/ResumeModuleApi.java} 传入 {@code CreateProjectCommand} -&gt;
+ *      {@code ResumeMybatisService#createProject(CreateProjectCommand)} 转为本 {@code record} 复用同一套查重和入库流程；
+ *   3. 持久化落地：{@code ResumeMybatisService#buildProjectEntity} 将本 {@code record} 转成 {@code ProjectEntity}（其中 {@code techStack} 列表会用逗号拼成 {@code techStackCsv}）
+ *      -&gt; {@code ProjectMapper} 执行插入或带手写 CAS 乐观锁的更新，写入表 {@code resume.t_project}
+ *      （表结构见 {@code sp_svc_resume_mybatis/src/main/resources/db/changelog/resume/001-init-resume-schema.yml}）。
+ * - 【避坑提醒】
+ *   即使 MyBatis 实体 {@code ProjectEntity} 是普通 Java 对象而非 JPA 受管实体，也不能把它直接用作 Controller 请求体参数；
+ *   使用本 {@code record} 隔离后，外部客户端无法在 JSON 中塞入 {@code id}、{@code version}、{@code createdAt} 来篡改主键或绕过乐观锁版本号校验。
+ * - 【对比学习】
+ *   - 使用 Java 25 原生 {@code record} 替代旧版 Lombok {@code @Value}；
+ *   - 与对照组 {@code sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/dto/UpsertProjectRequest.java}
+ *     的所有字段名、正则规则和校验错误提示完全一致。
+ */
 public record UpsertProjectRequest(
         // 【参数】项目的 URL 唯一路径标识（例如 `flsp-monorepo`），用于前端拼接详情页路径 `/projects/:slug`，对应表列 `resume.t_project.slug`（VARCHAR(80) UNIQUE）
         // 【注解】@NotBlank（来自 Jakarta Bean Validation）：
@@ -46,7 +48,7 @@ public record UpsertProjectRequest(
         //   2. 等效替代：在 Service 里手写 `Pattern.matches("^[a-z0-9-]+$", slug)` 并手动抛 `BusinessException`；声明式注解能在进入 Service 前统一拦截。
         @Pattern(regexp = "^[a-z0-9-]+$", message = "slug 仅支持小写字母、数字与连字符")
         // 【注解】@Size(max = 80)（来自 Jakarta Bean Validation）：
-        //   1. 作用与效果：限制最大长度 80，严格对齐 `001-init-resume-schema.yaml` 中 `t_project.slug VARCHAR(80)`。
+        //   1. 作用与效果：限制最大长度 80，严格对齐 `001-init-resume-schema.yml` 中 `t_project.slug VARCHAR(80)`。
         //   2. 等效替代：Hibernate 专有 `@Length(max = 80)`；标准 `@Size` 具备跨校验实现可移植性。
         @Size(max = 80)
         String slug,

@@ -1,0 +1,56 @@
+# ==============================================================================
+# 【文件定位】纯 MyBatis 访客模块离线单元测试专用配置（sp_svc_visitor_mybatis/vmodel/d_put/resources/application-test.yml）
+# ------------------------------------------------------------------------------
+# - 所属层级：测试资源目录（由测试类上的 `@ActiveProfiles("test")` 激活，在同目录 `application.yml` 基础上追加/覆盖配置）。
+# - 【谁激活了本文件】
+#   - `sp_svc_visitor_mybatis/vmodel/d_put/java/me/eneisyou/sp_svc_visitor_mybatis/VisitorControllerTest.java`
+#   - `sp_svc_visitor_mybatis/vmodel/d_put/java/me/eneisyou/sp_svc_visitor_mybatis/VisitorServiceTest.java`
+# - 【作用与原理】
+#   为 PUT 阶段零容器离线单元测试提供按 `${random.uuid}` 隔离的 H2 内存数据库（PostgreSQL 兼容模式），
+#   保持本地零依赖 CloudEvents 模式和 MyBatis 驼峰映射，并把每分钟限流阈值压低为 3 次，
+#   使测试中连续提交第 4 次即可快速精准触发 HTTP 429 与 `REQUIRES_NEW` 独立审计验证。
+# ==============================================================================
+
+# ==============================================================================
+# 【分区】一、隔离的 H2 内存数据源与 Liquibase 迁移配置
+# ==============================================================================
+spring:
+  datasource:
+    # 随机内存库名防止多 Spring 测试上下文互相冲突；MODE=PostgreSQL + DATABASE_TO_LOWER=TRUE + DEFAULT_NULL_ORDERING=HIGH 贴近真实 PostgreSQL 17
+    url: jdbc:h2:mem:visitor_test_${random.uuid};MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH
+    # H2 JDBC 驱动类（由 sp_svc_visitor_mybatis/pom.xml 中 test 作用域依赖 com.h2database:h2 引入）
+    driver-class-name: org.h2.Driver
+    # H2 默认测试用户名
+    username: sa
+    # H2 默认空密码
+    password: ""
+  liquibase:
+    # 执行访客域完整迁移清单（000 Schema + 001 核心表 + 002 dev 种子 + 003 审计表）
+    change-log: classpath:db/changelog/visitor/db.changelog-visitor.yml
+    # 激活 dev 上下文导入演示数据供测试断言
+    contexts: dev
+    # 显式使用小写迁移记录表名，配合 H2 DATABASE_TO_LOWER=TRUE
+    database-change-log-table: databasechangelog
+    # 显式使用小写迁移锁表名
+    database-change-log-lock-table: databasechangeloglock
+
+# ==============================================================================
+# 【分区】二、MyBatis 蛇形转驼峰映射开关
+# ==============================================================================
+mybatis:
+  configuration:
+    # 确保测试环境下同样自动把数据库下划线列名填入实体驼峰字段
+    map-underscore-to-camel-case: true
+
+# ==============================================================================
+# 【分区】三、测试环境本地事件适配器与低阈值防刷限流配置
+# ==============================================================================
+me:
+  eneisyou:
+    sp-lib-config:
+      messaging:
+        # 保持 local 适配器（由 sp_lib_config/.../LocalDomainEventPublisher.java 实现），确保 AFTER_COMMIT 异步事件离线可测
+        provider: local
+    sp-svc-visitor:
+      # 覆盖 application.yml 中的默认值 10，压低为 3 次/分钟，便于 VisitorServiceTest.java 在第 4 次提交时验证 429 拦截
+      rate-limit-per-minute: 3

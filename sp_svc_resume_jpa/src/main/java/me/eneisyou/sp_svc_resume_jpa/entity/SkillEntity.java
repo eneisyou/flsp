@@ -22,20 +22,22 @@ import lombok.Setter;
 // 引入 Lombok toString 代码生成注解
 import lombok.ToString;
 
-/// 【文件定位】技能条目 Spring Data JPA 持久化实体类（`sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/entity/SkillEntity.java`）
-///
-/// - 所属层级：简历业务域模块（JPA 线，静态装入 `sp_app_flsp_jpa`） -> 数据库持久化实体层（映射物理表 `resume.t_skill`）。
-/// - 【作用与原理】
-///   映射 `resume.t_skill` 表的每一行技能记录（表结构由 `sp_svc_resume_jpa/src/main/resources/db/changelog/resume/001-init-resume-schema.yaml` 创建），
-///   配合 [me.eneisyou.sp_svc_resume_jpa.repository.SkillRepository] 在纯 JPA + JPQL 体系内完成技能增删改查、
-///   多条件动态过滤与 `GROUP BY` 分类聚合统计。
-/// - 【调用链路】
-///   `SkillRepository` 读写本实体 -> `sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/service/ResumeJpaService.java`
-///   转换为对外只读 `ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/dto/ResumeContracts.java` 中的 `SkillDto`。
-/// - 【对比学习与避坑提醒】
-///   - 与 `sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/entity/SkillEntity.java` 形成双持久层一一对照；
-///   - 作为 JPA 受管实体，严禁使用 Lombok `@Data`，必须拆写 `@Getter`、`@Setter`、`@ToString` 与
-///     `@EqualsAndHashCode(onlyExplicitlyIncluded = true)` 并仅包含主键 `id`，避免修改熟练度或名称导致集合哈希值变化。
+/**
+ * 【文件定位】技能条目 Spring Data JPA 持久化实体类（{@code sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/entity/SkillEntity.java}）
+ *
+ * - 所属层级：简历业务域模块（JPA 线，静态装入 {@code sp_app_flsp_jpa}） -&gt; 数据库持久化实体层（映射物理表 {@code resume.t_skill}）。
+ * - 【作用与原理】
+ *   映射 {@code resume.t_skill} 表的每一行技能记录（表结构由 {@code sp_svc_resume_jpa/src/main/resources/db/changelog/resume/001-init-resume-schema.yml} 创建），
+ *   配合 {@link me.eneisyou.sp_svc_resume_jpa.repository.SkillRepository} 在纯 JPA + JPQL 体系内完成技能增删改查、
+ *   多条件动态过滤与 {@code GROUP BY} 分类聚合统计。
+ * - 【调用链路】
+ *   {@code SkillRepository} 读写本实体 -&gt; {@code sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/service/ResumeJpaService.java}
+ *   转换为对外只读 {@code ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/dto/ResumeContracts.java} 中的 {@code SkillDto}。
+ * - 【对比学习与避坑提醒】
+ *   - 与 {@code sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/entity/SkillEntity.java} 形成双持久层一一对照；
+ *   - 作为 JPA 受管实体，严禁使用 Lombok {@code @Data}，必须拆写 {@code @Getter}、{@code @Setter}、{@code @ToString} 与
+ *     {@code @EqualsAndHashCode(onlyExplicitlyIncluded = true)} 并仅包含主键 {@code id}，避免修改熟练度或名称导致集合哈希值变化。
+ */
 // 【注解】@Getter（来自 Lombok）：编译期自动生成全部 6 个字段的 getter 方法。
 @Getter
 // 【注解】@Setter（来自 Lombok）：编译期自动生成全部 6 个字段的 setter 方法，供 `ResumeJpaService#applySkillFields` 修改受管实体触发 Hibernate 脏检查。
@@ -64,7 +66,7 @@ public class SkillEntity {
     private Long id;
 
     // =========================================================================
-    // 【分区】技能核心业务字段（与 001-init-resume-schema.yaml 建表定义一一对应）
+    // 【分区】技能核心业务字段（与 001-init-resume-schema.yml 建表定义一一对应）
     // =========================================================================
 
     // 【注解】@Column（来自 Jakarta Persistence）：映射到非空列 `category`（VARCHAR(60)），同时作为 `SkillRepository#aggregateByCategory` 的分组字段。

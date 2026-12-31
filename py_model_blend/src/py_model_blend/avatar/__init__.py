@@ -8,7 +8,7 @@
 # - 【调用链路】
 #   * 上游实现：`py_model_blend/src/py_model_blend/avatar/pipeline.py` 与 `studio.py`；
 #   * 下游消费方：`py_model_blend/src/py_model_blend/__init__.py`、`cli.py` 与
-#     `py_model_blend/tests/{test_avatar,test_bpy_integration}.py`。
+#     `py_model_blend/put/{test_avatar,test_bpy_integration}.py`。
 # ==============================================================================
 
 # 导出肖像精修与批量渲染配置类、PNG 转 WebP 工具及完整执行流水线函数。

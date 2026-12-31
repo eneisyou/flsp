@@ -47,42 +47,44 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 // 导入 List 接口，承接查询出的项目集合
 import java.util.List;
 
-/// 【文件定位】简历个人档案与作品集项目管理控制器（`sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/controller/ResumeAdminController.java`）
-///
-/// - 所属层级：后端 Web 控制层（`controller/`）→ 简历与作品集业务域。
-/// - 【作用与原理】
-///   提供作品集项目列表页、新建项目表单展示与提交校验、个人档案快捷更新，以及支持“渐进增强”的双路径项目删除接口：
-///   同一条删除地址 `POST /admin/projects/{id}/delete` 通过请求头 `X-Requested-With: fetch` 自动分流，
-///   让启用 JavaScript 的浏览器享受无刷新局部删除，禁用 JavaScript 的浏览器则回退到传统表单提交与 PRG 302 重定向。
-/// - 【依赖来源】
-///   - [AdminGatewayService]：位于 `sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/service/AdminGatewayService.java`，
-///     叠加 Spring 7 `@Retryable` 重试代理，专门负责幂等的项目列表只读查询；
-///   - [ResumeModuleApi]：来自 `ja_lib_common` 的同进程契约接口（在 `sp_app_flsp_jpa` 运行时由
-///     `sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/service/ResumeJpaService.java` 实现），
-///     直接负责新建项目、删除项目与更新档案等非幂等写操作（不走回环 HTTP）。
-/// - 【调用链路】
-///   - 项目列表：`GET /admin/projects` → `AdminGatewayService#fetchProjects` → Thymeleaf 渲染
-///     `templates/projects/list.html` 与 `templates/projects/project-row.html`；
-///   - 新建项目：`GET /admin/projects/new` 渲染 `templates/projects/form.html` → `POST /admin/projects`
-///     校验通过后同进程直调 `ResumeModuleApi#createProject` → PRG 302 重定向回列表页；
-///   - 渐进增强删除（有 JS）：点击删除 → `static/js/confirm-dialog.js` 唤起原生 `<dialog>` 确认 →
-///     `static/js/visitor-actions.js` 经 `static/js/admin-csrf.js` 读取 `<meta name="_csrf">` 并发出带
-///     `X-Requested-With: fetch` 与 CSRF 请求头的 `fetch()` → 命中 [#deleteProjectFetch(Long)] 返回 200 JSON →
-///     前端淡出移除该行 DOM 并在 `#vanilla-alert-region` 插入成功横幅；
-///   - 无 JS 回退删除：标准 `<form method="post">` 自动提交隐藏域 `_csrf` → 命中 [#deleteProject(Long, RedirectAttributes)] →
-///     PRG 302 刷新列表页并渲染 Flash 横幅；
-///   - 个人档案快捷更新：仪表盘 `templates/dashboard/profile-form.html` 提交 `POST /admin/profile` →
-///     [#updateProfile(ProfileForm, BindingResult, RedirectAttributes)] 直调 `ResumeModuleApi#updateProfile` → PRG 302 回 `/admin`。
-/// - 【对比学习】
-///   与 `sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/controller/ResumeAdminController.java` 相比：
-///   Vendor 版在项目列表页用 HTMX 发 `HX-Request: true` 请求并接收空体 200 响应由 HTMX 移除表格行；
-///   Vanilla 版（本模块）零第三方框架，控制器直接返回标准 `ApiResponse<Void>` JSON，由 `static/js/visitor-actions.js`
-///   调用原生 DOM API 完成表格行渐隐与移除。
-/// - 【避坑提醒】
-///   1. [#deleteProjectFetch(Long)] 与 [#deleteProject(Long, RedirectAttributes)] 共享同一路径，
-///      必须依靠 `headers = "X-Requested-With=fetch"` 精确区分，否则 Spring MVC 启动时会因重复映射报错；
-///   2. 本类标注普通 `@Controller`（仅在 JSON 异步方法上单独加 `@ResponseBody`），避免
-///      `sp_lib_config/.../GlobalExceptionHandler.java`（限定 `@RestController`）接管网页渲染路径。
+/**
+ * 【文件定位】简历个人档案与作品集项目管理控制器（{@code sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/controller/ResumeAdminController.java}）
+ *
+ * - 所属层级：后端 Web 控制层（{@code controller/}）→ 简历与作品集业务域。
+ * - 【作用与原理】
+ *   提供作品集项目列表页、新建项目表单展示与提交校验、个人档案快捷更新，以及支持“渐进增强”的双路径项目删除接口：
+ *   同一条删除地址 <code>POST /admin/projects/{id}/delete</code> 通过请求头 {@code X-Requested-With: fetch} 自动分流，
+ *   让启用 JavaScript 的浏览器享受无刷新局部删除，禁用 JavaScript 的浏览器则回退到传统表单提交与 PRG 302 重定向。
+ * - 【依赖来源】
+ *   - {@link AdminGatewayService}：位于 {@code sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/service/AdminGatewayService.java}，
+ *     叠加 Spring 7 {@code @Retryable} 重试代理，专门负责幂等的项目列表只读查询；
+ *   - {@link ResumeModuleApi}：来自 {@code ja_lib_common} 的同进程契约接口（在 {@code sp_app_flsp_jpa} 运行时由
+ *     {@code sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/service/ResumeJpaService.java} 实现），
+ *     直接负责新建项目、删除项目与更新档案等非幂等写操作（不走回环 HTTP）。
+ * - 【调用链路】
+ *   - 项目列表：{@code GET /admin/projects} → {@code AdminGatewayService#fetchProjects} → Thymeleaf 渲染
+ *     {@code templates/projects/list.html} 与 {@code templates/projects/project-row.html}；
+ *   - 新建项目：{@code GET /admin/projects/new} 渲染 {@code templates/projects/form.html} → {@code POST /admin/projects}
+ *     校验通过后同进程直调 {@code ResumeModuleApi#createProject} → PRG 302 重定向回列表页；
+ *   - 渐进增强删除（有 JS）：点击删除 → {@code static/js/confirm-dialog.js} 唤起原生 {@code <dialog>} 确认 →
+ *     {@code static/js/visitor-actions.js} 经 {@code static/js/admin-csrf.js} 读取 {@code <meta name="_csrf">} 并发出带
+ *     {@code X-Requested-With: fetch} 与 CSRF 请求头的 {@code fetch()} → 命中 [#deleteProjectFetch(Long)] 返回 200 JSON →
+ *     前端淡出移除该行 DOM 并在 {@code #vanilla-alert-region} 插入成功横幅；
+ *   - 无 JS 回退删除：标准 {@code <form method="post">} 自动提交隐藏域 {@code _csrf} → 命中 [#deleteProject(Long, RedirectAttributes)] →
+ *     PRG 302 刷新列表页并渲染 Flash 横幅；
+ *   - 个人档案快捷更新：仪表盘 {@code templates/dashboard/profile-form.html} 提交 {@code POST /admin/profile} →
+ *     [#updateProfile(ProfileForm, BindingResult, RedirectAttributes)] 直调 {@code ResumeModuleApi#updateProfile} → PRG 302 回 {@code /admin}。
+ * - 【对比学习】
+ *   与 {@code sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/controller/ResumeAdminController.java} 相比：
+ *   Vendor 版在项目列表页用 HTMX 发 {@code HX-Request: true} 请求并接收空体 200 响应由 HTMX 移除表格行；
+ *   Vanilla 版（本模块）零第三方框架，控制器直接返回标准 {@code ApiResponse<Void>} JSON，由 {@code static/js/visitor-actions.js}
+ *   调用原生 DOM API 完成表格行渐隐与移除。
+ * - 【避坑提醒】
+ *   1. [#deleteProjectFetch(Long)] 与 [#deleteProject(Long, RedirectAttributes)] 共享同一路径，
+ *      必须依靠 {@code headers = "X-Requested-With=fetch"} 精确区分，否则 Spring MVC 启动时会因重复映射报错；
+ *   2. 本类标注普通 {@code @Controller}（仅在 JSON 异步方法上单独加 {@code @ResponseBody}），避免
+ *      {@code sp_lib_config/.../GlobalExceptionHandler.java}（限定 {@code @RestController}）接管网页渲染路径。
+ */
 // 【注解】@Slf4j（来自 Lombok）：
 //   - 实际效果：编译期生成 SLF4J Logger 字段 log，供读写异常分支打印告警日志。
 //   - 等效写法：手工声明 private static final Logger log = LoggerFactory.getLogger(ResumeAdminController.class)。
@@ -114,11 +116,13 @@ public class ResumeAdminController {
     // 【分区】一、作品集项目列表查询与新建表单提交（PRG 防重复提交模式）
     // =========================================================================
 
-    /// 【作用与原理】通过带退避重试的只读网关拉取全部作品集项目，渲染 `templates/projects/list.html`
-    /// （每条记录委托给 `templates/projects/project-row.html`）；若重试耗尽仍失败，则优雅降级为空列表并展示错误提示横幅。
-    ///
-    /// @param model 由 Spring MVC 自动注入的视图模型容器 [Model]，用于写入 `activeNav`、`projects`、`serviceOnline` 与降级时的 `errorMessage`。
-    /// @return Thymeleaf 逻辑视图名 `"projects/list"`。
+    /**
+     * 【作用与原理】通过带退避重试的只读网关拉取全部作品集项目，渲染 {@code templates/projects/list.html}
+     * （每条记录委托给 {@code templates/projects/project-row.html}）；若重试耗尽仍失败，则优雅降级为空列表并展示错误提示横幅。
+     *
+     * @param model 由 Spring MVC 自动注入的视图模型容器 {@link Model}，用于写入 {@code activeNav}、{@code projects}、{@code serviceOnline} 与降级时的 {@code errorMessage}。
+     * @return Thymeleaf 逻辑视图名 {@code "projects/list"}。
+     */
     // 【注解】@GetMapping("/projects")（来自 Spring MVC）：
     //   - 实际效果：映射 HTTP GET /admin/projects 请求，展示作品集管理表格。
     //   - 等效写法：@RequestMapping(value = "/projects", method = RequestMethod.GET)。
@@ -147,10 +151,12 @@ public class ResumeAdminController {
         return "projects/list";
     }
 
-    /// 【作用与原理】准备空白的 [ProjectForm] 放入视图模型，渲染新建作品集表单页面 `templates/projects/form.html`。
-    ///
-    /// @param model 由 Spring MVC 自动注入的视图模型容器 [Model]，用于写入 `activeNav` 和空白 `projectForm`。
-    /// @return Thymeleaf 逻辑视图名 `"projects/form"`。
+    /**
+     * 【作用与原理】准备空白的 {@link ProjectForm} 放入视图模型，渲染新建作品集表单页面 {@code templates/projects/form.html}。
+     *
+     * @param model 由 Spring MVC 自动注入的视图模型容器 {@link Model}，用于写入 {@code activeNav} 和空白 {@code projectForm}。
+     * @return Thymeleaf 逻辑视图名 {@code "projects/form"}。
+     */
     // 【注解】@GetMapping("/projects/new")（来自 Spring MVC）：
     //   - 实际效果：映射 HTTP GET /admin/projects/new 请求，渲染空白新建项目表单页。
     //   - 等效写法：@RequestMapping(value = "/projects/new", method = RequestMethod.GET)。
@@ -169,17 +175,19 @@ public class ResumeAdminController {
         return "projects/form";
     }
 
-    /// 【作用与原理】接收 `templates/projects/form.html` 提交的新建项目表单并触发 Jakarta Bean Validation 校验：
-    /// 校验失败时直接返回 `"projects/form"` 原地保留已填内容并输出字段级红字错误；
-    /// 校验通过且同进程调用 `ResumeModuleApi#createProject` 成功后，写入一次性 Flash 成功提示并按
-    /// PRG（Post-Redirect-Get）模式 302 重定向到 `/admin/projects`，避免管理员刷新页面时重复创建同一项目。
-    ///
-    /// @param form               由 Spring MVC 从 POST 表单字段绑定而来的 [ProjectForm] 对象（定义在 `dto/ProjectForm.java`），
-    ///                           已由 `@Valid` 触发字段校验。
-    /// @param bindingResult      由 Spring MVC 紧跟 `@Valid` 参数注入的 [BindingResult]，承载字段校验失败明细（`#fields.hasErrors` 的数据源）。
-    /// @param model              由 Spring MVC 注入的视图模型容器 [Model]，用于校验或入库失败原地渲染表单时回传 `activeNav` 和 `errorMessage`。
-    /// @param redirectAttributes 由 Spring MVC 注入的重定向属性容器 [RedirectAttributes]，用于在 302 跳转期间暂存一次性 `successMessage` Flash 提示。
-    /// @return 失败时返回 `"projects/form"` 原地回显；成功时返回 `"redirect:/admin/projects"` 触发 PRG 重定向。
+    /**
+     * 【作用与原理】接收 {@code templates/projects/form.html} 提交的新建项目表单并触发 Jakarta Bean Validation 校验：
+     * 校验失败时直接返回 {@code "projects/form"} 原地保留已填内容并输出字段级红字错误；
+     * 校验通过且同进程调用 {@code ResumeModuleApi#createProject} 成功后，写入一次性 Flash 成功提示并按
+     * PRG（Post-Redirect-Get）模式 302 重定向到 {@code /admin/projects}，避免管理员刷新页面时重复创建同一项目。
+     *
+     * @param form               由 Spring MVC 从 POST 表单字段绑定而来的 {@link ProjectForm} 对象（定义在 {@code dto/ProjectForm.java}），
+     *                           已由 {@code @Valid} 触发字段校验。
+     * @param bindingResult      由 Spring MVC 紧跟 {@code @Valid} 参数注入的 {@link BindingResult}，承载字段校验失败明细（{@code #fields.hasErrors} 的数据源）。
+     * @param model              由 Spring MVC 注入的视图模型容器 {@link Model}，用于校验或入库失败原地渲染表单时回传 {@code activeNav} 和 {@code errorMessage}。
+     * @param redirectAttributes 由 Spring MVC 注入的重定向属性容器 {@link RedirectAttributes}，用于在 302 跳转期间暂存一次性 {@code successMessage} Flash 提示。
+     * @return 失败时返回 {@code "projects/form"} 原地回显；成功时返回 {@code "redirect:/admin/projects"} 触发 PRG 重定向。
+     */
     // 【注解】@PostMapping("/projects")（来自 Spring MVC）：
     //   - 实际效果：映射 HTTP POST /admin/projects 表单提交请求（受 AdminSecurityConfig 默认 CSRF 令牌校验保护）。
     //   - 等效写法：@RequestMapping(value = "/projects", method = RequestMethod.POST)。
@@ -228,13 +236,15 @@ public class ResumeAdminController {
     // 【分区】二、作品集项目删除（原生 fetch() JSON 与无 JS 表单 PRG 双路径）
     // =========================================================================
 
-    /// 【作用与原理】原生 `fetch()` 异步删除分支：当浏览器启用 JavaScript 时，
-    /// `sp_svc_admin_vanilla/src/main/resources/static/js/visitor-actions.js` 在管理员通过原生 `<dialog>` 二次确认后，
-    /// 携带 `X-Requested-With: fetch` 与 CSRF 请求头命中本方法；删除成功后返回 HTTP 200 标准 `ApiResponse<Void>` JSON，
-    /// 失败时返回 HTTP 502 JSON 供前端在 `#vanilla-alert-region` 展示错误横幅。
-    ///
-    /// @param id 从路径 `/admin/projects/{id}/delete` 提取的待删除作品集项目主键编号（源自 `resume.t_project.id`）。
-    /// @return 删除成功返回 HTTP 200 + `ApiResponse.ok(null)`；异常返回 HTTP 502 + 错误详情 `ApiResponse`。
+    /**
+     * 【作用与原理】原生 {@code fetch()} 异步删除分支：当浏览器启用 JavaScript 时，
+     * {@code sp_svc_admin_vanilla/src/main/resources/static/js/visitor-actions.js} 在管理员通过原生 {@code <dialog>} 二次确认后，
+     * 携带 {@code X-Requested-With: fetch} 与 CSRF 请求头命中本方法；删除成功后返回 HTTP 200 标准 {@code ApiResponse<Void>} JSON，
+     * 失败时返回 HTTP 502 JSON 供前端在 {@code #vanilla-alert-region} 展示错误横幅。
+     *
+     * @param id 从路径 <code>/admin/projects/{id}/delete</code> 提取的待删除作品集项目主键编号（源自 {@code resume.t_project.id}）。
+     * @return 删除成功返回 HTTP 200 + {@code ApiResponse.ok(null)}；异常返回 HTTP 502 + 错误详情 {@code ApiResponse}。
+     */
     // 【注解】@PostMapping(value = "/projects/{id}/delete", headers = "X-Requested-With=fetch")（来自 Spring MVC）：
     //   - 实际效果：仅匹配同时满足路径与请求头 X-Requested-With=fetch 的原生 JS 异步删除请求，与下方无 JS 回退方法共享同一 URL。
     //   - 等效写法：@RequestMapping(value = "/projects/{id}/delete", method = RequestMethod.POST, headers = "X-Requested-With=fetch")。
@@ -266,13 +276,15 @@ public class ResumeAdminController {
         }
     }
 
-    /// 【作用与原理】无 JS 环境下的传统 HTML 表单删除回退分支：请求未携带 `X-Requested-With: fetch` 时命中本方法，
-    /// 调用同进程 `ResumeModuleApi#deleteProject` 删除项目后写入一次性 Flash 提示并 302 重定向回 `/admin/projects`，
-    /// 保证浏览器禁用脚本时核心删除能力依然完整可用。
-    ///
-    /// @param id                 从表单提交路径 `/admin/projects/{id}/delete` 提取的项目主键编号（源自 `resume.t_project.id`）。
-    /// @param redirectAttributes 由 Spring MVC 注入的 [RedirectAttributes]，用于向重定向后的列表页传递 `successMessage` 或 `errorMessage`。
-    /// @return PRG 重定向逻辑视图名 `"redirect:/admin/projects"`。
+    /**
+     * 【作用与原理】无 JS 环境下的传统 HTML 表单删除回退分支：请求未携带 {@code X-Requested-With: fetch} 时命中本方法，
+     * 调用同进程 {@code ResumeModuleApi#deleteProject} 删除项目后写入一次性 Flash 提示并 302 重定向回 {@code /admin/projects}，
+     * 保证浏览器禁用脚本时核心删除能力依然完整可用。
+     *
+     * @param id                 从表单提交路径 <code>/admin/projects/{id}/delete</code> 提取的项目主键编号（源自 {@code resume.t_project.id}）。
+     * @param redirectAttributes 由 Spring MVC 注入的 {@link RedirectAttributes}，用于向重定向后的列表页传递 {@code successMessage} 或 {@code errorMessage}。
+     * @return PRG 重定向逻辑视图名 {@code "redirect:/admin/projects"}。
+     */
     // 【注解】@PostMapping("/projects/{id}/delete")（来自 Spring MVC）：
     //   - 实际效果：匹配不带 X-Requested-With=fetch 的普通 HTML 表单 POST 提交（由 Thymeleaf 自动注入隐藏 _csrf 字段）。
     //   - 等效写法：@RequestMapping(value = "/projects/{id}/delete", method = RequestMethod.POST)。
@@ -302,14 +314,16 @@ public class ResumeAdminController {
     // 【分区】三、仪表盘个人档案快捷更新
     // =========================================================================
 
-    /// 【作用与原理】接收总览页 `templates/dashboard/profile-form.html` 提交的个人档案修改表单，
-    /// 经 Jakarta Bean Validation 校验通过后同进程直调 `ResumeModuleApi#updateProfile` 更新 `resume.t_profile`
-    /// 并触发缓存刷新，最终统一按 PRG 模式 302 重定向回 `/admin` 总览页展示 Flash 横幅。
-    ///
-    /// @param form               由 Spring MVC 从 `POST /admin/profile` 绑定并触发 `@Valid` 校验的 [ProfileForm] 对象（定义在 `dto/ProfileForm.java`）。
-    /// @param bindingResult      由 Spring MVC 紧跟 `@Valid` 参数注入的 [BindingResult]，记录字段校验失败详情。
-    /// @param redirectAttributes 由 Spring MVC 注入的 [RedirectAttributes]，用于 302 跳转回 `/admin` 时携带 `successMessage` 或 `errorMessage`。
-    /// @return PRG 重定向逻辑视图名 `"redirect:/admin"`。
+    /**
+     * 【作用与原理】接收总览页 {@code templates/dashboard/profile-form.html} 提交的个人档案修改表单，
+     * 经 Jakarta Bean Validation 校验通过后同进程直调 {@code ResumeModuleApi#updateProfile} 更新 {@code resume.t_profile}
+     * 并触发缓存刷新，最终统一按 PRG 模式 302 重定向回 {@code /admin} 总览页展示 Flash 横幅。
+     *
+     * @param form               由 Spring MVC 从 {@code POST /admin/profile} 绑定并触发 {@code @Valid} 校验的 {@link ProfileForm} 对象（定义在 {@code dto/ProfileForm.java}）。
+     * @param bindingResult      由 Spring MVC 紧跟 {@code @Valid} 参数注入的 {@link BindingResult}，记录字段校验失败详情。
+     * @param redirectAttributes 由 Spring MVC 注入的 {@link RedirectAttributes}，用于 302 跳转回 {@code /admin} 时携带 {@code successMessage} 或 {@code errorMessage}。
+     * @return PRG 重定向逻辑视图名 {@code "redirect:/admin"}。
+     */
     // 【注解】@PostMapping("/profile")（来自 Spring MVC）：
     //   - 实际效果：映射 HTTP POST /admin/profile 个人档案快捷保存请求（自动受 Spring Security CSRF 保护）。
     //   - 等效写法：@RequestMapping(value = "/profile", method = RequestMethod.POST)。

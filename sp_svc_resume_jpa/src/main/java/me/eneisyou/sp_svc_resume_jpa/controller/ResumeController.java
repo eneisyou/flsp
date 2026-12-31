@@ -51,26 +51,28 @@ import org.springframework.web.bind.annotation.RestController;
 // 引入 JDK List 集合，承载项目列表与技能列表返回值
 import java.util.List;
 
-/// 【文件定位】纯 Spring Data JPA 版简历业务域 REST 控制器（`sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/controller/ResumeController.java`）
-///
-/// - 所属层级：简历业务域模块（JPA 线，静态装入 `sp_app_flsp_jpa`） -> Web 接口（Controller）层。
-/// - 【作用与原理】
-///   严格遵循薄控制器（Thin Controller）分工，不直接操作数据库或编写业务校验逻辑，只负责：
-///   1. 绑定 URL 路径变量、查询参数和 JSON 请求体到 Java 方法参数；
-///   2. 借由 `@Valid` 在进入业务方法前触发参数约束检查；
-///   3. 委托 [ResumeJpaService] 执行业务，并用 [ApiResponse#ok(Object)] 统一包装成功 JSON。
-///   过程中抛出的任何业务异常（400/404/409）、参数校验异常（400）或 Hibernate 乐观锁冲突异常（409），
-///   均由 `sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/web/GlobalExceptionHandler.java` 统一捕获并转为标准错误 JSON。
-/// - 【调用链路】
-///   1. 外部客户端调用：Flutter 前端 `da_pkg_common/lib/src/client/flsp_api_client.dart` 经单体入口 `sp_app_flsp_jpa` 访问 `/api/v1/resume/**`
-///      -> 本控制器 -> [ResumeJpaService] -> `ResumeCacheManager` + 4 个 JPA Repository -> PostgreSQL `resume` Schema -> [ApiResponse] JSON；
-///   2. 同进程模块调用：`sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/service/TwinKnowledgeService.java` 和
-///      `sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/service/AdminGatewayService.java` 不经过本控制器，
-///      直接通过 `ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/ResumeModuleApi.java` 进程内直调 [ResumeJpaService]。
-/// - 【对比学习】
-///   本控制器的全部路由、HTTP 动词、请求参数和响应字段，与对照组
-///   `sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/controller/ResumeController.java` 100% 一致，
-///   双云部署 `sp-app-flsp-mybatis`（GCP Cloud Run）与 `sp-app-flsp-jpa`（阿里云 FC 3.0）时前端无需任何兼容判断。
+/**
+ * 【文件定位】纯 Spring Data JPA 版简历业务域 REST 控制器（{@code sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/controller/ResumeController.java}）
+ *
+ * - 所属层级：简历业务域模块（JPA 线，静态装入 {@code sp_app_flsp_jpa}） -&gt; Web 接口（Controller）层。
+ * - 【作用与原理】
+ *   严格遵循薄控制器（Thin Controller）分工，不直接操作数据库或编写业务校验逻辑，只负责：
+ *   1. 绑定 URL 路径变量、查询参数和 JSON 请求体到 Java 方法参数；
+ *   2. 借由 {@code @Valid} 在进入业务方法前触发参数约束检查；
+ *   3. 委托 {@link ResumeJpaService} 执行业务，并用 {@link ApiResponse#ok(Object)} 统一包装成功 JSON。
+ *   过程中抛出的任何业务异常（400/404/409）、参数校验异常（400）或 Hibernate 乐观锁冲突异常（409），
+ *   均由 {@code sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/web/GlobalExceptionHandler.java} 统一捕获并转为标准错误 JSON。
+ * - 【调用链路】
+ *   1. 外部客户端调用：React 前端 {@code js_lib_common/src/data/client/flspApiClient.js} 经单体入口 {@code sp_app_flsp_jpa} 访问 {@code /api/v1/resume/**}
+ *      -&gt; 本控制器 -&gt; {@link ResumeJpaService} -&gt; {@code ResumeCacheManager} + 4 个 JPA Repository -&gt; PostgreSQL {@code resume} Schema -&gt; {@link ApiResponse} JSON；
+ *   2. 同进程模块调用：{@code sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/service/TwinKnowledgeService.java} 和
+ *      {@code sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/service/AdminGatewayService.java} 不经过本控制器，
+ *      直接通过 {@code ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/ResumeModuleApi.java} 进程内直调 {@link ResumeJpaService}。
+ * - 【对比学习】
+ *   本控制器的全部路由、HTTP 动词、请求参数和响应字段，与对照组
+ *   {@code sp_svc_resume_mybatis/src/main/java/me/eneisyou/sp_svc_resume_mybatis/controller/ResumeController.java} 100% 一致，
+ *   双云部署 {@code sp-app-flsp-mybatis}（GCP Cloud Run）与 {@code sp-app-flsp-jpa}（阿里云 FC 3.0）时前端无需任何兼容判断。
+ */
 // 【注解】@RestController（来自 Spring WebMVC）：
 //   1. 作用与效果：组合注解，等价于 `@Controller + @ResponseBody`；注册为控制器 Bean 并把所有方法返回值直接经 Jackson 3 序列化为 JSON 响应体。
 //   2. 等效替代：同时标注 `@Controller` 与 `@ResponseBody`；纯 JSON 接口标准写法为 `@RestController`。
@@ -97,7 +99,7 @@ public class ResumeController {
     // =========================================================================
 
     // 【注解】@GetMapping("/bundle")（来自 Spring WebMVC）：映射 `GET /api/v1/resume/bundle` 返回首屏四表聚合数据；
-    //   等效于 `@RequestMapping(path = "/bundle", method = RequestMethod.GET)`；前端调用方为 `da_pkg_common/lib/src/client/flsp_api_client.dart`。
+    //   等效于 `@RequestMapping(path = "/bundle", method = RequestMethod.GET)`；前端调用方为 `js_lib_common/src/data/client/flspApiClient.js`。
     @GetMapping("/bundle")
     // 【注解】@Operation（来自 Swagger / OpenAPI 3）：在 Swagger UI 中展示本接口摘要与缓存说明。
     @Operation(summary = "获取完整简历聚合包（纯 JPA）", description = "经 ResumeCacheManager 缓存，一次性返回档案、履历、技能与项目")

@@ -11,7 +11,7 @@
 # - 【调用链路】
 #   * 上游调用方：`py_algo_duckrl/src/py_algo_duckrl/cli.py`（`train` 子命令）、
 #     `py_algo_duckrl/src/py_algo_duckrl/training/colab_runner.py`（Colab 容器内通过 CLI 间接触发）与
-#     `py_algo_duckrl/tests/test_training_and_colab.py`；
+#     `py_algo_duckrl/vmodel/d_put/test_colab_launcher.py` / `vmodel/e_sit/test_training_ppo.py`；
 #   * 下游依赖方：`py_algo_duckrl/src/py_algo_duckrl/sim/{config,vec_env}.py`、
 #     `py_algo_duckrl/src/py_algo_duckrl/training/export.py` 与 `py_lib_common`。
 # - 【高频命令速查】

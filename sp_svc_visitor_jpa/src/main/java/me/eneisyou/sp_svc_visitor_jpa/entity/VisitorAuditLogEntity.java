@@ -25,20 +25,22 @@ import lombok.ToString;
 // 引入 JDK UTC 时间戳类型 Instant，对应数据库非空 created_at 列
 import java.time.Instant;
 
-/// 【文件定位】访客独立子事务审计流水 Spring Data JPA 持久化实体类
-///            （`sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/entity/VisitorAuditLogEntity.java`）
-///
-/// - 所属层级：访客互动域模块（JPA 线，静态装入 `sp_app_flsp_jpa`） -> 数据库持久化实体层（映射表 `visitor.t_visitor_audit_log`）。
-/// - 【作用与原理】
-///   映射 Liquibase 增量变更集 `sp_svc_visitor_jpa/src/main/resources/db/changelog/visitor/003-add-visitor-audit-log.yaml`
-///   创建的独立审计流水表，由 `manager/VisitorAuditManager.java` 在 `Propagation.REQUIRES_NEW` 独立子事务中提交写入；
-///   由于与留言主表 `t_visitor_message` 物理分离，外层主事务与内层审计子事务并行写入时互不争夺行锁，且外层回滚不影响本表记录留存。
-/// - 【调用链路】
-///   `VisitorAuditManager#recordAudit` 实例化并经 `VisitorAuditLogRepository#saveAndFlush` 落盘 ->
-///   运维排查与 `VisitorServiceTest.java` 按 `traceId` / `clientKey` 检索验证。
-/// - 【避坑提醒】
-///   1. 严格遵守 JPA 实体规范：严禁使用 `@Data`，拆写 `@Getter`/`@Setter`/`@ToString` 与 `@EqualsAndHashCode(onlyExplicitlyIncluded = true)`；
-///   2. 隐私保护底线：本表刻意不设 `contact` 列，`detail` 中严禁拼接访客手机号或邮箱。
+/**
+ * 【文件定位】访客独立子事务审计流水 Spring Data JPA 持久化实体类
+ *            （{@code sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/entity/VisitorAuditLogEntity.java}）
+ *
+ * - 所属层级：访客互动域模块（JPA 线，静态装入 {@code sp_app_flsp_jpa}） -&gt; 数据库持久化实体层（映射表 {@code visitor.t_visitor_audit_log}）。
+ * - 【作用与原理】
+ *   映射 Liquibase 增量变更集 {@code sp_svc_visitor_jpa/src/main/resources/db/changelog/visitor/003-add-visitor-audit-log.yml}
+ *   创建的独立审计流水表，由 {@code manager/VisitorAuditManager.java} 在 {@code Propagation.REQUIRES_NEW} 独立子事务中提交写入；
+ *   由于与留言主表 {@code t_visitor_message} 物理分离，外层主事务与内层审计子事务并行写入时互不争夺行锁，且外层回滚不影响本表记录留存。
+ * - 【调用链路】
+ *   {@code VisitorAuditManager#recordAudit} 实例化并经 {@code VisitorAuditLogRepository#saveAndFlush} 落盘 -&gt;
+ *   运维排查与 {@code VisitorServiceTest.java} 按 {@code traceId} / {@code clientKey} 检索验证。
+ * - 【避坑提醒】
+ *   1. 严格遵守 JPA 实体规范：严禁使用 {@code @Data}，拆写 {@code @Getter}/{@code @Setter}/{@code @ToString} 与 {@code @EqualsAndHashCode(onlyExplicitlyIncluded = true)}；
+ *   2. 隐私保护底线：本表刻意不设 {@code contact} 列，{@code detail} 中严禁拼接访客手机号或邮箱。
+ */
 // 【注解】@Getter（来自 Lombok）：自动生成全部 7 个字段的 getter。
 @Getter
 // 【注解】@Setter（来自 Lombok）：自动生成全部 7 个字段的 setter，供 `VisitorAuditManager` 填充与 Hibernate 反射赋值。
@@ -56,7 +58,7 @@ public class VisitorAuditLogEntity {
 
     // 【注解】@Id（来自 Jakarta Persistence）：声明 `id` 为表 `visitor.t_visitor_audit_log` 的主键列。
     @Id
-    // 【注解】@GeneratedValue(strategy = GenerationType.IDENTITY)（来自 Jakarta Persistence）：交由数据库自增列分配主键并回填，对齐 `003-add-visitor-audit-log.yaml`。
+    // 【注解】@GeneratedValue(strategy = GenerationType.IDENTITY)（来自 Jakarta Persistence）：交由数据库自增列分配主键并回填，对齐 `003-add-visitor-audit-log.yml`。
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     // 【注解】@EqualsAndHashCode.Include（来自 Lombok）：将主键 `id` 纳入判等白名单。
     @EqualsAndHashCode.Include

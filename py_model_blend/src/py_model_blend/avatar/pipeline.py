@@ -1,5 +1,5 @@
 # ==============================================================================
-# 【文件定位】个人 3D 肖像精修与 Flutter 序列帧渲染流水线（py_model_blend/src/py_model_blend/avatar/pipeline.py）
+# 【文件定位】个人 3D 肖像精修与 React 序列帧渲染流水线（py_model_blend/src/py_model_blend/avatar/pipeline.py）
 # ------------------------------------------------------------------------------
 # - 所属层级：Blender 3D 资产工厂 -> `avatar` 个人肖像子包 -> 自动化精修与渲染编排层。
 # - 【作用与原理】
@@ -14,10 +14,10 @@
 #      SHA-256 写入 `manifest.json`。
 # - 【调用链路】
 #   * 上游调用方：`py_model_blend/src/py_model_blend/cli.py`（`avatar` 子命令）与
-#     `py_model_blend/tests/{test_avatar,test_bpy_integration}.py`；
+#     `py_model_blend/put/{test_avatar,test_bpy_integration}.py`；
 #   * 内部协作方：`py_model_blend/src/py_model_blend/core/runtime.py`、`avatar/studio.py` 与
 #     `py_lib_common/src/py_lib_common/{asset_manifest,paths}.py`；
-#   * 下游消费方：Flutter `fl_pkg_widget/lib/src/stage/avatar_stage.dart` 中的 `FrameSequenceAvatarStage`。
+#   * 下游消费方：React `re_lib_ui/src/stage/AvatarStage.jsx` 中的 `FrameSequenceAvatarStage`。
 # - 【高频命令速查】
 #   # 占位胸像快速预览（8 帧低采样）
 #   uv run py-model-blend avatar --frames 8 --size 360 --samples 8
@@ -103,7 +103,7 @@ class AvatarPipelineConfig(BaseModel):
     )
     # 是否在渲染完毕后同步导出精修后的 `avatar_web.glb` 供实时 3D 方案复用。
     export_web_glb: bool = Field(
-        default=True, description="是否同步导出供 flutter_scene 实时渲染的精简 .glb"
+        default=True, description="是否同步导出供 WebGL / Three.js 实时渲染的精简 .glb"
     )
     # 是否保存完整场景工程 `avatar_studio.blend` 供桌面 Blender 打开微调灯光或材质。
     save_blend_file: bool = Field(
@@ -139,7 +139,7 @@ def convert_png_frames_to_webp(
     return exported
 
 
-def _build_placeholder_bust(
+def _build_placeholder_bust(  # pragma: no cover - 仅在安装 Apple Silicon Blender bpy 后由 vmodel/e_sit/test_bpy_integration.py 执行
     # 由 `import_bpy()` 返回的 Blender `bpy` 模块，来自 `run_avatar_pipeline`。
     bpy: Any,
 ) -> Any:
@@ -213,7 +213,7 @@ def _build_placeholder_bust(
     return parent
 
 
-def _import_and_refine_raw_glb(
+def _import_and_refine_raw_glb(  # pragma: no cover - 仅在安装 Apple Silicon Blender bpy 后由 vmodel/e_sit/test_bpy_integration.py 执行
     # 由 `import_bpy()` 返回的 Blender `bpy` 运行时模块。
     bpy: Any,
     # 磁盘上已确认存在的粗糙个人 `.glb` 文件路径，来自 `AvatarPipelineConfig.input_glb`。
@@ -276,8 +276,8 @@ def _import_and_refine_raw_glb(
     return root
 
 
-def run_avatar_pipeline(
-    # 冻结不可变的肖像流水线参数配置，来自 `cli.py`（`avatar` 子命令）或 `tests/test_bpy_integration.py`。
+def run_avatar_pipeline(  # pragma: no cover - 仅在安装 Apple Silicon Blender bpy 后由 vmodel/e_sit/test_bpy_integration.py 执行
+    # 冻结不可变的肖像流水线参数配置，来自 `cli.py`（`avatar` 子命令）或 `vmodel/e_sit/test_bpy_integration.py`。
     config: AvatarPipelineConfig,
 ) -> AvatarExportManifest:
     """【作用与原理】执行完整的个人 3D 肖像精修、黑青橙打光、WebP 序列帧批量渲染、产物导出与 `manifest.json` 写出。"""
@@ -326,13 +326,13 @@ def run_avatar_pipeline(
         scene.render.filepath = str(png_dir / f"frame_{idx:03d}.png")
         bpy.ops.render.render(write_still=True)
 
-    # 用 Pillow 将中间 PNG 序列批量编码为高压缩透明 `.webp` 帧图，供 Flutter 前端加载。
+    # 用 Pillow 将中间 PNG 序列批量编码为高压缩透明 `.webp` 帧图，供 React 前端加载。
     webp_files = convert_png_frames_to_webp(png_dir, webp_dir, quality=config.webp_quality)
 
     # 收集所有最终需要记录 SHA-256 指纹的交付产物列表。
     exported_files: list[Path] = list(webp_files)
     if config.export_web_glb:
-        # 导出应用全部修改器后的精简二进制 `.glb` 模型，供未来实时 WebGL / `flutter_scene` 方案直接加载。
+        # 导出应用全部修改器后的精简二进制 `.glb` 模型，供未来实时 WebGL / Three.js 方案直接加载。
         glb_out = out_dir / "avatar_web.glb"
         bpy.ops.export_scene.gltf(filepath=str(glb_out), export_format="GLB", export_apply=True)
         exported_files.append(glb_out)

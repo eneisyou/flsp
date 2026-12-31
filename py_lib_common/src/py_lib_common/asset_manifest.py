@@ -15,7 +15,7 @@
 #   * 写入方：`py_model_blend/src/py_model_blend/avatar/pipeline.py`（写出 `AvatarExportManifest`）、
 #     `py_model_blend/src/py_model_blend/microduck/pipeline.py`（写出 `MicroDuckExportManifest`）、
 #     `py_algo_duckrl/src/py_algo_duckrl/training/export.py`（调用 `compute_sha256` 校验导出权重）；
-#   * 验证方：`py_lib_common/tests/test_math3d_and_manifest.py` 与 `py_model_blend/tests/`。
+#   * 验证方：`py_lib_common/vmodel/d_put/test_math3d_and_manifest.py` 与 `py_model_blend/vmodel/d_put/`。
 # ==============================================================================
 
 # 延迟求值类型注解（PEP 563），允许 `AssetArtifact.from_file` 在类体尚未定义完成前直接写返回类型 `AssetArtifact`。
@@ -93,7 +93,7 @@ class AssetArtifact(BaseModel):
 
 
 class AvatarExportManifest(BaseModel):
-    """【作用与原理】个人 3D 肖像流水线（`py_model_blend` → Flutter `fl_pkg_widget` 序列帧舞台）的标准导出清单。"""
+    """【作用与原理】个人 3D 肖像流水线（`py_model_blend` → React `re_lib_ui` 序列帧舞台）的标准导出清单。"""
 
     # 锁定清单对象为只读不可变，避免写出 JSON 前被意外修改字段。
     model_config = ConfigDict(frozen=True)

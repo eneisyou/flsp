@@ -11,23 +11,25 @@ import me.eneisyou.sp_lib_config.properties.SpLibConfigProperties;
 import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
 
-/// 【文件定位】阿里云 EventBridge HTTP 事件源发布适配器（sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/AliyunEventBridgeHttpEventPublisher.java）
-///
-/// - 所属层级：后端基础设施公共库 -> 六边形架构阿里云出站适配器（实现 [DomainEventPublisher]）。
-/// - 【作用与原理】
-///   当 `sp-app-flsp-jpa` 部署到阿里云函数计算 FC 3.0 且注入 `MESSAGING_PROVIDER=aliyun-eventbridge` 时，
-///   由 [me.eneisyou.sp_lib_config.autoconfigure.CloudMessagingAutoConfiguration] 自动装配本类：
-///   1. 根据事件类型解析目标阿里云 EventBridge 自定义 HTTP 事件源 Webhook 地址（生产推荐同地域 VPC 内网地址
-///      `https://<uid>.eventbridge.<region>-vpc.aliyuncs.com/webhook/putEvents?token=<secret>`）；
-///   2. 使用 Spring 7 内置 [RestClient] 直接 POST 发送标准 CloudEvents 1.0 JSON（零重型云 SDK 依赖，100% 兼容 GraalVM Native Image）；
-///   3. EventBridge 收到事件后按规则匹配并异步回调 FC 3.0 的 `/internal/events/visitor-invite` 端点，支持自动唤醒缩零实例与失败重试。
-/// - 【多对多关联文件】
-///   - 注册入口：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/CloudMessagingAutoConfiguration.java
-///   - 配置属性定义：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/properties/SpLibConfigProperties.java 中的 AliyunEventBridge
-///   - 云端环境变量与事件总线编排：infra/aliyun/services.tf 与 infra/aliyun/messaging.tf
-///   - 对应入站解码器：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/CloudEventPushDecoder.java（自动解包 EventBridge `data.body`）
-///   - 单元测试验证：sp_lib_config/src/test/java/me/eneisyou/sp_lib_config/AutoConfigurationTest.java 中的 shouldPublishViaAliyunEventBridgeWebhook()
-/// - 【安全红线】Webhook URL 中的 `?token=...` 是敏感凭证，必须由环境变量注入；本类打印日志前统一调用 [#redactQuery] 脱敏查询参数。
+/**
+ * 【文件定位】阿里云 EventBridge HTTP 事件源发布适配器（sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/AliyunEventBridgeHttpEventPublisher.java）
+ *
+ * - 所属层级：后端基础设施公共库 -&gt; 六边形架构阿里云出站适配器（实现 {@link DomainEventPublisher}）。
+ * - 【作用与原理】
+ *   当 {@code sp-app-flsp-jpa} 部署到阿里云函数计算 FC 3.0 且注入 {@code MESSAGING_PROVIDER=aliyun-eventbridge} 时，
+ *   由 {@link me.eneisyou.sp_lib_config.autoconfigure.CloudMessagingAutoConfiguration} 自动装配本类：
+ *   1. 根据事件类型解析目标阿里云 EventBridge 自定义 HTTP 事件源 Webhook 地址（生产推荐同地域 VPC 内网地址
+ *      {@code https://<uid>.eventbridge.<region>-vpc.aliyuncs.com/webhook/putEvents?token=<secret>}）；
+ *   2. 使用 Spring 7 内置 {@link RestClient} 直接 POST 发送标准 CloudEvents 1.0 JSON（零重型云 SDK 依赖，100% 兼容 GraalVM Native Image）；
+ *   3. EventBridge 收到事件后按规则匹配并异步回调 FC 3.0 的 {@code /internal/events/visitor-invite} 端点，支持自动唤醒缩零实例与失败重试。
+ * - 【多对多关联文件】
+ *   - 注册入口：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/CloudMessagingAutoConfiguration.java
+ *   - 配置属性定义：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/properties/SpLibConfigProperties.java 中的 AliyunEventBridge
+ *   - 云端环境变量与事件总线编排：infra/aliyun/services.tf 与 infra/aliyun/messaging.tf
+ *   - 对应入站解码器：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/CloudEventPushDecoder.java（自动解包 EventBridge {@code data.body}）
+ *   - 单元测试验证：sp_lib_config/vmodel/d_put/java/me/eneisyou/sp_lib_config/AutoConfigurationTest.java 中的 shouldPublishViaAliyunEventBridgeWebhook()
+ * - 【安全红线】Webhook URL 中的 {@code ?token=...} 是敏感凭证，必须由环境变量注入；本类打印日志前统一调用 [#redactQuery] 脱敏查询参数。
+ */
 // 【注解】@Slf4j（来自 Lombok）：编译期自动生成静态日志记录器 log。
 @Slf4j
 public class AliyunEventBridgeHttpEventPublisher implements DomainEventPublisher {
@@ -40,7 +42,9 @@ public class AliyunEventBridgeHttpEventPublisher implements DomainEventPublisher
     // 作用：持有 Spring 7 同步 HTTP 客户端，用于向阿里云 EventBridge Webhook 发起 POST 请求。
     private final RestClient restClient;
 
-    /// 【作用与原理】全参构造器，由 `CloudMessagingAutoConfiguration#aliyunEventBridgeHttpEventPublisher` 创建并注入依赖。
+    /**
+     * 【作用与原理】全参构造器，由 {@code CloudMessagingAutoConfiguration#aliyunEventBridgeHttpEventPublisher} 创建并注入依赖。
+     */
     public AliyunEventBridgeHttpEventPublisher(
             // 【参数】阿里云 EventBridge 子配置记录（来自 `SpLibConfigProperties.AliyunEventBridge`），包含默认与按类型区分的 Webhook URL
             SpLibConfigProperties.AliyunEventBridge aliyun,
@@ -102,8 +106,10 @@ public class AliyunEventBridgeHttpEventPublisher implements DomainEventPublisher
         return aliyun.defaultWebhookUrl();
     }
 
-    /// 【作用与原理】日志安全脱敏工具：把 URL 问号之后的所有查询参数（例如 `?token=xxx`）替换为 `?<redacted>`，
-    /// 防止 Webhook 密钥随 INFO/WARN 日志落盘或被外部采集泄露。
+    /**
+     * 【作用与原理】日志安全脱敏工具：把 URL 问号之后的所有查询参数（例如 {@code ?token=xxx}）替换为 {@code ?<redacted>}，
+     * 防止 Webhook 密钥随 INFO/WARN 日志落盘或被外部采集泄露。
+     */
     private static String redactQuery(
             // 【参数】可能包含 `?token=...` 敏感查询参数的完整 Webhook URL 字符串，脱敏后再写入日志
             String url

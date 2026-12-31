@@ -8,24 +8,26 @@ import jakarta.validation.constraints.NotBlank;
 // 引入 Jakarta Bean Validation 字符串长度限制注解
 import jakarta.validation.constraints.Size;
 
-/// 【文件定位】访客提交留言或面试邀约的 HTTP 请求入参对象（`sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/dto/CreateVisitorMessageRequest.java`）
-///
-/// - 所属层级：访客互动域模块（JPA 线，静态装入 `sp_app_flsp_jpa`） -> Web 请求模型（DTO）层（Java 25 不可变 `record`）。
-/// - 【作用与原理】
-///   定义 `POST /api/v1/visitor/messages` 的 JSON 请求体结构与校验规则，并借助 `@JsonAlias` 同时兼容：
-///   - Flutter 前端 `da_pkg_common/lib/src/client/flsp_api_client.dart` 发送的蛇形键名（`visitor_name`、`message_type`）；
-///   - Swagger UI 或调试工具发送的驼峰键名（`visitorName`、`messageType`）。
-///   同时彻底隔离外部入参与内部持久化实体 `VisitorMessageEntity` 的 `id`/`approved`/`createdAt` 字段，防止伪造审核通过状态。
-/// - 【调用链路】
-///   1. 外部 HTTP 请求：JSON -> `sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/controller/VisitorController.java`
-///      的 `@Valid @RequestBody` 反序列化并校验（非法由 `sp_lib_config/.../GlobalExceptionHandler.java` 返回 HTTP 400）
-///      -> `sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/service/VisitorService.java`；
-///   2. 同进程直调：`sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/ai/TwinResumeAiTools.java` 经
-///      `ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/VisitorModuleApi.java` 传入 `SubmitVisitorMessageCommand` ->
-///      `VisitorService#submitMessage(SubmitVisitorMessageCommand, String)` 转为本 `record` 复用同一套写入流程。
-/// - 【对比学习】
-///   - 与对照组 `sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/dto/CreateVisitorMessageRequest.java` 100% 一致；
-///   - 使用 Java 25 原生 `record` 替代旧版 Lombok `@Value`，零字节码改写且对 Jackson 3 与 GraalVM AOT 更加友好。
+/**
+ * 【文件定位】访客提交留言或面试邀约的 HTTP 请求入参对象（{@code sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/dto/CreateVisitorMessageRequest.java}）
+ *
+ * - 所属层级：访客互动域模块（JPA 线，静态装入 {@code sp_app_flsp_jpa}） -&gt; Web 请求模型（DTO）层（Java 25 不可变 {@code record}）。
+ * - 【作用与原理】
+ *   定义 {@code POST /api/v1/visitor/messages} 的 JSON 请求体结构与校验规则，并借助 {@code @JsonAlias} 同时兼容：
+ *   - React 前端 {@code js_lib_common/src/data/client/flspApiClient.js} 发送的蛇形键名（{@code visitor_name}、{@code message_type}）；
+ *   - Swagger UI 或调试工具发送的驼峰键名（{@code visitorName}、{@code messageType}）。
+ *   同时彻底隔离外部入参与内部持久化实体 {@code VisitorMessageEntity} 的 {@code id}/{@code approved}/{@code createdAt} 字段，防止伪造审核通过状态。
+ * - 【调用链路】
+ *   1. 外部 HTTP 请求：JSON -&gt; {@code sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/controller/VisitorController.java}
+ *      的 {@code @Valid @RequestBody} 反序列化并校验（非法由 {@code sp_lib_config/.../GlobalExceptionHandler.java} 返回 HTTP 400）
+ *      -&gt; {@code sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/service/VisitorService.java}；
+ *   2. 同进程直调：{@code sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/ai/TwinResumeAiTools.java} 经
+ *      {@code ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/api/VisitorModuleApi.java} 传入 {@code SubmitVisitorMessageCommand} -&gt;
+ *      {@code VisitorService#submitMessage(SubmitVisitorMessageCommand, String)} 转为本 {@code record} 复用同一套写入流程。
+ * - 【对比学习】
+ *   - 与对照组 {@code sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/dto/CreateVisitorMessageRequest.java} 100% 一致；
+ *   - 使用 Java 25 原生 {@code record} 替代旧版 Lombok {@code @Value}，零字节码改写且对 Jackson 3 与 GraalVM AOT 更加友好。
+ */
 public record CreateVisitorMessageRequest(
         // 【参数】访客显示姓名；兼容 JSON 键 `visitorName` 与 `visitor_name`，写入表列 `visitor.t_visitor_message.visitor_name`（VARCHAR(64) NOT NULL）
         // 【注解】@JsonAlias("visitor_name")（来自 Jackson）：反序列化时同时识别蛇形键 `visitor_name` 与驼峰键 `visitorName`；
@@ -33,7 +35,7 @@ public record CreateVisitorMessageRequest(
         @JsonAlias("visitor_name")
         // 【注解】@NotBlank（来自 Jakarta Bean Validation）：禁止 null、空串及纯空白，不合法时转 HTTP 400。
         @NotBlank(message = "访客姓名不能为空")
-        // 【注解】@Size(max = 64)（来自 Jakarta Bean Validation）：限制最大 64 字符，对齐 `001-init-visitor-schema.yaml` 列宽；等效于 Hibernate 专有 `@Length(max = 64)`。
+        // 【注解】@Size(max = 64)（来自 Jakarta Bean Validation）：限制最大 64 字符，对齐 `001-init-visitor-schema.yml` 列宽；等效于 Hibernate 专有 `@Length(max = 64)`。
         @Size(max = 64, message = "访客姓名不能超过 64 字符")
         String visitorName,
 

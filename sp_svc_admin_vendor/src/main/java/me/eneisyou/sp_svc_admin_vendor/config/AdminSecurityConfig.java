@@ -20,32 +20,34 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
 
-/// 【文件定位】Spring Security 7 管理后台表单登录、角色权限与 CSRF 防护配置类（sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/config/AdminSecurityConfig.java）
-///
-/// - 所属层级：后端管理后台 SSR 域（Vendor 路线）-> 安全配置层（`config/`）。
-/// - 【作用与原理】
-///   通过 `@Order(2)` 的独立 [SecurityFilterChain]，精准接管 `/admin/**`、`/css/**`、`/js/**`、`/images/**` 四类后台与静态资源路径：
-///   1. 与公共基座 `sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/MonolithApiSecurityAutoConfiguration.java`
-///      注册的 `@Order(1)` API 过滤链明确分工：`@Order(1)` 管 `/api/**`、`/internal/events/**`、`/actuator/**` 与 Swagger UI（无状态 + 禁用 CSRF），
-///      本类 `@Order(2)` 专管管理后台（有状态 Session 登录 + 严格保留默认 CSRF 防护）；
-///   2. 仅对 `/admin/login` 与本地静态资源目录（`/css/**`、`/js/**`、`/images/**`）放行匿名访问，其余 `/admin/**` 页面与写操作一律校验 `ROLE_ADMIN`；
-///   3. 严格保留 Spring Security 默认 CSRF 保护：普通表单依赖 Thymeleaf `th:action` 自动注入隐藏域 `_csrf`，
-///      HTMX 异步请求依赖 `templates/common/head.html` 输出的 `<meta name="_csrf">` 配合 `static/js/admin-htmx-csrf.js` 自动写入 `X-CSRF-TOKEN` 请求头；
-///   4. 启动时使用带随机盐的 [BCryptPasswordEncoder] 将配置的管理员口令哈希后存入 [InMemoryUserDetailsManager]，不落盘明文密码。
-/// - 【避坑提醒】
-///   因为管理台依靠浏览器自动携带的 Session Cookie（生产经 Spring Session 存入云托管 Redis）维持登录态，
-///   绝不能为了方便 HTMX 调试而调用 `.csrf(AbstractHttpConfigurer::disable)` 关闭 CSRF 防护。
-/// - 【多对多关联文件】
-///   * 协同工作的 `@Order(1)` API 安全链：`sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/MonolithApiSecurityAutoConfiguration.java`
-///   * 管理员账号口令配置来源：
-///     - 生产总装：`sp_app_flsp_mybatis/src/main/resources/application.yaml`（`me.eneisyou.admin.username/password`）
-///     - 独立测试：`sp_svc_admin_vendor/src/test/resources/application.yaml`
-///   * 配套登录/登出与 CSRF 模板脚本：
-///     - `sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/controller/LoginController.java`
-///     - `sp_svc_admin_vendor/src/main/resources/templates/auth/login.html`
-///     - `sp_svc_admin_vendor/src/main/resources/templates/common/head.html`、`navbar.html`
-///     - `sp_svc_admin_vendor/src/main/resources/static/js/admin-htmx-csrf.js`
-///   * 自动化安全回归验证：`AdminVendorSecurityTest.java`、`AdminVendorPlaywrightIT.java`、`sp_app_flsp_mybatis/.../MybatisMonolithWiringTest.java`
+/**
+ * 【文件定位】Spring Security 7 管理后台表单登录、角色权限与 CSRF 防护配置类（sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/config/AdminSecurityConfig.java）
+ *
+ * - 所属层级：后端管理后台 SSR 域（Vendor 路线）-&gt; 安全配置层（{@code config/}）。
+ * - 【作用与原理】
+ *   通过 {@code @Order(2)} 的独立 {@link SecurityFilterChain}，精准接管 {@code /admin/**}、{@code /css/**}、{@code /js/**}、{@code /images/**} 四类后台与静态资源路径：
+ *   1. 与公共基座 {@code sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/MonolithApiSecurityAutoConfiguration.java}
+ *      注册的 {@code @Order(1)} API 过滤链明确分工：{@code @Order(1)} 管 {@code /api/**}、{@code /internal/events/**}、{@code /actuator/**} 与 Swagger UI（无状态 + 禁用 CSRF），
+ *      本类 {@code @Order(2)} 专管管理后台（有状态 Session 登录 + 严格保留默认 CSRF 防护）；
+ *   2. 仅对 {@code /admin/login} 与本地静态资源目录（{@code /css/**}、{@code /js/**}、{@code /images/**}）放行匿名访问，其余 {@code /admin/**} 页面与写操作一律校验 {@code ROLE_ADMIN}；
+ *   3. 严格保留 Spring Security 默认 CSRF 保护：普通表单依赖 Thymeleaf {@code th:action} 自动注入隐藏域 {@code _csrf}，
+ *      HTMX 异步请求依赖 {@code templates/common/head.html} 输出的 {@code <meta name="_csrf">} 配合 {@code static/js/admin-htmx-csrf.js} 自动写入 {@code X-CSRF-TOKEN} 请求头；
+ *   4. 启动时使用带随机盐的 {@link BCryptPasswordEncoder} 将配置的管理员口令哈希后存入 {@link InMemoryUserDetailsManager}，不落盘明文密码。
+ * - 【避坑提醒】
+ *   因为管理台依靠浏览器自动携带的 Session Cookie（生产经 Spring Session 存入云托管 Redis）维持登录态，
+ *   绝不能为了方便 HTMX 调试而调用 {@code .csrf(AbstractHttpConfigurer::disable)} 关闭 CSRF 防护。
+ * - 【多对多关联文件】
+ *   * 协同工作的 {@code @Order(1)} API 安全链：{@code sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/MonolithApiSecurityAutoConfiguration.java}
+ *   * 管理员账号口令配置来源：
+ *     - 生产总装：{@code sp_app_flsp_mybatis/src/main/resources/application.yml}（{@code me.eneisyou.admin.username/password}）
+ *     - 独立测试：{@code sp_svc_admin_vendor/vmodel/d_put/resources/application.yml}
+ *   * 配套登录/登出与 CSRF 模板脚本：
+ *     - {@code sp_svc_admin_vendor/src/main/java/me/eneisyou/sp_svc_admin_vendor/controller/LoginController.java}
+ *     - {@code sp_svc_admin_vendor/src/main/resources/templates/auth/login.html}
+ *     - {@code sp_svc_admin_vendor/src/main/resources/templates/common/head.html}、{@code navbar.html}
+ *     - {@code sp_svc_admin_vendor/src/main/resources/static/js/admin-htmx-csrf.js}
+ *   * 自动化安全回归验证：{@code AdminVendorSecurityTest.java}、{@code AdminVendorPlaywrightIT.java}、{@code sp_app_flsp_mybatis/.../MybatisMonolithWiringTest.java}
+ */
 // 【注解】@Configuration（来自 Spring Framework）：
 //   作用与效果：声明本类为 Spring 配置类，容器启动时执行下方 3 个 @Bean 方法注册安全过滤链、密码编码器与用户身份源。
 @Configuration
@@ -63,12 +65,14 @@ public class AdminSecurityConfig {
     // 【分区】一、管理台专属 HTTP 权限控制、表单登录与安全登出过滤链（@Order(2)）
     // =========================================================================
 
-    /// 【作用与原理】构建仅匹配管理后台与静态资源的 [SecurityFilterChain] Bean（优先级 `@Order(2)`），
-    /// 启用有状态 Session 表单登录、退出登录与默认 CSRF 校验，与 `sp_lib_config` 的 `@Order(1)` 无状态 API 过滤链互不干扰。
-    ///
-    /// @param http Spring Security 7 自动注入并配置好默认防线（含默认 CSRF、安全响应头与 Session 固定攻击防护）的 [HttpSecurity] 构建器
-    /// @return 构建完成的管理台专属 [SecurityFilterChain] 实例，注册进 Spring Security `FilterChainProxy`
-    /// @throws Exception 当 `HttpSecurity` 安全链构建配置出现非法规则时向上抛出
+    /**
+     * 【作用与原理】构建仅匹配管理后台与静态资源的 {@link SecurityFilterChain} Bean（优先级 {@code @Order(2)}），
+     * 启用有状态 Session 表单登录、退出登录与默认 CSRF 校验，与 {@code sp_lib_config} 的 {@code @Order(1)} 无状态 API 过滤链互不干扰。
+     *
+     * @param http Spring Security 7 自动注入并配置好默认防线（含默认 CSRF、安全响应头与 Session 固定攻击防护）的 {@link HttpSecurity} 构建器
+     * @return 构建完成的管理台专属 {@link SecurityFilterChain} 实例，注册进 Spring Security {@code FilterChainProxy}
+     * @throws Exception 当 {@code HttpSecurity} 安全链构建配置出现非法规则时向上抛出
+     */
     // 【注解】@Bean（来自 Spring Framework）：把构建好的 SecurityFilterChain 注册进容器，替代旧版继承 WebSecurityConfigurerAdapter 的写法。
     @Bean
     // 【注解】@Order(2)（来自 Spring Core）：
@@ -123,10 +127,12 @@ public class AdminSecurityConfig {
     // 【分区】二、BCrypt 密码编码器与单管理员内存身份源
     // =========================================================================
 
-    /// 【作用与原理】向容器注册 [BCryptPasswordEncoder] 强哈希密码编码器（内置随机盐与慢哈希工作因子，可抵御彩虹表与离线暴力破解），
-    /// 供下方 [#userDetailsService] 加密初始口令以及 Spring Security 登录认证时比对提交密码。
-    ///
-    /// @return 全局共享的 [BCryptPasswordEncoder] 实例
+    /**
+     * 【作用与原理】向容器注册 {@link BCryptPasswordEncoder} 强哈希密码编码器（内置随机盐与慢哈希工作因子，可抵御彩虹表与离线暴力破解），
+     * 供下方 [#userDetailsService] 加密初始口令以及 Spring Security 登录认证时比对提交密码。
+     *
+     * @return 全局共享的 {@link BCryptPasswordEncoder} 实例
+     */
     // 【注解】@Bean（来自 Spring Framework）：注册 PasswordEncoder 单例 Bean；同时也可被其他依赖 PasswordEncoder 的认证组件（如测试或未来扩展）复用。
     @Bean
     public PasswordEncoder passwordEncoder() {
@@ -134,18 +140,20 @@ public class AdminSecurityConfig {
         return new BCryptPasswordEncoder();
     }
 
-    /// 【作用与原理】基于配置项或环境变量构建单管理员内存身份源，在应用启动阶段即用 [PasswordEncoder] 将明文口令编码为 BCrypt 哈希保存。
-    /// 本项目作为个人作品集管理台仅需单一站主账号，采用 [InMemoryUserDetailsManager] 可免去额外维护用户权限表，
-    /// 同时在生产单体 `sp_app_flsp_mybatis` 中由 `MonolithApiSecurityAutoConfiguration`（`@Order(1)`）的 HTTP Basic 管理写接口与本后台表单登录共享同一份 `UserDetailsService`。
-    ///
-    /// @param username        管理员登录用户名；按 3 级回退读取：`me.eneisyou.admin.username`（YAML）→ `ADMIN_USERNAME`（环境变量）→ `"admin"`（默认值）
-    /// @param password        管理员登录明文口令（启动时立即转为 BCrypt 哈希）；按 3 级回退读取：`me.eneisyou.admin.password` → `ADMIN_PASSWORD` → `"admin2026"`（生产务必由云密钥注入覆盖）
-    /// @param passwordEncoder 由上方 [#passwordEncoder()] 注册进容器并由 Spring 自动注入的 [PasswordEncoder] Bean
-    /// @return 包含唯一 `ADMIN` 管理员账号的 [InMemoryUserDetailsManager] 实例
+    /**
+     * 【作用与原理】基于配置项或环境变量构建单管理员内存身份源，在应用启动阶段即用 {@link PasswordEncoder} 将明文口令编码为 BCrypt 哈希保存。
+     * 本项目作为个人作品集管理台仅需单一站主账号，采用 {@link InMemoryUserDetailsManager} 可免去额外维护用户权限表，
+     * 同时在生产单体 {@code sp_app_flsp_mybatis} 中由 {@code MonolithApiSecurityAutoConfiguration}（{@code @Order(1)}）的 HTTP Basic 管理写接口与本后台表单登录共享同一份 {@code UserDetailsService}。
+     *
+     * @param username        管理员登录用户名；按 3 级回退读取：{@code me.eneisyou.admin.username}（YAML）→ {@code ADMIN_USERNAME}（环境变量）→ {@code "admin"}（默认值）
+     * @param password        管理员登录明文口令（启动时立即转为 BCrypt 哈希）；按 3 级回退读取：{@code me.eneisyou.admin.password} → {@code ADMIN_PASSWORD} → {@code "admin2026"}（生产务必由云密钥注入覆盖）
+     * @param passwordEncoder 由上方 [#passwordEncoder()] 注册进容器并由 Spring 自动注入的 {@link PasswordEncoder} Bean
+     * @return 包含唯一 {@code ADMIN} 管理员账号的 {@link InMemoryUserDetailsManager} 实例
+     */
     // 【注解】@Bean（来自 Spring Framework）：向 Spring Security 注册全局唯一的 UserDetailsService Bean。
     @Bean
     public UserDetailsService userDetailsService(
-            // 【注解】@Value（来自 Spring Framework）：嵌套占位符解析——先查配置项 me.eneisyou.admin.username（见 sp_app_flsp_mybatis/src/main/resources/application.yaml），
+            // 【注解】@Value（来自 Spring Framework）：嵌套占位符解析——先查配置项 me.eneisyou.admin.username（见 sp_app_flsp_mybatis/src/main/resources/application.yml），
             //   若未定义则查环境变量 ADMIN_USERNAME，仍未定义则回落为默认账号 "admin"。
             // 参数含义：管理员登录账号名称
             @Value("${me.eneisyou.admin.username:${ADMIN_USERNAME:admin}}") String username,

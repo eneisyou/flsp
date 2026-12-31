@@ -9,7 +9,7 @@
 # - 【调用链路】
 #   * 上游内部模块：`py_algo_duckrl/src/py_algo_duckrl/sim/{config,model_check,play,rewards}.py`；
 #   * 下游消费方：`py_algo_duckrl/src/py_algo_duckrl/{__init__,cli}.py` 与
-#     `py_algo_duckrl/tests/{test_sim,test_training_and_colab}.py`。
+#     `py_algo_duckrl/put/{test_sim,test_training_and_colab}.py`。
 # ==============================================================================
 
 # 导出算力档位枚举、域随机化配置、环境配置、奖励权重配置与预设构造工厂。

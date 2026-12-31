@@ -53,7 +53,7 @@ version = "0.1.0"
 description = "MicroDuck 15-DoF MuJoCo 仿真、rsl_rl PPO 强化学习、Google Colab GPU 训练与 ONNX/weights.bin 导出"
 # 锁定 Python 3.13（与根目录 `.python-version` 对齐，确保与 `py_lib_common` 和 `py_model_blend` 共用唯一 `.venv`）。
 requires-python = ">=3.13,<3.14"
-# 默认轻量运行依赖（零 PyTorch 负担，允许 `.github/workflows/put.yaml` 直接安装并跑真 MuJoCo 物理单测）。
+# 默认轻量运行依赖（零 PyTorch 负担，允许 `.github/workflows/put.yml` 直接安装并跑真 MuJoCo 物理单测）。
 dependencies = [
     # 本地工作区共享底座（由根目录 `pyproject.toml` `[tool.uv.sources]` 直连 `py_lib_common/`）。
     "py-lib-common",

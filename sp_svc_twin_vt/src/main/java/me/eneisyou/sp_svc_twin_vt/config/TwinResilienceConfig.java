@@ -9,40 +9,42 @@ import org.springframework.context.annotation.Configuration;
 // 导入 Spring Framework 7 内置方法容错总开关注解，激活 @Retryable 与 @ConcurrencyLimit
 import org.springframework.resilience.annotation.EnableResilientMethods;
 
-/// 【文件定位】Spring Framework 7 原生容错开关与混合切面顺序配置类（sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/config/TwinResilienceConfig.java）
-///
-/// - 所属层级：后端 AI 数字分身域（虚拟线程路线）-> 容错基础设施配置层（`config/`）。
-/// - 【作用与原理】
-///   本配置类只做两件直接决定容错行为是否正确的核心工作：
-///   1. 通过 [EnableResilientMethods] 开启 Spring Framework 7 内置的方法级容错机制，
-///      向容器注册 `RetryAnnotationBeanPostProcessor`（处理 `@Retryable`）与 `ConcurrencyLimitBeanPostProcessor`（处理 `@ConcurrencyLimit`）；
-///   2. 通过静态 [BeanFactoryPostProcessor] 将 `RetryAnnotationBeanPostProcessor` 的 `beforeExistingAdvisors` 属性改为 `false`，
-///      把 Spring 7 `@Retryable` 拦截器放到 Resilience4j `@CircuitBreaker` 拦截器内侧，避免断路器降级提前吞掉异常导致重试失效。
-/// - 【避坑提醒】
-///   1. **为什么本模块在启用 Spring 7 原生容错的同时，仍然引入 Resilience4j 的 `@CircuitBreaker`？**
-///      Spring Framework 7 核心包只提供无状态重试（`@Retryable`）与并发上限控制（`@ConcurrencyLimit`），
-///      不提供带滑动窗口统计的三态断路器（`CLOSED` / `OPEN` / `HALF_OPEN`）；
-///      因此本模块采用 Spring 7 原生注解处理重试与并发上限，再单独用 Resilience4j `@CircuitBreaker` 补齐熔断能力。
-///   2. **为什么必须把 `beforeExistingAdvisors` 改为 `false`？**
-///      当 Spring 为 `TwinKnowledgeService` 生成动态代理时，AspectJ 自动代理创建器会先套上 Resilience4j `@CircuitBreaker` 切面；
-///      随后 `RetryAnnotationBeanPostProcessor` 介入时，其默认属性 `beforeExistingAdvisors = true` 会把 `@Retryable` 插到现有切面的最外层，
-///      形成“外层 `@Retryable` → 内层 `@CircuitBreaker(fallbackMethod = ...)`”的错误嵌套顺序。
-///      在这种错误顺序下，下游第 1 次报错就会被内层断路器的 `fallbackMethod` 捕获并正常返回降级快照，外层 `@Retryable` 收不到任何异常，一次都不会重试。
-///      将 `beforeExistingAdvisors` 改为 `false` 后，执行顺序纠正为“外层 Resilience4j `@CircuitBreaker` → 内层 Spring 7 `@Retryable` → 目标方法”：
-///      断路器闭合（`CLOSED`）时，先由内层完成最多 3 次尝试（首调 1 次 + 重试 2 次）以恢复短暂故障，全部失败后才抛给外层断路器统计失败率并降级；
-///      断路器跳闸（`OPEN`）后，外层直接拦截并走降级，绝不把请求放进内层做无效重试。
-/// - 【对比学习】
-///   对照组 `sp_svc_twin_r4j`（配置见 `sp_app_flsp_jpa/src/main/resources/application.yaml`）的断路器与重试全部来自 Resilience4j，
-///   只需配置 `circuit-breaker-aspect-order: 1` 与 `retry-aspect-order: 2` 即可控制内外层顺序；
-///   本模块混用 Resilience4j（AspectJ 切面）与 Spring 7 原生 `@Retryable`（`BeanPostProcessor` 顾问），必须通过本类修改 `beforeExistingAdvisors`。
-/// - 【多对多关联文件】
-///   * 激活的业务注解所在文件：
-///     - `sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/service/TwinKnowledgeService.java`（`@CircuitBreaker` + `@Retryable`）
-///     - `sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/service/TwinChatService.java`（`@ConcurrencyLimit(16)`）
-///   * 断路器参数配置文件：
-///     - 生产总装：`sp_app_flsp_mybatis/src/main/resources/application.yaml`（`resilience4j.circuitbreaker.instances.resumeService`）
-///     - 独立测试：`sp_svc_twin_vt/src/test/resources/application.yaml`
-///   * 行为验证测试：`sp_svc_twin_vt/src/test/java/me/eneisyou/sp_svc_twin_vt/TwinVtResilienceIntegrationTest.java`
+/**
+ * 【文件定位】Spring Framework 7 原生容错开关与混合切面顺序配置类（sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/config/TwinResilienceConfig.java）
+ *
+ * - 所属层级：后端 AI 数字分身域（虚拟线程路线）-&gt; 容错基础设施配置层（{@code config/}）。
+ * - 【作用与原理】
+ *   本配置类只做两件直接决定容错行为是否正确的核心工作：
+ *   1. 通过 {@link EnableResilientMethods} 开启 Spring Framework 7 内置的方法级容错机制，
+ *      向容器注册 {@code RetryAnnotationBeanPostProcessor}（处理 {@code @Retryable}）与 {@code ConcurrencyLimitBeanPostProcessor}（处理 {@code @ConcurrencyLimit}）；
+ *   2. 通过静态 {@link BeanFactoryPostProcessor} 将 {@code RetryAnnotationBeanPostProcessor} 的 {@code beforeExistingAdvisors} 属性改为 {@code false}，
+ *      把 Spring 7 {@code @Retryable} 拦截器放到 Resilience4j {@code @CircuitBreaker} 拦截器内侧，避免断路器降级提前吞掉异常导致重试失效。
+ * - 【避坑提醒】
+ *   1. <b>为什么本模块在启用 Spring 7 原生容错的同时，仍然引入 Resilience4j 的 `@CircuitBreaker`？</b>
+ *      Spring Framework 7 核心包只提供无状态重试（{@code @Retryable}）与并发上限控制（{@code @ConcurrencyLimit}），
+ *      不提供带滑动窗口统计的三态断路器（{@code CLOSED} / {@code OPEN} / {@code HALF_OPEN}）；
+ *      因此本模块采用 Spring 7 原生注解处理重试与并发上限，再单独用 Resilience4j {@code @CircuitBreaker} 补齐熔断能力。
+ *   2. <b>为什么必须把 `beforeExistingAdvisors` 改为 `false`？</b>
+ *      当 Spring 为 {@code TwinKnowledgeService} 生成动态代理时，AspectJ 自动代理创建器会先套上 Resilience4j {@code @CircuitBreaker} 切面；
+ *      随后 {@code RetryAnnotationBeanPostProcessor} 介入时，其默认属性 {@code beforeExistingAdvisors = true} 会把 {@code @Retryable} 插到现有切面的最外层，
+ *      形成“外层 {@code @Retryable} → 内层 {@code @CircuitBreaker(fallbackMethod = ...)}”的错误嵌套顺序。
+ *      在这种错误顺序下，下游第 1 次报错就会被内层断路器的 {@code fallbackMethod} 捕获并正常返回降级快照，外层 {@code @Retryable} 收不到任何异常，一次都不会重试。
+ *      将 {@code beforeExistingAdvisors} 改为 {@code false} 后，执行顺序纠正为“外层 Resilience4j {@code @CircuitBreaker} → 内层 Spring 7 {@code @Retryable} → 目标方法”：
+ *      断路器闭合（{@code CLOSED}）时，先由内层完成最多 3 次尝试（首调 1 次 + 重试 2 次）以恢复短暂故障，全部失败后才抛给外层断路器统计失败率并降级；
+ *      断路器跳闸（{@code OPEN}）后，外层直接拦截并走降级，绝不把请求放进内层做无效重试。
+ * - 【对比学习】
+ *   对照组 {@code sp_svc_twin_r4j}（配置见 {@code sp_app_flsp_jpa/src/main/resources/application.yml}）的断路器与重试全部来自 Resilience4j，
+ *   只需配置 {@code circuit-breaker-aspect-order: 1} 与 {@code retry-aspect-order: 2} 即可控制内外层顺序；
+ *   本模块混用 Resilience4j（AspectJ 切面）与 Spring 7 原生 {@code @Retryable}（{@code BeanPostProcessor} 顾问），必须通过本类修改 {@code beforeExistingAdvisors}。
+ * - 【多对多关联文件】
+ *   * 激活的业务注解所在文件：
+ *     - {@code sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/service/TwinKnowledgeService.java}（{@code @CircuitBreaker} + {@code @Retryable}）
+ *     - {@code sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/service/TwinChatService.java}（{@code @ConcurrencyLimit(16)}）
+ *   * 断路器参数配置文件：
+ *     - 生产总装：{@code sp_app_flsp_mybatis/src/main/resources/application.yml}（{@code resilience4j.circuitbreaker.instances.resumeService}）
+ *     - 独立测试：{@code sp_svc_twin_vt/vmodel/d_put/resources/application.yml}
+ *   * 行为验证测试：{@code sp_svc_twin_vt/vmodel/d_put/java/me/eneisyou/sp_svc_twin_vt/TwinVtResilienceIntegrationTest.java}
+ */
 /*
 【避坑提醒】混合容错切面顺序对比（为何必须将 beforeExistingAdvisors 改为 false）
 
@@ -90,14 +92,16 @@ public class TwinResilienceConfig {
     private static final String RETRY_PROCESSOR_BEAN_NAME =
             "org.springframework.resilience.annotation.internalRetryAnnotationProcessor";
 
-    /// 【作用与原理】在 Spring 容器实例化业务 Bean 与创建动态代理之前，修改内置 `RetryAnnotationBeanPostProcessor` 的 `BeanDefinition`，
-    /// 将 `beforeExistingAdvisors` 属性设置为 `false`，确保 Spring 7 `@Retryable` 顾问追加在已有的 Resilience4j `@CircuitBreaker` 切面之后（即内层）。
-    ///
-    /// 【规则级别】《框架强制》 返回 [BeanFactoryPostProcessor] 的 `@Bean` 方法必须声明为 `static`：
-    ///   因为 `BeanFactoryPostProcessor` 需要在容器启动极早期执行，如果声明为非静态实例方法，
-    ///   Spring 必须提前实例化外层 `TwinResilienceConfig`，导致其他 `BeanPostProcessor` 错过对配置类本身的正常增强处理。
-    ///
-    /// @return 返回给 Spring 容器在 BeanFactory 后置处理阶段自动回调的 [BeanFactoryPostProcessor] 函数式实例（参数 `beanFactory` 由 Spring 容器在刷新上下文时传入）
+    /**
+     * 【作用与原理】在 Spring 容器实例化业务 Bean 与创建动态代理之前，修改内置 {@code RetryAnnotationBeanPostProcessor} 的 {@code BeanDefinition}，
+     * 将 {@code beforeExistingAdvisors} 属性设置为 {@code false}，确保 Spring 7 {@code @Retryable} 顾问追加在已有的 Resilience4j {@code @CircuitBreaker} 切面之后（即内层）。
+     *
+     * 【规则级别】《框架强制》 返回 {@link BeanFactoryPostProcessor} 的 {@code @Bean} 方法必须声明为 {@code static}：
+     *   因为 {@code BeanFactoryPostProcessor} 需要在容器启动极早期执行，如果声明为非静态实例方法，
+     *   Spring 必须提前实例化外层 {@code TwinResilienceConfig}，导致其他 {@code BeanPostProcessor} 错过对配置类本身的正常增强处理。
+     *
+     * @return 返回给 Spring 容器在 BeanFactory 后置处理阶段自动回调的 {@link BeanFactoryPostProcessor} 函数式实例（参数 {@code beanFactory} 由 Spring 容器在刷新上下文时传入）
+     */
     // 【注解】@Bean（来自 Spring Framework）：
     //   作用与效果：将本静态方法返回的 BeanFactoryPostProcessor 注册为 Spring 容器基础设施 Bean，由容器在 AbstractApplicationContext#invokeBeanFactoryPostProcessors 阶段自动调用。
     //   等效说明：也可让一个 @Component 类直接实现 BeanFactoryPostProcessor 接口，效果完全等效；使用静态 @Bean 方法可以把总开关（@EnableResilientMethods）与配套的顺序修正逻辑集中写在同一个配置类中，便于查阅维护。

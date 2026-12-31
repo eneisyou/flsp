@@ -29,22 +29,24 @@ import org.springframework.web.bind.annotation.RestController;
 // 引入 JDK Map 接口，承载 ACK 状态响应体
 import java.util.Map;
 
-/// 【文件定位】Serverless 访客邀约事件 HTTP Push 回调接收控制器
-///            （`sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/event/VisitorEventPushController.java`）
-///
-/// - 所属层级：访客互动域模块（MyBatis 线，静态装入 `sp_app_flsp_mybatis`） -> Serverless 入站事件消费层（`event`）。
-/// - 【作用与原理】
-///   暴露内部回调接口 `POST /internal/events/visitor-invite`，用于接收由云端事件总线（GCP Pub/Sub Push 订阅，配置见 `infra/gcp/messaging.tf`；
-///   或阿里云 EventBridge HTTP Target，配置见 `infra/aliyun/messaging.tf`）异步回调推送的访客邀约通知。
-///   处理链路分 3 步：
-///   1. 鉴权：调用 `EventPushGuard#verifyToken` 比对请求头 `X-Event-Token` 或查询串 `?token=...`，不合法立即抛 HTTP 401；
-///      （注意：本路径已在 `sp_lib_config/.../autoconfigure/MonolithApiSecurityAutoConfiguration.java` 中放行 Spring Security 表单登录，改由本守卫专门校验静态推送令牌）；
-///   2. 解码：调用 `CloudEventPushDecoder#decode` 自动识别 GCP Pub/Sub Base64 包装体、阿里云 EventBridge 包装体或裸 CloudEvent JSON；
-///   3. 幂等消费与 ACK：调用 `EventPushGuard#tryAcquireIdempotency(event.id())` 防至少一次投递导致的重复处理；
-///      返回 HTTP 200 即向云端确认 ACK（不再重试），抛出 5xx 异常则触发云端指数退避重试及死信队列兜底。
-/// - 【对比学习】
-///   与对照组 `sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/event/VisitorEventPushController.java`
-///   路径、鉴权方式、解码逻辑与响应 JSON 完全一致。
+/**
+ * 【文件定位】Serverless 访客邀约事件 HTTP Push 回调接收控制器
+ *            （{@code sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/event/VisitorEventPushController.java}）
+ *
+ * - 所属层级：访客互动域模块（MyBatis 线，静态装入 {@code sp_app_flsp_mybatis}） -&gt; Serverless 入站事件消费层（{@code event}）。
+ * - 【作用与原理】
+ *   暴露内部回调接口 {@code POST /internal/events/visitor-invite}，用于接收由云端事件总线（GCP Pub/Sub Push 订阅，配置见 {@code infra/gcp/messaging.tf}；
+ *   或阿里云 EventBridge HTTP Target，配置见 {@code infra/aliyun/messaging.tf}）异步回调推送的访客邀约通知。
+ *   处理链路分 3 步：
+ *   1. 鉴权：调用 {@code EventPushGuard#verifyToken} 比对请求头 {@code X-Event-Token} 或查询串 {@code ?token=...}，不合法立即抛 HTTP 401；
+ *      （注意：本路径已在 {@code sp_lib_config/.../autoconfigure/MonolithApiSecurityAutoConfiguration.java} 中放行 Spring Security 表单登录，改由本守卫专门校验静态推送令牌）；
+ *   2. 解码：调用 {@code CloudEventPushDecoder#decode} 自动识别 GCP Pub/Sub Base64 包装体、阿里云 EventBridge 包装体或裸 CloudEvent JSON；
+ *   3. 幂等消费与 ACK：调用 {@code EventPushGuard#tryAcquireIdempotency(event.id())} 防至少一次投递导致的重复处理；
+ *      返回 HTTP 200 即向云端确认 ACK（不再重试），抛出 5xx 异常则触发云端指数退避重试及死信队列兜底。
+ * - 【对比学习】
+ *   与对照组 {@code sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/event/VisitorEventPushController.java}
+ *   路径、鉴权方式、解码逻辑与响应 JSON 完全一致。
+ */
 // 【注解】@Slf4j（来自 Lombok）：自动生成静态 `Logger log` 用于输出幂等跳过与事件消费成功日志。
 @Slf4j
 // 【注解】@RestController（来自 Spring WebMVC）：等价于 `@Controller + @ResponseBody`，所有方法返回值直接经 Jackson 序列化为 JSON；
@@ -68,13 +70,15 @@ public class VisitorEventPushController {
     // 【分区】访客留言与面试邀约 HTTP Push 回调接口
     // =========================================================================
 
-    /// 【作用与原理】接收多云事件总线推送到 `POST /internal/events/visitor-invite` 的原始 JSON 载荷，
-    /// 顺序执行令牌鉴权、双云格式解码、按 `event.id()` 幂等去重并输出处理日志，最终返回 HTTP 200 向云端发送 ACK。
-    ///
-    /// @param headerToken HTTP 请求头 `X-Event-Token` 中的推送密钥（阿里云 EventBridge HTTP Target 使用该请求头；可为 `null`）
-    /// @param queryToken URL 查询参数 `?token=...` 中的推送密钥（GCP Pub/Sub Push Endpoint 使用该查询参数；可为 `null`）
-    /// @param rawPayload 云端事件总线推送过来的原始 JSON 字符串（可能是 GCP Base64 包装、阿里云 EventBridge 包装或直推 CloudEvent JSON）
-    /// @return 包含处理状态（`PROCESSED` 或 `DUPLICATE_IGNORED`）、`event_id` 与 `event_type` 的统一响应，并携带原始 `traceId`
+    /**
+     * 【作用与原理】接收多云事件总线推送到 {@code POST /internal/events/visitor-invite} 的原始 JSON 载荷，
+     * 顺序执行令牌鉴权、双云格式解码、按 {@code event.id()} 幂等去重并输出处理日志，最终返回 HTTP 200 向云端发送 ACK。
+     *
+     * @param headerToken HTTP 请求头 {@code X-Event-Token} 中的推送密钥（阿里云 EventBridge HTTP Target 使用该请求头；可为 {@code null}）
+     * @param queryToken URL 查询参数 {@code ?token=...} 中的推送密钥（GCP Pub/Sub Push Endpoint 使用该查询参数；可为 {@code null}）
+     * @param rawPayload 云端事件总线推送过来的原始 JSON 字符串（可能是 GCP Base64 包装、阿里云 EventBridge 包装或直推 CloudEvent JSON）
+     * @return 包含处理状态（{@code PROCESSED} 或 {@code DUPLICATE_IGNORED}）、{@code event_id} 与 {@code event_type} 的统一响应，并携带原始 {@code traceId}
+     */
     // 【注解】@PostMapping("/visitor-invite")（来自 Spring WebMVC）：映射 `POST /internal/events/visitor-invite`；
     //   等效于 `@RequestMapping(path = "/visitor-invite", method = RequestMethod.POST)`；对应 `infra/gcp/messaging.tf` 与 `infra/aliyun/messaging.tf` 配置的回调地址。
     @PostMapping("/visitor-invite")

@@ -15,33 +15,37 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/// 【文件定位】多云 HTTP Push 事件信封统一解码器（sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/CloudEventPushDecoder.java）
-///
-/// - 所属层级：后端基础设施公共库 -> 六边形架构入站协议适配层（Inbound Adapter）。
-/// - 【作用与原理】
-///   双静态模块化单体暴露的入站回调端点（`POST /internal/events/visitor-invite`）可能接收来自三种不同来源的 HTTP POST 请求体；
-///   本类在进入业务逻辑之前，自动识别并把这 3 种外层包装全部还原为统一的不可变 [CloudEventEnvelope]：
-///   1. **GCP Pub/Sub Push 格式**：外层为 `{"message":{"data":"<Base64>","messageId":"...","attributes":{...}}}`，
-///      先对 `message.data` 做 Base64 解码再解析内层 CloudEvent（若内层不是标准信封则从 `attributes` 的 `ce-*` 字段兜底拼装）；
-///   2. **阿里云 EventBridge HTTP 事件源嵌套格式**：外层是 EventBridge 信封，真实业务 CloudEvent 嵌套在 `data.body` 中，
-///      自动拆出 `data.body`（内层无 `id` 时回退采用外层 EventBridge 事件 ID）；
-///   3. **标准 CloudEvents 1.0 JSON 格式**：本地 `LocalDomainEventPublisher` 直推、EventBridge 自定义结构化投递或自动化测试直接传入。
-/// - 【多对多关联文件】
-///   - 注册入口：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/CloudMessagingAutoConfiguration.java 中的 cloudEventPushDecoder()
-///   - 入站控制器调用方：
-///     1. sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/event/VisitorEventPushController.java
-///     2. sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/event/VisitorEventPushController.java
-///   - 输出目标模型：ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/event/CloudEventEnvelope.java
-///   - 单元测试验证：sp_lib_config/src/test/java/me/eneisyou/sp_lib_config/AutoConfigurationTest.java 中的 shouldDecodeGcpAliyunAndStandardCloudEvents()
-/// - 【重试语义说明】
-///   损坏 JSON 或非法 Base64 属于不可恢复的格式错误，抛出 HTTP 400 [BusinessException] 告知云端停止无意义重试；
-///   业务执行阶段若抛出系统异常返回 HTTP 500，GCP Pub/Sub 与阿里云 EventBridge 才会按退避策略重推直至进入死信队列。
+/**
+ * 【文件定位】多云 HTTP Push 事件信封统一解码器（sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/CloudEventPushDecoder.java）
+ *
+ * - 所属层级：后端基础设施公共库 -&gt; 六边形架构入站协议适配层（Inbound Adapter）。
+ * - 【作用与原理】
+ *   双静态模块化单体暴露的入站回调端点（{@code POST /internal/events/visitor-invite}）可能接收来自三种不同来源的 HTTP POST 请求体；
+ *   本类在进入业务逻辑之前，自动识别并把这 3 种外层包装全部还原为统一的不可变 {@link CloudEventEnvelope}：
+ *   1. <b>GCP Pub/Sub Push 格式</b>：外层为 <code>{"message":{"data":"&lt;Base64&gt;","messageId":"...","attributes":{...}}}</code>，
+ *      先对 {@code message.data} 做 Base64 解码再解析内层 CloudEvent（若内层不是标准信封则从 {@code attributes} 的 {@code ce-*} 字段兜底拼装）；
+ *   2. <b>阿里云 EventBridge HTTP 事件源嵌套格式</b>：外层是 EventBridge 信封，真实业务 CloudEvent 嵌套在 {@code data.body} 中，
+ *      自动拆出 {@code data.body}（内层无 {@code id} 时回退采用外层 EventBridge 事件 ID）；
+ *   3. <b>标准 CloudEvents 1.0 JSON 格式</b>：本地 {@code LocalDomainEventPublisher} 直推、EventBridge 自定义结构化投递或自动化测试直接传入。
+ * - 【多对多关联文件】
+ *   - 注册入口：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/CloudMessagingAutoConfiguration.java 中的 cloudEventPushDecoder()
+ *   - 入站控制器调用方：
+ *     1. sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/event/VisitorEventPushController.java
+ *     2. sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/event/VisitorEventPushController.java
+ *   - 输出目标模型：ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/event/CloudEventEnvelope.java
+ *   - 单元测试验证：sp_lib_config/vmodel/d_put/java/me/eneisyou/sp_lib_config/AutoConfigurationTest.java 中的 shouldDecodeGcpAliyunAndStandardCloudEvents()
+ * - 【重试语义说明】
+ *   损坏 JSON 或非法 Base64 属于不可恢复的格式错误，抛出 HTTP 400 {@link BusinessException} 告知云端停止无意义重试；
+ *   业务执行阶段若抛出系统异常返回 HTTP 500，GCP Pub/Sub 与阿里云 EventBridge 才会按退避策略重推直至进入死信队列。
+ */
 public class CloudEventPushDecoder {
 
     // 作用：持有 Jackson 3 映射器，用于解析树模型 JsonNode 以及把对象节点转为 LinkedHashMap。
     private final JsonMapper jsonMapper;
 
-    /// 【作用与原理】单参构造器，由 `CloudMessagingAutoConfiguration#cloudEventPushDecoder` 注入统一的 `JsonMapper`。
+    /**
+     * 【作用与原理】单参构造器，由 {@code CloudMessagingAutoConfiguration#cloudEventPushDecoder} 注入统一的 {@code JsonMapper}。
+     */
     public CloudEventPushDecoder(
             // 【参数】由 `CloudMessagingAutoConfiguration#cloudEventPushDecoder` 注入的 Jackson 3 `JsonMapper`，用于解析 JSON 树与转换载荷映射
             JsonMapper jsonMapper
@@ -49,8 +53,10 @@ public class CloudEventPushDecoder {
         this.jsonMapper = jsonMapper;
     }
 
-    /// 【作用与原理】自动识别入站 HTTP Push 原始 JSON 字符串属于哪一种云平台包装格式，并统一解码为标准 [CloudEventEnvelope]。
-    /// 【参数】rawPayload HTTP 请求体原始文本。
+    /**
+     * 【作用与原理】自动识别入站 HTTP Push 原始 JSON 字符串属于哪一种云平台包装格式，并统一解码为标准 {@link CloudEventEnvelope}。
+     * 【参数】rawPayload HTTP 请求体原始文本。
+     */
     public CloudEventEnvelope decode(
             // 【参数】入站 HTTP Push 请求体原始 UTF-8 JSON 字符串（由 `VisitorEventPushController` 直接接收 `@RequestBody String` 传入）
             String rawPayload

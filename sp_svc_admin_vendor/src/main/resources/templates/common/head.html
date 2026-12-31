@@ -13,7 +13,7 @@
       - sp_svc_admin_vendor/src/main/resources/templates/common/layout.html
       - sp_svc_admin_vendor/src/main/resources/templates/auth/login.html
     * 消费本碎片 CSRF <meta> 的脚本：sp_svc_admin_vendor/src/main/resources/static/js/admin-htmx-csrf.js
-    * Tailwind 样式源码与构建任务：sp_svc_admin_vendor/src/main/tailwind/input.css、sp_svc_admin_vendor/build.gradle.kts（buildTailwindCss）
+    * Tailwind 样式源码与构建任务：sp_svc_admin_vendor/src/main/tailwind/input.css、sp_svc_admin_vendor/pom.xml（exec-maven-plugin）
     * 对照组镜像碎片：sp_svc_admin_vanilla/src/main/resources/templates/common/head.html
   - 【避坑提醒】
     本文件全部采用 Thymeleaf 服务端注释 <!--/* ... */--> 而非标准 HTML 注释 <!-- ... -->，渲染输出给浏览器时完全剥离。
@@ -35,7 +35,7 @@
           【架构取舍】为什么采用本地编译产物 static/css/vendor/tailwind.css，而不用 Tailwind Play CDN？
           1. Tailwind Play CDN 是在浏览器端运行一整套 JS 实时编译扫描 DOM，会导致首屏无样式闪烁（FOUC）、违反严格 CSP 策略且强依赖公网；
           2. Tailwind 原子类组合空间无限，也不存在“下载一份全量静态 tailwind.css”；
-          3. 本项目使用零 Node.js 的 Tailwind v4 Standalone CLI（任务见 build.gradle.kts#buildTailwindCss），
+          3. 本项目使用零 Node.js 的 Tailwind v4 Standalone CLI（配置见 sp_svc_admin_vendor/pom.xml 的 exec-maven-plugin），
              扫描 src/main/resources/templates/**/*.html 只打包页面真正用到的原子类并 --minify 压缩，实现同源极速加载与离线可用。
         */-->
         <link rel="stylesheet" th:href="@{/css/vendor/tailwind.css}">

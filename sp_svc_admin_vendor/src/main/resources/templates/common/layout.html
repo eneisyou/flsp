@@ -4,7 +4,7 @@
   ------------------------------------------------------------------------------
   - 所属层级：前端 Thymeleaf 公共布局模板层（common/）。
   - 【作用与原理】
-    借助 Thymeleaf Layout Dialect（依赖声明见 sp_svc_admin_vendor/build.gradle.kts），
+    借助 Thymeleaf Layout Dialect（依赖声明见 sp_svc_admin_vendor/pom.xml），
     把 common/head.html、common/navbar.html 与 common/alerts.html 组装成统一的已登录后台页面外壳，
     并对外暴露 layout:fragment="content" 内容插槽供所有业务页面继承复用。
   - 【多对多关联文件】

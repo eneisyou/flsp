@@ -11,22 +11,24 @@ import me.eneisyou.sp_lib_config.properties.SpLibConfigProperties;
 import org.springframework.http.MediaType;
 import org.springframework.web.client.RestClient;
 
-/// 【文件定位】本地开发与离线 CI 事件发布适配器（sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/LocalDomainEventPublisher.java）
-///
-/// - 所属层级：后端基础设施公共库 -> 六边形架构本地出站适配器（实现 [DomainEventPublisher]）。
-/// - 【作用与原理】
-///   当 `me.eneisyou.sp-lib-config.messaging.provider=local`（默认缺省值）时，由 [me.eneisyou.sp_lib_config.autoconfigure.CloudMessagingAutoConfiguration]
-///   装配本类，在无公有云账号和无外部 MQ 容器的本地/CI 环境中提供两种工作模式：
-///   1. **零依赖日志模式（默认，`localTargets` 未配置目标地址）**：将事件字段打印为结构化 INFO 日志后直接返回，零网络请求；
-///   2. **本地 HTTP 直推模式（配置了 `localTargets.<eventType>`）**：用 Spring 7 [RestClient] 将标准 CloudEvents JSON 直接 POST
-///      到目标 `/internal/events/**` 回调端点，并按需附带 `X-Event-Token` 请求头，用于 SIT 离线闭环验证。
-/// - 【多对多关联文件】
-///   - 注册入口：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/CloudMessagingAutoConfiguration.java
-///   - 实现端口：ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/event/DomainEventPublisher.java
-///   - 校验配对请求头常量：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/EventPushGuard.java 中的 TOKEN_HEADER
-///   - 业务调用方：sp_svc_visitor_{mybatis,jpa}/.../event/VisitorEventPublisher.java
-///   - 单元测试验证：sp_lib_config/src/test/java/me/eneisyou/sp_lib_config/AutoConfigurationTest.java 中的 shouldPublishViaLocalLogAndDirectHttpPush()
-/// - 【弱依赖保护原则】事件通知属于主业务写库之外的异步副链路；直推失败时只打印 WARN 告警并安全返回，绝不向外抛异常干扰已提交的主业务。
+/**
+ * 【文件定位】本地开发与离线 CI 事件发布适配器（sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/LocalDomainEventPublisher.java）
+ *
+ * - 所属层级：后端基础设施公共库 -&gt; 六边形架构本地出站适配器（实现 {@link DomainEventPublisher}）。
+ * - 【作用与原理】
+ *   当 {@code me.eneisyou.sp-lib-config.messaging.provider=local}（默认缺省值）时，由 {@link me.eneisyou.sp_lib_config.autoconfigure.CloudMessagingAutoConfiguration}
+ *   装配本类，在无公有云账号和无外部 MQ 容器的本地/CI 环境中提供两种工作模式：
+ *   1. <b>零依赖日志模式（默认，`localTargets` 未配置目标地址）</b>：将事件字段打印为结构化 INFO 日志后直接返回，零网络请求；
+ *   2. <b>本地 HTTP 直推模式（配置了 `localTargets.&lt;eventType&gt;`）</b>：用 Spring 7 {@link RestClient} 将标准 CloudEvents JSON 直接 POST
+ *      到目标 {@code /internal/events/**} 回调端点，并按需附带 {@code X-Event-Token} 请求头，用于 SIT 离线闭环验证。
+ * - 【多对多关联文件】
+ *   - 注册入口：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/CloudMessagingAutoConfiguration.java
+ *   - 实现端口：ja_lib_common/src/main/java/me/eneisyou/ja_lib_common/event/DomainEventPublisher.java
+ *   - 校验配对请求头常量：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/EventPushGuard.java 中的 TOKEN_HEADER
+ *   - 业务调用方：sp_svc_visitor_{mybatis,jpa}/.../event/VisitorEventPublisher.java
+ *   - 单元测试验证：sp_lib_config/vmodel/d_put/java/me/eneisyou/sp_lib_config/AutoConfigurationTest.java 中的 shouldPublishViaLocalLogAndDirectHttpPush()
+ * - 【弱依赖保护原则】事件通知属于主业务写库之外的异步副链路；直推失败时只打印 WARN 告警并安全返回，绝不向外抛异常干扰已提交的主业务。
+ */
 // 【注解】@Slf4j（来自 Lombok）：编译期自动生成静态日志记录器 log（等效于手写 LoggerFactory.getLogger(LocalDomainEventPublisher.class)）。
 @Slf4j
 public class LocalDomainEventPublisher implements DomainEventPublisher {
@@ -41,7 +43,9 @@ public class LocalDomainEventPublisher implements DomainEventPublisher {
     // 作用：持有 Spring 7 同步 HTTP 客户端，用于在配置了 localTargets 时向本地端点发送 POST 请求。
     private final RestClient restClient;
 
-    /// 【作用与原理】全参构造器，由 `CloudMessagingAutoConfiguration#localDomainEventPublisher` 调用并注入配置与 HTTP 客户端。
+    /**
+     * 【作用与原理】全参构造器，由 {@code CloudMessagingAutoConfiguration#localDomainEventPublisher} 调用并注入配置与 HTTP 客户端。
+     */
     public LocalDomainEventPublisher(
             // 【参数】由 `CloudMessagingAutoConfiguration` 注入的消息子配置对象（提供 `localTargets` 与 `pushToken`）
             SpLibConfigProperties.Messaging messaging,

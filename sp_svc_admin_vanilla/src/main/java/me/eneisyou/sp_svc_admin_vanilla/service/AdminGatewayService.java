@@ -23,30 +23,32 @@ import org.springframework.stereotype.Service;
 // 导入 List 接口，作为项目、留言与点赞统计列表的返回类型
 import java.util.List;
 
-/// 【文件定位】后台同进程只读查询网关服务（`sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/service/AdminGatewayService.java`）
-///
-/// - 所属层级：后端业务服务层（`service/`）。
-/// - 【作用与原理】
-///   集中封装纯原生管理后台对同进程简历模块（[ResumeModuleApi]）与访客模块（[VisitorModuleApi]）的全部**幂等只读查询**，
-///   并在 4 个查询方法上标注 Spring Framework 7 原生 `@Retryable`。当托管 PostgreSQL 17 或托管 Redis 发生瞬时连接抖动时，
-///   由容器生成的 AOP 代理会自动按照“指数退避 + 随机抖动”策略重试，避免管理员打开管理页时因偶发抖动直接看到报错或空数据。
-/// - 【依赖来源】
-///   - [ResumeModuleApi]：在 `sp_app_flsp_jpa` 单体运行时由 `sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/service/ResumeJpaService.java` 实现并注入；
-///   - [VisitorModuleApi]：在 `sp_app_flsp_jpa` 单体运行时由 `sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/service/VisitorService.java` 实现并注入；
-///   - 重试代理开关：依赖同模块 [me.eneisyou.sp_svc_admin_vanilla.config.AdminResilienceConfig] 上的 `@EnableResilientMethods`。
-/// - 【调用链路】
-///   - 仪表盘：`sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/controller/AdminDashboardController.java`
-///     （`dashboard`）调用 [#fetchResumeBundle()]、[#fetchAllMessages()]、[#fetchProjectStats()]；
-///   - 作品集列表：`sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/controller/ResumeAdminController.java`
-///     （`listProjects`）调用 [#fetchProjects()]；
-///   - 访客审核列表：`sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/controller/VisitorAdminController.java`
-///     （`listVisitors`）调用 [#fetchAllMessages()]；
-///   - 自动化验证：`sp_svc_admin_vanilla/src/test/java/me/eneisyou/sp_svc_admin_vanilla/AdminVanillaSecurityTest.java`
-///     中的 `shouldRetryTransientReadFailureViaSpring7Retryable` 验证首次异常后重试成功。
-/// - 【避坑提醒】
-///   1. 只对**幂等只读查询**开启自动重试，绝不把新建项目这类非幂等写操作放进本类盲目重试，否则重试可能写入重复数据；
-///   2. `@Retryable` 依赖 Spring AOP 代理拦截，只有经由外部控制器调用本类 Bean 时才会生效，同类内部 `this.xxx()` 自调用不会触发重试。
-/// - 【规则级别】《工程规范》 幂等读操作统一经本类退避重试；写操作由控制器直接调用模块契约接口并向管理员反馈明确结果。
+/**
+ * 【文件定位】后台同进程只读查询网关服务（{@code sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/service/AdminGatewayService.java}）
+ *
+ * - 所属层级：后端业务服务层（{@code service/}）。
+ * - 【作用与原理】
+ *   集中封装纯原生管理后台对同进程简历模块（{@link ResumeModuleApi}）与访客模块（{@link VisitorModuleApi}）的全部<b>幂等只读查询</b>，
+ *   并在 4 个查询方法上标注 Spring Framework 7 原生 {@code @Retryable}。当托管 PostgreSQL 17 或托管 Redis 发生瞬时连接抖动时，
+ *   由容器生成的 AOP 代理会自动按照“指数退避 + 随机抖动”策略重试，避免管理员打开管理页时因偶发抖动直接看到报错或空数据。
+ * - 【依赖来源】
+ *   - {@link ResumeModuleApi}：在 {@code sp_app_flsp_jpa} 单体运行时由 {@code sp_svc_resume_jpa/src/main/java/me/eneisyou/sp_svc_resume_jpa/service/ResumeJpaService.java} 实现并注入；
+ *   - {@link VisitorModuleApi}：在 {@code sp_app_flsp_jpa} 单体运行时由 {@code sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/service/VisitorService.java} 实现并注入；
+ *   - 重试代理开关：依赖同模块 {@link me.eneisyou.sp_svc_admin_vanilla.config.AdminResilienceConfig} 上的 {@code @EnableResilientMethods}。
+ * - 【调用链路】
+ *   - 仪表盘：{@code sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/controller/AdminDashboardController.java}
+ *     （{@code dashboard}）调用 [#fetchResumeBundle()]、[#fetchAllMessages()]、[#fetchProjectStats()]；
+ *   - 作品集列表：{@code sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/controller/ResumeAdminController.java}
+ *     （{@code listProjects}）调用 [#fetchProjects()]；
+ *   - 访客审核列表：{@code sp_svc_admin_vanilla/src/main/java/me/eneisyou/sp_svc_admin_vanilla/controller/VisitorAdminController.java}
+ *     （{@code listVisitors}）调用 [#fetchAllMessages()]；
+ *   - 自动化验证：{@code sp_svc_admin_vanilla/vmodel/d_put/java/me/eneisyou/sp_svc_admin_vanilla/AdminVanillaSecurityTest.java}
+ *     中的 {@code shouldRetryTransientReadFailureViaSpring7Retryable} 验证首次异常后重试成功。
+ * - 【避坑提醒】
+ *   1. 只对<b>幂等只读查询</b>开启自动重试，绝不把新建项目这类非幂等写操作放进本类盲目重试，否则重试可能写入重复数据；
+ *   2. {@code @Retryable} 依赖 Spring AOP 代理拦截，只有经由外部控制器调用本类 Bean 时才会生效，同类内部 {@code this.xxx()} 自调用不会触发重试。
+ * - 【规则级别】《工程规范》 幂等读操作统一经本类退避重试；写操作由控制器直接调用模块契约接口并向管理员反馈明确结果。
+ */
 // 【注解】@Service（来自 Spring Framework）：
 //   - 实际效果：将本类注册为 Spring 容器托管的单例业务 Bean，以便 RetryAnnotationBeanPostProcessor 为其织入 @Retryable 代理。
 //   - 等效写法：@Component 在容器扫描效果上完全一致，但缺少“业务服务层”语义标记。
@@ -69,11 +71,13 @@ public class AdminGatewayService {
     // 【分区】一、简历模块（ResumeModuleApi）带退避重试的只读查询
     // =========================================================================
 
-    /// 【作用与原理】同进程拉取简历聚合数据包（个人档案、项目列表、技能列表、工作经历列表），
-    /// 供 `AdminDashboardController#dashboard` 汇总仪表盘 KPI 与个人档案表单回显；
-    /// 首次抛异常后最多额外自动重试 2 次（总计最多尝试 3 次）。
-    ///
-    /// @return 来自 `ResumeModuleApi#getBundle()` 的完整 [ResumeBundleDto] 快照。
+    /**
+     * 【作用与原理】同进程拉取简历聚合数据包（个人档案、项目列表、技能列表、工作经历列表），
+     * 供 {@code AdminDashboardController#dashboard} 汇总仪表盘 KPI 与个人档案表单回显；
+     * 首次抛异常后最多额外自动重试 2 次（总计最多尝试 3 次）。
+     *
+     * @return 来自 {@code ResumeModuleApi#getBundle()} 的完整 {@link ResumeBundleDto} 快照。
+     */
     // 【注解】@Retryable（来自 Spring Framework 7）：
     //   - 实际效果：拦截任意异常并在首次失败后最多再重试 2 次（maxRetries = 2），首次退避 100ms（delay = 100），
     //     每次乘以 2.0 指数拉长间隔（multiplier = 2.0），并叠加 ±20ms 随机抖动（jitter = 20）防止重试尖峰同步碰撞。
@@ -85,10 +89,12 @@ public class AdminGatewayService {
         return resumeModuleApi.getBundle();
     }
 
-    /// 【作用与原理】同进程拉取全部作品集项目列表，供 `ResumeAdminController#listProjects` 渲染作品集管理表格；
-    /// 首次失败后最多自动再重试 2 次。
-    ///
-    /// @return 来自 `ResumeModuleApi#listProjects()` 的不可变 [ProjectDto] 列表。
+    /**
+     * 【作用与原理】同进程拉取全部作品集项目列表，供 {@code ResumeAdminController#listProjects} 渲染作品集管理表格；
+     * 首次失败后最多自动再重试 2 次。
+     *
+     * @return 来自 {@code ResumeModuleApi#listProjects()} 的不可变 {@link ProjectDto} 列表。
+     */
     // 【注解】@Retryable（来自 Spring Framework 7）：
     //   - 实际效果：失败后最多额外重试 2 次，首次延迟 50ms、2 倍指数增长、±10ms 随机抖动；较短的初始延迟既能快速跨过瞬时抖动，
     //     也让 AdminVanillaSecurityTest 中的重试单测在毫秒级完成。
@@ -104,10 +110,12 @@ public class AdminGatewayService {
     // 【分区】二、访客模块（VisitorModuleApi）带退避重试的只读查询
     // =========================================================================
 
-    /// 【作用与原理】同进程拉取全量访客留言与面试邀约列表（含待审核与已公开记录），
-    /// 供 `AdminDashboardController#dashboard` 计算待审核数量以及 `VisitorAdminController#listVisitors` 渲染审核表格。
-    ///
-    /// @return 来自 `VisitorModuleApi#listAllMessages()` 的全量 [VisitorMessageDto] 列表。
+    /**
+     * 【作用与原理】同进程拉取全量访客留言与面试邀约列表（含待审核与已公开记录），
+     * 供 {@code AdminDashboardController#dashboard} 计算待审核数量以及 {@code VisitorAdminController#listVisitors} 渲染审核表格。
+     *
+     * @return 来自 {@code VisitorModuleApi#listAllMessages()} 的全量 {@link VisitorMessageDto} 列表。
+     */
     // 【注解】@Retryable（来自 Spring Framework 7）：
     //   - 实际效果：首次查询抛出异常后最多再重试 2 次（初始延迟 100ms、2 倍增长、±20ms 随机抖动），吸收短暂网络或连接池抖动。
     //   - 等效写法：手写退避重试代码或引入外部重试框架。
@@ -118,10 +126,12 @@ public class AdminGatewayService {
         return visitorModuleApi.listAllMessages();
     }
 
-    /// 【作用与原理】同进程拉取各作品集的累计点赞与浏览统计数据，供 `AdminDashboardController#dashboard`
-    /// 求和渲染仪表盘第 4 张 KPI 卡片（作品累计获赞）。
-    ///
-    /// @return 来自 `VisitorModuleApi#listProjectStats()` 的各项目 [ProjectLikeStatsDto] 统计列表。
+    /**
+     * 【作用与原理】同进程拉取各作品集的累计点赞与浏览统计数据，供 {@code AdminDashboardController#dashboard}
+     * 求和渲染仪表盘第 4 张 KPI 卡片（作品累计获赞）。
+     *
+     * @return 来自 {@code VisitorModuleApi#listProjectStats()} 的各项目 {@link ProjectLikeStatsDto} 统计列表。
+     */
     // 【注解】@Retryable（来自 Spring Framework 7）：
     //   - 实际效果：统计查询偶发异常时按 100ms 起始、2 倍指数退避、±20ms 抖动最多再试 2 次，降低仪表盘点赞总数误降级显示为 0 的概率。
     //   - 等效写法：手写退避重试循环或外部重试切面。

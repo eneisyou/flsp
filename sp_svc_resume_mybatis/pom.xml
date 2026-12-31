@@ -1,0 +1,162 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+================================================================================
+【文件定位】纯 MyBatis 4.0.1 版简历业务域模块 Maven 构建配置（sp_svc_resume_mybatis/pom.xml）
+================================================================================
+- 所属层级：后端简历业务域实现库（纯普通 JAR，静态装入 sp_app_flsp_mybatis/pom.xml，绝不单独出镜像）。
+- 【作用与原理】
+  1. 操作 resume Schema 下 4 张表（t_profile、t_experience、t_project、t_skill）完全依托 MyBatis 4.0.1
+     的显式 SQL 与 CAS 乐观锁（WHERE version = #{version}），刻意排除任何 JPA / Hibernate 依赖；
+  2. 实现 ja_lib_common 中的 ResumeModuleApi 接口，供同进程 sp_svc_twin_vt 与 sp_svc_admin_vendor 直接调用；
+  3. 仅引入 Spring Cache 抽象与轻量 OpenAPI 注解包；Redis 客户端、PostgreSQL 生产驱动和 Swagger UI 由总装入口提供。
+- 【对比学习】
+  对照模块为 sp_svc_resume_jpa/pom.xml，两者对外暴露完全一致的 ResumeModuleApi 契约与 /api/v1/resume/** 路由。
+- 【规则级别】《工程规范》 下方 Maven Enforcer 规则在编译前强制禁止引入 spring-boot-starter-data-jpa 与 Hibernate。
+================================================================================
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>me.eneisyou</groupId>
+        <artifactId>flsp</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>sp_svc_resume_mybatis</artifactId>
+    <packaging>jar</packaging>
+    <name>sp_svc_resume_mybatis</name>
+    <description>简历与作品集业务域实现库（纯 MyBatis 4.0.1 显式 SQL + CAS 乐观锁路线）</description>
+
+    <dependencies>
+        <!-- 【分区】一、内部公共底座依赖 -->
+        <!-- 纯 Java 公共契约库：提供 ResumeModuleApi、ResumeContracts DTO、@AuditLog 与 BusinessException。 -->
+        <dependency>
+            <groupId>me.eneisyou</groupId>
+            <artifactId>ja_lib_common</artifactId>
+        </dependency>
+        <!-- Spring Boot 自动装配公共基座：提供全局异常处理、CORS、审计切面与 GraalVM 资源白名单。 -->
+        <dependency>
+            <groupId>me.eneisyou</groupId>
+            <artifactId>sp_lib_config</artifactId>
+        </dependency>
+
+        <!-- 【分区】二、Web MVC、参数校验与 AOP 切面依赖 -->
+        <!-- Spring Web MVC 与内嵌 Servlet API：供 ResumeController 暴露 /api/v1/resume/** REST 接口。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc</artifactId>
+        </dependency>
+        <!-- Jakarta Bean Validation 校验器：供 UpsertProjectRequest / UpsertSkillRequest 等表单参数执行 @Valid 校验。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
+        <!-- AspectJ 切面运行时：使 ResumeService 上标注的 @AuditLog 审计切面生效。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-aspectj</artifactId>
+        </dependency>
+
+        <!-- 【分区】三、纯 MyBatis 4.0.1 持久层与 Liquibase 数据库迁移依赖 -->
+        <!-- MyBatis Spring Boot 4 整合包：自动扫描 *Mapper 接口与 XML/注解 SQL，并提供 SqlSession 与事务集成。 -->
+        <dependency>
+            <groupId>org.mybatis.spring.boot</groupId>
+            <artifactId>mybatis-spring-boot-starter</artifactId>
+        </dependency>
+        <!-- Liquibase 数据库版本迁移器：启动时自动执行 db/changelog/resume/db.changelog-resume.yml 建表与初始化数据。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-liquibase</artifactId>
+        </dependency>
+
+        <!-- 【分区】四、声明式缓存抽象与轻量 OpenAPI 3 注解依赖 -->
+        <!-- Spring Cache 抽象注解（@Cacheable / @CacheEvict）：支撑简历汇总结果缓存与变更后自动失效；实际 Redis 实现由总装入口装配。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-cache</artifactId>
+        </dependency>
+        <!-- OpenAPI 3 纯注解包（@Tag / @Operation）：仅提供接口文档元信息，避免在业务域库中重复打包 Swagger UI 前端静态资源。 -->
+        <dependency>
+            <groupId>io.swagger.core.v3</groupId>
+            <artifactId>swagger-annotations-jakarta</artifactId>
+        </dependency>
+
+        <!-- 【分区】五、分层自动化测试依赖（scope=test，绝不打入生产 JAR） -->
+        <!-- Spring Boot 测试全家桶（JUnit 5 / Mockito / AssertJ）：供 ResumeMybatisServiceTest 等零容器单元测试使用。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Spring Web MVC 切片测试支持（@WebMvcTest + MockMvc）：供 ResumeMybatisControllerTest 在零端口下验证路由与 JSON 响应。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- H2 内存数据库（PostgreSQL 兼容模式）：供 PUT 阶段零 Docker 执行 Liquibase 迁移与 MyBatis Mapper 切片测试。 -->
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- PostgreSQL JDBC 驱动：仅在 test 范围供 *IT 集成测试连接 Testcontainers 拉起的真实 PG 17；生产驱动由总装入口提供。 -->
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Spring Boot Testcontainers 整合包：支持 @ServiceConnection 自动把临时容器 JDBC 地址注入 Spring 数据源。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-testcontainers</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Testcontainers JUnit 5 扩展：提供 @Testcontainers 与 @Container 注解管理临时容器启停生命周期。 -->
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Testcontainers PostgreSQL 模块：提供 PostgreSQLContainer 供 ResumeMybatisSystemIT 拉起真实 PG 17 实例。 -->
+        <dependency>
+            <groupId>org.testcontainers</groupId>
+            <artifactId>testcontainers-postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <!-- 【分区】六、架构路线纯净性硬门禁：严禁 MyBatis 模块混入 JPA 或 Hibernate -->
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>ban-jpa-in-mybatis-resume</id>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <excludes>
+                                        <exclude>org.springframework.boot:spring-boot-starter-data-jpa</exclude>
+                                        <exclude>org.hibernate.orm:*</exclude>
+                                    </excludes>
+                                    <message>架构红线：sp_svc_resume_mybatis 为纯 MyBatis 对照线，严禁引入 Spring Data JPA 或 Hibernate。</message>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

@@ -12,21 +12,23 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 // 导入 Spring Bean 注册注解
 import org.springframework.context.annotation.Bean;
 
-/// 【文件定位】AOP 操作审计自动配置类（sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/AuditAopAutoConfiguration.java）
-///
-/// - 所属层级：后端基础设施公共库 -> Spring Boot 4 自动装配层。
-/// - 【作用与原理】
-///   当任意后端应用启动时，只要同时满足 3 个条件：① 类路径存在 AspectJ（`org.aspectj.lang.annotation.Aspect`）；
-///   ② 外部配置 `me.eneisyou.sp-lib-config.audit.enabled` 未设为 `false`；③ 容器中尚未注册自定义的 `AuditAspect` Bean，
-///   本类就会自动创建并注册默认的 [AuditAspect] 单例，使全部 `@AuditLog` 注解无需手动配置即可生效。
-/// - 【架构设计说明】
-///   之所以把审计切面单独拆成独立配置类而不合并到 [WebCommonAutoConfiguration]，是因为 AOP 审计完全不依赖 Servlet Web 环境；
-///   拆分后，非 Web 的批处理或命令行任务也能单独复用 `@AuditLog`，不会因为缺少 Web 环境而被一起跳过。
-/// - 【多对多关联文件】
-///   - 自动发现清单：sp_lib_config/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports
-///   - 强类型配置映射：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/properties/SpLibConfigProperties.java 中的 Audit
-///   - 依赖的编译期可选包：sp_lib_config/build.gradle.kts 中的 compileOnly(libs.spring.boot.starter.aspectj)
-///   - 单元测试验证：sp_lib_config/src/test/java/me/eneisyou/sp_lib_config/AutoConfigurationTest.java 中的 shouldConditionallyRegisterAuditAspect()
+/**
+ * 【文件定位】AOP 操作审计自动配置类（sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/AuditAopAutoConfiguration.java）
+ *
+ * - 所属层级：后端基础设施公共库 -&gt; Spring Boot 4 自动装配层。
+ * - 【作用与原理】
+ *   当任意后端应用启动时，只要同时满足 3 个条件：① 类路径存在 AspectJ（{@code org.aspectj.lang.annotation.Aspect}）；
+ *   ② 外部配置 {@code me.eneisyou.sp-lib-config.audit.enabled} 未设为 {@code false}；③ 容器中尚未注册自定义的 {@code AuditAspect} Bean，
+ *   本类就会自动创建并注册默认的 {@link AuditAspect} 单例，使全部 {@code @AuditLog} 注解无需手动配置即可生效。
+ * - 【架构设计说明】
+ *   之所以把审计切面单独拆成独立配置类而不合并到 {@link WebCommonAutoConfiguration}，是因为 AOP 审计完全不依赖 Servlet Web 环境；
+ *   拆分后，非 Web 的批处理或命令行任务也能单独复用 {@code @AuditLog}，不会因为缺少 Web 环境而被一起跳过。
+ * - 【多对多关联文件】
+ *   - 自动发现清单：sp_lib_config/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports
+ *   - 强类型配置映射：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/properties/SpLibConfigProperties.java 中的 Audit
+ *   - 依赖的编译期可选包：sp_lib_config/pom.xml 中声明为 {@code <optional>true</optional>} 的 {@code spring-boot-starter-aspectj}
+ *   - 单元测试验证：sp_lib_config/vmodel/d_put/java/me/eneisyou/sp_lib_config/AutoConfigurationTest.java 中的 shouldConditionallyRegisterAuditAspect()
+ */
 // 【注解】@AutoConfiguration（来自 Spring Boot 3/4）：
 //   - 效果：声明本类是一个由 AutoConfiguration.imports 驱动加载的自动配置类，且默认关闭配置类 CGLIB 代理（proxyBeanMethods = false），
 //     加快启动速度并更利于 GraalVM AOT 编译。
@@ -49,7 +51,9 @@ public class AuditAopAutoConfiguration {
     // 【分区】审计切面默认单例 Bean 注册
     // =========================================================================
 
-    /// 【作用与原理】创建并向 Spring 容器注册默认 [AuditAspect] 单例 Bean（Bean 名称默认为方法名 `auditAspect`）。
+    /**
+     * 【作用与原理】创建并向 Spring 容器注册默认 {@link AuditAspect} 单例 Bean（Bean 名称默认为方法名 {@code auditAspect}）。
+     */
     // 【注解】@Bean（来自 Spring Framework）：
     //   - 效果：告诉 Spring 容器调用本方法，并将返回的 AuditAspect 实例以默认单例（Singleton）作用域注册到 IoC 容器中。
     //   - 与 @Component 的等效对比：在组件类上贴 @Component 也能注册单例 Bean，但 @Bean 写在 @AutoConfiguration 里

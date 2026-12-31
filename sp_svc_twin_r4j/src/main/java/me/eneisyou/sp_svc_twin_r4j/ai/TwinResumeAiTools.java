@@ -20,24 +20,26 @@ import org.springframework.stereotype.Component;
 import java.util.Locale;
 import java.util.stream.Collectors;
 
-/// 【文件定位】Spring AI 2.0 大模型函数调用工具集（sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/ai/TwinResumeAiTools.java）
-///
-/// - 所属层级：后端 AI 数字分身域（Resilience4j 路线）-> AI 工具适配层（`ai/`）。
-/// - 【作用与原理】
-///   通过 Spring AI 2.0 的 `@Tool` 与 `@ToolParam` 注解，将本系统的 3 个真实业务能力暴露给外部大模型进行函数调用（Tool Calling）：
-///   1. [#queryResumeProfileSummary()]：读取候选人最新个人简介、技能熟练度与精选项目概览；
-///   2. [#searchPortfolioProjects(String)]：按关键词筛选候选人代表项目与架构亮点；
-///   3. [#submitInterviewInvite(String, String, String, String)]：在面试官明确提出约谈意向时，经同进程 [VisitorModuleApi] 登记面试邀约记录。
-///   当运行环境配置了真实大模型并由 `TwinChatService#chat` 挂载 `.tools(resumeAiTools)` 后，Spring AI 会结合编译参数 `-parameters`
-///   （统一配置在 `gradle/build-logic/src/main/kotlin/me.eneisyou.put-tool.gradle.kts`）自动提取每个方法的语义描述和参数名，
-///   生成标准 JSON Schema 发送给大模型；大模型决定调用时回调执行对应 Java 方法并把返回文本融入最终回答。
-/// - 【多对多关联文件】
-///   * 注册到 `ChatClient` 的调用方：`sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/service/TwinChatService.java`（`chat()` 模式 1）
-///   * 编译期 `-parameters` 参数配置来源：`gradle/build-logic/src/main/kotlin/me.eneisyou.put-tool.gradle.kts`
-///   * 下游简历知识源：`sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/service/TwinKnowledgeService.java`
-///   * 下游访客域实现：`sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/service/VisitorService.java`（实现 `VisitorModuleApi`）
-///   * 对照组镜像文件：`sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/ai/TwinResumeAiTools.java`
-///   * 单元测试验证：`sp_svc_twin_r4j/src/test/java/me/eneisyou/sp_svc_twin_r4j/TwinR4jChatServiceTest.java#shouldExecuteSpringAiToolsCorrectly`
+/**
+ * 【文件定位】Spring AI 2.0 大模型函数调用工具集（sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/ai/TwinResumeAiTools.java）
+ *
+ * - 所属层级：后端 AI 数字分身域（Resilience4j 路线）-&gt; AI 工具适配层（{@code ai/}）。
+ * - 【作用与原理】
+ *   通过 Spring AI 2.0 的 {@code @Tool} 与 {@code @ToolParam} 注解，将本系统的 3 个真实业务能力暴露给外部大模型进行函数调用（Tool Calling）：
+ *   1. [#queryResumeProfileSummary()]：读取候选人最新个人简介、技能熟练度与精选项目概览；
+ *   2. [#searchPortfolioProjects(String)]：按关键词筛选候选人代表项目与架构亮点；
+ *   3. [#submitInterviewInvite(String, String, String, String)]：在面试官明确提出约谈意向时，经同进程 {@link VisitorModuleApi} 登记面试邀约记录。
+ *   当运行环境配置了真实大模型并由 {@code TwinChatService#chat} 挂载 {@code .tools(resumeAiTools)} 后，Spring AI 会结合编译参数 {@code -parameters}
+ *   （统一配置在根 {@code pom.xml} 的 {@code maven-compiler-plugin}）自动提取每个方法的语义描述和参数名，
+ *   生成标准 JSON Schema 发送给大模型；大模型决定调用时回调执行对应 Java 方法并把返回文本融入最终回答。
+ * - 【多对多关联文件】
+ *   * 注册到 {@code ChatClient} 的调用方：{@code sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/service/TwinChatService.java}（{@code chat()} 模式 1）
+ *   * 编译期 {@code -parameters} 参数配置来源：根 {@code pom.xml}（{@code maven-compiler-plugin} 中的 {@code <parameters>true</parameters>}）
+ *   * 下游简历知识源：{@code sp_svc_twin_r4j/src/main/java/me/eneisyou/sp_svc_twin_r4j/service/TwinKnowledgeService.java}
+ *   * 下游访客域实现：{@code sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/service/VisitorService.java}（实现 {@code VisitorModuleApi}）
+ *   * 对照组镜像文件：{@code sp_svc_twin_vt/src/main/java/me/eneisyou/sp_svc_twin_vt/ai/TwinResumeAiTools.java}
+ *   * 单元测试验证：{@code sp_svc_twin_r4j/vmodel/d_put/java/me/eneisyou/sp_svc_twin_r4j/TwinR4jChatServiceTest.java#shouldExecuteSpringAiToolsCorrectly}
+ */
 // 【注解】@Component（来自 Spring Framework）：
 //   作用与效果：将本工具集注册为 Spring 容器单例 Bean，供 service/TwinChatService.java 构造器注入后交给 ChatClient。
 //   等效说明：与在 @Configuration 类中编写 @Bean 工厂方法等效；使用 @Component 配合自动扫描代码更简洁。
@@ -63,10 +65,12 @@ public class TwinResumeAiTools {
     // 【分区】只读查询工具（查询个人摘要与按技术关键词检索项目）
     // =========================================================================
 
-    /// 【作用与原理】只读工具 #1：实时读取候选人的姓名、职业定位、技能熟练度列表与代表项目标题，格式化为单行中文摘要返回给大模型。
-    /// 底层经过 [TwinKnowledgeService#loadResumeBundle()]，在简历模块异常时自动回落到内存快照或内置静态档案。
-    ///
-    /// @return 包含候选人姓名、定位、技能列表与代表项目标题的纯文本摘要
+    /**
+     * 【作用与原理】只读工具 #1：实时读取候选人的姓名、职业定位、技能熟练度列表与代表项目标题，格式化为单行中文摘要返回给大模型。
+     * 底层经过 {@link TwinKnowledgeService#loadResumeBundle()}，在简历模块异常时自动回落到内存快照或内置静态档案。
+     *
+     * @return 包含候选人姓名、定位、技能列表与代表项目标题的纯文本摘要
+     */
     // 【注解】@Tool（来自 Spring AI 2.0）：
     //   作用与效果：将普通 Java 方法声明为大模型可自主调用的工具函数，description 会写入 JSON Schema 作为模型判断是否调用的唯一语义依据。
     //   等效说明：等价于编程式使用 MethodToolCallbackProvider 或 FunctionToolCallback 注册；声明式 @Tool 写法更清晰且零样板代码。
@@ -91,16 +95,18 @@ public class TwinResumeAiTools {
         );
     }
 
-    /// 【作用与原理】只读工具 #2：按大模型传入的关键词对全部项目的标题、摘要与技术栈标签做大小写不敏感匹配，
-    /// 返回符合条件的项目清单，辅助大模型回答技术实战追问。
-    ///
-    /// @param keyword 大模型提取的检索关键词（允许为 `null` 或空白，为空时返回全部项目）
-    /// @return 多行匹配项目列表文本；无匹配结果时返回显式未命中提示
+    /**
+     * 【作用与原理】只读工具 #2：按大模型传入的关键词对全部项目的标题、摘要与技术栈标签做大小写不敏感匹配，
+     * 返回符合条件的项目清单，辅助大模型回答技术实战追问。
+     *
+     * @param keyword 大模型提取的检索关键词（允许为 {@code null} 或空白，为空时返回全部项目）
+     * @return 多行匹配项目列表文本；无匹配结果时返回显式未命中提示
+     */
     // 【注解】@Tool（来自 Spring AI 2.0）：将本方法注册为按关键词检索作品集的工具函数。
     @Tool(description = "按技术栈或关键词检索候选人的代表性项目与核心架构亮点")
     public String searchPortfolioProjects(
             // 【注解】@ToolParam（来自 Spring AI 2.0）：
-            //   作用与效果：为参数提供自然语言说明，配合 gradle/build-logic/src/main/kotlin/me.eneisyou.put-tool.gradle.kts 中统一开启的
+            //   作用与效果：为参数提供自然语言说明，配合根 pom.xml 中 maven-compiler-plugin 统一开启的
             //   javac -parameters 编译选项，将真实参数名 "keyword" 与描述一起写入 JSON Schema 发给大模型（未开 -parameters 会退化为 arg0）。
             //   等效说明：省略 @ToolParam 仍可保留参数名，但缺少语义提示会降低大模型传参准确性。
             // 参数含义：用于过滤项目标题、摘要和技术栈标签的检索关键词（由外部大模型或单元测试传入）
@@ -128,14 +134,16 @@ public class TwinResumeAiTools {
     // 【分区】跨模块写操作工具（经同进程 VisitorModuleApi 代交面试邀约）
     // =========================================================================
 
-    /// 【作用与原理】写操作工具 #3：仅当面试官明确提出约谈或面试意向时，由大模型提取姓名、公司、联系方式和说明，
-    /// 组装 [SubmitVisitorMessageCommand] 并通过同进程 [VisitorModuleApi#submitMessage] 持久化到 `visitor.t_visitor_message`。
-    ///
-    /// @param visitorName 面试官或访客姓名（对应 `SubmitVisitorMessageCommand.visitorName`）
-    /// @param company     所属公司或招聘团队名称（对应 `SubmitVisitorMessageCommand.company`）
-    /// @param contact     面试官联系方式如邮箱、微信或 LinkedIn（对应 `SubmitVisitorMessageCommand.contact`）
-    /// @param message     邀约正文或期望沟通时间说明（对应 `SubmitVisitorMessageCommand.content`）
-    /// @return 向大模型确认面试邀约已登记成功的中文回执
+    /**
+     * 【作用与原理】写操作工具 #3：仅当面试官明确提出约谈或面试意向时，由大模型提取姓名、公司、联系方式和说明，
+     * 组装 {@link SubmitVisitorMessageCommand} 并通过同进程 {@link VisitorModuleApi#submitMessage} 持久化到 {@code visitor.t_visitor_message}。
+     *
+     * @param visitorName 面试官或访客姓名（对应 {@code SubmitVisitorMessageCommand.visitorName}）
+     * @param company     所属公司或招聘团队名称（对应 {@code SubmitVisitorMessageCommand.company}）
+     * @param contact     面试官联系方式如邮箱、微信或 LinkedIn（对应 {@code SubmitVisitorMessageCommand.contact}）
+     * @param message     邀约正文或期望沟通时间说明（对应 {@code SubmitVisitorMessageCommand.content}）
+     * @return 向大模型确认面试邀约已登记成功的中文回执
+     */
     // 【注解】@Tool（来自 Spring AI 2.0）：暴露带持久化副作用的写操作工具，并在 description 中明确触发条件以防闲聊误触发。
     @Tool(description = "当面试官明确提出约谈或面试意向时，向访客服务提交一条正式面试邀约记录")
     public String submitInterviewInvite(

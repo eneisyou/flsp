@@ -6,7 +6,7 @@
 #   Spring Boot 4 启动任意带有 @SpringBootApplication 的应用时，会扫描类路径下所有 JAR 包里的固定路径：
 #   META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports，
 #   按行读取这里登记的每一个全限定类名，并依次评估每个类上的 @ConditionalOn* 条件注解决定是否装配。
-#   因此下游模块只需在 Gradle 中依赖 sp_lib_config，无需手动 @Import，就能自动按条件获得下方 4 组公共能力。
+#   因此下游模块只需在 pom.xml 中依赖 sp_lib_config，无需手动 @Import，就能自动按条件获得下方 4 组公共能力。
 # - 【规则级别】《框架强制》
 #   Spring Boot 2.x 旧版使用的是 META-INF/spring.factories；从 Spring Boot 3.0 起已正式移除对自动配置的旧格式支持，
 #   Spring Boot 4 必须使用当前精确目录与文件名，每行只能写一个全限定类名，井号 `#` 开头为注释。
@@ -14,7 +14,7 @@
 #   * 启动触发方：
 #     - sp_app_flsp_mybatis/src/main/java/me/eneisyou/sp_app_flsp_mybatis/FlspMybatisApplication.java
 #     - sp_app_flsp_jpa/src/main/java/me/eneisyou/sp_app_flsp_jpa/FlspJpaApplication.java
-#     - 8 个 sp_svc_* 业务库各自的 src/test/.../*TestApplication.java
+#     - 8 个 sp_svc_* 业务库各自的 vmodel/d_put/java/.../*TestApplication.java
 #   * 下列 4 个被自动发现的配置类源码均位于：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/
 # ==============================================================================
 

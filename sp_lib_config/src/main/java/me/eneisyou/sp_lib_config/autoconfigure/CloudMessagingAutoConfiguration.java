@@ -25,24 +25,26 @@ import org.springframework.web.client.RestClient;
 // 导入 Spring Boot 4 默认搭载的 Jackson 3 核心 JSON 映射器（注意包名已从旧版 com.fasterxml 迁至 tools.jackson）
 import tools.jackson.databind.json.JsonMapper;
 
-/// 【文件定位】双云 Serverless CloudEvents 事件自动配置类（sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/CloudMessagingAutoConfiguration.java）
-///
-/// - 所属层级：后端基础设施公共库 -> Spring Boot 4 自动装配层（六边形架构配置驱动适配器装配入口）。
-/// - 【作用与原理】
-///   根据单一配置属性 `me.eneisyou.sp-lib-config.messaging.provider`（云端对应环境变量 `MESSAGING_PROVIDER`），
-///   向 Spring 容器互斥注册唯一一个 [DomainEventPublisher] 实现 Bean，实现业务代码零改动、仅靠环境变量切换双云：
-///   1. `provider=local`（缺省默认）：注册 [LocalDomainEventPublisher]（本地零依赖日志或本机 HTTP 直推）；
-///   2. `provider=gcp-pubsub`：注册 [GcpPubSubRestEventPublisher]（GCP Cloud Run Metadata 免密令牌 + Pub/Sub REST API）；
-///   3. `provider=aliyun-eventbridge`：注册 [AliyunEventBridgeHttpEventPublisher]（阿里云 FC 3.0 + EventBridge HTTP 事件源 Webhook）。
-///   同时统一注册入站组件 [CloudEventPushDecoder]（三类云推送格式解码）与 [EventPushGuard]（口令鉴权 + 幂等防重）。
-/// - 【多对多关联文件】
-///   - 自动发现清单：sp_lib_config/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports
-///   - 读取配置定义：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/properties/SpLibConfigProperties.java（Messaging）
-///   - 云环境变量注入方：infra/gcp/services.tf（MESSAGING_PROVIDER=gcp-pubsub）、infra/aliyun/services.tf（MESSAGING_PROVIDER=aliyun-eventbridge）
-///   - 下游注入消费本类 Bean 的模块：
-///     - sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/event/{VisitorEventPublisher,VisitorEventPushController}.java
-///     - sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/event/{VisitorEventPublisher,VisitorEventPushController}.java
-///   - 单元测试验证：sp_lib_config/src/test/java/me/eneisyou/sp_lib_config/AutoConfigurationTest.java
+/**
+ * 【文件定位】双云 Serverless CloudEvents 事件自动配置类（sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/autoconfigure/CloudMessagingAutoConfiguration.java）
+ *
+ * - 所属层级：后端基础设施公共库 -&gt; Spring Boot 4 自动装配层（六边形架构配置驱动适配器装配入口）。
+ * - 【作用与原理】
+ *   根据单一配置属性 {@code me.eneisyou.sp-lib-config.messaging.provider}（云端对应环境变量 {@code MESSAGING_PROVIDER}），
+ *   向 Spring 容器互斥注册唯一一个 {@link DomainEventPublisher} 实现 Bean，实现业务代码零改动、仅靠环境变量切换双云：
+ *   1. {@code provider=local}（缺省默认）：注册 {@link LocalDomainEventPublisher}（本地零依赖日志或本机 HTTP 直推）；
+ *   2. {@code provider=gcp-pubsub}：注册 {@link GcpPubSubRestEventPublisher}（GCP Cloud Run Metadata 免密令牌 + Pub/Sub REST API）；
+ *   3. {@code provider=aliyun-eventbridge}：注册 {@link AliyunEventBridgeHttpEventPublisher}（阿里云 FC 3.0 + EventBridge HTTP 事件源 Webhook）。
+ *   同时统一注册入站组件 {@link CloudEventPushDecoder}（三类云推送格式解码）与 {@link EventPushGuard}（口令鉴权 + 幂等防重）。
+ * - 【多对多关联文件】
+ *   - 自动发现清单：sp_lib_config/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports
+ *   - 读取配置定义：sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/properties/SpLibConfigProperties.java（Messaging）
+ *   - 云环境变量注入方：infra/gcp/services.tf（MESSAGING_PROVIDER=gcp-pubsub）、infra/aliyun/services.tf（MESSAGING_PROVIDER=aliyun-eventbridge）
+ *   - 下游注入消费本类 Bean 的模块：
+ *     - sp_svc_visitor_mybatis/src/main/java/me/eneisyou/sp_svc_visitor_mybatis/event/{VisitorEventPublisher,VisitorEventPushController}.java
+ *     - sp_svc_visitor_jpa/src/main/java/me/eneisyou/sp_svc_visitor_jpa/event/{VisitorEventPublisher,VisitorEventPushController}.java
+ *   - 单元测试验证：sp_lib_config/vmodel/d_put/java/me/eneisyou/sp_lib_config/AutoConfigurationTest.java
+ */
 /*
 【调用链路】双云 Serverless CloudEvents 自动装配与入站幂等守卫架构（VS Code 光标置内按 Alt+D / Option+D 预览）
 @startuml
@@ -76,8 +78,10 @@ public class CloudMessagingAutoConfiguration {
     // 【分区】一、三档互斥出站事件适配器（按 me.eneisyou.sp-lib-config.messaging.provider 三选一）
     // =========================================================================
 
-    /// 【作用与原理】注册默认本地事件适配器 [LocalDomainEventPublisher]（`matchIfMissing = true`）：
-    /// 本地开发、离线单元测试与未配置公有云环境变量时自动生效，确保零云账号依赖即可正常启动和运行测试。
+    /**
+     * 【作用与原理】注册默认本地事件适配器 {@link LocalDomainEventPublisher}（{@code matchIfMissing = true}）：
+     * 本地开发、离线单元测试与未配置公有云环境变量时自动生效，确保零云账号依赖即可正常启动和运行测试。
+     */
     // 【注解】@Bean：注册名为 localDomainEventPublisher 的 DomainEventPublisher 单例 Bean。
     @Bean
     // 【注解】@ConditionalOnMissingBean(DomainEventPublisher.class)：
@@ -102,8 +106,10 @@ public class CloudMessagingAutoConfiguration {
         return new LocalDomainEventPublisher(properties.messaging(), client);
     }
 
-    /// 【作用与原理】注册谷歌云 Pub/Sub REST 出站适配器 [GcpPubSubRestEventPublisher]：
-    /// 仅在部署到 GCP Cloud Run 并注入 `MESSAGING_PROVIDER=gcp-pubsub`（见 `infra/gcp/services.tf`）时生效。
+    /**
+     * 【作用与原理】注册谷歌云 Pub/Sub REST 出站适配器 {@link GcpPubSubRestEventPublisher}：
+     * 仅在部署到 GCP Cloud Run 并注入 {@code MESSAGING_PROVIDER=gcp-pubsub}（见 {@code infra/gcp/services.tf}）时生效。
+     */
     // 【注解】@Bean：注册名为 gcpPubSubRestEventPublisher 的 DomainEventPublisher 单例 Bean。
     @Bean
     // 【注解】@ConditionalOnMissingBean(DomainEventPublisher.class)：允许业务或测试替换自定义实现。
@@ -129,8 +135,10 @@ public class CloudMessagingAutoConfiguration {
         return new GcpPubSubRestEventPublisher(properties.messaging().gcp(), client, mapper);
     }
 
-    /// 【作用与原理】注册阿里云 EventBridge HTTP 事件源出站适配器 [AliyunEventBridgeHttpEventPublisher]：
-    /// 仅在部署到阿里云 FC 3.0 并注入 `MESSAGING_PROVIDER=aliyun-eventbridge`（见 `infra/aliyun/services.tf`）时生效。
+    /**
+     * 【作用与原理】注册阿里云 EventBridge HTTP 事件源出站适配器 {@link AliyunEventBridgeHttpEventPublisher}：
+     * 仅在部署到阿里云 FC 3.0 并注入 {@code MESSAGING_PROVIDER=aliyun-eventbridge}（见 {@code infra/aliyun/services.tf}）时生效。
+     */
     // 【注解】@Bean：注册名为 aliyunEventBridgeHttpEventPublisher 的 DomainEventPublisher 单例 Bean。
     @Bean
     // 【注解】@ConditionalOnMissingBean(DomainEventPublisher.class)：允许业务或测试替换自定义实现。
@@ -156,8 +164,10 @@ public class CloudMessagingAutoConfiguration {
     // 【分区】二、入站 HTTP Push 公共组件（协议解码器与鉴权幂等守卫，三档模式共用）
     // =========================================================================
 
-    /// 【作用与原理】注册多云 HTTP Push 信封统一解码器 [CloudEventPushDecoder]，
-    /// 供 `sp_svc_visitor_{mybatis,jpa}/.../event/VisitorEventPushController.java` 注入，自动解码 GCP / 阿里云 / 本地三种推送格式。
+    /**
+     * 【作用与原理】注册多云 HTTP Push 信封统一解码器 {@link CloudEventPushDecoder}，
+     * 供 <code>sp_svc_visitor_{mybatis,jpa}/.../event/VisitorEventPushController.java</code> 注入，自动解码 GCP / 阿里云 / 本地三种推送格式。
+     */
     // 【注解】@Bean：注册全局单例解码器 Bean。
     @Bean
     // 【注解】@ConditionalOnMissingBean：按返回类型 CloudEventPushDecoder.class 检查，支持下游自定义覆盖。
@@ -171,8 +181,10 @@ public class CloudMessagingAutoConfiguration {
         return new CloudEventPushDecoder(mapper);
     }
 
-    /// 【作用与原理】注册入站事件鉴权与幂等防重守卫 [EventPushGuard]，
-    /// 供 `sp_svc_visitor_{mybatis,jpa}/.../event/VisitorEventPushController.java` 注入，执行共享令牌验签与重复 `eventId` 去重。
+    /**
+     * 【作用与原理】注册入站事件鉴权与幂等防重守卫 {@link EventPushGuard}，
+     * 供 <code>sp_svc_visitor_{mybatis,jpa}/.../event/VisitorEventPushController.java</code> 注入，执行共享令牌验签与重复 {@code eventId} 去重。
+     */
     // 【注解】@Bean：注册全局单例守卫 Bean。
     @Bean
     // 【注解】@ConditionalOnMissingBean：按返回类型 EventPushGuard.class 检查，未来如需换成基于 Redis SETNX 的分布式幂等实现可直接覆盖。

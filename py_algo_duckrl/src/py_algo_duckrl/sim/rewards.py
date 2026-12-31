@@ -12,7 +12,7 @@
 #      （Value Bootstrapping）而非把正常走满 15 秒误当成失败清零回报。
 # - 【调用链路】
 #   * 上游调用方：`py_algo_duckrl/src/py_algo_duckrl/sim/vec_env.py`（`MicroDuckVecEnv.step`）与
-#     `py_algo_duckrl/tests/test_sim.py`（`test_locomotion_rewards_and_terminations`）；
+#     `py_algo_duckrl/vmodel/d_put/test_sim.py`（`test_locomotion_rewards_and_terminations`）；
 #   * 权重来源：`py_algo_duckrl/src/py_algo_duckrl/sim/config.py` 中的 `RewardWeights`。
 # ==============================================================================
 
