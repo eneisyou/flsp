@@ -54,7 +54,7 @@ variable "acr_namespace" {
 # 必填：首次 `terraform apply` 建 FC 3.0 函数骨架时指定的初始 ACR 镜像地址（建议使用同地域 VPC 内网域名加快拉取）；
 # 后续业务滚动更新由 `.github/workflows/uat.yml` 的 `deploy-backend-aliyun` 作业负责，并被 `services.tf` 忽略变更。
 variable "bootstrap_image" {
-  description = "首次执行 terraform apply 创建 FC 3.0 单体函数骨架时使用的初始 ACR 镜像地址（例如同地域 `registry-vpc.cn-hangzhou.aliyuncs.com/<ns>/sp-app-flsp-jpa:latest`）；后续由 `uat.yml` 自动滚动更新且被 Terraform ignore_changes 保护。"
+  description = "首次执行 terraform apply 创建 FC 3.0 单体函数骨架时使用的初始 ACR 镜像地址（例如同地域 `registry-vpc.cn-hangzhou.aliyuncs.com/<ns>/jaxp-jpa:latest`）；后续由 `uat.yml` 自动滚动更新且被 Terraform ignore_changes 保护。"
   type        = string
 }
 
@@ -62,11 +62,11 @@ variable "bootstrap_image" {
 # 【分区】三、模块化单体函数名与前端应用托管清单（与 `.github/workflows/uat.yml` 联动）
 # ------------------------------------------------------------------------------
 
-# JPA 路线模块化单体 FC 3.0 函数名；与镜像名 `sp-app-flsp-jpa` 及 `uat.yml` 中的 `ALI_FC_FUNCTION_APP` 保持一致。
+# JPA 路线模块化单体 FC 3.0 函数名；与镜像名 `jaxp-jpa` 及 `uat.yml` 中的 `ALI_FC_FUNCTION_APP` 保持一致。
 variable "monolith_function_name" {
-  description = "部署到阿里云 FC 3.0（Custom Container）的 JPA 路线模块化单体函数名称（与镜像名及 GitHub Variables 中的 ALI_FC_FUNCTION_APP 保持一致，默认 sp-app-flsp-jpa）。"
+  description = "部署到阿里云 FC 3.0（Custom Container）的 JPA 路线模块化单体函数名称（与镜像名及 GitHub Variables 中的 ALI_FC_FUNCTION_APP 保持一致，默认 jaxp-jpa）。"
   type        = string
-  default     = "sp-app-flsp-jpa"
+  default     = "jaxp-jpa"
 }
 
 # 需要创建独立 OSS 源站桶的 React Web 应用列表；被 `frontend_cdn.tf` 的 `local.active_frontends` 过滤使用。
@@ -74,8 +74,8 @@ variable "enabled_frontends" {
   description = "要创建 OSS 源站桶（及可选阿里云 CDN）的 React Web 应用列表（默认全部 2 套，各自独立源站桶）。"
   type        = list(string)
   default = [
-    "re_app_client_zustand",
-    "re_app_client_rtk",
+    "app_zustand",
+    "app_rtk",
   ]
 }
 
@@ -118,14 +118,14 @@ variable "fc_custom_domain" {
   default     = ""
 }
 
-# 浏览器跨域允许来源白名单；被 `services.tf` 注入容器 `CORS_ALLOWED_ORIGINS`，由 `sp_lib_config` 读取。
+# 浏览器跨域允许来源白名单；被 `services.tf` 注入容器 `CORS_ALLOWED_ORIGINS`，由 `spring/lib_config` 读取。
 variable "cors_allowed_origins" {
-  description = "允许浏览器跨域访问 `/api/**` 的前端正式域名列表（英文逗号分隔，将注入单体函数 `sp-app-flsp-jpa` 的 CORS_ALLOWED_ORIGINS）。"
+  description = "允许浏览器跨域访问 `/api/**` 的前端正式域名列表（英文逗号分隔，将注入单体函数 `jaxp-jpa` 的 CORS_ALLOWED_ORIGINS）。"
   type        = string
   default     = "https://eneisyou.me,https://*.eneisyou.me,http://localhost:*"
 }
 
-# Thymeleaf 管理后台登录账号；被 `services.tf` 注入 `ADMIN_USERNAME`，由 `sp_app_flsp_jpa/src/main/resources/application.yml` 读取。
+# Thymeleaf 管理后台登录账号；被 `services.tf` 注入 `ADMIN_USERNAME`，由 `spring/app_jpa/src/main/resources/application.yml` 读取。
 variable "admin_username" {
   description = "Thymeleaf SSR 管理后台登录用户名（注入 ADMIN_USERNAME）。"
   type        = string
@@ -150,7 +150,7 @@ variable "event_push_token" {
 }
 
 # 阿里云 EventBridge HTTP 自定义事件源 Webhook 推送地址（`sensitive = true`）；被 `services.tf` 注入
-# `ALIYUN_EVENTBRIDGE_WEBHOOK_URL`，由 `sp_lib_config/.../messaging/AliyunEventBridgeHttpEventPublisher.java` 读取发送事件。
+# `ALIYUN_EVENTBRIDGE_WEBHOOK_URL`，由 `spring/lib_config/.../messaging/AliyunEventBridgeHttpEventPublisher.java` 读取发送事件。
 variable "eventbridge_webhook_url" {
   description = "可选：EventBridge HTTP 自定义事件源 Webhook 地址（首次 apply 建好事件源后从控制台填入，或通过环境变量注入到单体函数的 ALIYUN_EVENTBRIDGE_WEBHOOK_URL）。"
   type        = string
@@ -249,7 +249,7 @@ variable "external_postgres_password" {
   default     = ""
 }
 
-# 是否创建阿里云托管 Tair/Redis 7 实例（开启后 `network_and_data.tf` 向单体函数 `sp-app-flsp-jpa`
+# 是否创建阿里云托管 Tair/Redis 7 实例（开启后 `network_and_data.tf` 向单体函数 `jaxp-jpa`
 # 注入 `SPRING_CACHE_TYPE=redis`、`TWIN_REDIS_ENABLED=true`、`MANAGEMENT_HEALTH_REDIS_ENABLED=true` 与内网连接参数）。
 variable "enable_managed_redis" {
   description = "是否由 Terraform 创建阿里云托管 Tair/Redis 实例（默认 false 防月费；开启 true 后自动开启密码认证并向简历与 AI 服务注入连接信息）。"
@@ -321,7 +321,7 @@ variable "enable_aliyun_cdn" {
 
 # 应用目录名到 CDN 加速域名的映射表（键需属于 `var.enabled_frontends`）；输出后会经 `outputs.tf` 写入 `ALI_CDN_DOMAIN_*`。
 variable "frontend_cdn_domains" {
-  description = "各 React Web 应用对应的阿里云 CDN 加速域名映射（如 `re_app_client_zustand = \"www.example.cn\"`），仅在 enable_aliyun_cdn=true 且填入域名时创建。"
+  description = "各 React Web 应用对应的阿里云 CDN 加速域名映射（如 `app_zustand = \"www.example.cn\"`），仅在 enable_aliyun_cdn=true 且填入域名时创建。"
   type        = map(string)
   default     = {}
 }

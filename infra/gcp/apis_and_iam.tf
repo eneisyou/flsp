@@ -24,7 +24,7 @@
 locals {
   # 无论是否开启可选云库或 CDN，谷歌云基础 Serverless 架构始终必需的核心 API 清单。
   base_gcp_apis = [
-    # Google Artifact Registry：存放同步过来的 `sp-app-flsp-mybatis` Docker 镜像。
+    # Google Artifact Registry：存放同步过来的 `jaxp-mybatis` Docker 镜像。
     "artifactregistry.googleapis.com",
     # Cloud Resource Manager：供 Terraform 查询和绑定项目级 IAM 权限策略。
     "cloudresourcemanager.googleapis.com",
@@ -34,7 +34,7 @@ locals {
     "iamcredentials.googleapis.com",
     # Cloud Pub/Sub：创建 `visitor-invite-created` 主题与 HTTP Push 订阅。
     "pubsub.googleapis.com",
-    # Cloud Run v2：编排与滚动更新 `sp-app-flsp-mybatis` 无状态模块化单体容器。
+    # Cloud Run v2：编排与滚动更新 `jaxp-mybatis` 无状态模块化单体容器。
     "run.googleapis.com",
     # Secret Manager：预建数据库、Redis、管理后台与事件推送令牌的密钥托管壳子。
     "secretmanager.googleapis.com",
@@ -188,16 +188,16 @@ resource "google_project_iam_member" "deployer_permissions" {
   member  = "serviceAccount:${google_service_account.github_deploy.email}"
 }
 
-# 创建供 Cloud Run 业务容器 `sp-app-flsp-mybatis` 运行时使用的独立最小权限服务账号（无法改基础设施或推镜像）。
+# 创建供 Cloud Run 业务容器 `jaxp-mybatis` 运行时使用的独立最小权限服务账号（无法改基础设施或推镜像）。
 resource "google_service_account" "cloud_run_runtime" {
   account_id   = "${var.resource_prefix}-${var.env}-runtime"
   display_name = "Cloud Run Services Runtime (${var.env})"
-  description  = "MyBatis 路线模块化单体 sp-app-flsp-mybatis 在 Cloud Run 运行时使用的最小权限身份，仅授予 Pub/Sub 发布与 Secret 读取权限。"
+  description  = "MyBatis 路线模块化单体 jaxp-mybatis 在 Cloud Run 运行时使用的最小权限身份，仅授予 Pub/Sub 发布与 Secret 读取权限。"
 
   depends_on = [google_project_service.enabled_apis]
 }
 
-# 【调用链路】`sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/GcpPubSubRestEventPublisher.java`
+# 【调用链路】`spring/lib_config/src/main/java/me/eneisyou/jaxp/lib_config/messaging/GcpPubSubRestEventPublisher.java`
 # 在 Cloud Run 内访问 Metadata Server 换取 OAuth2 Token，以本 Runtime SA 身份向 GCP Pub/Sub 发布 CloudEvents 邀约事件。
 resource "google_project_iam_member" "runtime_pubsub_publisher" {
   project = var.project_id

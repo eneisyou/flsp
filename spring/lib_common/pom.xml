@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+================================================================================
+【文件定位】纯 Java 25 后端公共契约库 Maven 构建配置（spring/lib_common/pom.xml）
+================================================================================
+- 所属层级：后端最底层公共库（严格零 Spring Framework 运行时依赖，产出普通 JAR）。
+- 【作用与原理】
+  本模块沉淀全部 12 个后端模块共享的纯契约类型，不绑定任何 Web 容器、IoC 容器或数据库框架：
+  1. annotation/ ：@AuditLog 审计标记注解；
+  2. api/        ：ResumeModuleApi、VisitorModuleApi 同进程跨模块直调接口与不可变 Command；
+  3. dto/        ：ResumeContracts（10 种前后端与跨模块共享的不可变 Record DTO）；
+  4. event/      ：CloudEventEnvelope、DomainEventPublisher、ResumeUpdatedLocalEvent；
+  5. exception/  ：ErrorCode、BusinessException；
+  6. model/      ：ApiResponse、PageQuery。
+- 【规则级别】《架构取舍》
+  本模块严禁引入任何 org.springframework.* 依赖；下方 Maven Enforcer 插件的 bannedDependencies
+  规则会在 validate 编译前阶段把这一架构边界作为硬门禁强制执行。
+- 【多对多关联文件】
+  * 上游父工程：../pom.xml（统一锁定 JDK 25、Lombok、Spotless、SpotBugs、JaCoCo 与第三方版本）
+  * 下游消费方（共 11 个模块）：spring/lib_config/pom.xml、8 个 svc_*/pom.xml 与 2 个 app_*/pom.xml
+================================================================================
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+
+    <modelVersion>4.0.0</modelVersion>
+
+    <!-- 继承仓库根目录唯一父工程，自动获得 JDK 25、Lombok、质检门禁与全部版本管理 -->
+    <parent>
+        <groupId>me.eneisyou.jaxp</groupId>
+        <artifactId>jaxp-spring</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>lib_common</artifactId>
+    <packaging>jar</packaging>
+    <name>lib_common</name>
+    <description>纯 Java 25 公共契约库（零 Spring 依赖：跨模块接口、DTO、事件信封与统一响应模型）</description>
+
+    <!-- 【分区】一、覆盖率示范性高标准门禁（覆盖根 pom.xml 默认的 0.80 / 0.70） -->
+    <properties>
+        <!-- 作为全系统复用的纯 Java 共通契约库，对齐日本 SIer 共通部品高标准：C0 >= 90%、C1 >= 80% -->
+        <jacoco.c0.min>0.90</jacoco.c0.min>
+        <jacoco.c1.min>0.80</jacoco.c1.min>
+    </properties>
+
+    <!-- 【分区】二、最小化纯注解规范依赖与纯 JUnit 5 测试依赖（版本号均由根 pom.xml 托管） -->
+    <dependencies>
+        <!-- 仅引入 Jackson 注解定义包（不含 ObjectMapper 运行时引擎），供 ApiResponse、ResumeContracts 与 CloudEventEnvelope 使用 -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-annotations</artifactId>
+        </dependency>
+        <!-- 仅引入 Jakarta 参数校验规范接口包（不含 Hibernate Validator 运行实现），供 PageQuery 的 @Min / @Max 使用 -->
+        <dependency>
+            <groupId>jakarta.validation</groupId>
+            <artifactId>jakarta.validation-api</artifactId>
+        </dependency>
+
+        <!-- 纯 JUnit 5 Jupiter 测试引擎（不引入 spring-boot-starter-test，保持本模块完全脱离 Spring） -->
+        <dependency>
+            <groupId>org.junit.jupiter</groupId>
+            <artifactId>junit-jupiter</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <!-- 【分区】三、编译期架构边界硬门禁（禁止任何 Spring 依赖混入纯 Java 公共库） -->
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>ban-spring-in-pure-java-common</id>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <excludes>
+                                        <exclude>org.springframework:*</exclude>
+                                        <exclude>org.springframework.boot:*</exclude>
+                                    </excludes>
+                                    <message>架构红线：lib_common 是零 Spring 依赖的纯 Java 25 契约库，严禁引入任何 Spring 依赖。</message>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+</project>

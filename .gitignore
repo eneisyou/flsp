@@ -1,48 +1,49 @@
 # ==============================================================================
 # 【文件定位】Git 全局忽略规则配置文件（.gitignore）
 # ------------------------------------------------------------------------------
-# - 所属层级：仓库根目录 -> 管控全仓 19 个子模块、Terraform 与 Python 资产的 Git 忽略范围。
+# - 所属层级：jaxp Monorepo 根目录 -> 统一管控 spring/、react/、blend/、robot/ 与 infra/ 全部 4 项目 20 单元的忽略范围。
 # - 【作用与原理】
-#   告诉 Git 哪些编译产物、本地缓存、IDE 临时文件、密钥变量文件以及体积巨大的 3D/AI 训练产物
-#   不要纳入版本控制，既避免仓库膨胀，也防止把数据库密码或云账号密钥误提交到公开或远程 Git 仓库。
+#   告诉 Git 哪些编译产物、本地虚拟环境、IDE 临时文件、密钥变量文件以及体积巨大的 3D / RL 训练产物
+#   不要纳入版本控制，既避免仓库体积失控膨胀，也防止把数据库密码或云账号密钥误提交到远程仓库。
 # - 【语法速览】
 #   * 结尾带 `/` 表示只匹配目录；
 #   * `**` 表示匹配任意深度的子目录；
 #   * 开头带 `!` 表示“例外放行”（从前面忽略规则中重新纳入 Git 跟踪）。
 # - 【多对多关联文件】
-#   * Terraform 密钥模板与实际本地文件：infra/gcp/terraform.tfvars.example、infra/aliyun/terraform.tfvars.example
-#   * Python 3D 资产目录与占位符：py_model_blend/assets/raw/.gitkeep、py_model_blend/assets/exported/.gitkeep
-#   * Python RL 训练产物目录：pyproject.toml 中的 [tool.ruff].extend-exclude 与本文件保持一致
+#   * Terraform 密钥模板与真实本地文件：infra/gcp/terraform.tfvars.example、infra/aliyun/terraform.tfvars.example
+#   * blend 肖像资产目录与占位符：blend/assets/raw/.gitkeep、blend/assets/raw/README.md、blend/assets/exported/.gitkeep
+#   * robot 机器人资产目录与占位符：robot/model/assets/raw/.gitkeep、robot/model/assets/raw/README.md、robot/model/assets/exported/.gitkeep
+#   * Python Ruff 排除列表：blend/pyproject.toml 与 robot/pyproject.toml 中的 [tool.ruff].extend-exclude 与本文件保持一致
 # ==============================================================================
 
 # ------------------------------------------------------------------------------
-# 【分区】一、Maven 与 Java 编译输出及缓存目录
+# 【分区】一、Maven 与 Java 编译输出及缓存目录（spring/）
 # ------------------------------------------------------------------------------
-# 忽略根目录及各子模块的 Maven 编译输出目录（class 字节码、JAR 包、Surefire/Failsafe 报告、JaCoCo C0/C1 报告与 SpotBugs 报告）
+# 忽略根目录及全部 12 个后端子模块的 Maven 编译输出（.class 字节码、JAR 包、Surefire/Failsafe 报告、JaCoCo C0/C1 报告与 SpotBugs 报告）
 target/
-# 例外放行：防止业务源码或 vmodel/ 测试路径中若出现名为 target 的子包被上方 target/ 误忽略
+# 例外放行：防止业务源码或 vmodel/ 测试路径下若出现名为 target 的子包被上方 target/ 误忽略
 !**/src/main/**/target/
 !**/vmodel/**/target/
-# 忽略 Eclipse / VS Code Java Language Server 默认输出的编译目录 bin/
+# 忽略 Eclipse / VS Code Java Language Server 默认生成的编译输出目录 bin/
 bin/
-# 例外放行：防止业务源码或 vmodel/ 测试路径中出现 bin 目录被误忽略
+# 例外放行：防止业务源码或 vmodel/ 测试路径下若出现名为 bin 的子包被误忽略
 !**/src/main/**/bin/
 !**/vmodel/**/bin/
 # 忽略 IntelliJ IDEA 默认输出目录 out/
 out/
-# 例外放行：防止业务源码或 vmodel/ 测试路径中出现 out 目录被误忽略
+# 例外放行：防止业务源码或 vmodel/ 测试路径下若出现名为 out 的子包被误忽略
 !**/src/main/**/out/
 !**/vmodel/**/out/
 
 # ------------------------------------------------------------------------------
 # 【分区】二、IntelliJ IDEA / Eclipse / Spring Tool Suite 编辑器临时文件
 # ------------------------------------------------------------------------------
-# 忽略 IntelliJ IDEA 项目配置目录及模块描述文件
+# 忽略 IntelliJ IDEA 项目元信息目录与工作区描述文件（避免多人提交冲突）
 .idea/
 *.iws
 *.iml
 *.ipr
-# 忽略 Eclipse / VS Code Java 注解处理输出与工程元数据文件
+# 忽略 Eclipse / VS Code Java 注解处理器产物与 STS 工程缓存文件
 .apt_generated
 .classpath
 .factorypath
@@ -50,70 +51,73 @@ out/
 .settings
 .springBeans
 .sts4-cache
-# 忽略 Spring Initializr 自动生成的临时帮助文件
+# 忽略 Spring Initializr 自动生成的临时帮助文档
 HELP.md
 
 # ------------------------------------------------------------------------------
-# 【分区】三、Node.js、npm、Vite+、Vitest 与 Playwright 产物及缓存
+# 【分区】三、React / Vite+ / Vitest / Playwright 产物及缓存（react/）
 # ------------------------------------------------------------------------------
-# 忽略根目录与任意子模块下安装的 npm 依赖目录
+# 忽略 npm Workspaces 安装的第三方依赖目录（体积极大，应由 react/package-lock.json 锁定还原）
 node_modules/
-# 忽略 Vite+ / Vite 构建输出目录、task 缓存与临时预览缓存
+# 忽略各前端子模块 Vite 生产构建输出目录（如 react/app_zustand/dist/ 与 react/app_rtk/dist/）
 **/dist/
+# 忽略 Vite 开发服务器与预构建依赖缓存目录
 **/.vite/
-# 忽略 4 个前端子模块与 3 个 Python 子包各自独立的覆盖率报告目录（`<mod>/vmodel/d_put/coverage/`）
+# 忽略 Vitest V8 与 Python coverage.py 生成的本地覆盖率报告目录（CI 中改由 Artifact 归档）
 coverage/
-# 忽略 Playwright 统一收敛到根 `vmodel/e_sit/` 下的 HTML 报告与失败现场 Trace/截图目录（与 `vmodel/e_sit/doc/` 隔离）
+# 忽略收敛到 react/vmodel/e_sit/ 下的 Playwright HTML 报告与失败 Trace/截图临时结果
+react/vmodel/e_sit/playwright-report/
+react/vmodel/e_sit/test-results/
+# 兼容在 react/ 子目录内直接解析时的相对路径写法
 vmodel/e_sit/playwright-report/
 vmodel/e_sit/test-results/
-# 兼容忽略根目录偶尔产生的旧版 Playwright 报告目录与 Python 根 `.coverage` 数据文件
 playwright-report/
 test-results/
-# 忽略本地环境变量覆写文件（保留仓库内公开示例模板）
+# 忽略本地环境专属环境变量覆盖文件（例如 .env.development.local），防止泄露个人调试地址或密钥
 .env.*.local
 
 # ------------------------------------------------------------------------------
 # 【分区】四、本地环境变量、敏感配置与 macOS 系统文件
 # ------------------------------------------------------------------------------
-# 忽略本地环境变量文件，防止泄露 API Key、数据库密码或云账号凭证
+# 忽略本地环境变量文件（数据库口令、API Key 等绝不入库）
 .env
 .env.local
-# 忽略个人本机覆盖用的 Spring/工具 YAML 配置文件（全仓统一采用 .yml 后缀）
+# 忽略本地覆盖用 YAML 配置（全仓统一 .yml 后缀）
 *.local.yml
-# 忽略 macOS Finder 在文件夹中自动生成的视图元数据文件
+# 忽略 macOS Finder 自动生成的隐藏目录元数据文件
 .DS_Store
 
 # ------------------------------------------------------------------------------
-# 【分区】五、Terraform IaC 状态文件与敏感变量（严防密钥与云状态泄露）
+# 【分区】五、Terraform IaC 状态文件与敏感变量（infra/）
 # ------------------------------------------------------------------------------
-# 忽略 infra/gcp/.terraform/ 与 infra/aliyun/.terraform/ 下下载的 Provider 二进制插件
+# 忽略 infra/gcp/ 与 infra/aliyun/ 下 terraform init 下载的 Provider 插件缓存目录
 **/.terraform/
-# 忽略本地 Terraform 状态文件及其备份（内部包含明文密码与云资源敏感 ID）
+# 忽略包含明文云资源 ID 与潜在敏感属性的 Terraform 状态文件与备份文件
 *.tfstate
 *.tfstate.*
-# 忽略真实填写了云项目 ID、数据库密码和令牌的本地变量文件（仓库只提交 *.tfvars.example 模板）
+# 忽略开发者本地填入真实项目 ID、数据库密码与云凭据的 tfvars 变量文件（仅提交 .example 模板）
 terraform.tfvars
 *.auto.tfvars
-# 忽略 Terraform 崩溃日志与本地调试覆写文件
+# 忽略 Terraform 崩溃日志与本地开发覆写配置
 crash.log
 crash.*.log
 override.tf
 override.tf.json
 
 # ------------------------------------------------------------------------------
-# 【分区】六、Python、uv、Ruff 与 Pytest 虚拟环境及缓存
+# 【分区】六、Python、uv、Ruff 与 Pytest 虚拟环境及缓存（blend/ 与 robot/）
 # ------------------------------------------------------------------------------
-# 忽略根目录由 uv sync 创建的 Python 3.13 虚拟环境（对应 pyproject.toml）
+# 忽略 blend/.venv 与 robot/.venv 两套彼此隔离的 Python 3.13 虚拟环境（内含绝对路径 shebang，严禁入库）
 .venv/
-# 忽略 Python 解释器生成的字节码缓存目录与编译文件（.pyc/.pyo/.pyd）
+# 忽略 Python 运行期字节码缓存与 C 扩展中间文件
 __pycache__/
 *.py[cod]
 *$py.class
-# 忽略 Python 打包元信息与构建产物目录
+# 忽略 editable 安装或打包过程中产生的元数据与构建产物目录
 *.egg-info/
 .eggs/
 dist/
-# 忽略 Ruff、Pytest、Mypy 的增量缓存与覆盖率产物
+# 忽略 Ruff、Pytest、mypy 与 coverage.py 运行期缓存和临时数据文件
 .ruff_cache/
 .pytest_cache/
 .mypy_cache/
@@ -121,25 +125,30 @@ dist/
 htmlcov/
 
 # ------------------------------------------------------------------------------
-# 【分区】七、Blender 3D 资产与 MuJoCo / rsl_rl 强化学习大体积产物
+# 【分区】七、Blender 3D 资产与 MuJoCo / rsl_rl 强化学习大体积产物（blend/ 与 robot/）
 # ------------------------------------------------------------------------------
-# 忽略 Blender 自动生成的历史备份文件（.blend1/.blend2）
+# 忽略 Blender 保存工程时自动产生的历史备份文件
 *.blend1
 *.blend2
-# 忽略个人原始 3D 模型素材（如照片生成的粗糙 .glb），防止个人生物特征资产或超大文件入库
-py_model_blend/assets/raw/*
-# 例外放行：保留目录占位符与目录使用说明，确保新克隆仓库时目录结构完整存在
-!py_model_blend/assets/raw/.gitkeep
-!py_model_blend/assets/raw/README.md
-# 忽略 Blender 自动导出的 96 帧 .webp、精简 .glb 与临时 .blend 产物
-py_model_blend/assets/exported/*
-# 例外放行：保留导出目录占位符
-!py_model_blend/assets/exported/.gitkeep
-# 忽略强化学习训练产出目录（checkpoint 权重、TensorBoard/WandB 日志、大体积渲染视频）
-py_algo_duckrl/runs/
-py_algo_duckrl/logs/
-py_algo_duckrl/wandb/
-# 忽略 PyTorch 权重、检查点与演示视频二进制文件
+# 忽略 blend/ 个人 3D 肖像原始输入模型（含个人真实扫描/图生 3D 大文件），仅保留目录占位符与放置说明
+blend/assets/raw/*
+!blend/assets/raw/.gitkeep
+!blend/assets/raw/README.md
+# 忽略 blend/ 渲染导出的 .webp 序列帧、精简 .glb 与 .blend 工程快照，仅保留目录占位符
+blend/assets/exported/*
+!blend/assets/exported/.gitkeep
+# 忽略 robot/model 外部机器人原始 STL/OBJ/GLB 网格大文件，仅保留目录占位符与放置说明
+robot/model/assets/raw/*
+!robot/model/assets/raw/.gitkeep
+!robot/model/assets/raw/README.md
+# 忽略 robot/model 导出的可视化 .blend 快照等产物，仅保留目录占位符
+robot/model/assets/exported/*
+!robot/model/assets/exported/.gitkeep
+# 忽略 robot/duckrl 本地训练与 Google Colab 回传的实验日志、权重快照与监控缓存
+robot/duckrl/runs/
+robot/duckrl/logs/
+robot/duckrl/wandb/
+# 忽略大体积 PyTorch 权重检查点与仿真回放视频文件
 *.pt
 *.ckpt
 *.mp4

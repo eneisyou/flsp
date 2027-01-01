@@ -1,0 +1,156 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+================================================================================
+【文件定位】现代 SSR 管理后台业务域模块 Maven 构建配置（spring/svc_admin_vendor/pom.xml）
+================================================================================
+- 所属层级：后端管理后台 SSR 域实现库（纯普通 JAR，静态装入 spring/app_mybatis/pom.xml，绝不单独出镜像）。
+- 【作用与原理】
+  1. 基于 Thymeleaf + Layout Dialect + Spring Security 7 + Tailwind CSS v4 + 本地 HTMX/Alpine.js
+     （彻底零 WebJars、零运行期前端构建）；
+  2. 所有业务数据读写一律通过同进程 ResumeModuleApi 与 VisitorModuleApi 接口直调，不发回环 HTTP；
+  3. 额外配置 exec-maven-plugin 供开发者按需手动执行 Tailwind v4 Standalone CLI 重新生成压缩版 CSS：
+     ./mvnw -pl svc_admin_vendor exec:exec -Dtailwindcss.bin=/path/to/tailwindcss
+- 【对比学习】
+  对照模块为 spring/svc_admin_vanilla/pom.xml（纯原生 CSS/ES JS 路线），两边 Java 依赖完全对称。
+- 【规则级别】《工程规范》 下方 Maven Enforcer 规则在编译前强制禁止引入任何 org.webjars* 依赖。
+================================================================================
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>me.eneisyou.jaxp</groupId>
+        <artifactId>jaxp-spring</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>svc_admin_vendor</artifactId>
+    <packaging>jar</packaging>
+    <name>svc_admin_vendor</name>
+    <description>管理后台 SSR 域实现库（Thymeleaf + Tailwind CSS v4 + 本地 HTMX + Alpine.js）</description>
+
+    <dependencies>
+        <!-- 【分区】一、内部公共底座依赖 -->
+        <!-- 纯 Java 公共契约库：提供 ResumeModuleApi、VisitorModuleApi 与 DTO（同进程直调，零回环 HTTP）。 -->
+        <dependency>
+            <groupId>me.eneisyou.jaxp</groupId>
+            <artifactId>lib_common</artifactId>
+        </dependency>
+        <!-- Spring Boot 自动装配公共基座：提供全局异常处理、审计切面与 GraalVM 资源白名单。 -->
+        <dependency>
+            <groupId>me.eneisyou.jaxp</groupId>
+            <artifactId>lib_config</artifactId>
+        </dependency>
+
+        <!-- 【分区】二、Web MVC 与表单参数校验依赖 -->
+        <!-- Spring Web MVC 与内嵌 Servlet API：供管理台 Controller 渲染 /admin/** 页面与处理 HTMX 局部请求。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc</artifactId>
+        </dependency>
+        <!-- Jakarta Bean Validation 校验器：供 ProfileForm / ProjectForm 等后台表单提交执行 @Valid 校验。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-validation</artifactId>
+        </dependency>
+
+        <!-- 【分区】三、Thymeleaf 服务端模板渲染生态（零 WebJars） -->
+        <!-- Spring Boot Thymeleaf 整合包：服务端渲染 src/main/resources/templates/** HTML 模板与局部碎片。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-thymeleaf</artifactId>
+        </dependency>
+        <!-- Thymeleaf Layout Dialect 布局方言：支撑 layout:decorate 与 layout:fragment 母版继承复用。 -->
+        <dependency>
+            <groupId>nz.net.ultraq.thymeleaf</groupId>
+            <artifactId>thymeleaf-layout-dialect</artifactId>
+        </dependency>
+        <!-- Thymeleaf Spring Security 方言：在模板中提供 sec:authorize 与自动 CSRF 隐藏字段支持。 -->
+        <dependency>
+            <groupId>org.thymeleaf.extras</groupId>
+            <artifactId>thymeleaf-extras-springsecurity6</artifactId>
+        </dependency>
+
+        <!-- 【分区】四、Spring Security 7 表单登录认证与 CSRF 防护 -->
+        <!-- Spring Security：供 AdminSecurityConfig 配置 /admin/login 表单登录、会话固定防护与 CSRF 校验。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security</artifactId>
+        </dependency>
+
+        <!-- 【分区】五、分层自动化测试依赖（scope=test，绝不打入生产 JAR） -->
+        <!-- Spring Boot 测试全家桶（JUnit 5 / Mockito / AssertJ）：供零浏览器单元测试使用。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Spring Web MVC 切片测试支持（MockMvc）：供 AdminVendorSecurityTest 验证登录拦截与表单响应。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Spring Security 测试工具：提供 with(csrf()) 与 with(user(...)) 请求后处理器模拟已登录管理员。 -->
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Microsoft Playwright for Java：仅在 test 范围供 AdminVendorPlaywrightIT 驱动无头 Chromium 做真实页面验收。 -->
+        <dependency>
+            <groupId>com.microsoft.playwright</groupId>
+            <artifactId>playwright</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <!-- 架构纯净性硬门禁：严禁引入 WebJars（保障本地静态资产与 GraalVM Native 编译简洁） -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>ban-webjars-in-admin-vendor</id>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <bannedDependencies>
+                                    <excludes>
+                                        <exclude>org.webjars*:*</exclude>
+                                    </excludes>
+                                    <message>架构红线：svc_admin_vendor 采用本地静态资产与零 Node.js Tailwind CLI，严禁引入 WebJars。</message>
+                                </bannedDependencies>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <!-- 按需手动编译 Tailwind CSS v4 样式（故意不绑定任何默认生命周期阶段，因为成品 tailwind.css 已纳入 Git） -->
+            <!-- 执行命令：./mvnw -pl svc_admin_vendor exec:exec -Dtailwindcss.bin=/path/to/tailwindcss -->
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <configuration>
+                    <executable>${tailwindcss.bin}</executable>
+                    <arguments>
+                        <argument>-i</argument>
+                        <argument>${project.basedir}/src/main/tailwind/input.css</argument>
+                        <argument>-o</argument>
+                        <argument>${project.basedir}/src/main/resources/static/css/vendor/tailwind.css</argument>
+                        <argument>--minify</argument>
+                    </arguments>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

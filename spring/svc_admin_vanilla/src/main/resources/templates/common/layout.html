@@ -1,0 +1,68 @@
+<!--/*
+  ==============================================================================
+  【文件定位】全站管理后台公共页面母版
+    （spring/svc_admin_vanilla/src/main/resources/templates/common/layout.html）
+  ------------------------------------------------------------------------------
+  - 所属层级：Thymeleaf 服务端渲染视图层 -> 公共布局母版层（基于 spring/svc_admin_vanilla/pom.xml 中引入的 Thymeleaf Layout Dialect）。
+  - 【作用与原理】
+    统一装配所有受保护后台页面共享的外壳：
+    1. 头部引入 common/head :: assets（CSRF <meta> + 3 张原生 CSS + 3 份原生 defer JS）；
+    2. 页面顶部引入吸顶导航栏 common/navbar :: navbar；
+    3. 主内容版心 .container 内先渲染消息横幅区 common/alerts :: alerts，再通过 layout:fragment="content" 接收子页面内容；
+    4. 页面底部全局内嵌一个零依赖的 HTML5 原生 <dialog id="jaxp-confirm-dialog"> 模态二次确认弹窗。
+  - 【调用链路】
+    * 子页面继承方：templates/dashboard/index.html、templates/projects/list.html、
+      templates/projects/form.html 与 templates/visitors/list.html 通过 layout:decorate="~{common/layout}" 继承本母版；
+    * 弹窗控制方：static/js/confirm-dialog.js 读取 #jaxp-confirm-dialog 与 [data-confirm-message]，
+      调用 dialog.showModal() 并在关闭时读取 dialog.returnValue；
+    * 自动化验证：AdminVanillaSecurityTest 断言 HTML 包含 "jaxp-confirm-dialog"，
+      AdminVanillaPlaywrightIT 通过 data-testid="confirm-dialog" 与 "confirm-dialog-submit" 点击确认删除。
+  - 【对比学习】
+    本模块与 svc_admin_vendor 保持完全对称的 5 目录结构（common / auth / dashboard / projects / visitors）；
+    差别在于本母版用全站共享的原生 <dialog> 弹窗实现删除二次确认，而 Vendor 版则在每行表格中通过 Alpine.js 做行内两步按钮确认。
+  ==============================================================================
+*/-->
+<!DOCTYPE html>
+<!--/* 引入 Thymeleaf 核心方言（th）、布局继承方言（layout）与 Spring Security 扩展方言（sec） */-->
+<html lang="zh-CN"
+      xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!--/* Layout Dialect 标题拼装规则：把子页面 <title> 自动拼到统一后缀前，例如「控制台总览 · jaxp Admin (Vanilla)」 */-->
+    <title layout:title-pattern="$CONTENT_TITLE · jaxp Admin (Vanilla)">jaxp Admin (Vanilla)</title>
+    <!--/* 展开 templates/common/head.html 定义的 CSRF 元数据、3 张纯原生 CSS 与 3 份原生 JS */-->
+    <th:block th:replace="~{common/head :: assets}"></th:block>
+</head>
+<body>
+<!--/* 替换为 templates/common/navbar.html 的吸顶导航栏片段 */-->
+<header th:replace="~{common/navbar :: navbar}"></header>
+
+<!--/* .container（static/css/layout.css）定义 1180px 居中主版心 */-->
+<main class="container">
+    <!--/* 替换为 templates/common/alerts.html（包含 #vanilla-alert-region 动态横幅挂载点） */-->
+    <div th:replace="~{common/alerts :: alerts}"></div>
+    <!--/* 子页面主体内容插槽：由各业务页的 <div layout:fragment="content"> 填充 */-->
+    <div layout:fragment="content"></div>
+</main>
+
+<!--/* 【作用与原理】HTML5 原生 <dialog> 模态确认弹窗（样式定义在 static/css/components.css）：
+     <form method="dialog"> 是 HTML 原生规范，提交时不会发网络请求，而是自动关闭弹窗并把被点击按钮的 value（cancel / confirm）
+     写入 dialog.returnValue，供 static/js/confirm-dialog.js 的 close 监听读取并决议 Promise<boolean> */-->
+<dialog id="jaxp-confirm-dialog" data-testid="confirm-dialog" class="confirm-dialog">
+    <form method="dialog" class="confirm-dialog-body">
+        <h3 class="confirm-dialog-title">确认执行危险操作</h3>
+        <!--/* data-confirm-message 钩子供 confirm-dialog.js#ask 用 textContent 写入具体删除提示语 */-->
+        <p class="confirm-dialog-message" data-confirm-message>确定要执行此操作吗？</p>
+        <div class="confirm-dialog-actions">
+            <!--/* 点击取消时 dialog.returnValue = "cancel"，confirm-dialog.js 解析为 false */-->
+            <button type="submit" value="cancel" data-testid="confirm-dialog-cancel" class="btn btn-ghost btn-sm">取消</button>
+            <!--/* 点击确认时 dialog.returnValue = "confirm"，confirm-dialog.js 解析为 true，交由 visitor-actions.js 发出 fetch() */-->
+            <button type="submit" value="confirm" data-testid="confirm-dialog-submit" class="btn btn-danger btn-sm">确认删除</button>
+        </div>
+    </form>
+</dialog>
+</body>
+</html>

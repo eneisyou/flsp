@@ -4,14 +4,14 @@
 # - 所属层级：基础设施即代码层（IaC）-> Serverless 异步事件通知总线层。
 # - 【作用与原理】
 #   在模块化单体架构下，模块间异步解耦按「同进程快事件」与「跨进程慢通知」清晰分层：
-#   1. 简历更新通知 `ResumeUpdatedLocalEvent`（`ja_lib_common`）已收敛为同进程 Spring 本地事件 +
+#   1. 简历更新通知 `ResumeUpdatedLocalEvent`（`lib_common`）已收敛为同进程 Spring 本地事件 +
 #      Redis 缓存失效，不走公网消息总线；
 #   2. 访客面试邀约的外部通知事件 `me.eneisyou.visitor.invite.created` 属于慢 I/O 外部回调，
 #      刻意保留 GCP Pub/Sub：业务事务提交后（`@TransactionalEventListener(phase = AFTER_COMMIT)`）
-#      由 `sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/GcpPubSubRestEventPublisher.java`
+#      由 `spring/lib_config/src/main/java/me/eneisyou/jaxp/lib_config/messaging/GcpPubSubRestEventPublisher.java`
 #      投递至本 Topic，再由下方 HTTP Push 订阅可靠回调 Cloud Run 单体容器的
 #      `/internal/events/visitor-invite?token=<effective_event_push_token>`（经
-#      `sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/EventPushGuard.java` 验签），
+#      `spring/lib_config/src/main/java/me/eneisyou/jaxp/lib_config/messaging/EventPushGuard.java` 验签），
 #      避免 Cloud Run 在 HTTP 响应返回后立即冻结 CPU（`cpu_idle = true`）导致后台异步通知线程被中断丢失。
 # - 【调用链路】
 #   * 依赖资源：`infra/gcp/apis_and_iam.tf`（API 开关与 `local.effective_event_push_token`）、

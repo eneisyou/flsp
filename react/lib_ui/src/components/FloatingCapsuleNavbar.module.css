@@ -1,0 +1,151 @@
+/* 顶部常驻悬浮磨砂胶囊导航栏样式 */
+.wrapper {
+  position: fixed;
+  top: 16px;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  padding: 0 16px;
+  z-index: 50;
+  pointer-events: none;
+}
+
+.capsule {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: 900px;
+  width: 100%;
+  min-height: 54px;
+  padding: 6px 12px 6px 18px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    rgba(10, 17, 21, 0.78) 0%,
+    rgba(17, 60, 70, 0.72) 55%,
+    rgba(61, 36, 24, 0.74) 100%
+  );
+  backdrop-filter: blur(var(--jaxp-glass-blur));
+  border: 1px solid rgba(45, 212, 191, 0.35);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.36);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  background: transparent;
+  color: var(--jaxp-text-primary);
+  font-family: var(--jaxp-font-mono);
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.brandDot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--jaxp-cta-gradient);
+}
+
+.links {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  overflow-x: auto;
+}
+
+.linkBtn {
+  border: none;
+  background: transparent;
+  color: var(--jaxp-text-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  padding: 6px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    color 180ms ease,
+    background-color 180ms ease;
+}
+
+.linkBtn:hover {
+  color: var(--jaxp-text-primary);
+  background: rgba(246, 244, 239, 0.08);
+}
+
+.linkActive {
+  color: var(--jaxp-accent-cyan);
+  background: rgba(45, 212, 191, 0.14);
+}
+
+.actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.divider {
+  width: 1px;
+  height: 20px;
+  background: var(--jaxp-hairline);
+}
+
+.iconBtn {
+  border: 1px solid var(--jaxp-hairline);
+  background: transparent;
+  color: var(--jaxp-text-primary);
+  font-family: var(--jaxp-font-mono);
+  font-size: 12px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.iconBtn:hover {
+  border-color: var(--jaxp-accent-cyan);
+  color: var(--jaxp-accent-cyan);
+}
+
+.twinCta {
+  border: none;
+  background: var(--jaxp-cta-gradient);
+  color: #091114;
+  font-weight: 700;
+  font-size: 13px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 4px 16px rgba(249, 115, 22, 0.35);
+}
+
+.twinCta:hover {
+  filter: brightness(1.06);
+}
+
+@media (max-width: 767px) {
+  .capsule {
+    gap: 8px;
+    padding: 6px 10px;
+  }
+
+  .divider,
+  .iconBtn {
+    display: none;
+  }
+
+  .links {
+    justify-content: flex-start;
+  }
+}

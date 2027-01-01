@@ -1,0 +1,23 @@
+// =============================================================================
+// 【文件定位】robot MicroDuck 机器人工作区 Python 隔离配置（robot/.vscode/settings.json，JSONC 格式）
+// -----------------------------------------------------------------------------
+// - 所属层级：`jaxp.code-workspace` 多根工作区中的第 5 个子根 `robot/`（resource scope 文件夹级配置）。
+// - 【作用与原理】
+//   仅保留 4 条与 Python 虚拟环境及测试发现直接相关的资源级（resource scope）配置，
+//   将 `robot/` 的解释器、终端激活环境与 Pytest 测试面板彻底隔离在 `robot/.venv` 中，
+//   绝不与 `blend/.venv` 串线；窗口级配置全部由根目录 `jaxp.code-workspace` 统一承载，零重复。
+// - 【多对多关联文件】
+//   * 覆盖的全局默认项：`jaxp.code-workspace` 中的 `"python.testing.pytestEnabled": false`；
+//   * 对称兄弟配置：`blend/.vscode/settings.json`（锁定 `blend/.venv`）；
+//   * 依赖与测试配置：`robot/pyproject.toml`、`robot/vmodel/d_put/pytest/check_coverage.py`。
+// =============================================================================
+{
+  // 指定 `robot/` 子根的默认 Python 解释器为本目录独立创建的 `.venv`，避免误用系统 Python 或 `blend/.venv`。
+  "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
+  // 在 VS Code 中以 `robot/` 作为 cwd 打开集成终端时自动激活 `robot/.venv`，可直接运行 `pytest` / `ruff` / `robot-model` / `duckrl`。
+  "python.terminal.activateEnvironment": true,
+  // 显式开启 Pytest 测试发现器（覆写 `jaxp.code-workspace` 中的默认 `false`），使 Test Explorer 仅在此根独立扫描 `robot/*/vmodel/` 用例。
+  "python.testing.pytestEnabled": true,
+  // 关闭旧版标准库 `unittest` 测试发现器，保证 `robot/` 测试面板只按 Pytest 规则运行与展示。
+  "python.testing.unittestEnabled": false
+}

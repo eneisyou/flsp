@@ -20,7 +20,7 @@
 #     以及 `google_compute_network.main` / `google_compute_subnetwork.main`；
 #   * 对外展示：`infra/gcp/outputs.tf` 输出托管实例内网 IP 与开关状态。
 # - 【避坑提醒】
-#   `sp_app_flsp_mybatis` 启动时 Liquibase 总清册会自动幂等执行 `CREATE SCHEMA IF NOT EXISTS resume / visitor / twin`
+#   `app_mybatis` 启动时 Liquibase 总清册会自动幂等执行 `CREATE SCHEMA IF NOT EXISTS resume / visitor / twin`
 #   并初始化全部数据表；仓库中的 `docker/postgres/init-schemas.sql` 亦可用于建库后手动预初始化 Schema。
 # ==============================================================================
 
@@ -193,7 +193,7 @@ locals {
   # 内网 Memorystore 默认关闭 TLS（`"false"`），公网外置 Redis 按 `var.external_redis_ssl_enabled` 控制（默认 `"true"`）。
   redis_ssl = var.enable_managed_redis ? "false" : tostring(var.external_redis_ssl_enabled)
 
-  # 汇总注入 `sp-app-flsp-mybatis` 容器的 Redis 相关环境变量（供 `sp_app_flsp_mybatis/src/main/resources/application.yml` 读取）：
+  # 汇总注入 `jaxp-mybatis` 容器的 Redis 相关环境变量（供 `spring/app_mybatis/src/main/resources/application.yml` 读取）：
   # - 已配置 Redis：开启 Spring Cache Redis、AI 数字分身 Redis 会话持久化、Actuator Redis 健康检查与 Spring Session Redis；
   # - 未配置 Redis：自动回落为 `simple` 内存缓存、关闭 AI Redis 会话与 Redis 健康探测，并排除 Redis Session 自动装配防止启动报错。
   common_redis_env = local.redis_configured ? {

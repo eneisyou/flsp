@@ -4,9 +4,9 @@
 # - 所属层级：基础设施即代码层（IaC）-> 容器镜像仓库与 Serverless 业务计算底座。
 # - 【作用与原理】
 #   1. 创建 Google Artifact Registry（GAR）Docker 私有镜像仓，承接 `.github/workflows/uat.yml`
-#      同步过来的 MyBatis 路线无状态单体镜像 `sp-app-flsp-mybatis`，并仅对这 1 个仓库授予部署 SA
+#      同步过来的 MyBatis 路线无状态单体镜像 `jaxp-mybatis`，并仅对这 1 个仓库授予部署 SA
 #      `repoAdmin` 权限（支持正常发版探活失败时精准删除 GAR 坏镜像）；
-#   2. 编排唯一 1 个 `google_cloud_run_v2_service.monolith`（默认名 `sp-app-flsp-mybatis`，无流量
+#   2. 编排唯一 1 个 `google_cloud_run_v2_service.monolith`（默认名 `jaxp-mybatis`，无流量
 #      自动缩容至 0 实例、单实例 `1` vCPU / `1Gi` 内存、`JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75.0`），
 #      在单一容器进程内同时承载 `/api/v1/resume/**`、`/api/v1/visitor/**`、`/api/v1/twin/**`、
 #      `/admin/**` 与 `/internal/events/visitor-invite`；
@@ -16,7 +16,7 @@
 #      与 Pub/Sub Push 均可直达服务入口（敏感写接口由应用内 Spring Security 与 `EventPushGuard` 守卫）。
 # - 【调用链路】
 #   * 变量与依赖源：`infra/gcp/variables.tf`、`apis_and_iam.tf`、`network_and_data.tf`、`messaging.tf`；
-#   * 容器读取方：`sp_app_flsp_mybatis/src/main/resources/application.yml` 与 `sp_lib_config`；
+#   * 容器读取方：`spring/app_mybatis/src/main/resources/application.yml` 与 `spring/lib_config`；
 #   * 滚动发布方：`.github/workflows/uat.yml` 的 `deploy-backend-gcp` 作业通过 `gcloud run services update --image=...` 替换镜像。
 # - 【避坑提醒（Terraform 与 `.github/workflows/uat.yml` 防互相覆盖机制）】
 #   资源显式声明 `lifecycle { ignore_changes = [template[0].containers[0].image, client, client_version] }`：
@@ -27,11 +27,11 @@
 # 【分区】一、Google Artifact Registry（GAR）容器镜像仓库与单仓管理授权
 # ------------------------------------------------------------------------------
 
-# 创建东京地域（或 `var.region`）Docker 格式私有镜像仓库，存放 `sp-app-flsp-mybatis:<tag>` 镜像。
+# 创建东京地域（或 `var.region`）Docker 格式私有镜像仓库，存放 `jaxp-mybatis:<tag>` 镜像。
 resource "google_artifact_registry_repository" "services" {
   location      = var.region
   repository_id = var.gar_repository_id
-  description   = "存放通过全栈 SIT 验证的 MyBatis 路线模块化单体 OCI 镜像（sp-app-flsp-mybatis）。"
+  description   = "存放通过全栈 SIT 验证的 MyBatis 路线模块化单体 OCI 镜像（jaxp-mybatis）。"
   format        = "DOCKER"
 
   depends_on = [google_project_service.enabled_apis]
@@ -54,7 +54,7 @@ resource "google_artifact_registry_repository_iam_member" "deployer_repo_admin" 
 
 locals {
   # 合并「基础运行环境 + 数据库连接（有配置时注入）+ Redis/内存降级配置」为最终容器环境变量表，
-  # 全部键名均对应 `sp_app_flsp_mybatis/src/main/resources/application.yml` 与 `sp_lib_config` 配置属性。
+  # 全部键名均对应 `spring/app_mybatis/src/main/resources/application.yml` 与 `spring/lib_config` 配置属性。
   monolith_env = merge(
     {
       # 激活 Spring Boot `prod` 配置档位（开启生产级日志与安全策略）。
@@ -71,9 +71,9 @@ locals {
       GCP_PUBSUB_TOPIC_PREFIX = var.resource_prefix
       # 直接绑定 `infra/gcp/messaging.tf` 创建的访客面试邀约主题名称，确保发布与订阅主题名绝对一致。
       GCP_TOPIC_VISITOR_INVITE = google_pubsub_topic.visitor_invite_created.name
-      # 注入入站 HTTP Push 校验令牌，由 `sp_lib_config/.../messaging/EventPushGuard.java` 核验请求合法性。
+      # 注入入站 HTTP Push 校验令牌，由 `spring/lib_config/.../messaging/EventPushGuard.java` 核验请求合法性。
       EVENT_PUSH_TOKEN = local.effective_event_push_token
-      # 注入浏览器跨域白名单，由 `sp_lib_config/.../autoconfigure/WebCommonAutoConfiguration.java` 读取。
+      # 注入浏览器跨域白名单，由 `spring/lib_config/.../autoconfigure/WebCommonAutoConfiguration.java` 读取。
       CORS_ALLOWED_ORIGINS = var.cors_allowed_origins
       # 生产环境开启 Thymeleaf 模板编译缓存，减少管理台 SSR 响应耗时。
       THYMELEAF_CACHE = "true"
@@ -99,11 +99,11 @@ locals {
 }
 
 # ------------------------------------------------------------------------------
-# 【分区】三、MyBatis 路线无状态模块化单体（sp-app-flsp-mybatis）Cloud Run v2 服务
+# 【分区】三、MyBatis 路线无状态模块化单体（jaxp-mybatis）Cloud Run v2 服务
 # ------------------------------------------------------------------------------
 
 resource "google_cloud_run_v2_service" "monolith" {
-  # 服务名默认 `sp-app-flsp-mybatis`，与 GAR 镜像名和 `.github/workflows/uat.yml` 的 `GCP_CLOUD_RUN_SERVICE` 保持一致。
+  # 服务名默认 `jaxp-mybatis`，与 GAR 镜像名和 `.github/workflows/uat.yml` 的 `GCP_CLOUD_RUN_SERVICE` 保持一致。
   name     = var.monolith_service_name
   location = var.region
   # 允许来自公网的 HTTPS 请求直达本服务（包含前端浏览器、管理台与 Pub/Sub Push 回调）。
@@ -139,7 +139,7 @@ resource "google_cloud_run_v2_service" "monolith" {
       image = var.bootstrap_image
 
       ports {
-        # 与 Spring Boot `sp_app_flsp_mybatis` 默认监听端口 `8080` 对齐。
+        # 与 Spring Boot `app_mybatis` 默认监听端口 `8080` 对齐。
         container_port = 8080
       }
 

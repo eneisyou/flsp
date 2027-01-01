@@ -1,376 +1,458 @@
 # ==============================================================================
 # 【文件定位】PUT 阶段零容器持续集成质量门禁流水线（.github/workflows/put.yml）
 # ------------------------------------------------------------------------------
-# - 所属层级：仓库根目录 -> V 字模型第 4 阶段（PUT：実装・単体テスト / 对应 DDD 详细设计书）。
+# - 所属层级：jaxp Monorepo 根目录 -> V 字模型第 4 阶段（PUT：実装・単体テスト / 对应 DDD 详细设计书）。
 # - 【作用与原理】
-#   在长期复用的 `dev` 分支上执行「0 Docker 容器、分钟级反馈、内外贡献者统一标准」的静态检查与单元测试：
-#   1. 触发时机：向 `dev` 分支推送提交、向 `dev` 发起 Pull Request，或在 GitHub Actions 页面手动触发时执行；
-#   2. 增量计算：按 19 模块依赖图自动识别本次改动影响哪些技术栈与子模块，未受影响的并行任务自动跳过；
-#   3. 四路并行校验：后端零容器 PUT 与 AOT 预检、前端 Vite+ 检查/类型校验/覆盖率与构建预检、双云 Terraform 离线校验、
-#      Python `uv` 工作区格式化与轻量单测（全程不启动 PostgreSQL / Redis / Chromium 容器，也不构建或推送镜像）；
-#   4. 统一汇总：最后由 `put-gate`（检查名 `PUT Gate`）汇总全部上游任务状态，作为 `dev -> main` PR 合并保护必过检查项之一。
+#   在长期复用的 `dev` 分支上执行「0 Docker 容器、分钟级反馈、内外贡献者统一标准」的四项目 20 单元静态检查与单元测试：
+#   1. 触发时机：向 `dev` 推送提交、向 `dev` 发起 PR 或手动触发（手动强制全量回归）；
+#   2. 增量计算：按 4 项目（spring/、react/、blend/、robot/）与 infra/ 依赖图精准裁剪受影响模块，未受影响任务自动跳过；
+#   3. 五路并行校验：
+#      - `spring-put-ut-aot`：spring/ 12 个 Maven 模块（Enforcer、Spotless、SpotBugs、Surefire、JaCoCo C0/C1、Javadoc、双单体 -Paot）；
+#      - `react-put-ut`：react/ 4 个 npm Workspace 子模块（vp check、TS7 checkJs、Vitest 5 V8 覆盖率、双应用构建预检）；
+#      - `blend-put-ut`：blend/ 个人 3D 肖像单包（Ruff 格式/静态检查 + check_coverage.py C0>=80% / C1>=70%）；
+#      - `robot-put-ut`：robot/ MicroDuck 3 模块工作区（Ruff 格式/静态检查 + check_coverage.py lib_common 90/80, 其余 80/70）；
+#      - `terraform-validate`：infra/{gcp,aliyun} 离线格式与语义校验；
+#   4. 统一收口：`put-gate`（检查名 `PUT Gate`）汇总全部上游状态，作为 `dev -> main` PR 必过门禁。
 # - 【调用链路】
-#   * 后端构建系统：调用根 `pom.xml` 配置的 `maven-enforcer-plugin`、`maven-compiler-plugin`、`spotless-maven-plugin`、
-#     `spotbugs-maven-plugin`、`maven-surefire-plugin`、`jacoco-maven-plugin`（各模块独立 C0/C1 双门禁）、
-#     `maven-javadoc-plugin` 以及 `-Paot`（`spring-boot:process-aot`）；
-#   * 前端工作区：读取根目录 `package.json`、`vite.config.js`、`tsconfig.json`、`.node-version` 与 4 个 React/JS 子模块配置；
-#   * Python 工作区：读取根目录 `pyproject.toml`、`uv.lock` 与 `.python-version`；
-#   * 基础设施配置：校验 `infra/gcp/` 与 `infra/aliyun/` 两个 Terraform 根模块；
-#   * 下游衔接：发起 `dev -> main` PR 时，由 `.github/workflows/sit.yml` 接续执行 ITa / ITb 与真容器端到端测试。
-# - 【规则级别】《工程规范》 本流水线仅申请 `contents: read` 最小只读权限，不接触容器仓库推送或云厂商部署密钥。
+#   * 后端：`spring/pom.xml`、`spring/.mvn/`、`spring/vmodel/d_put/spotbugs/exclude.xml`
+#   * 前端：`react/package.json`、`react/vite.config.js`、`react/tsconfig.json`、`react/.node-version`
+#   * Python 双项目：`blend/pyproject.toml`、`blend/uv.lock`、`robot/pyproject.toml`、`robot/uv.lock`
+#   * 基础设施：`infra/gcp/`、`infra/aliyun/`
+#   * 下游衔接：`dev -> main` PR 触发 `.github/workflows/sit.yml`
+# - 【规则级别】《工程规范》仅申请 `contents: read` 最小只读权限，不接触镜像推送或云部署密钥。
 # ==============================================================================
 
 # GitHub Actions 界面中展示的流水线名称。
-name: flsp PUT (Static Gates, UT & AOT)
+name: jaxp PUT (Static Gates, UT & AOT)
 
-# 流水线触发事件配置：仅绑定 `dev` 开发分支及手动全量触发入口。
+# 触发条件：仅绑定 `dev` 常驻开发分支（push/PR）以及手动全量触发入口。
 on:
-  # 日常在 `dev` 分支执行 `git push origin dev` 时自动触发增量 PUT 检查。
   push:
     branches: [dev]
-  # 外部 Fork 或特性分支向 `dev` 发起或更新 Pull Request 时自动触发相同检查。
   pull_request:
     branches: [dev]
-  # 允许在 GitHub Actions 页面手动点击运行，手动触发会强制执行全仓 19 模块与双云 Terraform 的全量校验。
+  # 允许在 Actions 页面手动触发全仓 4 项目 20 单元 + 双云 Terraform 全量校验。
   workflow_dispatch:
 
-# 并发控制：防止同一分支或同一 PR 短时间连续多次推送导致旧任务占用 Runner 资源。
+# 并发控制：同一分支/PR 短时间连续提交时自动取消旧任务，节省 Runner 资源。
 concurrency:
-  # PR 事件按 PR 编号分组，push 事件按分支引用分组，保证不同分支或 PR 互不干扰。
   group: put-${{ github.event.pull_request.number || github.ref }}
-  # 同组出现新提交时自动取消仍在运行的旧 PUT 流水线，以最新提交为准。
   cancel-in-progress: true
 
-# 最小权限原则：本流水线只读代码并上传测试报告，不修改仓库内容、不推送镜像、不申请云 OIDC 令牌。
+# 最小权限原则：只读代码与上传测试报告，不修改仓库、不推镜像、不申请云 OIDC。
 permissions:
   contents: read
 
 jobs:
   # ============================================================================
-  # 【阶段 1】按 19 模块依赖图计算本次受影响的模块范围（detect-changes）
+  # 【阶段 1】按 4 项目（spring/react/blend/robot）依赖图计算受影响模块范围
   # ============================================================================
   detect-changes:
-    # 任务显示名：所有并行检验任务的前置决策节点。
     name: "PUT · Detect Affected Modules"
     runs-on: ubuntu-latest
-    # 纯 Git diff 计算通常几秒完成，设置 5 分钟超时防止异常卡死。
     timeout-minutes: 5
-    # 向后续 4 个技术栈任务暴露的布尔开关和模块空格分隔列表。
     outputs:
-      # 是否需要执行全仓回归（手动触发、首次推送或历史重写时为 true）。
       full_regression: ${{ steps.plan.outputs.full_regression }}
-      # 后端 12 个 Maven 模块中是否有任一模块受影响。
-      run_backend: ${{ steps.plan.outputs.run_backend }}
-      # 前端 4 个 React/JS 工作区子模块中是否有任一模块受影响。
-      run_frontend: ${{ steps.plan.outputs.run_frontend }}
-      # Python 3 个 uv 子项目中是否有任一包受影响。
-      run_python: ${{ steps.plan.outputs.run_python }}
-      # 双云 `infra/` Terraform 目录是否发生变更。
+      run_spring: ${{ steps.plan.outputs.run_spring }}
+      run_react: ${{ steps.plan.outputs.run_react }}
+      run_blend: ${{ steps.plan.outputs.run_blend }}
+      run_robot: ${{ steps.plan.outputs.run_robot }}
       run_terraform: ${{ steps.plan.outputs.run_terraform }}
-      # 本次需要执行 PUT 门禁的后端 Maven 模块列表（空格分隔）。
-      backend_modules: ${{ steps.plan.outputs.backend_modules }}
-      # 本次需要执行 PUT 门禁的前端包目录列表（空格分隔）。
-      frontend_packages: ${{ steps.plan.outputs.frontend_packages }}
-      # 本次需要执行 PUT 门禁的 Python 子项目目录列表（空格分隔）。
-      python_packages: ${{ steps.plan.outputs.python_packages }}
+      spring_modules: ${{ steps.plan.outputs.spring_modules }}
+      react_packages: ${{ steps.plan.outputs.react_packages }}
+      robot_packages: ${{ steps.plan.outputs.robot_packages }}
     steps:
-      # 拉取完整提交历史（fetch-depth: 0），确保 `git diff BASE_SHA HEAD` 能找到对比基线提交。
+      # 拉取完整 Git 历史（fetch-depth: 0），确保 `git diff "$BASE_SHA" HEAD` 能定位改动文件清单。
       - name: Checkout Repository (Full History for Diff)
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      # 解析变更文件列表，并按模块依赖关系向下游传递受影响的总装应用或全部同栈模块。
-      - name: Compute Affected Modules via Dependency Graph
+      - name: Compute Affected Modules via 4-Project Dependency Graph
         id: plan
         shell: bash
         run: |
-          # 开启严格错误处理：命令失败、未定义变量或管道任一段出错立即中止脚本。
           set -euo pipefail
-          # 登记全仓 12 个后端模块、4 个 React/JS 前端模块、3 个 Python 子项目的完整清单（对应根目录平铺拓扑）。
-          ALL_BACKEND="ja_lib_common sp_lib_config sp_svc_resume_jpa sp_svc_resume_mybatis sp_svc_visitor_jpa sp_svc_visitor_mybatis sp_svc_twin_r4j sp_svc_twin_vt sp_svc_admin_vendor sp_svc_admin_vanilla sp_app_flsp_mybatis sp_app_flsp_jpa"
-          ALL_FRONTEND="js_lib_common re_lib_ui re_app_client_zustand re_app_client_rtk"
-          ALL_PYTHON="py_lib_common py_model_blend py_algo_duckrl"
+          ALL_SPRING="lib_common lib_config svc_resume_jpa svc_resume_mybatis svc_visitor_jpa svc_visitor_mybatis svc_twin_r4j svc_twin_vt svc_admin_vendor svc_admin_vanilla app_mybatis app_jpa"
+          ALL_REACT="lib_common lib_ui app_zustand app_rtk"
+          ALL_ROBOT="lib_common model duckrl"
 
-          # 手动触发时跳过 diff 裁剪，强制执行全仓 19 模块 + 双云 Terraform 全量校验。
+          # 分支 A：手动触发时跳过 diff，强制全仓 4 项目与双云 Terraform 全量校验。
           if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
-            echo "手动触发 PUT 全仓 19 模块 + 双云 Terraform 全量校验。"
+            echo "手动触发 PUT 全仓 4 项目 + 双云 Terraform 全量校验。"
             echo "full_regression=true" >> "$GITHUB_OUTPUT"
-            echo "run_backend=true" >> "$GITHUB_OUTPUT"
-            echo "run_frontend=true" >> "$GITHUB_OUTPUT"
-            echo "run_python=true" >> "$GITHUB_OUTPUT"
+            echo "run_spring=true" >> "$GITHUB_OUTPUT"
+            echo "run_react=true" >> "$GITHUB_OUTPUT"
+            echo "run_blend=true" >> "$GITHUB_OUTPUT"
+            echo "run_robot=true" >> "$GITHUB_OUTPUT"
             echo "run_terraform=true" >> "$GITHUB_OUTPUT"
-            echo "backend_modules=${ALL_BACKEND}" >> "$GITHUB_OUTPUT"
-            echo "frontend_packages=${ALL_FRONTEND}" >> "$GITHUB_OUTPUT"
-            echo "python_packages=${ALL_PYTHON}" >> "$GITHUB_OUTPUT"
+            echo "spring_modules=${ALL_SPRING}" >> "$GITHUB_OUTPUT"
+            echo "react_packages=${ALL_REACT}" >> "$GITHUB_OUTPUT"
+            echo "robot_packages=${ALL_ROBOT}" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
-          # PR 事件以目标分支基准提交为对比起点；push 事件以推送前的旧提交 SHA 为对比起点。
           if [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
             BASE_SHA="${{ github.event.pull_request.base.sha }}"
           else
             BASE_SHA="${{ github.event.before }}"
           fi
 
-          # 新建分支首次推送时 before 为全零 SHA，强制推送（force-push）可能导致旧提交不可达；此类情况回退为全量校验。
+          # 分支 B：首次推送（全 0 SHA）或强推历史重写导致基线不存在时，安全回退为全量校验。
           if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
             echo "检测到首次推送或历史重写，安全回退为全量 PUT 校验。"
             echo "full_regression=true" >> "$GITHUB_OUTPUT"
-            echo "run_backend=true" >> "$GITHUB_OUTPUT"
-            echo "run_frontend=true" >> "$GITHUB_OUTPUT"
-            echo "run_python=true" >> "$GITHUB_OUTPUT"
+            echo "run_spring=true" >> "$GITHUB_OUTPUT"
+            echo "run_react=true" >> "$GITHUB_OUTPUT"
+            echo "run_blend=true" >> "$GITHUB_OUTPUT"
+            echo "run_robot=true" >> "$GITHUB_OUTPUT"
             echo "run_terraform=true" >> "$GITHUB_OUTPUT"
-            echo "backend_modules=${ALL_BACKEND}" >> "$GITHUB_OUTPUT"
-            echo "frontend_packages=${ALL_FRONTEND}" >> "$GITHUB_OUTPUT"
-            echo "python_packages=${ALL_PYTHON}" >> "$GITHUB_OUTPUT"
+            echo "spring_modules=${ALL_SPRING}" >> "$GITHUB_OUTPUT"
+            echo "react_packages=${ALL_REACT}" >> "$GITHUB_OUTPUT"
+            echo "robot_packages=${ALL_ROBOT}" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
-          # 提取基线提交到当前 HEAD 之间所有发生新增、修改、重命名或删除的文件路径。
           CHANGED=$(git diff --name-only "$BASE_SHA" HEAD)
           echo "本次变更文件列表："
           echo "$CHANGED"
 
-          # 初始化各技术栈全量开关与增量模块集合（关联数组用于自动去重）。
-          BACKEND_ALL=false
-          FRONTEND_ALL=false
-          PYTHON_ALL=false
+          SPRING_ALL=false
+          REACT_ALL=false
+          RUN_BLEND=false
+          ROBOT_ALL=false
           RUN_TERRAFORM=false
+          declare -A S_SET=()
+          declare -A R_SET=()
           declare -A B_SET=()
-          declare -A F_SET=()
-          declare -A P_SET=()
 
-          # 逐行匹配变更文件路径，按单向依赖图推导所有可能受影响的下游模块。
           while IFS= read -r file; do
             [ -z "$file" ] && continue
-            # 统一忽略所有目录占位符（.gitkeep）、所有 doc/ 文档目录以及上游 3 阶段（a_rdd/b_bdd/c_ddd），
-            # 与 sit.yml / uat.yml 保持 100% 对称，避免纯文档或空目录骨架改动触发无意义的编译和测试。
+            # 统一忽略全部 .gitkeep 占位符、doc/ 文档目录与上游 3 阶段（a_rdd/b_bdd/c_ddd）。
             case "$file" in
-              .gitkeep|*/.gitkeep|*/doc/*|doc/*|vmodel/a_rdd/*|vmodel/b_bdd/*|vmodel/c_ddd/*|*/vmodel/a_rdd/*|*/vmodel/b_bdd/*|*/vmodel/c_ddd/*)
+              .gitkeep|*/.gitkeep|doc/*|*/doc/*|vmodel/a_rdd/*|vmodel/b_bdd/*|vmodel/c_ddd/*|*/vmodel/a_rdd/*|*/vmodel/b_bdd/*|*/vmodel/c_ddd/*)
                 echo "忽略非运行时文档或占位符变更：${file}"
                 continue
                 ;;
             esac
             case "$file" in
-              # 根 Maven 配置、Wrapper、Lombok、vmodel/d_put/spotbugs 规则或两大公共后端库变更时，所有 12 个后端模块均受影响。
-              pom.xml|.mvn/*|mvnw|mvnw.cmd|lombok.config|vmodel/d_put/spotbugs/*|ja_lib_common/*|sp_lib_config/*)
-                BACKEND_ALL=true
-                ;;
-              # PUT 流水线定义文件本身变更时，触发全仓四条技术栈完整校验以验证流水线改动正确性。
+              # 本流水线自身变更 -> 全仓 5 路任务全量重跑，验证门禁脚本自身可靠性。
               .github/workflows/put.yml)
-                BACKEND_ALL=true
-                FRONTEND_ALL=true
-                PYTHON_ALL=true
+                SPRING_ALL=true
+                REACT_ALL=true
+                RUN_BLEND=true
+                ROBOT_ALL=true
                 RUN_TERRAFORM=true
                 ;;
-              # MyBatis 路线任一业务域库变更时，同时把该模块与其固定装配入口 `sp_app_flsp_mybatis` 加入检查范围。
-              sp_svc_resume_mybatis/*|sp_svc_visitor_mybatis/*|sp_svc_twin_vt/*|sp_svc_admin_vendor/*)
-                mod="${file%%/*}"
-                B_SET["$mod"]=1
-                B_SET["sp_app_flsp_mybatis"]=1
+              # 后端聚合父 POM、Wrapper、SpotBugs 排除规则或两个公共底座库变动 -> 后端 12 模块全量校验。
+              spring/pom.xml|spring/.mvn/*|spring/mvnw|spring/mvnw.cmd|spring/lombok.config|spring/vmodel/d_put/spotbugs/*|spring/lib_common/*|spring/lib_config/*)
+                SPRING_ALL=true
                 ;;
-              # JPA 路线任一业务域库变更时，同时把该模块与其固定装配入口 `sp_app_flsp_jpa` 加入检查范围。
-              sp_svc_resume_jpa/*|sp_svc_visitor_jpa/*|sp_svc_twin_r4j/*|sp_svc_admin_vanilla/*)
-                mod="${file%%/*}"
-                B_SET["$mod"]=1
-                B_SET["sp_app_flsp_jpa"]=1
+              # MyBatis 路线单域库变动 -> 仅校验改动模块及其总装宿主 app_mybatis。
+              spring/svc_resume_mybatis/*|spring/svc_visitor_mybatis/*|spring/svc_twin_vt/*|spring/svc_admin_vendor/*)
+                rest="${file#spring/}"
+                mod="${rest%%/*}"
+                S_SET["$mod"]=1
+                S_SET["app_mybatis"]=1
                 ;;
-              # 直接修改总装入口模块时，仅需验证对应的总装入口（包含其 AOT 预检）。
-              sp_app_flsp_mybatis/*|sp_app_flsp_jpa/*)
-                mod="${file%%/*}"
-                B_SET["$mod"]=1
+              # JPA 路线单域库变动 -> 仅校验改动模块及其总装宿主 app_jpa。
+              spring/svc_resume_jpa/*|spring/svc_visitor_jpa/*|spring/svc_twin_r4j/*|spring/svc_admin_vanilla/*)
+                rest="${file#spring/}"
+                mod="${rest%%/*}"
+                S_SET["$mod"]=1
+                S_SET["app_jpa"]=1
                 ;;
-              # 前端工作区根配置、vmodel/d_put/{vitest,typescript} 或两个公共底层模块变更时，全部 4 个 React/JS 模块均需重新校验。
-              package.json|package-lock.json|.node-version|vite.config.js|tsconfig.json|vmodel/d_put/vitest/*|vmodel/d_put/typescript/*|js_lib_common/*|re_lib_ui/*)
-                FRONTEND_ALL=true
+              spring/app_mybatis/*|spring/app_jpa/*)
+                rest="${file#spring/}"
+                mod="${rest%%/*}"
+                S_SET["$mod"]=1
                 ;;
-              # 单个 React Web 客户端变更时，仅登记对应的客户端目录。
-              re_app_client_*/*)
-                pkg="${file%%/*}"
-                F_SET["$pkg"]=1
+              # 前端根工具链、TS7 配置或共享库变动 -> 前端 4 子模块全量校验。
+              react/package.json|react/package-lock.json|react/.node-version|react/vite.config.js|react/tsconfig.json|react/vmodel/d_put/vitest/*|react/vmodel/d_put/typescript/*|react/lib_common/*|react/lib_ui/*)
+                REACT_ALL=true
                 ;;
-              # Python 工作区根配置、锁文件、vmodel/d_put/pytest 覆盖率门禁或公共底座 `py_lib_common` 变更时，全部 3 个 Python 子项目均需重新校验。
-              pyproject.toml|uv.lock|.python-version|vmodel/d_put/pytest/*|py_lib_common/*)
-                PYTHON_ALL=true
+              react/app_zustand/*|react/app_rtk/*)
+                rest="${file#react/}"
+                pkg="${rest%%/*}"
+                R_SET["$pkg"]=1
                 ;;
-              # 单个 Python 上层应用变更时，仅检查对应子项目。
-              py_model_blend/*|py_algo_duckrl/*)
-                pkg="${file%%/*}"
-                P_SET["$pkg"]=1
+              # 个人 3D 肖像工坊变动 -> 仅触发独立的 blend-put-ut（与 robot/ 零联动）。
+              blend/*)
+                RUN_BLEND=true
                 ;;
-              # 双云 Terraform 配置目录任一文件变更时，开启 Terraform 格式与语法校验任务。
+              # 机器人根配置、锁文件、覆盖率脚本或 lib_common 变动 -> robot 3 子模块全量校验。
+              robot/pyproject.toml|robot/uv.lock|robot/.python-version|robot/vmodel/d_put/pytest/*|robot/lib_common/*)
+                ROBOT_ALL=true
+                ;;
+              robot/model/*|robot/duckrl/*)
+                rest="${file#robot/}"
+                pkg="${rest%%/*}"
+                B_SET["$pkg"]=1
+                ;;
+              # 双云 Terraform 配置变动 -> 触发离线格式与 validate 校验。
               infra/*)
                 RUN_TERRAFORM=true
                 ;;
             esac
           done <<< "$CHANGED"
 
-          # 将各技术栈的全量标志或增量集合整理为空格分隔的最终列表（避免在 Bash 中组合 ${!ARR[*]:-} 触发间接变量展开报错）。
-          if [ "$BACKEND_ALL" = "true" ]; then
-            B_LIST="$ALL_BACKEND"
+          if [ "$SPRING_ALL" = "true" ]; then
+            S_LIST="$ALL_SPRING"
+          elif [ "${#S_SET[@]}" -gt 0 ]; then
+            S_LIST="${!S_SET[*]}"
+          else
+            S_LIST=""
+          fi
+
+          if [ "$REACT_ALL" = "true" ]; then
+            R_LIST="$ALL_REACT"
+          elif [ "${#R_SET[@]}" -gt 0 ]; then
+            R_LIST="${!R_SET[*]}"
+          else
+            R_LIST=""
+          fi
+
+          if [ "$ROBOT_ALL" = "true" ]; then
+            B_LIST="$ALL_ROBOT"
           elif [ "${#B_SET[@]}" -gt 0 ]; then
             B_LIST="${!B_SET[*]}"
           else
             B_LIST=""
           fi
 
-          if [ "$FRONTEND_ALL" = "true" ]; then
-            F_LIST="$ALL_FRONTEND"
-          elif [ "${#F_SET[@]}" -gt 0 ]; then
-            F_LIST="${!F_SET[*]}"
-          else
-            F_LIST=""
-          fi
-
-          if [ "$PYTHON_ALL" = "true" ]; then
-            P_LIST="$ALL_PYTHON"
-          elif [ "${#P_SET[@]}" -gt 0 ]; then
-            P_LIST="${!P_SET[*]}"
-          else
-            P_LIST=""
-          fi
-
-          # 将计算结果写入 GITHUB_OUTPUT，供后续并行任务的 `if:` 条件与脚本消费。
           echo "full_regression=false" >> "$GITHUB_OUTPUT"
-          echo "run_backend=$([ -n "$B_LIST" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-          echo "run_frontend=$([ -n "$F_LIST" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-          echo "run_python=$([ -n "$P_LIST" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "run_spring=$([ -n "$S_LIST" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "run_react=$([ -n "$R_LIST" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "run_blend=${RUN_BLEND}" >> "$GITHUB_OUTPUT"
+          echo "run_robot=$([ -n "$B_LIST" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "run_terraform=${RUN_TERRAFORM}" >> "$GITHUB_OUTPUT"
-          echo "backend_modules=${B_LIST}" >> "$GITHUB_OUTPUT"
-          echo "frontend_packages=${F_LIST}" >> "$GITHUB_OUTPUT"
-          echo "python_packages=${P_LIST}" >> "$GITHUB_OUTPUT"
-          echo "PUT 增量判定 -> backend=[${B_LIST:-无}] | frontend=[${F_LIST:-无}] | python=[${P_LIST:-无}] | terraform=${RUN_TERRAFORM}"
+          echo "spring_modules=${S_LIST}" >> "$GITHUB_OUTPUT"
+          echo "react_packages=${R_LIST}" >> "$GITHUB_OUTPUT"
+          echo "robot_packages=${B_LIST}" >> "$GITHUB_OUTPUT"
+          echo "PUT 增量判定 -> spring=[${S_LIST:-无}] | react=[${R_LIST:-无}] | blend=${RUN_BLEND} | robot=[${B_LIST:-无}] | terraform=${RUN_TERRAFORM}"
 
   # ============================================================================
-  # 【阶段 2A】后端 PUT 零容器质量门禁（Spotless / SpotBugs / Javadoc / UT / JaCoCo / AOT）
+  # 【阶段 2A】spring/ PUT 零容器门禁（Spotless / SpotBugs / Javadoc / UT / JaCoCo / AOT）
   # ============================================================================
-  backend-put-ut-aot:
-    # 任务显示名：全程运行于纯 JDK 25 JVM，不启动任何 Docker 容器。
-    name: "PUT · Backend Static Gates, UT & AOT (Zero Docker)"
+  spring-put-ut-aot:
+    name: "PUT · Spring Static Gates, UT & AOT (Zero Docker)"
     needs: [detect-changes]
-    # 仅在后端有变更或全量回归时执行，否则干净跳过（skipped）。
-    if: needs.detect-changes.outputs.run_backend == 'true'
+    if: needs.detect-changes.outputs.run_spring == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      # 检出当前提交代码（构建校验无需历史 diff，使用默认浅克隆以提速）。
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      # 安装 Eclipse Temurin JDK 25，与根 `pom.xml` 的 `java.version` 及 Enforcer 规则保持一致，并缓存 Maven 本地仓库 ~/.m2/repository。
+      # 安装 JDK 25 并按 `spring/**/pom.xml` 哈希缓存 `~/.m2/repository` 加速构建。
       - name: Setup JDK 25 (Temurin) & Maven Cache
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "25"
           cache: maven
+          cache-dependency-path: spring/**/pom.xml
 
-      # 执行零容器后端质量门禁：全量与增量均校验 Enforcer、Spotless、SpotBugs、Surefire 单测、*IT 编译、Javadoc、JaCoCo C0/C1 与双总装 AOT 预检。
-      - name: Run Backend Zero-Docker PUT Gates (Maven 3.10.3)
+      - name: Run Spring Zero-Docker PUT Gates (Maven 3.10.3)
+        working-directory: spring
         shell: bash
         run: |
           set -euo pipefail
           if [ "${{ needs.detect-changes.outputs.full_regression }}" = "true" ]; then
-            echo ">>> 全量执行 12 个后端模块 PUT 门禁（Enforcer + 编译 + *IT 编译校验 + 单测 + JaCoCo C0/C1 + Spotless + SpotBugs + Javadoc + 双总装 AOT）..."
-            # 与 `AGENTS.md` §2 本地后端 PUT 校验命令完全一致：`test` 阶段默认编译全部 `*IT.java` 但不拉起 Docker 执行；
-            # 随后单独激活 `-Paot` Profile 执行双总装入口的 `spring-boot:process-aot` 预检。
             ./mvnw test spotless:check spotbugs:check javadoc:javadoc --batch-mode --no-transfer-progress
-            ./mvnw -pl sp_app_flsp_mybatis,sp_app_flsp_jpa -am prepare-package -Paot \
+            ./mvnw -pl app_mybatis,app_jpa -am prepare-package -Paot \
               -DskipTests -Djacoco.skip=true -Dspotbugs.skip=true -Dspotless.check.skip=true \
               --batch-mode --no-transfer-progress
           else
-            MODS_CSV=$(echo "${{ needs.detect-changes.outputs.backend_modules }}" | tr ' ' ',')
-            echo ">>> 增量执行后端 PUT 门禁（模块：${MODS_CSV}）..."
+            MODS_CSV=$(echo "${{ needs.detect-changes.outputs.spring_modules }}" | tr ' ' ',')
             ./mvnw -pl "${MODS_CSV}" -am test spotless:check spotbugs:check javadoc:javadoc \
               --batch-mode --no-transfer-progress
-            # 仅当受影响模块列表包含任一可执行总装入口时，补跑对应总装入口的 Spring AOT 预检。
             AOT_APPS=()
-            for mod in ${{ needs.detect-changes.outputs.backend_modules }}; do
+            for mod in ${{ needs.detect-changes.outputs.spring_modules }}; do
               case "$mod" in
-                sp_app_flsp_*)
+                app_mybatis|app_jpa)
                   AOT_APPS+=("$mod")
                   ;;
               esac
             done
             if [ "${#AOT_APPS[@]}" -gt 0 ]; then
               AOT_CSV=$(IFS=,; echo "${AOT_APPS[*]}")
-              echo ">>> 增量执行总装入口 AOT 预检：${AOT_CSV}"
               ./mvnw -pl "${AOT_CSV}" -am prepare-package -Paot \
                 -DskipTests -Djacoco.skip=true -Dspotbugs.skip=true -Dspotless.check.skip=true \
                 --batch-mode --no-transfer-progress
             fi
           fi
 
-      # 无论单测是否通过都上传各模块独立 JaCoCo C0/C1 覆盖率与 SpotBugs 缺陷报告，便于在 Actions 页面下载排查失败原因。
-      - name: Upload Backend PUT Coverage & SpotBugs Reports
+      # 无论成败（always）归档 JaCoCo 覆盖率与 SpotBugs 报告，保留 7 天便于排查失败原因。
+      - name: Upload Spring PUT Coverage & SpotBugs Reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: backend-put-reports
+          name: spring-put-reports
           path: |
-            */target/site/jacoco/**
-            */target/spotbugs*
+            spring/*/target/site/jacoco/**
+            spring/*/target/spotbugs*
           if-no-files-found: ignore
           retention-days: 7
 
   # ============================================================================
-  # 【阶段 2B】前端 PUT 门禁（Vite+ 格式与 Lint / TS7 JSDoc 类型校验 / Vitest 覆盖率 / 构建预检）
+  # 【阶段 2B】react/ PUT 门禁（Vite+ check / TS7 checkJs / Vitest 覆盖率 / 构建预检）
   # ============================================================================
-  frontend-put-ut:
-    # 任务显示名：验证纯 JS/JSX + JSDoc 类型检查、格式、Oxlint 架构禁令、Vitest 5 覆盖率与 Vite 生产构建预检。
-    name: "PUT · Frontend Vite+ Check, TS7, Vitest & Build Dry-Run"
+  react-put-ut:
+    name: "PUT · React Vite+ Check, TS7, Vitest & Build Dry-Run"
     needs: [detect-changes]
-    if: needs.detect-changes.outputs.run_frontend == 'true'
+    if: needs.detect-changes.outputs.run_react == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      # 安装 Vite+（`vp` CLI），自动托管根目录 `.node-version` 指定的 Node 26.15.1 LTS 与 npm 11.21.3，并启用依赖缓存。
+      # 因 package-lock.json 位于 react/ 子目录，关闭 setup-vp 默认根目录缓存，改由下方显式缓存 ~/.npm。
       - name: Setup Vite+ & Node.js 26 LTS (Managed Mode)
         uses: voidzero-dev/setup-vp@v1.23.3
         with:
           node-version: "26.15.1"
-          cache: true
+          cache: false
 
-      # 使用 `vp install` 一次性安装根目录 npm Workspace 全部 4 个 React/JS 子模块依赖。
-      - name: Install npm Workspace Dependencies via Vite+
+      - name: Cache npm Store for react/
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: react-npm-${{ runner.os }}-${{ hashFiles('react/package-lock.json') }}
+          restore-keys: |
+            react-npm-${{ runner.os }}-
+
+      - name: Install react/ Workspace Dependencies via Vite+
+        working-directory: react
         run: vp install
 
-      # 运行 Vite+ 统一静态检查（Oxfmt 格式校验 + Oxlint React/JSDoc 规则 + 分层架构 import 禁令）。
       - name: Verify Formatting, Oxlint & Architecture Guardrails (vp check)
+        working-directory: react
         run: vp check
 
-      # 使用 TypeScript 7.1 `tsc --noEmit` 严格校验全部纯 JS/JSX 文件中的 JSDoc 类型注解。
       - name: Verify JSDoc Strict Type Checking (TypeScript 7)
+        working-directory: react
         run: npm run typecheck
 
-      # 并发执行 4 个前端子项目的 Vitest 5 单元测试并启用 V8 覆盖率门禁（js_lib_common 90/80，其余 80/70）。
-      - name: Run Frontend Unit & Component Tests with V8 Coverage
+      # 逐工作区独立运行 Vitest 5 并卡点 C0/C1 覆盖率（lib_common 90/80, 其余 80/70）。
+      - name: Run React Unit & Component Tests with V8 Coverage
+        working-directory: react
         run: npm run test:coverage
 
-      # 提前验证两套 React Web 客户端能否完成 Vite 生产构建（不上传云端，只防生产打包错误）。
       - name: Build Both React Web Production Bundles (Dry-Run Verify)
+        working-directory: react
         run: npm run build
 
-      # 归档 4 个前端子模块各自独立的 V8 覆盖率报告（<mod>/vmodel/d_put/coverage/），保留 7 天以便查阅。
-      - name: Upload Frontend PUT Coverage Reports
+      - name: Upload React PUT Coverage Reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: frontend-put-coverage
+          name: react-put-coverage
           path: |
-            */vmodel/d_put/coverage/**
+            react/*/vmodel/d_put/coverage/**
           if-no-files-found: ignore
           retention-days: 7
 
   # ============================================================================
-  # 【阶段 2C】双云 Terraform IaC 离线格式与语法体检
+  # 【阶段 2C】blend/ 个人 3D 肖像工坊 PUT 门禁（Ruff + C0/C1 覆盖率）
+  # ============================================================================
+  blend-put-ut:
+    name: "PUT · Blend Ruff & Pytest (Standalone)"
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.run_blend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup uv & Python 3.13
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: blend/uv.lock
+          python-version: "3.13"
+
+      # 使用 `--no-dev --group ci --frozen` 严格按锁文件安装轻量工具（不含重型 bpy）。
+      - name: Sync Lightweight CI Dependencies (blend/)
+        working-directory: blend
+        run: uv sync --no-dev --group ci --frozen
+
+      - name: Verify Formatting & Lint (Ruff)
+        working-directory: blend
+        run: |
+          uv run --no-sync ruff format --check src vmodel
+          uv run --no-sync ruff check src vmodel
+
+      - name: Run Blend Unit Tests & Enforce C0/C1 Coverage Gates
+        working-directory: blend
+        run: uv run --no-sync python vmodel/d_put/pytest/check_coverage.py
+
+      - name: Upload Blend PUT Coverage Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: blend-put-coverage
+          path: blend/vmodel/d_put/coverage/**
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # ============================================================================
+  # 【阶段 2D】robot/ MicroDuck 3 模块工作区 PUT 门禁（Ruff + C0/C1 覆盖率）
+  # ============================================================================
+  robot-put-ut:
+    name: "PUT · Robot Ruff & Pytest (uv Workspace)"
+    needs: [detect-changes]
+    if: needs.detect-changes.outputs.run_robot == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup uv & Python 3.13
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: robot/uv.lock
+          python-version: "3.13"
+
+      # 使用 `--all-packages --no-dev --group ci --frozen` 安装轻量 CI 组（不含 bpy/torch/GPU）。
+      - name: Sync Lightweight CI Dependencies (robot/)
+        working-directory: robot
+        run: uv sync --all-packages --no-dev --group ci --frozen
+
+      - name: Verify Formatting & Lint (Ruff)
+        working-directory: robot
+        shell: bash
+        run: |
+          set -euo pipefail
+          PKGS=(${{ needs.detect-changes.outputs.robot_packages }})
+          uv run --no-sync ruff format --check "${PKGS[@]}" vmodel/d_put/pytest
+          uv run --no-sync ruff check "${PKGS[@]}" vmodel/d_put/pytest
+
+      - name: Run Robot Unit Tests & Enforce C0/C1 Coverage Gates
+        working-directory: robot
+        shell: bash
+        run: |
+          set -euo pipefail
+          PKGS=(${{ needs.detect-changes.outputs.robot_packages }})
+          uv run --no-sync python vmodel/d_put/pytest/check_coverage.py "${PKGS[@]}"
+
+      - name: Upload Robot PUT Coverage Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: robot-put-coverage
+          path: robot/*/vmodel/d_put/coverage/**
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # ============================================================================
+  # 【阶段 2E】双云 Terraform IaC 离线格式与语法体检
   # ============================================================================
   terraform-validate:
-    # 任务显示名：不连接 GCP 或阿里云远端状态后端，仅做离线格式检查与 HCL 语义校验。
     name: "PUT · Terraform Format & Validate (GCP & Aliyun)"
     needs: [detect-changes]
     if: needs.detect-changes.outputs.run_terraform == 'true'
@@ -380,14 +462,13 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      # 安装固定版本 1.9.8 的 Terraform CLI（满足 `infra/{gcp,aliyun}/versions.tf` 的 `>= 1.9.0` 约束），关闭包装脚本以便获取原始退出码。
       - name: Setup Terraform CLI
         uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: "1.9.8"
           terraform_wrapper: false
 
-      # 递归检查 `infra/` 下全部 `.tf` 文件是否符合 `terraform fmt` 标准排版（包含 `=` 等号对齐与缩进）。
+      # 严格检查 infra/ 下所有 `.tf` 与 `.tfvars` 文件缩进排版是否符合官方 fmt 规范。
       - name: Check Terraform Formatting
         shell: bash
         run: |
@@ -397,7 +478,7 @@ jobs:
             exit 1
           }
 
-      # 分别在 `infra/gcp` 与 `infra/aliyun` 执行无远端后端初始化与配置语义校验，提前拦截变量引用错误或属性拼写错误。
+      # 离线初始化（-backend=false 不连远端 State）并做 Provider 语义与引用校验。
       - name: Validate GCP & Aliyun Root Modules
         shell: bash
         run: |
@@ -411,81 +492,27 @@ jobs:
           done
 
   # ============================================================================
-  # 【阶段 2D】Python uv Workspace 静态检查与轻量单测
-  # ============================================================================
-  python-put-ut:
-    # 任务显示名：在无 GPU 环境下验证 3 个 Python 子项目的 Ruff 格式/规则与 CPU 轻量单测。
-    name: "PUT · Python Ruff & Pytest (uv Workspace)"
-    needs: [detect-changes]
-    if: needs.detect-changes.outputs.run_python == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-
-      # 安装 `uv` 包管理器与 Python 3.13（与根目录 `.python-version` 和 `pyproject.toml` 保持一致）。
-      - name: Setup uv & Python 3.13
-        uses: astral-sh/setup-uv@v5
-        with:
-          enable-cache: true
-          python-version: "3.13"
-
-      # 仅同步根 `pyproject.toml` 的 `ci` 轻量依赖组（包含 ruff、pytest、numpy、mujoco 等 CPU 依赖，不安装 Blender `bpy` 或 PyTorch GPU 依赖），`--frozen` 确保锁文件 `uv.lock` 无漂移。
-      - name: Sync Lightweight CI Dependencies
-        run: uv sync --all-packages --no-dev --group ci --frozen
-
-      # 使用 `--no-sync` 复用上一步已同步好的虚拟环境，检查受影响 Python 子项目与根 `vmodel/d_put/pytest` 门禁脚本的 Ruff 格式和规则。
-      - name: Verify Python Formatting & Lint (Ruff)
-        shell: bash
-        run: |
-          set -euo pipefail
-          PKGS=(${{ needs.detect-changes.outputs.python_packages }})
-          uv run --no-sync ruff format --check "${PKGS[@]}" vmodel/d_put/pytest
-          uv run --no-sync ruff check "${PKGS[@]}" vmodel/d_put/pytest
-
-      # 调用 `vmodel/d_put/pytest/check_coverage.py` 逐包运行纯 CPU `vmodel/d_put/` 单元测试，产出 `<pkg>/vmodel/d_put/coverage/` 并校验 C0/C1 双门禁。
-      - name: Run Python Unit Tests & Enforce C0/C1 Coverage Gates
-        shell: bash
-        run: |
-          set -euo pipefail
-          PKGS=(${{ needs.detect-changes.outputs.python_packages }})
-          uv run --no-sync python vmodel/d_put/pytest/check_coverage.py "${PKGS[@]}"
-
-      # 归档 3 个 Python 子包各自独立的 `vmodel/d_put/coverage/` 覆盖率报告（HTML / XML / JSON），保留 7 天以便查阅。
-      - name: Upload Python PUT Coverage Reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: python-put-coverage
-          path: |
-            py_*/vmodel/d_put/coverage/**
-          if-no-files-found: ignore
-          retention-days: 7
-
-  # ============================================================================
-  # 【收口检查】PUT Gate（始终执行，汇总全部并行 PUT 任务供分支保护规则校验）
+  # 【收口检查】PUT Gate（始终执行，汇总全部上游并行任务）
   # ============================================================================
   put-gate:
-    # 该任务名称直接用于 GitHub 仓库的 Branch Protection 必过状态检查配置（PUT Gate）。
     name: "PUT Gate"
-    needs: [detect-changes, backend-put-ut-aot, frontend-put-ut, terraform-validate, python-put-ut]
-    # 即使前置任务中有部分被增量规则跳过或失败，`put-gate` 也必须运行，才能准确向 GitHub 上报总状态。
+    needs: [detect-changes, spring-put-ut-aot, react-put-ut, blend-put-ut, robot-put-ut, terraform-validate]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      # 逐项核查 5 个前置任务状态：仅允许 `success`（通过）或 `skipped`（未受影响跳过），出现 `failure` 或 `cancelled` 则令总门禁失败。
+      # 逐项核对全部 6 个前置任务：仅允许 success 或 skipped，任何 failure/cancelled 均阻断 PUT Gate。
       - name: Verify All PUT Jobs Passed or Cleanly Skipped
         shell: bash
         run: |
           set -euo pipefail
           RESULTS=(
             "detect-changes:${{ needs.detect-changes.result }}"
-            "backend-put-ut-aot:${{ needs.backend-put-ut-aot.result }}"
-            "frontend-put-ut:${{ needs.frontend-put-ut.result }}"
+            "spring-put-ut-aot:${{ needs.spring-put-ut-aot.result }}"
+            "react-put-ut:${{ needs.react-put-ut.result }}"
+            "blend-put-ut:${{ needs.blend-put-ut.result }}"
+            "robot-put-ut:${{ needs.robot-put-ut.result }}"
             "terraform-validate:${{ needs.terraform-validate.result }}"
-            "python-put-ut:${{ needs.python-put-ut.result }}"
           )
           FAILED=0
           for entry in "${RESULTS[@]}"; do

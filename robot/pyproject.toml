@@ -1,0 +1,172 @@
+# ==============================================================================
+# 【文件定位】MicroDuck 15-DoF 机器人多包工作区总配置（robot/pyproject.toml）
+# ------------------------------------------------------------------------------
+# - 所属层级：robot/ 独立项目根目录（方案 P-A：与 blend/ 零代码耦合，仅负责机器人规格、模型与强化学习）。
+# - 【作用与原理】
+#   采用 uv 官方「虚拟根工作区（Virtual Workspace Root）」写法（刻意不写 `[project]` 表），
+#   与后端 `spring/pom.xml`（Maven 多模块）和前端 `react/package.json` + `react/vite.config.js`（npm Workspaces）对称：
+#   1. 统一把 `lib_common`、`model`、`duckrl` 三个子模块纳入同一份 `robot/uv.lock` 与 `robot/.venv`；
+#   2. 集中管控 Ruff 格式/静态检查规则、Pytest 测试路径与环境标记（`bpy` / `train` / `gpu` / `slow`）；
+#   3. 配合各子模块可选依赖组（`[blender]`、`[train]`、`[colab]`），把「本机 macOS」、「Colab GPU」与「CI」清晰隔离。
+# - 【多对多关联文件】
+#   * 向下管辖的 3 个子项目配置：`robot/lib_common/pyproject.toml`、`robot/model/pyproject.toml`、`robot/duckrl/pyproject.toml`
+#   * Python 版本锁定文件：`robot/.python-version`（锁定 `3.13`）
+#   * VS Code 虚拟环境隔离配置：`robot/.vscode/settings.json`（锁定 `robot/.venv`）
+#   * 路径探测读取方：`robot/lib_common/src/robot_common/paths.py`（向上查找 `[tool.uv.workspace]`）
+#   * 覆盖率双门禁执行器：`robot/vmodel/d_put/pytest/check_coverage.py`（`lib_common` 90/80，其余 80/70）
+#   * CI 流水线调用方：`.github/workflows/put.yml` -> `robot-put-ut` 任务
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# 【分区】一、uv 包管理器平台范围与默认依赖组（[tool.uv]）
+# ------------------------------------------------------------------------------
+[tool.uv]
+# 作用：限制 `uv.lock` 仅解析实际使用的两个目标平台，避免解析 Windows/Linux-ARM 分支导致锁文件膨胀或依赖冲突。
+environments = [
+    # 本地开发机：Apple Silicon（arm64）macOS（用于 Metal GPU Blender 零件加工与本地 CPU MuJoCo 体检）。
+    "sys_platform == 'darwin' and platform_machine == 'arm64'",
+    # 云端训练与 CI：x86_64 Linux（用于 Google Colab GPU 训练与 GitHub Actions `ubuntu-latest` Runner）。
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+]
+# 作用：本地直接运行 `uv sync --all-packages` 时默认自动安装 `dev` 组，开箱即用 `pytest`、`pytest-cov` 与 `ruff`。
+default-groups = ["dev"]
+
+# ------------------------------------------------------------------------------
+# 【分区】二、注册 3 个机器人子模块（[tool.uv.workspace]）
+# ------------------------------------------------------------------------------
+[tool.uv.workspace]
+# 列出当前工作区纳管的 3 个成员目录（等价于 `spring/pom.xml` 的 `<modules>` 与 `react/package.json` 的 `workspaces`）。
+members = [
+    # 纯 Python 公共底座（15-DoF 规格、四元数 3D 数学、跨环境路径与 SHA-256 清单，导入包名 `robot_common`）。
+    "lib_common",
+    # MicroDuck 外部网格加工（可选 bpy）与 MJCF 导出子项目（导入包名 `robot_model`）。
+    "model",
+    # MuJoCo 仿真体检、rsl_rl PPO 训练与 ONNX/weights.bin 导出子项目（导入包名 `duckrl`）。
+    "duckrl",
+]
+
+# ------------------------------------------------------------------------------
+# 【分区】三、工作区内部子包源码直连声明（[tool.uv.sources]）
+# ------------------------------------------------------------------------------
+# 作用：当子模块依赖以下三个包名时，强制以可编辑模式直连本工作区本地目录，绝不去公开 PyPI 拉取。
+[tool.uv.sources]
+robot-common = { workspace = true }
+robot-model = { workspace = true }
+duckrl = { workspace = true }
+
+# ------------------------------------------------------------------------------
+# 【分区】四、PEP 735 开发与 CI 轻量质量工具依赖组（[dependency-groups]）
+# ------------------------------------------------------------------------------
+[dependency-groups]
+# 本地开发默认安装的测试与代码检查工具组。
+dev = [
+    "pytest>=8.3.0",
+    "pytest-cov>=6.0.0",
+    "ruff>=0.17.0",
+]
+# GitHub Actions `put.yml` 专用轻量工具组（配合 `--all-packages --no-dev --group ci --frozen` 使用）。
+ci = [
+    "pytest>=8.3.0",
+    "pytest-cov>=6.0.0",
+    "ruff>=0.17.0",
+]
+
+# ------------------------------------------------------------------------------
+# 【分区】五、Ruff 代码格式与静态检查规则（[tool.ruff]）
+# ------------------------------------------------------------------------------
+[tool.ruff]
+# 目标语法版本锁定为 Python 3.13。
+target-version = "py313"
+# 代码行宽设为 100 列，减少中文注释和长路径被无意义折断。
+line-length = 100
+# 登记全部 3 个子包的 `src/` 根目录供 isort 精确识别第一方模块。
+src = [
+    "lib_common/src",
+    "model/src",
+    "duckrl/src",
+]
+# 排除虚拟环境、大体积原始模型、训练日志目录与覆盖率 HTML/XML/JSON 报告目录。
+extend-exclude = [
+    ".venv",
+    "model/assets",
+    "duckrl/runs",
+    "duckrl/logs",
+    "**/vmodel/d_put/coverage",
+]
+
+[tool.ruff.lint]
+# 启用核心检查集：E(错误) / F(Pyflakes) / I(导入排序) / UP(现代语法) / B(Bugbear) / SIM(简化) / RUF(扩展)。
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+# 【规则级别】《工程规范》忽略 RUF001~003 允许高密度中文注释与文档字符串保留全角标点；忽略 E501 防止长中文注释误报。
+ignore = ["RUF001", "RUF002", "RUF003", "E501"]
+
+[tool.ruff.lint.isort]
+# 显式登记工作区全部 3 个真实导入包名，保证导入排序顺序稳定为「标准库 -> 第三方库 -> 本地三包」。
+known-first-party = ["robot_common", "robot_model", "duckrl"]
+
+[tool.ruff.format]
+# 字符串统一使用双引号。
+quote-style = "double"
+# 缩进统一使用空格（4 空格），禁止 Tab 混用。
+indent-style = "space"
+# 同步格式化 docstring 中的示例代码块。
+docstring-code-format = true
+
+# ------------------------------------------------------------------------------
+# 【分区】六、Pytest 测试发现路径与环境标记（[tool.pytest.ini_options]）
+# ------------------------------------------------------------------------------
+[tool.pytest.ini_options]
+# 统一收束在各子模块的 `vmodel/{d_put,e_sit,f_uat}` 目录（严禁放在 `src/` 或根目录 `tests/`）。
+testpaths = [
+    "lib_common/vmodel/d_put",
+    "lib_common/vmodel/e_sit",
+    "lib_common/vmodel/f_uat",
+    "model/vmodel/d_put",
+    "model/vmodel/e_sit",
+    "model/vmodel/f_uat",
+    "duckrl/vmodel/d_put",
+    "duckrl/vmodel/e_sit",
+    "duckrl/vmodel/f_uat",
+]
+# `-ra` 输出非通过用例摘要原因，`-q` 保持日志简洁。
+addopts = "-ra -q"
+# 注册 4 个环境隔离标记，避免 `pytest` 告警并支撑 CI 分层跳过重型依赖测试。
+markers = [
+    "bpy: 需要安装 robot-model[blender]（PyPI bpy）才能执行的真实 Blender 网格二次加工集成测试",
+    "train: 需要安装 duckrl[train]（torch + rsl-rl-lib + onnx）才能执行的 PPO 训练与模型导出测试",
+    "gpu: 需要 NVIDIA CUDA GPU（如 Google Colab T4/L4/A100）才能执行的大规模并行仿真测试",
+    "slow: 耗时较长的端到端渲染或训练测试",
+]
+
+# ------------------------------------------------------------------------------
+# 【分区】七、coverage.py 分支覆盖率统计与排除口径（[tool.coverage.*]）
+# ------------------------------------------------------------------------------
+[tool.coverage.run]
+# 【规则级别】《工程规范》强制开启分支统计，供 `robot/vmodel/d_put/pytest/check_coverage.py` 核验 C1 分支门禁。
+branch = true
+omit = [
+    # 依赖本机 Apple Silicon Blender `bpy` 运行时才能执行的网格二次加工流水线与 CLI 薄入口。
+    "model/src/robot_model/blender_runtime.py",
+    "model/src/robot_model/pipeline.py",
+    "model/src/robot_model/cli.py",
+    # 依赖 `[train]` 可选组（PyTorch + rsl_rl + ONNX）或 Google Colab GPU 才能执行的训练/导出/回放与 CLI 入口。
+    "duckrl/src/duckrl/sim/play.py",
+    "duckrl/src/duckrl/sim/vec_env.py",
+    "duckrl/src/duckrl/sim/rewards.py",
+    "duckrl/src/duckrl/training/ppo.py",
+    "duckrl/src/duckrl/training/export.py",
+    "duckrl/src/duckrl/training/colab_runner.py",
+    "duckrl/src/duckrl/cli.py",
+]
+
+[tool.coverage.report]
+# 在终端输出未覆盖行号，方便精准补测。
+show_missing = true
+# 跳过纯 `__init__.py` 等空文件。
+skip_empty = true
+# 排除永不执行的类型检查导入块与脚本主入口守卫。
+exclude_also = [
+    "pragma: no cover",
+    "if __name__ == .__main__.:",
+    "if TYPE_CHECKING:",
+]

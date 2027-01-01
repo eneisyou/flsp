@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+================================================================================
+【文件定位】Spring Boot 4.2 公共自动装配基础设施库 Maven 构建配置（spring/lib_config/pom.xml）
+================================================================================
+- 所属层级：后端基础设施公共库（标准 Spring Boot AutoConfiguration Starter 库，不直接启动进程）。
+- 【作用与原理】
+  本模块通过 src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports
+  对外提供 4 组互相独立的条件自动装配能力：
+  1. AuditAopAutoConfiguration（审计切面）：按开关拦截 @AuditLog 并记录耗时；
+  2. WebCommonAutoConfiguration（Web 基础设施）：注册 GlobalExceptionHandler、/api/** 跨域白名单与 GraalVM 资源白名单；
+  3. CloudMessagingAutoConfiguration（双云事件总线）：按 MESSAGING_PROVIDER 在 local / gcp / aliyun 间切换发布器，
+     并注册多云 HTTP Push 解码器 CloudEventPushDecoder 与鉴权幂等守卫 EventPushGuard；
+  4. MonolithApiSecurityAutoConfiguration（单体 API 安全链）：默认关闭，仅当总装入口显式开启时注册 @Order(1) 过滤链。
+- 【多对多关联文件】
+  * 上游父工程与依赖：../pom.xml、../lib_common/pom.xml
+  * 下游消费方（10 个模块）：全部 8 个 svc_*/pom.xml 与 2 个 app_*/pom.xml
+================================================================================
+-->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+
+    <modelVersion>4.0.0</modelVersion>
+
+    <!-- 继承根目录唯一父工程，自动获得 JDK 25、Lombok、Spotless、SpotBugs、JaCoCo C0/C1 与版本号管理 -->
+    <parent>
+        <groupId>me.eneisyou.jaxp</groupId>
+        <artifactId>jaxp-spring</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+        <relativePath>../pom.xml</relativePath>
+    </parent>
+
+    <artifactId>lib_config</artifactId>
+    <packaging>jar</packaging>
+    <name>lib_config</name>
+    <description>Spring Boot 4.2 自动装配公共基座（全局异常、CORS、审计切面、CloudEvents 双云适配与 API 安全链）</description>
+
+    <dependencies>
+        <!-- 【分区】一、必选传递依赖（随本模块自动暴露给全部下游模块） -->
+        <!-- 纯 Java 公共契约库，使引入 lib_config 的模块自动可见 ApiResponse、@AuditLog、DomainEventPublisher 等类型 -->
+        <dependency>
+            <groupId>me.eneisyou.jaxp</groupId>
+            <artifactId>lib_common</artifactId>
+        </dependency>
+        <!-- Spring Boot 自动配置核心注解与条件判定 API（@AutoConfiguration、@ConditionalOn*、@EnableConfigurationProperties） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-autoconfigure</artifactId>
+        </dependency>
+        <!-- Micrometer 统一观测 API，供公共基础设施及下游模块扩展链路指标观测使用 -->
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-observation</artifactId>
+        </dependency>
+
+        <!-- 【分区】二、可选框架依赖（Maven <optional>true</optional>，编译期可见但不向未引入方强制传递） -->
+        <!-- 【规则级别】《工程规范》
+             编写自定义 Spring Boot 自动配置库时，可选框架依赖必须标记 <optional>true</optional>：
+             它在本模块自身编译与运行单元测试时正常存在于类路径，但不会强制传递给下游消费方。
+             如果某个轻量工具只引入 lib_config 而没有引入 Spring Security 或 WebMVC，
+             对应的 @AutoConfiguration 会靠 @ConditionalOnClass 安全跳过，不会被强行拉入无关框架。 -->
+        <!-- Spring Web MVC 与 Tomcat API：供 GlobalExceptionHandler、CORS 配置和 CloudEventPushDecoder 使用；标记 optional 避免强制传给非 Web 工具。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-webmvc</artifactId>
+            <optional>true</optional>
+        </dependency>
+        <!-- Jakarta Bean Validation 实现（Hibernate Validator）：供 GlobalExceptionHandler 捕获并格式化参数校验异常；标记 optional 供下游按需引入。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-validation</artifactId>
+            <optional>true</optional>
+        </dependency>
+        <!-- Spring AOP 与 AspectJ 织入支持：供 AuditAopAutoConfiguration 里的 @AuditLog 耗时审计切面使用；标记 optional 避免强制传给无需审计切面的消费方。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-aspectj</artifactId>
+            <optional>true</optional>
+        </dependency>
+        <!-- Spring Security 7 API：供 MonolithApiSecurityAutoConfiguration 注册 @Order(1) 无状态 API 安全过滤链使用；标记 optional 防止强行给无安全需求的模块开启默认登录页。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security</artifactId>
+            <optional>true</optional>
+        </dependency>
+
+        <!-- 【分区】三、单元测试依赖（运行 AutoConfigurationTest 等单元测试所需的 Spring Boot Test 工具） -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

@@ -1,0 +1,47 @@
+# ==============================================================================
+# 【文件定位】纯 Python 机器人公共契约库配置（robot/lib_common/pyproject.toml）
+# ------------------------------------------------------------------------------
+# - 所属层级：robot/ uv 工作区 -> 第 1 层纯契约底座（零 Blender、零 MuJoCo、零 PyTorch 依赖）。
+# - 【作用与原理】
+#   提供 `robot/model` 与 `robot/duckrl` 共同遵守的单一事实来源（Single Source of Truth）：
+#   1. 15-DoF MicroDuck 关节顺序、限位与默认姿态（`microduck_spec.py`）；
+#   2. `(w, x, y, z)` 四元数与 3D 坐标旋转数学（`math3d.py`）；
+#   3. 跨本机 Monorepo / robot 根 / Colab 解压目录自动探测（`paths.py`）；
+#   4. 文件 SHA-256 流式指纹与 `MicroDuckExportManifest` 清单（`asset_manifest.py`）；
+#   5. `contextvars` 链路追踪日志（`logging_config.py`）。
+# - 【多对多关联文件】
+#   * 上游工作区根配置：`robot/pyproject.toml`
+#   * 下游消费方：`robot/model/pyproject.toml`、`robot/duckrl/pyproject.toml`
+#   * 覆盖率门禁：`robot/vmodel/d_put/pytest/check_coverage.py`（示范性 C0 >= 90% / C1 >= 80%）
+# ==============================================================================
+
+# 【分区】PEP 517 / PEP 518 构建系统声明
+[build-system]
+# 使用轻量纯 Python 打包后端 `hatchling`。
+requires = ["hatchling>=1.26.0"]
+# 指定构建入口供 `uv sync --all-packages` 可编辑安装本包。
+build-backend = "hatchling.build"
+
+# 【分区】项目元数据与最小核心运行依赖
+[project]
+# 分发包名（对应 `robot/lib_common/src/robot_common` 导入包）。
+name = "robot-common"
+# 内部工作区版本号。
+version = "0.1.0"
+# 模块职责简介。
+description = "jaxp MicroDuck 15-DoF 纯 Python 公共底座：单一事实来源、3D 数学与资产交接契约"
+# 锁定 Python 3.13，与 `robot/.python-version` 对齐。
+requires-python = ">=3.13,<3.14"
+# 仅依赖轻量化数值与数据校验库，保证全环境秒级安装。
+dependencies = [
+    # 向量与四元数运算底座（`math3d.py`）。
+    "numpy>=1.26.0",
+    # 冻结不可变规格与导出清单模型（`microduck_spec.py`、`asset_manifest.py`）。
+    "pydantic>=2.10.0",
+    # 读取可选环境变量 `JAXP_REPO_ROOT`（`paths.py`）。
+    "pydantic-settings>=2.7.0",
+]
+
+# 显式声明 src-layout 打包目录，避免测试或文档混入 wheel。
+[tool.hatch.build.targets.wheel]
+packages = ["src/robot_common"]

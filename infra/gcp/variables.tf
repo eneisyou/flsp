@@ -60,7 +60,7 @@ variable "deletion_protection" {
 
 # 必填：允许换取 GCP 短期令牌的 GitHub 仓库 `<owner>/<repo>`；在 `apis_and_iam.tf` 中作为 OIDC 白名单断言条件。
 variable "github_repository" {
-  description = "允许通过 OIDC 免密钥部署到本项目的 GitHub 仓库全名，格式为 `<owner>/<repo>`（例如 `eneisyou/flsp`）。"
+  description = "允许通过 OIDC 免密钥部署到本项目的 GitHub 仓库全名，格式为 `<owner>/<repo>`（例如 `eneisyou/jaxp`）。"
   type        = string
 }
 
@@ -83,11 +83,11 @@ variable "bootstrap_image" {
 # 【分区】三、模块化单体服务名与前端托管清单（与 `.github/workflows/uat.yml` 联动）
 # ------------------------------------------------------------------------------
 
-# MyBatis 路线模块化单体 Cloud Run 服务名；与镜像名 `sp-app-flsp-mybatis` 及 `uat.yml` 中的 `GCP_CLOUD_RUN_SERVICE` 保持一致。
+# MyBatis 路线模块化单体 Cloud Run 服务名；与镜像名 `jaxp-mybatis` 及 `uat.yml` 中的 `GCP_CLOUD_RUN_SERVICE` 保持一致。
 variable "monolith_service_name" {
-  description = "部署到 GCP Cloud Run 的 MyBatis 路线模块化单体服务名称（与镜像名及 GitHub Variables 中的 GCP_CLOUD_RUN_SERVICE 保持一致，默认 sp-app-flsp-mybatis）。"
+  description = "部署到 GCP Cloud Run 的 MyBatis 路线模块化单体服务名称（与镜像名及 GitHub Variables 中的 GCP_CLOUD_RUN_SERVICE 保持一致，默认 jaxp-mybatis）。"
   type        = string
-  default     = "sp-app-flsp-mybatis"
+  default     = "jaxp-mybatis"
 }
 
 # 需要创建独立 GCS 源站桶的 React Web 应用目录名清单；被 `frontend_cdn.tf` 的 `local.active_frontends` 过滤使用。
@@ -95,8 +95,8 @@ variable "enabled_frontends" {
   description = "要创建 GCS 源站桶（及可选 Cloud CDN）的 React Web 应用列表（默认全部 2 套，各自独立源站桶互不覆盖）。"
   type        = list(string)
   default = [
-    "re_app_client_zustand",
-    "re_app_client_rtk",
+    "app_zustand",
+    "app_rtk",
   ]
 }
 
@@ -125,14 +125,14 @@ variable "cloud_run_max_instances" {
   default     = 3
 }
 
-# 浏览器跨域允许来源白名单；被 `services.tf` 注入容器 `CORS_ALLOWED_ORIGINS`，由 `sp_lib_config` 的 CORS 配置读取。
+# 浏览器跨域允许来源白名单；被 `services.tf` 注入容器 `CORS_ALLOWED_ORIGINS`，由 `spring/lib_config` 的 CORS 配置读取。
 variable "cors_allowed_origins" {
-  description = "允许浏览器跨域访问 `/api/**` 的前端正式域名列表（英文逗号分隔，将自动注入单体容器 `sp-app-flsp-mybatis` 的 CORS_ALLOWED_ORIGINS）。"
+  description = "允许浏览器跨域访问 `/api/**` 的前端正式域名列表（英文逗号分隔，将自动注入单体容器 `jaxp-mybatis` 的 CORS_ALLOWED_ORIGINS）。"
   type        = string
   default     = "https://eneisyou.me,https://*.eneisyou.me,http://localhost:*"
 }
 
-# Thymeleaf 管理后台登录账号；被 `services.tf` 注入容器 `ADMIN_USERNAME`，由 `sp_app_flsp_mybatis/src/main/resources/application.yml` 读取。
+# Thymeleaf 管理后台登录账号；被 `services.tf` 注入容器 `ADMIN_USERNAME`，由 `spring/app_mybatis/src/main/resources/application.yml` 读取。
 variable "admin_username" {
   description = "Thymeleaf SSR 管理后台登录用户名（注入 ADMIN_USERNAME）。"
   type        = string
@@ -148,7 +148,7 @@ variable "admin_password" {
 }
 
 # Pub/Sub HTTP Push 入站校验令牌（`sensitive = true`）；留空时由 `apis_and_iam.tf` 生成 32 位随机口令，
-# 同时写入 `services.tf`（注入容器 `EVENT_PUSH_TOKEN`，由 `sp_lib_config` 的 `EventPushGuard` 校验）与 `messaging.tf` 推送 URL。
+# 同时写入 `services.tf`（注入容器 `EVENT_PUSH_TOKEN`，由 `spring/lib_config` 的 `EventPushGuard` 校验）与 `messaging.tf` 推送 URL。
 variable "event_push_token" {
   description = "保护 `/internal/events/**` 入站 HTTP Push 端点的共享令牌；留空时由 Terraform 自动生成 32 位高强度随机口令。"
   type        = string
@@ -162,7 +162,7 @@ variable "event_push_token" {
 
 # 是否创建 GCP 托管 Cloud SQL for PostgreSQL 17（开启后联动创建私有 VPC 并向单体注入内网 `SPRING_DATASOURCE_URL`）。
 variable "enable_managed_postgres" {
-  description = "是否由 Terraform 创建谷歌云托管 Cloud SQL for PostgreSQL 17（默认 false 防月费；开启 true 后自动建库、配内网 VPC 并向单体容器 `sp-app-flsp-mybatis` 注入单一数据源连接信息）。"
+  description = "是否由 Terraform 创建谷歌云托管 Cloud SQL for PostgreSQL 17（默认 false 防月费；开启 true 后自动建库、配内网 VPC 并向单体容器 `jaxp-mybatis` 注入单一数据源连接信息）。"
   type        = bool
   default     = false
 }
@@ -240,7 +240,7 @@ variable "external_postgres_password" {
   default     = ""
 }
 
-# 是否创建 GCP 托管 Memorystore for Redis 7（开启后 `network_and_data.tf` 会向单体容器 `sp-app-flsp-mybatis`
+# 是否创建 GCP 托管 Memorystore for Redis 7（开启后 `network_and_data.tf` 会向单体容器 `jaxp-mybatis`
 # 注入 `SPRING_CACHE_TYPE=redis`、`TWIN_REDIS_ENABLED=true` 与 `MANAGEMENT_HEALTH_REDIS_ENABLED=true`，同时启用 Spring Session Redis）。
 variable "enable_managed_redis" {
   description = "是否由 Terraform 创建谷歌云托管 Memorystore for Redis（默认 false 防月费；开启 true 后自动开启 AUTH 并向简历与 AI 服务注入 REDIS_ENABLED=true / SPRING_CACHE_TYPE=redis）。"
