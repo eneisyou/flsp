@@ -308,11 +308,14 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      # 因 package-lock.json 位于 react/ 子目录，关闭 setup-vp 默认根目录缓存，改由下方显式缓存 ~/.npm。
+      # 因 package.json 与 package-lock.json 均位于 react/ 子目录，显式传入 working-directory: react
+      # 供 setup-vp 探测 Vite+ 版本，并关闭 run-install 让下方显式恢复 ~/.npm 缓存后再执行 vp install。
       - name: Setup Vite+ & Node.js 26 LTS (Managed Mode)
         uses: voidzero-dev/setup-vp@v1.23.3
         with:
+          working-directory: react
           node-version: "26.15.1"
+          run-install: false
           cache: false
 
       - name: Cache npm Store for react/
