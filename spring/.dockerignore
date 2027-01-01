@@ -1,0 +1,63 @@
+# ==============================================================================
+# 【文件定位】Spring 后端项目 Docker 镜像构建上下文忽略清单（spring/.dockerignore）
+# ------------------------------------------------------------------------------
+# - 所属层级：spring/ 项目根目录 -> 作用于 `docker build -f docker/Dockerfile.jvm spring` 与
+#   `docker build -f docker/Dockerfile.native spring` 的构建上下文打包过滤。
+# - 【作用与原理】
+#   仓库拆分为 spring/、react/、blend/、robot/ 四个独立项目根目录后，后端 Docker 构建上下文
+#   直接指向 `spring/` 目录，天然彻底隔离 `react/node_modules/`、`blend/.venv/` 与 `robot/.venv/`。
+#   本文件进一步排除 `spring/` 内部不参与编译打包的文档、V-Model 非 SpotBugs 阶段目录与历史 target/，
+#   仅放行 `docker/Dockerfile.{jvm,native}` 真正执行 `COPY` 的文件（`mvnw`、`.mvn/`、`lombok.config`、
+#   `vmodel/d_put/spotbugs/`、根 `pom.xml` 以及全部 12 个子模块的 `pom.xml` 与 `src/`），
+#   使构建上下文体积稳定保持在约 2 MB 以内。
+# - 【避坑提醒】
+#   在 Docker `.dockerignore` 语法中，一旦直接忽略父目录（例如写 `vmodel/`），后续再写
+#   `!vmodel/d_put/spotbugs` 无法重新放行深层子目录；因此下方逐项列出 `spring/vmodel/` 中
+#   需要排除的兄弟目录，保证 `spring/vmodel/d_put/spotbugs/` 完整进入构建上下文。
+# - 【关联文件】
+#   * docker/Dockerfile.jvm（精简 JVM 25 多阶段镜像构建脚本）
+#   * docker/Dockerfile.native（可选 GraalVM Native Image 多阶段构建脚本）
+#   * spring/vmodel/d_put/spotbugs/exclude.xml（Maven Reactor 加载的 SpotBugs 过滤配置）
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# 【分区】一、文档、本地元数据与环境覆盖文件（均不参与镜像编译）
+# ------------------------------------------------------------------------------
+.DS_Store
+.git
+.vscode
+.idea
+*.md
+.env
+.env.*
+doc
+
+# ------------------------------------------------------------------------------
+# 【分区】二、编译输出目录与测试缓存（镜像内会重新干净执行 Maven 打包）
+# ------------------------------------------------------------------------------
+**/target
+**/bin
+**/out
+**/coverage
+
+# ------------------------------------------------------------------------------
+# 【分区】三、12 个后端子模块的非生产目录（Dockerfile 仅 COPY 各模块的 pom.xml 与 src/）
+# ------------------------------------------------------------------------------
+lib_common/doc
+lib_common/vmodel
+lib_config/doc
+lib_config/vmodel
+svc_*/doc
+svc_*/vmodel
+app_*/doc
+app_*/vmodel
+
+# ------------------------------------------------------------------------------
+# 【分区】四、spring/vmodel/ 目录：精确排除非 SpotBugs 子目录，完整保留 vmodel/d_put/spotbugs/
+# ------------------------------------------------------------------------------
+vmodel/a_rdd
+vmodel/b_bdd
+vmodel/c_ddd
+vmodel/e_sit
+vmodel/f_uat
+vmodel/d_put/doc

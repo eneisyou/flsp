@@ -1,0 +1,65 @@
+<!--/*
+  ==============================================================================
+  【文件定位】访客留言与面试邀约审核列表页（spring/svc_admin_vendor/src/main/resources/templates/visitors/list.html）
+  ------------------------------------------------------------------------------
+  - 所属层级：前端 Thymeleaf 业务页面模板层（visitors/）。
+  - 【作用与原理】
+    继承全站公共母版 common/layout.html，展示经同进程 VisitorModuleApi（生产由 svc_visitor_mybatis 实现）读取的全部访客留言与邀约，
+    并将每行展示、HTMX 无刷新审核通过与 Alpine 二次确认删除全部委托给同目录碎片 templates/visitors/visitor-row.html。
+  - 【多对多关联文件】
+    * 渲染控制器：spring/svc_admin_vendor/src/main/java/me/eneisyou/jaxp/svc_admin_vendor/controller/VisitorAdminController.java#listVisitors
+    * 继承母版与行碎片：common/layout.html、visitors/visitor-row.html
+    * 自动化验收测试：AdminVendorPlaywrightIT.java
+  ==============================================================================
+*/-->
+<!DOCTYPE html>
+<html lang="zh-CN"
+      xmlns:th="http://www.thymeleaf.org"
+      xmlns:layout="http://www.ultraq.net.nz/thymeleaf/layout"
+      layout:decorate="~{common/layout}">
+<head>
+    <title>访客留言审核</title>
+</head>
+<body>
+<!--/* 填充 common/layout.html 的主内容区插槽 */-->
+<div layout:fragment="content">
+    <div class="mb-6 flex flex-wrap items-center justify-between gap-4">
+        <div>
+            <h1 class="text-2xl font-bold text-ink">访客留言与面试邀约审核</h1>
+            <p class="mt-1 text-sm text-muted">
+                点击「审核通过」将由 HTMX 向服务端请求单行碎片原地刷新，零整页重载即可公开至前台作品集
+            </p>
+        </div>
+    </div>
+
+    <div class="overflow-hidden rounded-2xl border border-line bg-surface p-5 shadow-xl">
+        <!--/* 空状态提示：当访客留言列表为空（或访客模块暂时降级）时展示 */-->
+        <div th:if="${#lists.isEmpty(messages)}" class="py-8 text-center text-sm text-muted">
+            暂无访客留言或邀约记录。
+        </div>
+
+        <!--/* 非空列表表格：overflow-x-auto 保证窄屏横向可滚动 */-->
+        <div th:if="${!#lists.isEmpty(messages)}" class="overflow-x-auto">
+            <table data-testid="visitors-table" class="w-full border-collapse text-left text-sm">
+                <thead>
+                <tr class="border-b border-line text-xs font-semibold tracking-wider text-muted uppercase">
+                    <th class="px-3 py-3">访客信息</th>
+                    <th class="px-3 py-3">类型</th>
+                    <th class="px-3 py-3">留言内容</th>
+                    <th class="px-3 py-3">状态</th>
+                    <th class="px-3 py-3">操作</th>
+                </tr>
+                </thead>
+                <tbody class="divide-y divide-line">
+                <!--/* 使用 th:block 遍历 messages，逐条调用同目录碎片 visitors/visitor-row :: row(${m})；
+                       审核通过时 VisitorAdminController#approveMessageHtmx 也直接复用同一碎片返回单行 <tr> */-->
+                <th:block th:each="m : ${messages}">
+                    <tr th:replace="~{visitors/visitor-row :: row(${m})}"></tr>
+                </th:block>
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+</body>
+</html>

@@ -4,15 +4,15 @@
 # - 所属层级：基础设施即代码层（IaC）-> Serverless 异步事件通知总线层。
 # - 【作用与原理】
 #   与谷歌云 `infra/gcp/messaging.tf` 1:1 镜像对称：
-#   1. 简历更新通知 `ResumeUpdatedLocalEvent`（`ja_lib_common`）已收敛为同进程 Spring 本地事件 +
+#   1. 简历更新通知 `ResumeUpdatedLocalEvent`（`lib_common`）已收敛为同进程 Spring 本地事件 +
 #      Redis 缓存失效，不经公网消息中间件；
 #   2. 仅保留访客面试邀约的外部慢通知事件 `me.eneisyou.visitor.invite.created`：
 #      - 出站发布：访客写库事务提交后，单体容器内的
-#        `sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/AliyunEventBridgeHttpEventPublisher.java`
+#        `spring/lib_config/src/main/java/me/eneisyou/jaxp/lib_config/messaging/AliyunEventBridgeHttpEventPublisher.java`
 #        向本文件创建的自定义 HTTP 事件源 Webhook 发送 CloudEvents JSON；
 #      - 入站投递：下方 EventBridge 规则按 `data.body.type` 过滤命中该事件，通过 HTTP 目标（`acs.api.http`）
-#        POST 推送到 FC 3.0 单体函数 `sp-app-flsp-jpa` 的 `/internal/events/visitor-invite?token=...`
-#        （由 `sp_lib_config/src/main/java/me/eneisyou/sp_lib_config/messaging/EventPushGuard.java` 验签），
+#        POST 推送到 FC 3.0 单体函数 `jaxp-jpa` 的 `/internal/events/visitor-invite?token=...`
+#        （由 `spring/lib_config/src/main/java/me/eneisyou/jaxp/lib_config/messaging/EventPushGuard.java` 验签），
 #        即使函数已缩容到 0 实例也能可靠唤醒并完成外部通知投递。
 # - 【调用链路】
 #   * 依赖资源：`infra/aliyun/services.tf` 中的 `alicloud_fcv3_trigger.monolith_http` 公网地址与 `local.effective_event_push_token`；
@@ -58,7 +58,7 @@ resource "alicloud_event_bridge_rule" "visitor_invite_to_monolith" {
 
   # 配置 HTTP Push 目标：指向 FC 3.0 公开触发器下的 `/internal/events/visitor-invite` 并附上共享校验令牌。
   targets {
-    target_id = "sp-app-flsp-jpa-invite"
+    target_id = "jaxp-jpa-invite"
     type      = "acs.api.http"
     endpoint  = "${alicloud_fcv3_trigger.monolith_http.http_trigger[0].url_internet}/internal/events/visitor-invite?token=${local.effective_event_push_token}"
 
@@ -74,7 +74,7 @@ resource "alicloud_event_bridge_rule" "visitor_invite_to_monolith" {
       form         = "CONSTANT"
       value        = "POST"
     }
-    # 将完整 EventBridge 包装事件原样透传给后端，由 `sp_lib_config/.../messaging/CloudEventPushDecoder.java` 统一解包还原。
+    # 将完整 EventBridge 包装事件原样透传给后端，由 `spring/lib_config/.../messaging/CloudEventPushDecoder.java` 统一解包还原。
     param_list {
       resource_key = "Body"
       form         = "ORIGINAL"

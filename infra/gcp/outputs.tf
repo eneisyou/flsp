@@ -4,7 +4,7 @@
 # - 所属层级：基础设施即代码层（IaC）-> 与 `.github/workflows/uat.yml` 的配置交接输出清单。
 # - 【作用与原理】
 #   在 `infra/gcp/` 执行完 `terraform apply` 后，运行 `terraform output` 即可一次性打印：
-#   1. `monolith_service_url`：唯一模块化单体（`sp-app-flsp-mybatis`）的 Cloud Run 公开 HTTPS 入口；
+#   1. `monolith_service_url`：唯一模块化单体（`jaxp-mybatis`）的 Cloud Run 公开 HTTPS 入口；
 #   2. `github_actions_secrets`：直接对应 GitHub Settings -> Actions -> Secrets 的 3 个 GCP OIDC 凭据项；
 #   3. `github_actions_variables`：直接对应 GitHub Settings -> Actions -> Variables 的全部 GCP 发布变量
 #      （含总开关 `DEPLOY_GCP_ENABLED`、GAR 仓库名、Cloud Run 服务名、API 地址与 3 套前端桶/URL Map 名称）；
@@ -17,7 +17,7 @@
 
 # 输出 MyBatis 路线模块化单体后端在 GCP Cloud Run 上的公开 HTTPS 访问基址（同时承载 REST API 与 `/admin/**`）。
 output "monolith_service_url" {
-  description = "MyBatis 路线模块化单体后端（sp-app-flsp-mybatis）在 GCP Cloud Run 的公开 HTTPS 访问地址（承载 /api/v1/** 与 /admin/**）。"
+  description = "MyBatis 路线模块化单体后端（jaxp-mybatis）在 GCP Cloud Run 的公开 HTTPS 访问地址（承载 /api/v1/** 与 /admin/**）。"
   value       = google_cloud_run_v2_service.monolith.uri
 }
 
@@ -44,15 +44,15 @@ output "github_actions_variables" {
     GCP_REGION = var.region
     # GAR 私有容器镜像仓库 ID（默认 `eneisyou-services`）。
     GCP_GAR_REPO = google_artifact_registry_repository.services.repository_id
-    # Cloud Run 模块化单体服务名（默认 `sp-app-flsp-mybatis`）。
+    # Cloud Run 模块化单体服务名（默认 `jaxp-mybatis`）。
     GCP_CLOUD_RUN_SERVICE = google_cloud_run_v2_service.monolith.name
     # 注入 React Web 生产构建 `VITE_API_BASE_URL` 以及用于 UAT-0 探活的后端入口地址。
     GCP_API_BASE_URL = google_cloud_run_v2_service.monolith.uri
     # Zustand / RTK 两套 React 前端各自的 GCS 源站桶名与可选 Cloud CDN URL Map 名（未开启 CDN 时输出空串 `""`）。
-    GCP_GCS_BUCKET_ZUSTAND  = try(google_storage_bucket.frontend_origin["re_app_client_zustand"].name, "")
-    GCP_CDN_URL_MAP_ZUSTAND = try(google_compute_url_map.frontend_cdn["re_app_client_zustand"].name, "")
-    GCP_GCS_BUCKET_RTK      = try(google_storage_bucket.frontend_origin["re_app_client_rtk"].name, "")
-    GCP_CDN_URL_MAP_RTK     = try(google_compute_url_map.frontend_cdn["re_app_client_rtk"].name, "")
+    GCP_GCS_BUCKET_ZUSTAND  = try(google_storage_bucket.frontend_origin["app_zustand"].name, "")
+    GCP_CDN_URL_MAP_ZUSTAND = try(google_compute_url_map.frontend_cdn["app_zustand"].name, "")
+    GCP_GCS_BUCKET_RTK      = try(google_storage_bucket.frontend_origin["app_rtk"].name, "")
+    GCP_CDN_URL_MAP_RTK     = try(google_compute_url_map.frontend_cdn["app_rtk"].name, "")
   }
 }
 

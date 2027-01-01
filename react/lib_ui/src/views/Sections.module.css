@@ -1,0 +1,455 @@
+/* ============================================================================
+ * 【文件定位】四大业务专栏与项目详情共享样式模块（react/lib_ui/src/views/Sections.module.css）
+ * ----------------------------------------------------------------------------
+ * - 所属层级：前端第 3 层 UI -> CSS Modules 样式集（对齐 `doc/vision.md` 黑·青·橙配色体系）。
+ * ============================================================================ */
+
+.previewBanner {
+  width: 100%;
+  text-align: left;
+  padding: 20px;
+  border-radius: var(--jaxp-card-radius);
+  border: 1px solid rgba(45, 212, 191, 0.34);
+  background: linear-gradient(135deg, rgba(17, 60, 70, 0.85), rgba(61, 36, 24, 0.72));
+  color: var(--jaxp-text-primary);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+  transition:
+    transform 200ms ease,
+    border-color 200ms ease;
+}
+
+.previewBanner:hover {
+  transform: translateY(-2px);
+  border-color: var(--jaxp-accent-orange);
+}
+
+.previewTag,
+.categoryTag {
+  align-self: flex-start;
+  font-family: var(--jaxp-font-mono);
+  font-size: 11px;
+  color: var(--jaxp-accent-orange);
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(251, 146, 60, 0.42);
+  background: rgba(251, 146, 60, 0.1);
+}
+
+.previewTitle {
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.previewSub {
+  font-size: 12px;
+  color: var(--jaxp-text-secondary);
+}
+
+.hairlineList {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--jaxp-hairline);
+}
+
+.projectRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 4px;
+  border-bottom: 1px solid var(--jaxp-hairline);
+}
+
+.projectMainBtn {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  background: transparent;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0;
+}
+
+.projectMeta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.projectRowTitle {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--jaxp-text-primary);
+}
+
+.projectSummary {
+  font-size: 12px;
+  color: var(--jaxp-text-secondary);
+  line-height: 1.5;
+}
+
+.likePill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(45, 212, 191, 0.4);
+  background: rgba(10, 17, 21, 0.55);
+  color: var(--jaxp-accent-cyan);
+  font-family: var(--jaxp-font-mono);
+  font-size: 12px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.likePillActive {
+  border-color: var(--jaxp-accent-orange);
+  background: rgba(251, 146, 60, 0.18);
+  color: var(--jaxp-accent-orange);
+}
+
+.statsBar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.statMini {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 10px;
+}
+
+.statValue {
+  font-family: var(--jaxp-font-mono);
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--jaxp-accent-cyan);
+}
+
+.statLabel {
+  font-size: 11px;
+  color: var(--jaxp-text-secondary);
+  margin-top: 2px;
+}
+
+.chipRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.filterChip {
+  border: 1px solid var(--jaxp-hairline);
+  background: rgba(14, 34, 42, 0.65);
+  color: var(--jaxp-text-secondary);
+  font-size: 12px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.filterChipActive {
+  border-color: var(--jaxp-accent-cyan);
+  background: rgba(45, 212, 191, 0.18);
+  color: var(--jaxp-text-primary);
+}
+
+.stackList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.skillCard {
+  padding: 12px 14px;
+}
+
+.skillHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.skillName {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.skillPct {
+  font-family: var(--jaxp-font-mono);
+  font-size: 12px;
+  color: var(--jaxp-accent-cyan);
+}
+
+.progressTrack {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(155, 181, 188, 0.18);
+  overflow: hidden;
+  margin-bottom: 8px;
+}
+
+.progressFill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--jaxp-cta-gradient);
+}
+
+.skillSummary {
+  margin: 0;
+  font-size: 12px;
+  color: var(--jaxp-text-secondary);
+  line-height: 1.45;
+}
+
+.visitorForm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.input,
+.textarea {
+  width: 100%;
+  border: 1px solid var(--jaxp-hairline);
+  background: rgba(10, 17, 21, 0.65);
+  color: var(--jaxp-text-primary);
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-family: var(--jaxp-font-sans);
+  font-size: 13px;
+  outline: none;
+}
+
+.input:focus,
+.textarea:focus {
+  border-color: var(--jaxp-accent-cyan);
+}
+
+.primaryBtn {
+  border: none;
+  border-radius: 999px;
+  padding: 9px 18px;
+  background: var(--jaxp-cta-gradient);
+  color: #091114;
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.primaryBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.outlineBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(45, 212, 191, 0.48);
+  border-radius: 999px;
+  padding: 7px 14px;
+  background: transparent;
+  color: var(--jaxp-text-primary);
+  font-size: 12px;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.outlineBtn:hover {
+  border-color: var(--jaxp-accent-orange);
+  color: var(--jaxp-accent-orange);
+}
+
+.innerScrollList,
+.chatScrollList {
+  flex: 1;
+  min-height: 120px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-right: 4px;
+}
+
+.messageCard {
+  padding: 12px 14px;
+}
+
+.messageHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.messageAuthor {
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.messageMeta {
+  font-size: 11px;
+  color: var(--jaxp-text-secondary);
+  margin-bottom: 6px;
+}
+
+.messageContent {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.bubbleUser {
+  align-self: flex-end;
+  max-width: 86%;
+  background: var(--jaxp-cta-gradient);
+  color: #091114;
+  font-weight: 600;
+  padding: 10px 14px;
+  border-radius: 16px 16px 4px 16px;
+}
+
+.bubbleAssistant {
+  align-self: flex-start;
+  max-width: 92%;
+  background: var(--jaxp-panel-card-surface);
+  border: 1px solid var(--jaxp-hairline);
+  padding: 10px 14px;
+  border-radius: 16px 16px 16px 4px;
+}
+
+.toolBadgeRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.toolBadge {
+  font-family: var(--jaxp-font-mono);
+  font-size: 11px;
+  color: var(--jaxp-accent-cyan);
+  border: 1px solid rgba(45, 212, 191, 0.45);
+  background: rgba(45, 212, 191, 0.12);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.bubbleText {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+.chatInputBar {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.detailPanel {
+  height: 100%;
+  overflow-y: auto;
+  padding: 88px 36px 36px 36px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.detailTopBar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.backLink {
+  border: none;
+  background: transparent;
+  color: var(--jaxp-accent-cyan);
+  font-family: var(--jaxp-font-mono);
+  font-size: 13px;
+  cursor: pointer;
+  padding: 0;
+}
+
+.detailTitle {
+  margin: 0;
+  font-size: clamp(24px, 3vw, 34px);
+  line-height: 1.2;
+}
+
+.detailSubtitle {
+  margin: 0;
+  font-size: 14px;
+  color: var(--jaxp-text-secondary);
+}
+
+.techBadge {
+  font-family: var(--jaxp-font-mono);
+  font-size: 11px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(45, 212, 191, 0.36);
+  background: rgba(17, 60, 70, 0.52);
+  color: var(--jaxp-text-primary);
+}
+
+.detailBodyCard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.detailLead {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+.detailBody {
+  margin: 0;
+  font-size: 14px;
+  color: var(--jaxp-text-secondary);
+  line-height: 1.7;
+}
+
+.detailActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+@media (max-width: 767px) {
+  .formGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .detailPanel {
+    padding: 16px;
+  }
+}

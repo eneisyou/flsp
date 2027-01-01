@@ -11,14 +11,14 @@
 #   3. 开启 `enable_managed_redis = true`：在同一交换机下创建按量付费阿里云 Redis 7.0 实例并开启密码认证，
 #      同时向 FC 3.0 函数注入 `SPRING_CACHE_TYPE=redis`、`TWIN_REDIS_ENABLED=true` 与 `MANAGEMENT_HEALTH_REDIS_ENABLED=true`；
 #   4. 双开关保持 `false` 且外置 Redis 主机留空时，自动输出 `SPRING_CACHE_TYPE=simple` 与
-#      `SPRING_AUTOCONFIGURE_EXCLUDE` 排除 Redis Session，使 `sp-app-flsp-jpa` 平滑降级单实例内存模式。
+#      `SPRING_AUTOCONFIGURE_EXCLUDE` 排除 Redis Session，使 `jaxp-jpa` 平滑降级单实例内存模式。
 # - 【调用链路】
 #   * 变量输入：`infra/aliyun/variables.tf` 分区五；
 #   * 数据源复用：`data.alicloud_caller_identity.current` 同时被 `infra/aliyun/frontend_cdn.tf` 用于提取账号后 6 位防 OSS 重名；
 #   * 下游消费：`infra/aliyun/services.tf` 消费 `local.use_private_vpc`、`local.pg_*`、`local.common_redis_env`
 #     与 VPC/VSwitch/SG ID；`infra/aliyun/outputs.tf` 输出托管库内网域名。
 # - 【避坑提醒】
-#   1. `sp_app_flsp_jpa` 启动时 Liquibase 总清册会自动幂等创建 `resume` / `visitor` / `twin` 三个 Schema 并建表，
+#   1. `app_jpa` 启动时 Liquibase 总清册会自动幂等创建 `resume` / `visitor` / `twin` 三个 Schema 并建表，
 #      亦可通过阿里云 DMS 或 `psql` 手动运行 `docker/postgres/init-schemas.sql` 预先初始化；
 #   2. 采用新版 `alicloud_rds_account` 资源替代已废弃的 `alicloud_db_account`。
 # ==============================================================================
@@ -184,7 +184,7 @@ locals {
   # 同 VPC 内网托管 Redis 默认关闭 TLS（`"false"`），公网外置 Redis 由 `var.external_redis_ssl_enabled` 控制。
   redis_ssl = var.enable_managed_redis ? "false" : tostring(var.external_redis_ssl_enabled)
 
-  # 汇总注入 `sp-app-flsp-jpa` 容器的 Redis 相关环境变量（供 `sp_app_flsp_jpa/src/main/resources/application.yml` 读取）：
+  # 汇总注入 `jaxp-jpa` 容器的 Redis 相关环境变量（供 `spring/app_jpa/src/main/resources/application.yml` 读取）：
   # - 有 Redis：启用 Spring Cache Redis、AI 分身 Redis 记忆、Actuator Redis 探活与 Spring Session Redis；
   # - 无 Redis：自动降级 `simple` 本地缓存并通过 `SPRING_AUTOCONFIGURE_EXCLUDE` 排除 Redis Session 防止启动异常。
   common_redis_env = local.redis_configured ? {

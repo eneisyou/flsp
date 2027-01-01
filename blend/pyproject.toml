@@ -1,0 +1,181 @@
+# ==============================================================================
+# 【文件定位】个人 3D 肖像 Blender bpy 渲染工坊项目配置（blend/pyproject.toml）
+# ------------------------------------------------------------------------------
+# - 所属层级：blend/ 独立项目根目录（方案 P-A：纯单包项目，与 robot/ 零代码耦合）。
+# - 【作用与原理】
+#   将「个人 3D 肖像资产生产」彻底独立于机器人工作区，兼顾本机 Apple Silicon 渲染与轻量 CI：
+#   1. 默认核心依赖仅含 `pillow`（PNG 转透明 WebP）、`pydantic` / `pydantic-settings`（配置与清单契约）
+#      与 `typer`（CLI 参数解析），完全不含体积庞大的 `bpy`，确保 `.github/workflows/put.yml` 的
+#      `blend-put-ut` 任务可在数秒内完成安装、Ruff 检查与纯 CPU 单元测试；
+#   2. 可选依赖组 `[blender]` 声明 PyPI 官方 `bpy>=5.0.0`（强绑定 Python 3.13），供本机 macOS
+#      通过 `cd blend && uv sync --extra blender` 启用无头 Blender + Metal GPU Cycles 光追；
+#   3. 集中维护本包 Ruff 规范、Pytest 测试路径/标记与 coverage.py 分支统计排除口径。
+# - 【多对多关联文件】
+#   * Python 版本锁定文件：`blend/.python-version`（锁定 `3.13`）
+#   * VS Code 虚拟环境隔离配置：`blend/.vscode/settings.json`（锁定 `blend/.venv`）
+#   * 覆盖率双门禁执行器：`blend/vmodel/d_put/pytest/check_coverage.py`（C0 >= 80% / C1 >= 70%）
+#   * 下游静态帧消费方：`react/app_zustand/public/assets/frames`（由 `react/lib_ui/src/stage/AvatarStage.jsx` 渲染）
+#   * CI 流水线调用方：`.github/workflows/put.yml` -> `blend-put-ut` 任务
+# - 【高频命令速查（在 blend/ 目录执行）】
+#   # 1. 轻量开发与 CI 同步（不含 bpy）
+#   uv sync --frozen
+#   # 2. 本机渲染环境同步（安装 PyPI bpy 5.x）
+#   uv sync --extra blender
+#   # 3. 个人 3D 肖像占位模式快速预览（8 帧低采样）
+#   uv run jaxp-blend avatar --frames 8 --size 360 --samples 8
+#   # 4. 真实个人模型就位后精修并导出 96 帧 React WebP 序列帧
+#   uv run jaxp-blend avatar --input-glb assets/raw/avatar/self.glb --frames 96 --samples 32
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# 【分区】一、PEP 517 / PEP 518 构建系统声明（[build-system]）
+# ------------------------------------------------------------------------------
+[build-system]
+# 作用：选用轻量纯 Python 打包后端 `hatchling`，与 robot/ 下 3 个子包保持统一。
+requires = ["hatchling>=1.26.0"]
+# 作用：指定 PEP 517 构建后端入口，供 `uv sync` 以可编辑模式（editable）安装 `jaxp-blend`。
+build-backend = "hatchling.build"
+
+# ------------------------------------------------------------------------------
+# 【分区】二、项目元数据、默认轻量依赖与可选 bpy 扩展（[project]）
+# ------------------------------------------------------------------------------
+[project]
+# 分发包名（对应导入包目录 `blend/src/blend`）。
+name = "jaxp-blend"
+# 内部工程版本号。
+version = "0.1.0"
+# 简明功能定位，明确本包仅服务于个人 3D 肖像渲染流水线。
+description = "jaxp 个人 3D 肖像 Blender bpy 自动化精修与黑·青·橙序列帧渲染工坊"
+# 【规则级别】《框架强制》锁定 Python 3.13，与 `blend/.python-version` 及 PyPI 官方 `bpy 5.x` 轮子兼容范围对齐。
+requires-python = ">=3.13,<3.14"
+# 默认核心依赖（零 Blender 体积开销，支撑 CI 无 GPU 环境中跑通相机轨迹、WebP 与清单单测）。
+dependencies = [
+    # 图像处理库：供 `blend/src/blend/avatar/pipeline.py` 将 Blender 渲染 PNG 压缩为保留 Alpha 的 WebP。
+    "pillow>=11.0.0",
+    # 强类型不可变数据模型库：承载 `AvatarPipelineConfig`、`AssetArtifact` 与 `AvatarExportManifest`。
+    "pydantic>=2.10.0",
+    # 环境变量强类型绑定库：供 `blend/src/blend/core/paths.py` 读取 `JAXP_REPO_ROOT` / `JAXP_BLEND_ROOT`。
+    "pydantic-settings>=2.7.0",
+    # 命令行框架：供 `blend/src/blend/cli.py` 构建带类型校验与帮助文档的 `jaxp-blend` CLI。
+    "typer>=0.15.0",
+]
+
+[project.optional-dependencies]
+# 【规则级别】《框架强制》PyPI 官方 `bpy 5.x` 体积较大且强绑定 Python 3.13；仅本机渲染时通过 `--extra blender` 按需安装。
+blender = [
+    "bpy>=5.0.0",
+]
+
+# 注册命令行可执行入口 `jaxp-blend`，指向 `blend/src/blend/cli.py` 的 `app` Typer 实例。
+[project.scripts]
+jaxp-blend = "blend.cli:app"
+
+# 声明 src-layout 打包目录，避免把 `vmodel/` 或 `assets/` 误打进 wheel 包。
+[tool.hatch.build.targets.wheel]
+packages = ["src/blend"]
+
+# ------------------------------------------------------------------------------
+# 【分区】三、uv 目标运行平台与 PEP 735 依赖组（[tool.uv] / [dependency-groups]）
+# ------------------------------------------------------------------------------
+[tool.uv]
+# 作用：限制 `uv.lock` 仅解析本仓实际使用的两个平台，避免无谓解析 Windows/Linux-ARM 分支导致锁文件膨胀或报错。
+environments = [
+    # 本地渲染开发机：Apple Silicon macOS（支持 Metal GPU Cycles 加速）。
+    "sys_platform == 'darwin' and platform_machine == 'arm64'",
+    # CI 轻量验证环境：GitHub Actions `ubuntu-latest` x86_64 Linux。
+    "sys_platform == 'linux' and platform_machine == 'x86_64'",
+]
+# 作用：本地直接运行 `uv sync` 时自动安装 `dev` 组，开箱即用 `pytest`、`pytest-cov` 与 `ruff`。
+default-groups = ["dev"]
+
+[dependency-groups]
+# 本地开发质量工具组。
+dev = [
+    "pytest>=8.3.0",
+    "pytest-cov>=6.0.0",
+    "ruff>=0.17.0",
+]
+# GitHub Actions `put.yml` 轻量 CI 专用组（配合 `--no-dev --group ci --frozen` 精确对齐工具版本）。
+ci = [
+    "pytest>=8.3.0",
+    "pytest-cov>=6.0.0",
+    "ruff>=0.17.0",
+]
+
+# ------------------------------------------------------------------------------
+# 【分区】四、Ruff 代码格式与静态检查规则（[tool.ruff]）
+# ------------------------------------------------------------------------------
+[tool.ruff]
+# 目标语法版本锁定为 Python 3.13。
+target-version = "py313"
+# 代码行宽设为 100 列，尽量不把完整中文说明与路径强行折行。
+line-length = 100
+# 指定第一方导入解析基准目录（对应 `src/blend`）。
+src = ["src"]
+# 排除虚拟环境、本地 3D 大文件目录与覆盖率输出报告目录，避免误扫描。
+extend-exclude = [
+    ".venv",
+    "assets",
+    "vmodel/d_put/coverage",
+]
+
+[tool.ruff.lint]
+# 启用核心规则集：E(错误) / F(Pyflakes) / I(导入排序) / UP(现代语法) / B(Bugbear) / SIM(简化) / RUF(Ruff 扩展)。
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+# 【规则级别】《工程规范》忽略 RUF001~003 以合法保留高密度中文注释与文档字符串中的全角标点；忽略 E501 防止长中文注释被误报。
+ignore = ["RUF001", "RUF002", "RUF003", "E501"]
+
+[tool.ruff.lint.isort]
+# 将 `blend` 识别为第一方本地包，保证 `import` 分组顺序为「标准库 -> 第三方库 -> blend」。
+known-first-party = ["blend"]
+
+[tool.ruff.format]
+# 字符串统一使用双引号，与全仓 Python 文件保持一致。
+quote-style = "double"
+# 缩进统一使用空格（4 空格），禁止 Tab 混用。
+indent-style = "space"
+# 对 docstring 内的代码示例同样执行格式化校验。
+docstring-code-format = true
+
+# ------------------------------------------------------------------------------
+# 【分区】五、Pytest 测试发现路径与环境标记（[tool.pytest.ini_options]）
+# ------------------------------------------------------------------------------
+[tool.pytest.ini_options]
+# 统一从 V 字模型 3 个测试阶段目录发现用例（严禁在 `src/` 下建 `tests/`）。
+testpaths = [
+    "vmodel/d_put",
+    "vmodel/e_sit",
+    "vmodel/f_uat",
+]
+# `-ra` 打印非通过用例原因汇总，`-q` 保持终端输出紧凑清晰。
+addopts = "-ra -q"
+# 注册自定义环境标记，避免 Pytest 报 `PytestUnknownMarkWarning`。
+markers = [
+    "bpy: 需要安装 jaxp-blend[blender]（PyPI bpy）才能执行的真实 Blender 肖像渲染集成测试",
+]
+
+# ------------------------------------------------------------------------------
+# 【分区】六、coverage.py 分支覆盖率统计与排除口径（[tool.coverage.*]）
+# ------------------------------------------------------------------------------
+[tool.coverage.run]
+# 【规则级别】《工程规范》强制开启分支统计，供 `blend/vmodel/d_put/pytest/check_coverage.py` 校验日本 SIer C1 >= 70%。
+branch = true
+omit = [
+    # 以下 3 个文件强依赖 Apple Silicon 本机安装的 Blender `bpy` 运行时或为纯 CLI 薄胶水层，
+    # 在无 GPU 的 CI 轻量 PUT 阶段无法执行真实渲染；真实闭环由 `blend/vmodel/e_sit/test_bpy_integration.py` 覆盖。
+    "src/blend/core/runtime.py",
+    "src/blend/avatar/studio.py",
+    "src/blend/cli.py",
+]
+
+[tool.coverage.report]
+# 在终端报告中打印未覆盖行号，方便快速补齐缺失边界测试。
+show_missing = true
+# 跳过纯 `__init__.py` 等空声明文件。
+skip_empty = true
+# 排除永不执行的类型检查导入块与脚本入口守卫。
+exclude_also = [
+    "pragma: no cover",
+    "if __name__ == .__main__.:",
+    "if TYPE_CHECKING:",
+]

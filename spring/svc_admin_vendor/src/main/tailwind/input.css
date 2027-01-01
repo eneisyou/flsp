@@ -1,0 +1,44 @@
+/* ============================================================================
+ * 【文件定位】Tailwind CSS v4 编译入口样式表（spring/svc_admin_vendor/src/main/tailwind/input.css）
+ * ----------------------------------------------------------------------------
+ * - 所属层级：前端样式构建源码层（由零 Node.js 的 Tailwind CSS v4 Standalone CLI 在开发/构建按需编译）。
+ * - 【作用与原理】
+ *   向 Tailwind CSS v4 Oxide 引擎声明三件事：引入 Tailwind 核心基础层、指定本模块的 Thymeleaf 模板扫描范围、
+ *   定义与前台 React 界面统一的深色青橙主题色板变量；经 CLI 压缩编译后生成
+ *   spring/svc_admin_vendor/src/main/resources/static/css/vendor/tailwind.css（产物已纳入 Git）。
+ * - 【多对多关联文件】
+ *   * 构建任务调用方：spring/svc_admin_vendor/pom.xml（exec-maven-plugin 的 exec:exec 通过 -i 传入本文件）
+ *   * 扫描目标目录：spring/svc_admin_vendor/src/main/resources/templates（全部 13 个 Thymeleaf 模板）
+ *   * 编译产物引用方：spring/svc_admin_vendor/src/main/resources/templates/common/head.html（加载 /css/vendor/tailwind.css）
+ * - 【对比学习】
+ *   Tailwind CSS v4 移除了旧版 tailwind.config.js，直接用 CSS 原生指令 @import / @source / @theme 完成全部配置，
+ *   因此无需安装 Node.js 或 npm 即可用独立可执行文件完成静态按需编译。
+ * ============================================================================ */
+
+/* 【分区】一、引入 Tailwind CSS v4 核心层与模板扫描路径 */
+/* 作用：加载 Tailwind CSS v4 预置重置样式（Preflight）、主题系统与工具类生成器 */
+@import "tailwindcss";
+
+/* 作用：指示 Tailwind v4 Oxide 引擎只扫描本模块的 Thymeleaf HTML 模板目录，按需抽取模板中实际写到的原子类，避免编译产物冗余膨胀 */
+@source "../resources/templates";
+
+/* 【分区】二、定义全站深色青橙设计令牌（@theme） */
+/* 作用：Tailwind v4 会把 --color-<name> 自动映射为 bg-<name>、text-<name>、border-<name> 等原子工具类，供全部模板直接使用 */
+@theme {
+  /* 页面最底层深空画布背景色（对应原子类 bg-canvas，用于表单输入框底色与主背景基底） */
+  --color-canvas: #080b12;
+  /* 卡片与导航栏表层容器背景色（对应原子类 bg-surface） */
+  --color-surface: #111827;
+  /* 悬浮按钮与表格行悬停高亮表层背景色（对应原子类 bg-surface-elevated） */
+  --color-surface-elevated: #172033;
+  /* 卡片边框、表格分割线与输入边框颜色（对应原子类 border-line、divide-line） */
+  --color-line: #24314a;
+  /* 主正文与标题文字颜色（对应原子类 text-ink） */
+  --color-ink: #e5edf8;
+  /* 次级说明文字、表头与占位符文字颜色（对应原子类 text-muted） */
+  --color-muted: #8fa1bf;
+  /* 青色品牌主强调色（对应原子类 text-cyan-brand、bg-cyan-brand、border-cyan-brand，用于主操作与正常状态） */
+  --color-cyan-brand: #06b6d4;
+  /* 橙色品牌次强调色（对应原子类 text-orange-brand、bg-orange-brand，用于新建入口、精选徽章与待审核提示） */
+  --color-orange-brand: #f97316;
+}

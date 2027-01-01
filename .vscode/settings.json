@@ -1,53 +1,41 @@
 // =============================================================================
-// 【文件定位】VS Code 工作区专属编辑器配置（.vscode/settings.json，JSONC 格式）
+// 【文件定位】第 1 个工作区根（Monorepo Root）专属排重配置（.vscode/settings.json，JSONC 格式）
 // -----------------------------------------------------------------------------
-// - 所属层级：仓库 .vscode/ 目录 -> 仅对当前 flsp 工作区生效的编辑器外观、Java、JS/React 与 Python 开发配置。
+// - 所属层级：仓库根目录 `.vscode/` -> 仅在 `jaxp.code-workspace` 中作用于第 1 个根 `jaxp (Monorepo Root)`。
 // - 【作用与原理】
-//   VS Code 的 settings.json 原生支持 JSONC（允许使用 // 注释），用于统一本仓库的本地开发体验：
-//   1. 为本仓库配置专属的深绿配色边框（活动栏、标题栏、状态栏），同时打开多个仓库窗口时一眼区分哪个窗口是 flsp；
-//   2. 开启 Java 空安全分析与 Maven 配置变动自动同步，修改 pom.xml 后无需手动刷新项目；
-//   3. 将 JS/JSX 项目的 TypeScript 语言服务指向根目录安装的 TypeScript 7，并默认开启 JSDoc checkJs 严格类型校验；
-//   4. 将 Python 解释器与测试框架锁定到仓库根目录的 uv 虚拟环境（.venv/bin/python）和 pytest，与 pyproject.toml 保持一致。
+//   按 W1-b 零重复方案，本文件与 `jaxp.code-workspace` 保持**零字段重复**：
+//   所有窗口级设置（深橄榄绿主题、Java 分析与自动同步、TS7 路径）以及默认关闭 Python 测试扫描
+//   已全部唯一收拢进 `jaxp.code-workspace`；本文件只负责在第 1 个根 `.` 中排除 4 个独立子项目目录，
+//   彻底消除 VS Code 多根工作区下“文件树双份显示”与“Cmd+Shift+F 全局搜索双份命中”的经典痛点。
+// - 【避坑提醒】
+//   【规则级别】《工程规范》请务必通过根目录 `jaxp.code-workspace` 打开本仓库！
+//   如果误以单文件夹模式直接打开 `/Users/eneisyou/Documents/repo/jaxp`，下方的 `files.exclude`
+//   会把 `spring`、`react`、`blend`、`robot` 四个子项目文件夹从资源管理器中隐藏起来。
 // - 【多对多关联文件】
-//   * Java / Maven 同步目标：pom.xml、.mvn/、全部 12 个子模块 pom.xml
-//   * JS / React / Vite+ 同步目标：package.json、vite.config.js、vmodel/d_put/typescript/tsconfig.base.json、tsconfig.json
-//   * Python 虚拟环境与测试目标：pyproject.toml（[tool.pytest.ini_options]）与根目录 .venv/
+//   * 配套多根工作区主配置：`jaxp.code-workspace`（窗口级配置唯一事实来源）；
+//   * 各自独立挂载的 4 个子根：`spring/`、`react/`、`blend/`、`robot/`。
 // =============================================================================
 {
-  // 作用：自定义当前 VS Code 窗口外框颜色，仅影响本工作区，方便多窗口并行开发时快速辨认 flsp 仓库。
-  "workbench.colorCustomizations": {
-    // 左侧图标活动栏背景色（深橄榄绿）
-    "activityBar.background": "#223204",
-    // 窗口处于激活焦点状态时的顶部标题栏背景色与文字颜色
-    "titleBar.activeBackground": "#2F4706",
-    "titleBar.activeForeground": "#F5FDE5",
-    // 窗口失焦时的顶部标题栏背景色与文字颜色
-    "titleBar.inactiveBackground": "#223204",
-    "titleBar.inactiveForeground": "#F5FDE5",
-    // 底部状态栏正常模式下的背景色与文字颜色
-    "statusBar.background": "#223204",
-    "statusBar.foreground": "#F5FDE5",
-    // 启动断点调试模式时底部状态栏的背景色与文字颜色
-    "statusBar.debuggingBackground": "#223204",
-    "statusBar.debuggingForeground": "#F5FDE5",
-    // 未打开文件夹时的状态栏兜底配色
-    "statusBar.noFolderBackground": "#223204",
-    "statusBar.noFolderForeground": "#F5FDE5"
+  // 【分区】一、在资源管理器第 1 个根（`.`）中隐藏已独立挂载的 4 个子项目目录，避免文件树双份展示。
+  "files.exclude": {
+    // 隐藏 `spring/`（它已在 `jaxp.code-workspace` 第 2 个根独立挂载，不隐藏会导致侧边栏出现两份）。
+    "spring": true,
+    // 隐藏 `react/`（它已在 `jaxp.code-workspace` 第 3 个根独立挂载，不隐藏会导致侧边栏出现两份）。
+    "react": true,
+    // 隐藏 `blend/`（它已在 `jaxp.code-workspace` 第 4 个根独立挂载，不隐藏会导致侧边栏出现两份）。
+    "blend": true,
+    // 隐藏 `robot/`（它已在 `jaxp.code-workspace` 第 5 个根独立挂载，不隐藏会导致侧边栏出现两份）。
+    "robot": true
   },
-  // 作用：启用 Red Hat Java 扩展的自动空指针注解静态分析（识别 @Nullable / @NonNull 等注解并在编辑器标出潜在空指针风险）。
-  "java.compile.nullAnalysis.mode": "automatic",
-  // 作用：当检测到根目录 pom.xml 或任意子模块 pom.xml 改动时，自动重新同步 Java 类路径，无需手工点 Reload。
-  "java.configuration.updateBuildConfiguration": "automatic",
-  // 作用：让 VS Code 优先使用仓库根 node_modules 里的 TypeScript 7 进行纯 JS/JSX + JSDoc 类型提示与诊断。
-  "js/ts.tsdk.path": "node_modules/typescript/lib",
-  // 作用：在编辑器中对未显式被 tsconfig 命中的独立 .js/.jsx 文件也默认启用 JSDoc checkJs 类型检查。
-  "js/ts.implicitProjectConfig.checkJs": true,
-  // 作用：把 VS Code Python 扩展的默认解释器固定指向仓库根目录由 uv sync 创建的虚拟环境（${workspaceFolder} 代表当前仓库根目录）。
-  "python.defaultInterpreterPath": "${workspaceFolder}/.venv/bin/python",
-  // 作用：在 VS Code 内置终端打开新命令行时自动激活上方 .venv 虚拟环境。
-  "python.terminal.activateEnvironment": true,
-  // 作用：启用 Pytest 作为 VS Code 测试面板的 Python 测试发现与执行引擎（对应 pyproject.toml 中的 [tool.pytest.ini_options]）。
-  "python.testing.pytestEnabled": true,
-  // 作用：关闭 Python 标准库旧版 unittest 测试发现器，避免与 pytest 重复扫描导致测试列表重复或冲突。
-  "python.testing.unittestEnabled": false
+  // 【分区】二、在全局搜索（Cmd+Shift+F）第 1 个根（`.`）中排除这 4 个子项目目录，避免搜索结果双倍重复。
+  "search.exclude": {
+    // 排除 `spring/`，全局搜索时只由第 2 个根 `spring (Java 25 / Maven)` 返回唯一一份命中结果。
+    "spring": true,
+    // 排除 `react/`，全局搜索时只由第 3 个根 `react (React 19 / Vite+)` 返回唯一一份命中结果。
+    "react": true,
+    // 排除 `blend/`，全局搜索时只由第 4 个根 `blend (Avatar bpy)` 返回唯一一份命中结果。
+    "blend": true,
+    // 排除 `robot/`，全局搜索时只由第 5 个根 `robot (MicroDuck uv)` 返回唯一一份命中结果。
+    "robot": true
+  }
 }

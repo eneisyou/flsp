@@ -1,0 +1,73 @@
+// =============================================================================
+// 【文件定位】仓库根目录 TypeScript 7 JSDoc 全局类型检查入口配置（tsconfig.json，JSONC 格式）
+// -----------------------------------------------------------------------------
+// - 所属层级：仓库根目录 -> 供 `npm run typecheck`（`tsc --noEmit -p tsconfig.json`）一次性校验全前端 4 个模块。
+// - 【作用与原理】
+//   继承 `vmodel/d_put/typescript/tsconfig.base.json` 的全部严格 JSDoc 规则，并集中声明：
+//   1. 需要纳入检查的 4 个工作区 `src/` 及 `vmodel/{d_put,e_sit,f_uat}` 源码与测试目录；
+//   2. 根目录与 4 个子模块的全部 6 个 `.js` 配置文件（`vite.config.js`、`playwright.config.js` 与 4 份子模块 `vite.config.js`）
+//      及 `vmodel/d_put/vitest/setup.js`，确保配置脚本同样享受严格静态类型检查而无需编写 `.ts` 文件；
+//   3. `paths` 工作区别名直指各共享库源码入口，使跨包 JSDoc 类型无需预编译即可毫秒级直通解析；
+//   4. `types` 显式引入 `vite-plus/client`（`import.meta.env`）与 `node` 类型定义（TypeScript 7 默认不自动注入全局类型）。
+// =============================================================================
+{
+  // 继承根 vmodel/d_put/typescript/ 下的基础配置中定义的所有严格 JS/JSDoc 检查选项。
+  "extends": "./vmodel/d_put/typescript/tsconfig.base.json",
+  "compilerOptions": {
+    // 显式注入 Vite 客户端环境变量类型与 Node 26 内置模块类型（匹配 TypeScript 7 默认 `"types": []` 的安全变更）。
+    "types": ["vite-plus/client", "node"],
+    // 将两个内部共享包名直接映射到对应子模块的源码入口，避免依赖预构建 `.d.ts` 声明文件。
+    "paths": {
+      "@eneisyou/jaxp-lib-common": ["./lib_common/src/index.js"],
+      "@eneisyou/jaxp-lib-ui": ["./lib_ui/src/index.js"]
+    }
+  },
+  // 纳入 `tsc --noEmit` 静态类型检查的全部前端源码、三阶段测试（vmodel/{d_put,e_sit,f_uat}）与 6 份纯 JS 配置文件。
+  "include": [
+    "lib_common/src/**/*.js",
+    "lib_common/vmodel/d_put/**/*.js",
+    "lib_common/vmodel/e_sit/**/*.js",
+    "lib_common/vmodel/f_uat/**/*.js",
+    "lib_ui/src/**/*.js",
+    "lib_ui/src/**/*.jsx",
+    "lib_ui/vmodel/d_put/**/*.js",
+    "lib_ui/vmodel/d_put/**/*.jsx",
+    "lib_ui/vmodel/e_sit/**/*.js",
+    "lib_ui/vmodel/e_sit/**/*.jsx",
+    "lib_ui/vmodel/f_uat/**/*.js",
+    "lib_ui/vmodel/f_uat/**/*.jsx",
+    "app_zustand/src/**/*.js",
+    "app_zustand/src/**/*.jsx",
+    "app_zustand/vmodel/d_put/**/*.js",
+    "app_zustand/vmodel/d_put/**/*.jsx",
+    "app_zustand/vmodel/e_sit/**/*.js",
+    "app_zustand/vmodel/e_sit/**/*.jsx",
+    "app_zustand/vmodel/f_uat/**/*.js",
+    "app_zustand/vmodel/f_uat/**/*.jsx",
+    "app_rtk/src/**/*.js",
+    "app_rtk/src/**/*.jsx",
+    "app_rtk/vmodel/d_put/**/*.js",
+    "app_rtk/vmodel/d_put/**/*.jsx",
+    "app_rtk/vmodel/e_sit/**/*.js",
+    "app_rtk/vmodel/e_sit/**/*.jsx",
+    "app_rtk/vmodel/f_uat/**/*.js",
+    "app_rtk/vmodel/f_uat/**/*.jsx",
+    "vite.config.js",
+    "playwright.config.js",
+    "lib_common/vite.config.js",
+    "lib_ui/vite.config.js",
+    "app_zustand/vite.config.js",
+    "app_rtk/vite.config.js",
+    "vmodel/d_put/vitest/setup.js"
+  ],
+  // 显式排除构建输出、覆盖率报告、依赖包和 Playwright 临时报告目录，防止误扫描。
+  "exclude": [
+    "**/node_modules/**",
+    "**/dist/**",
+    "**/coverage/**",
+    "vmodel/e_sit/playwright-report/**",
+    "vmodel/e_sit/test-results/**",
+    "playwright-report/**",
+    "test-results/**"
+  ]
+}

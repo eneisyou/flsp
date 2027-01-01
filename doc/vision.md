@@ -1,17 +1,17 @@
-# `flsp` 视觉与交互设计蓝图
+# `jaxp` 视觉与交互设计蓝图
 
-> **文档定位**：本文件专门说明个人动态 3D 简历展示站的**视觉配色令牌、响应式断点、四阶段 3D 滚轮单轴公式与章节落点、真实 3D 形象资产替换流程（含 `py_model_blend` Blender 渲染衔接）**，以及后续派生页面可直接复用的 **Google Stitch 4 画板参考提示词**。
+> **文档定位**：本文件专门说明个人动态 3D 简历展示站的**视觉配色令牌、响应式断点、四阶段 3D 滚轮单轴公式与章节落点、真实 3D 形象资产替换流程（含 `blend` Blender 渲染衔接）**，以及后续派生页面可直接复用的 **Google Stitch 4 画板参考提示词**。
 >
-> 每个 React 组件的逐行实现原理、JSDoc 类型契约与交互机制均已写在对应源码注释中；全仓 19 模块架构、三栈分层图、学习路线与命令大全请看 [instruct.md](./instruct.md)；快速本地启动请看根目录 [README.md](../README.md)。
+> 每个 React 组件的逐行实现原理、JSDoc 类型契约与交互机制均已写在对应源码注释中；全仓四项目（`spring/`、`react/`、`blend/`、`robot/`）架构、学习路线与命令大全请看 [instruct.md](./instruct.md)；快速本地启动请看根目录 [README.md](../README.md)。
 
 ---
 
 ## 一、视觉基调、核心令牌与源码文件对照表
 
 - **统一电影感深色配色**：全站采用单一的**黑曜石深暗（Cinematic Obsidian）→ 深海松石青（Deep Ocean Cyan/Teal）→ 暖日落橙（Warm Sunset Orange）**流光渐变方案，不设明暗双主题切换，避免单调纯黑块或普通白底表格感。
-- **两套 React 客户端共用同一套纯展示视觉层**：无论运行 `re_app_client_zustand` 还是 `re_app_client_rtk`，页面布局、配色、动效与交互完全一致——全部纯展示视图与 CSS 设计令牌抽离在 `re_lib_ui` 中，两套客户端各自仅负责通过不同状态管理方案向视图提供不可变状态与回调。
+- **两套 React 客户端共用同一套纯展示视觉层**：无论运行 `react/app_zustand` 还是 `react/app_rtk`，页面布局、配色、动效与交互完全一致——全部纯展示视图与 CSS 设计令牌抽离在 `react/lib_ui` 中，两套客户端各自仅负责通过不同状态管理方案向视图提供不可变状态与回调。
 
-### 1.1 `FLSP_THEME_TOKENS` 核心视觉令牌（与 `tokens.css` / `flspTheme.js` 精确同步）
+### 1.1 `JAXP_THEME_TOKENS` 核心视觉令牌（与 `tokens.css` / `jaxpTheme.js` 精确同步）
 
 | 令牌分组 | 字段名 | 精确值 | 主要应用场景 |
 | :--- | :--- | :--- | :--- |
@@ -32,15 +32,15 @@
 
 | 视觉或交互能力 | 对应源码文件（内含逐行与参数级中文 JSDoc 注释） |
 | :--- | :--- |
-| 黑·青·橙流光色彩令牌、字体层级与响应式断点 | [`re_lib_ui/src/theme/tokens.css`](../re_lib_ui/src/theme/tokens.css) · [`re_lib_ui/src/theme/flspTheme.js`](../re_lib_ui/src/theme/flspTheme.js) |
-| 顶部常驻悬浮毛玻璃胶囊导航栏（`backdrop-filter` + `1px` 青橙渐变描边） | [`re_lib_ui/src/components/FloatingCapsuleNavbar.jsx`](../re_lib_ui/src/components/FloatingCapsuleNavbar.jsx) |
-| 四阶段单轴进度状态机（`0.00 → 0.25 → 1.50 → 1.85 → 3.20` 正倒放 + 顶栏平滑跳转） | [`re_lib_ui/src/stage/narrativeScrollController.js`](../re_lib_ui/src/stage/narrativeScrollController.js) |
-| 全屏非被动滚轮与归一化鼠标视线追踪容器 | [`re_lib_ui/src/stage/ScrollytellingViewport.jsx`](../re_lib_ui/src/stage/ScrollytellingViewport.jsx) |
-| Stage 2 无卡片悬浮 `Résumé` 纵向时间线与当前里程碑聚光灯高亮 | [`re_lib_ui/src/components/ResumeTimelineOverlay.jsx`](../re_lib_ui/src/components/ResumeTimelineOverlay.jsx) |
-| Stage 4 杂志专栏容器、悬停毛玻璃卡片、交错入场动效 | [`EditorialColumn.jsx`](../re_lib_ui/src/components/EditorialColumn.jsx) · [`GlassCard.jsx`](../re_lib_ui/src/components/GlassCard.jsx) · [`FadeSlideEntrance.jsx`](../re_lib_ui/src/components/FadeSlideEntrance.jsx) |
-| 可替换渲染器的 3D 舞台（内置 7 层 Canvas 2.5D 舞台 + `.webp` 序列帧渲染器） | [`re_lib_ui/src/stage/AvatarStage.jsx`](../re_lib_ui/src/stage/AvatarStage.jsx) |
-| 共享 3D 外壳、4 大业务专栏与右侧局域项目详情纯展示视图 | [`PortfolioShellView.jsx`](../re_lib_ui/src/views/PortfolioShellView.jsx) · [`ProjectsSectionView.jsx`](../re_lib_ui/src/views/ProjectsSectionView.jsx) · [`SkillsSectionView.jsx`](../re_lib_ui/src/views/SkillsSectionView.jsx) · [`VisitorSectionView.jsx`](../re_lib_ui/src/views/VisitorSectionView.jsx) · [`TwinChatSectionView.jsx`](../re_lib_ui/src/views/TwinChatSectionView.jsx) · [`ScopedProjectDetailView.jsx`](../re_lib_ui/src/views/ScopedProjectDetailView.jsx) |
-| 两套客户端的 React Router v8 嵌套布局路由（`/` ↔ `/projects/:slug`）与薄连接页 | Zustand：[`appRouter.jsx`](../re_app_client_zustand/src/router/appRouter.jsx) · [`PortfolioShellPage.jsx`](../re_app_client_zustand/src/pages/PortfolioShellPage.jsx)<br>RTK：[`appRouter.jsx`](../re_app_client_rtk/src/router/appRouter.jsx) · [`PortfolioShellPage.jsx`](../re_app_client_rtk/src/pages/PortfolioShellPage.jsx) |
+| 黑·青·橙流光色彩令牌、字体层级与响应式断点 | [`react/lib_ui/src/theme/tokens.css`](../react/lib_ui/src/theme/tokens.css) · [`react/lib_ui/src/theme/jaxpTheme.js`](../react/lib_ui/src/theme/jaxpTheme.js) |
+| 顶部常驻悬浮毛玻璃胶囊导航栏（`backdrop-filter` + `1px` 青橙渐变描边） | [`react/lib_ui/src/components/FloatingCapsuleNavbar.jsx`](../react/lib_ui/src/components/FloatingCapsuleNavbar.jsx) |
+| 四阶段单轴进度状态机（`0.00 → 0.25 → 1.50 → 1.85 → 3.20` 正倒放 + 顶栏平滑跳转） | [`react/lib_ui/src/stage/narrativeScrollController.js`](../react/lib_ui/src/stage/narrativeScrollController.js) |
+| 全屏非被动滚轮与归一化鼠标视线追踪容器 | [`react/lib_ui/src/stage/ScrollytellingViewport.jsx`](../react/lib_ui/src/stage/ScrollytellingViewport.jsx) |
+| Stage 2 无卡片悬浮 `Résumé` 纵向时间线与当前里程碑聚光灯高亮 | [`react/lib_ui/src/components/ResumeTimelineOverlay.jsx`](../react/lib_ui/src/components/ResumeTimelineOverlay.jsx) |
+| Stage 4 杂志专栏容器、悬停毛玻璃卡片、交错入场动效 | [`EditorialColumn.jsx`](../react/lib_ui/src/components/EditorialColumn.jsx) · [`GlassCard.jsx`](../react/lib_ui/src/components/GlassCard.jsx) · [`FadeSlideEntrance.jsx`](../react/lib_ui/src/components/FadeSlideEntrance.jsx) |
+| 可替换渲染器的 3D 舞台（内置 7 层 Canvas 2.5D 舞台 + `.webp` 序列帧渲染器） | [`react/lib_ui/src/stage/AvatarStage.jsx`](../react/lib_ui/src/stage/AvatarStage.jsx) |
+| 共享 3D 外壳、4 大业务专栏与右侧局域项目详情纯展示视图 | [`PortfolioShellView.jsx`](../react/lib_ui/src/views/PortfolioShellView.jsx) · [`ProjectsSectionView.jsx`](../react/lib_ui/src/views/ProjectsSectionView.jsx) · [`SkillsSectionView.jsx`](../react/lib_ui/src/views/SkillsSectionView.jsx) · [`VisitorSectionView.jsx`](../react/lib_ui/src/views/VisitorSectionView.jsx) · [`TwinChatSectionView.jsx`](../react/lib_ui/src/views/TwinChatSectionView.jsx) · [`ScopedProjectDetailView.jsx`](../react/lib_ui/src/views/ScopedProjectDetailView.jsx) |
+| 两套客户端的 React Router v8 嵌套布局路由（`/` ↔ `/projects/:slug`）与薄连接页 | Zustand：[`appRouter.jsx`](../react/app_zustand/src/router/appRouter.jsx) · [`PortfolioShellPage.jsx`](../react/app_zustand/src/pages/PortfolioShellPage.jsx)<br>RTK：[`appRouter.jsx`](../react/app_rtk/src/router/appRouter.jsx) · [`PortfolioShellPage.jsx`](../react/app_rtk/src/pages/PortfolioShellPage.jsx) |
 
 ---
 
@@ -75,15 +75,15 @@ Stage 1 首屏待机  ──▶  Stage 2 多机位环绕+时间线  ──▶  S
 
 ## 三、替换个人 3D 形象资产指南
 
-[`AvatarStage.jsx`](../re_lib_ui/src/stage/AvatarStage.jsx) 将「3D 渲染实现」与「外层布局和滚轮状态机」完全解耦。准备好自己的真实 3D 模型后，无需修改任何页面布局代码，只需按以下两条路线二选一接入：
+[`AvatarStage.jsx`](../react/lib_ui/src/stage/AvatarStage.jsx) 将「3D 渲染实现」与「外层布局和滚轮状态机」完全解耦。准备好自己的真实 3D 模型后，无需修改任何页面布局代码，只需按以下两条路线二选一接入：
 
-1. **路线 A（推荐，跨浏览器帧率最稳）：使用本仓库 `py_model_blend` 渲染 `.webp` 序列帧**
-   - 本仓库内置基于 Blender `bpy` 的自动化 3D 渲染流水线（[`pipeline.py`](../py_model_blend/src/py_model_blend/avatar/pipeline.py) 与黑·青·橙 Cycles Metal GPU 光棚 [`studio.py`](../py_model_blend/src/py_model_blend/avatar/studio.py)）。
-   - 将个人 3D 胸像 `.glb` 放到 `py_model_blend/assets/raw/avatar/self.glb` 后，在仓库根目录执行以下命令一键自动精修、布光并导出 96 张 `.webp` 环绕帧图：
+1. **路线 A（推荐，跨浏览器帧率最稳）：使用本仓库 `blend` 渲染 `.webp` 序列帧**
+   - 本仓库内置基于 Blender `bpy` 的自动化 3D 渲染流水线（[`pipeline.py`](../blend/src/blend/avatar/pipeline.py) 与黑·青·橙 Cycles Metal GPU 光棚 [`studio.py`](../blend/src/blend/avatar/studio.py)）。
+   - 将个人 3D 胸像 `.glb` 放到 `blend/assets/raw/avatar/self.glb` 后，在仓库根目录执行以下命令一键自动精修、布光并导出 96 张 `.webp` 环绕帧图：
      ```bash
-     uv run py-model-blend avatar --input-glb py_model_blend/assets/raw/avatar/self.glb --frames 96 --samples 32
+     cd blend && uv run jaxp-blend avatar --input-glb assets/raw/avatar/self.glb --frames 96 --samples 32
      ```
-   - 将生成的 90–120 张 `.webp` 帧图复制到 `re_app_client_zustand/public/assets/frames/`（对应 `py_lib_common/src/py_lib_common/paths.py` 的 `WorkspacePaths.web_avatar_frames_dir`），通过 `PortfolioShellView` 的 `renderStage` 属性传入 `<FrameSequenceAvatarStage state={state} frames={frameUrls} />` 即可实现 60fps 丝滑正倒放。
+   - 将生成的 90–120 张 `.webp` 帧图复制到 `react/app_zustand/public/assets/frames/`（对应 `blend/src/blend/core/paths.py` 的 `BlendPaths.web_avatar_frames_dir`），通过 `PortfolioShellView` 的 `renderStage` 属性传入 `<FrameSequenceAvatarStage state={state} frames={frameUrls} />` 即可实现 60fps 丝滑正倒放。
 2. **路线 B（实时 3D 渲染）：接入 `.glb` 实时 WebGL / Three.js 场景**
    - 通过 `renderStage` 传入自定义 React 组件，直接读取 `state.orbitProgress`（环绕进度）、`state.dockProgress`（停靠进度）、`state.cameraPreset`（当前机位名）、`state.pointerOffset`（鼠标视线偏移）和 `state.isSpeaking`（AI 分身回答态），实时驱动 3D 相机视角与角色动作。
 

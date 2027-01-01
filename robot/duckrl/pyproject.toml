@@ -1,0 +1,65 @@
+# ==============================================================================
+# 【文件定位】MicroDuck 强化学习与仿真工坊配置（robot/duckrl/pyproject.toml）
+# ------------------------------------------------------------------------------
+# - 所属层级：robot/ uv 工作区 -> 第 3 层物理仿真、RL 训练与部署导出应用层。
+# - 【作用与原理】
+#   采用分层依赖隔离设计，兼顾本机 CPU 体检、CI 轻量门禁与 Google Colab GPU 大规模训练：
+#   1. 默认核心依赖仅含 `robot-common`、`mujoco`（纯 CPU 物理引擎验证）与 `typer`；
+#   2. 可选依赖 `[train]` 承载体积庞大的 `torch`、`rsl-rl-lib`、`onnx`、`onnxruntime`、`onnxscript`，
+#      仅在本机训练验证或 Google Colab GPU 环境中按需安装；
+#   3. 可选依赖 `[colab]` 补充 `tensorboard` 训练曲线监控。
+# - 【多对多关联文件】
+#   * 上游工作区根配置：`robot/pyproject.toml`
+#   * 依赖公共底座：`robot/lib_common/pyproject.toml`
+#   * 输入模型契约：`robot/duckrl/assets/microduck/{duck.xml,scene.xml,manifest.json}`（由 `robot/model` 产出）
+#   * CLI 入口：`robot/duckrl/src/duckrl/cli.py`（命令名 `duckrl`）
+# ==============================================================================
+
+# 【分区】PEP 517 / PEP 518 构建系统声明
+[build-system]
+# 使用轻量纯 Python 打包后端 `hatchling`。
+requires = ["hatchling>=1.26.0"]
+# 指定构建入口供 `uv sync --all-packages` 可编辑安装本包。
+build-backend = "hatchling.build"
+
+# 【分区】项目元数据、CPU 仿真核心依赖与训练/监控可选依赖
+[project]
+# 分发包名（对应 `robot/duckrl/src/duckrl` 导入包）。
+name = "duckrl"
+# 内部工作区版本号。
+version = "0.1.0"
+# 子项目职责简介。
+description = "MicroDuck 15-DoF MuJoCo 仿真、rsl_rl PPO 强化学习、Google Colab GPU 训练与 ONNX/weights.bin 导出"
+# 锁定 Python 3.13，与 `robot/.python-version` 对齐。
+requires-python = ">=3.13,<3.14"
+# 默认轻量依赖：支持在 CI 与本机无 GPU 环境下跑通 `duckrl check-model` 与纯 CPU 物理单元测试。
+dependencies = [
+    # 工作区共享底座（由 `robot/pyproject.toml` `[tool.uv.sources]` 直连 `robot/lib_common/`）。
+    "robot-common",
+    # MuJoCo 物理仿真引擎（提供 MJCF 解析、刚体动力学与 CPU 前向验证）。
+    "mujoco>=3.2.0",
+    # 命令行框架（提供 `duckrl check-model` / `train` / `export` / `colab-launch` 等子命令）。
+    "typer>=0.15.0",
+]
+
+[project.optional-dependencies]
+# 重型训练与三合一模型导出依赖组（按需通过 `--extra train` 安装，轻量 CI 自动跳过）。
+train = [
+    "torch>=2.6.0",
+    "rsl-rl-lib>=2.3.0",
+    "onnx>=1.17.0",
+    "onnxruntime>=1.20.0",
+    "onnxscript>=0.2.0",
+]
+# 可选云端训练曲线可视化依赖组（按需通过 `--extra colab` 安装）。
+colab = [
+    "tensorboard>=2.18.0",
+]
+
+# 注册命令行可执行入口 `duckrl`，指向 `robot/duckrl/src/duckrl/cli.py` 的 `app`。
+[project.scripts]
+duckrl = "duckrl.cli:app"
+
+# 声明 src-layout 打包目录。
+[tool.hatch.build.targets.wheel]
+packages = ["src/duckrl"]

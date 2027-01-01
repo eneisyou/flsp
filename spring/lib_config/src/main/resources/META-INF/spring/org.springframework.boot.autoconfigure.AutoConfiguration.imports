@@ -1,0 +1,28 @@
+# ==============================================================================
+# 【文件定位】Spring Boot 4 自动配置类自动发现注册清单（AutoConfiguration.imports）
+# ------------------------------------------------------------------------------
+# - 所属层级：后端基础设施公共库 -> Spring Boot 启动阶段自动装配入口文件。
+# - 【作用与原理】
+#   Spring Boot 4 启动任意带有 @SpringBootApplication 的应用时，会扫描类路径下所有 JAR 包里的固定路径：
+#   META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports，
+#   按行读取这里登记的每一个全限定类名，并依次评估每个类上的 @ConditionalOn* 条件注解决定是否装配。
+#   因此下游模块只需在 pom.xml 中依赖 lib_config，无需手动 @Import，就能自动按条件获得下方 4 组公共能力。
+# - 【规则级别】《框架强制》
+#   Spring Boot 2.x 旧版使用的是 META-INF/spring.factories；从 Spring Boot 3.0 起已正式移除对自动配置的旧格式支持，
+#   Spring Boot 4 必须使用当前精确目录与文件名，每行只能写一个全限定类名，井号 `#` 开头为注释。
+# - 【多对多关联文件】
+#   * 启动触发方：
+#     - app_mybatis/src/main/java/me/eneisyou/jaxp/app_mybatis/JaxpMybatisApplication.java
+#     - app_jpa/src/main/java/me/eneisyou/jaxp/app_jpa/JaxpJpaApplication.java
+#     - 8 个 svc_* 业务库各自的 vmodel/d_put/java/.../*TestApplication.java
+#   * 下列 4 个被自动发现的配置类源码均位于：lib_config/src/main/java/me/eneisyou/jaxp/lib_config/autoconfigure/
+# ==============================================================================
+
+# 1. AOP 操作审计自动配置（满足类路径有 AspectJ 且 audit.enabled!=false 时注册 AuditAspect）
+me.eneisyou.jaxp.lib_config.autoconfigure.AuditAopAutoConfiguration
+# 2. Servlet Web 公共自动配置（注册 GlobalExceptionHandler、/api/** CORS 白名单与 GraalVM RuntimeHints）
+me.eneisyou.jaxp.lib_config.autoconfigure.WebCommonAutoConfiguration
+# 3. 双云 Serverless CloudEvents 自动配置（按 MESSAGING_PROVIDER 切换 local / gcp-pubsub / aliyun-eventbridge，并注册解码器与守卫）
+me.eneisyou.jaxp.lib_config.autoconfigure.CloudMessagingAutoConfiguration
+# 4. 模块化单体 REST API 安全链自动配置（默认关闭，仅在 monolith-security.enabled=true 时注册 @Order(1) SecurityFilterChain）
+me.eneisyou.jaxp.lib_config.autoconfigure.MonolithApiSecurityAutoConfiguration

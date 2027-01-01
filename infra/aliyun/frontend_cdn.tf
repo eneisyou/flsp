@@ -9,7 +9,7 @@
 #      并通过独立子资源 `alicloud_oss_bucket_acl` 开放 `public-read` 公共读权限；
 #   2. 通过新版独立子资源 `alicloud_oss_bucket_website` 配置首页 `index.html` 与 SPA 404 回退
 #      （`error_document.key = "index.html"` 且 `http_status = "200"`），保证 React Router v8 的
-#      History API 路径模式直接刷新 `/projects/flsp-monorepo` 等深链时不会报 404 错误；
+#      History API 路径模式直接刷新 `/projects/jaxp-monorepo` 等深链时不会报 404 错误；
 #   3. 当开启 `var.enable_aliyun_cdn = true` 且在 `var.frontend_cdn_domains` 中配置了已完成国内
 #      工信部 ICP 备案的加速域名时，自动创建回源到对应 OSS 桶的阿里云 CDN 域名，
 #      由 `.github/workflows/uat.yml` 的 `deploy-frontend-aliyun` 作业自动同步文件并刷新全网目录缓存。
@@ -22,8 +22,8 @@
 locals {
   # 映射仓库内 2 套 React Web 应用目录名到简短桶名后缀。
   frontend_slugs = {
-    re_app_client_zustand = "zustand"
-    re_app_client_rtk     = "rtk"
+    app_zustand = "zustand"
+    app_rtk     = "rtk"
   }
 
   # 根据 `var.enabled_frontends` 过滤出本次需要创建 OSS 桶的应用子集（默认全量 3 套）。
@@ -84,7 +84,7 @@ resource "alicloud_oss_bucket_website" "frontend_spa" {
   }
 
   error_document {
-    # 配合 React Router v8 History 模式：当请求 `/projects/flsp-monorepo` 等客户端路由在桶中找不到静态文件时，
+    # 配合 React Router v8 History 模式：当请求 `/projects/jaxp-monorepo` 等客户端路由在桶中找不到静态文件时，
     # 直接回退返回 `index.html` 且响应状态码设为 `200`，交由前端路由器无缝渲染对应页面。
     key         = "index.html"
     http_status = "200"

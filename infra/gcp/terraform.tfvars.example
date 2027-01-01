@@ -12,7 +12,7 @@
 # 谷歌云目标项目 ID（用于创建所有 GCP 资源并注入单体容器 `GCP_PROJECT_ID`）。
 project_id        = "<your-gcp-project-id>"
 # 允许通过 OIDC 无静态密钥部署到本项目的 GitHub 仓库全名（格式 `<owner>/<repo>`）。
-github_repository = "<your-github-username>/flsp"
+github_repository = "<your-github-username>/jaxp"
 # 部署地域（默认东京 `asia-northeast1`，对东亚与日本访问延迟最低）。
 region            = "asia-northeast1"
 # 环境标签（用于资源命名区分及 GCP 账单标签 `environment`）。
@@ -20,12 +20,12 @@ env               = "prod"
 
 # 【分区 2】模块化单体 Cloud Run 服务名（对应 `infra/gcp/services.tf` 与 `.github/workflows/uat.yml`）
 # 与 GAR 镜像名和 GitHub Variable `GCP_CLOUD_RUN_SERVICE` 保持同名，默认无流量自动缩容到 0。
-monolith_service_name = "sp-app-flsp-mybatis"
+monolith_service_name = "jaxp-mybatis"
 
 # 【分区 3】线上跨域白名单与 Thymeleaf 管理后台账号（注入容器 `CORS_ALLOWED_ORIGINS` / `ADMIN_*`）
 # 多个允许跨域的前端域名用英文逗号分隔。
 cors_allowed_origins = "https://eneisyou.me,https://*.eneisyou.me"
-# 管理后台登录用户名（由 `sp_app_flsp_mybatis/src/main/resources/application.yml` 读取）。
+# 管理后台登录用户名（由 `spring/app_mybatis/src/main/resources/application.yml` 读取）。
 admin_username       = "admin"
 # 管理后台登录密码（上线前务必替换为高强度随机密码）。
 admin_password       = "<replace-with-strong-admin-password>"

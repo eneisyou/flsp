@@ -1,0 +1,182 @@
+/* 全视口四阶段 3D 滚轮叙事总外壳样式 */
+.introOverlay {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 52px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 0 24px;
+  z-index: 12;
+  pointer-events: none;
+}
+
+.introTitle {
+  margin: 0 0 10px 0;
+  font-family: var(--jaxp-font-serif);
+  font-style: italic;
+  font-size: clamp(38px, 6vw, 68px);
+  font-weight: 500;
+  color: var(--jaxp-text-primary);
+  text-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+}
+
+.introHeadline {
+  margin: 0 0 6px 0;
+  font-family: var(--jaxp-font-mono);
+  font-size: 13px;
+  color: var(--jaxp-accent-cyan);
+}
+
+.introBio {
+  margin: 0 0 18px 0;
+  max-width: 620px;
+  font-size: 14px;
+  color: var(--jaxp-text-primary);
+  line-height: 1.6;
+}
+
+.scrollHintBtn {
+  pointer-events: auto;
+  border: 1px solid rgba(45, 212, 191, 0.45);
+  background: rgba(10, 17, 21, 0.45);
+  backdrop-filter: blur(12px);
+  color: var(--jaxp-text-primary);
+  border-radius: 999px;
+  padding: 8px 18px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.panelDesktop {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 72%;
+  z-index: 25;
+  background: var(--jaxp-panel-gradient);
+  border-left: 1px solid rgba(45, 212, 191, 0.28);
+  box-shadow: -24px 0 60px rgba(0, 0, 0, 0.45);
+}
+
+.panelMobile {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 70%;
+  z-index: 25;
+  background: var(--jaxp-panel-gradient);
+  border-top: 1px solid rgba(45, 212, 191, 0.35);
+  border-radius: 20px 20px 0 0;
+  box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.45);
+}
+
+.desktopStripClip {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.desktopStripRow {
+  display: flex;
+  height: 100%;
+  will-change: transform;
+}
+
+.desktopColumnSlot {
+  height: 100%;
+  flex-shrink: 0;
+}
+
+.mobileTabsWrap {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.mobileTabBar {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  padding: 12px 14px 4px 14px;
+  flex-shrink: 0;
+}
+
+.mobileTabBtn {
+  border: none;
+  border-radius: 999px;
+  padding: 7px 4px;
+  font-family: var(--jaxp-font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--jaxp-panel-card-surface);
+  color: var(--jaxp-text-secondary);
+  cursor: pointer;
+}
+
+.mobileTabActive {
+  background: var(--jaxp-cta-gradient);
+  color: #091114;
+}
+
+.mobileTabBody {
+  flex: 1;
+  min-height: 0;
+}
+
+.stateBadge {
+  position: fixed;
+  left: 20px;
+  bottom: 20px;
+  z-index: 35;
+  pointer-events: none;
+  font-family: var(--jaxp-font-mono);
+  font-size: 11px;
+  color: var(--jaxp-accent-cyan);
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(45, 212, 191, 0.35);
+  background: rgba(10, 17, 21, 0.65);
+  backdrop-filter: blur(12px);
+}
+
+.loadingBar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  z-index: 60;
+  background: var(--jaxp-cta-gradient);
+}
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  z-index: 70;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: rgba(10, 17, 21, 0.92);
+  border: 1px solid rgba(45, 212, 191, 0.45);
+  color: var(--jaxp-text-primary);
+  font-size: 13px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.toastClose {
+  border: none;
+  background: transparent;
+  color: var(--jaxp-accent-orange);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}

@@ -13,9 +13,9 @@
 --   * 生产云托管 PostgreSQL 首次建库手动执行（见 infra/gcp/network_and_data.tf 与 infra/aliyun/network_and_data.tf 注释说明）：
 --     - psql "<云托管 PostgreSQL 连接串>" -f docker/postgres/init-schemas.sql
 --   * 在这 3 个 Schema 中建表和读写的后端模块：
---     - resume  Schema：sp_svc_resume_mybatis/src/main/resources/db/changelog/resume/ 与 sp_svc_resume_jpa/src/main/resources/db/changelog/resume/
---     - visitor Schema：sp_svc_visitor_mybatis/src/main/resources/db/changelog/visitor/ 与 sp_svc_visitor_jpa/src/main/resources/db/changelog/visitor/
---     - twin    Schema：预留给 sp_svc_twin_vt 与 sp_svc_twin_r4j 未来扩展 pgvector 向量检索表或对话审计表
+--     - resume  Schema：spring/svc_resume_mybatis/src/main/resources/db/changelog/resume/ 与 spring/svc_resume_jpa/src/main/resources/db/changelog/resume/
+--     - visitor Schema：spring/svc_visitor_mybatis/src/main/resources/db/changelog/visitor/ 与 spring/svc_visitor_jpa/src/main/resources/db/changelog/visitor/
+--     - twin    Schema：预留给 spring/svc_twin_vt 与 spring/svc_twin_r4j 未来扩展 pgvector 向量检索表或对话审计表
 -- - 【规则级别】《架构取舍》 单库分 Schema 隔离既避免单体进程维护多套连接池的开销，又保证未来按域拆库时零表名冲突。
 -- =============================================================================
 

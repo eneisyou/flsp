@@ -4,10 +4,10 @@
 # - 所属层级：基础设施即代码层（IaC）-> 前端静态托管与全球边缘缓存层。
 # - 【作用与原理】
 #   落实「GCS 静态对象源站 + 可选 Cloud CDN 全球边缘缓存」双层托管架构：
-#   1. 为 2 套 React 19 Web 对照应用（`re_app_client_zustand`、`re_app_client_rtk`）
+#   1. 为 2 套 React 19 Web 对照应用（`app_zustand`、`app_rtk`）
 #      分别创建独立的公开只读 GCS 存储桶，互不覆盖；
 #   2. 开启静态网站托管并将 `not_found_page` 指向 `index.html`，完整支持 React Router v8 的
-#      History API 路径模式：当访客直接打开或刷新 `/projects/flsp-monorepo` 等前端深链时，
+#      History API 路径模式：当访客直接打开或刷新 `/projects/jaxp-monorepo` 等前端深链时，
 #      GCS 返回 `index.html` 交由应用内路由器解析路由，不出现 404 报错页；
 #   3. 当开启 `var.enable_gcp_cloud_cdn = true` 时，为每个源站桶创建对应的 Cloud CDN 后端桶
 #      （`cache_mode = "USE_ORIGIN_HEADERS"`，严格遵循 `.github/workflows/uat.yml` 同步文件时写入的
@@ -21,8 +21,8 @@
 locals {
   # 映射仓库内 2 套 React Web 对照应用目录名到简短桶名后缀，避免超出 GCS 桶名长度限制。
   frontend_slugs = {
-    re_app_client_zustand = "zustand"
-    re_app_client_rtk     = "rtk"
+    app_zustand = "zustand"
+    app_rtk     = "rtk"
   }
 
   # 根据 `var.enabled_frontends` 白名单过滤出本次实际需要建桶的前端应用子集（默认全量 3 套）。
@@ -51,7 +51,7 @@ resource "google_storage_bucket" "frontend_origin" {
   website {
     # 访问根路径 `/` 时默认返回 React Web 宿主入口 `index.html`。
     main_page_suffix = "index.html"
-    # 配合 React Router v8 History 模式：任意前端深链（如 `/projects/flsp-monorepo`）找不到对应静态文件时
+    # 配合 React Router v8 History 模式：任意前端深链（如 `/projects/jaxp-monorepo`）找不到对应静态文件时
     # 自动回退返回 `index.html`，交由客户端路由器接管路由渲染。
     not_found_page = "index.html"
   }

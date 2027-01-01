@@ -6,14 +6,14 @@
 #   与谷歌云 `infra/gcp/services.tf` 1:1 镜像对称，采用阿里云函数计算 FC 3.0 Custom Container：
 #   1. 生成 32 位 `event_push_token` 随机口令、创建私有 ACR 命名空间以及最小权限 FC 3.0 运行时 RAM 角色
 #      （只读拉取 ACR 镜像 + 开启托管数据底座时按需绑定 VPC 访问权限）；
-#   2. 编排唯一 1 个 `alicloud_fcv3_function.monolith`（默认名 `sp-app-flsp-jpa`，1.0 vCPU / 1024 MB 内存、
+#   2. 编排唯一 1 个 `alicloud_fcv3_function.monolith`（默认名 `jaxp-jpa`，1.0 vCPU / 1024 MB 内存、
 #      单实例 20 并发、无请求自动缩容到 0、`JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75.0`），
 #      连同 1 个公开匿名 HTTP 触发器统一承载 `/api/v1/**`、`/admin/**` 与 `/internal/events/visitor-invite`；
 #   3. 可选绑定统一自定义域名 `alicloud_fcv3_custom_domain.api_gateway`，通过单条 `/*` 路由直通单体函数，
 #      免除传统负载均衡 SLB 的按小时固定月费。
 # - 【调用链路】
 #   * 变量与依赖源：`infra/aliyun/variables.tf` 与 `infra/aliyun/network_and_data.tf`；
-#   * 容器读取方：`sp_app_flsp_jpa/src/main/resources/application.yml` 与 `sp_lib_config`；
+#   * 容器读取方：`spring/app_jpa/src/main/resources/application.yml` 与 `spring/lib_config`；
 #   * 滚动发布方：`.github/workflows/uat.yml` 中的 `deploy-backend-aliyun` 作业先 `GetFunction` 快照旧镜像，
 #     再仅替换 `customContainerConfig.image` 滚动更新，探活失败自动切回旧镜像。
 # - 【避坑提醒（Terraform 与 `.github/workflows/uat.yml` 防互相覆盖机制）】
@@ -37,7 +37,7 @@ locals {
   effective_event_push_token = var.event_push_token != "" ? var.event_push_token : random_password.event_push_token.result
 }
 
-# 创建阿里云容器镜像服务（ACR）私有命名空间；`auto_create = true` 允许 `uat.yml` 首次推送 `sp-app-flsp-jpa` 时自动建仓。
+# 创建阿里云容器镜像服务（ACR）私有命名空间；`auto_create = true` 允许 `uat.yml` 首次推送 `jaxp-jpa` 时自动建仓。
 resource "alicloud_cr_namespace" "services" {
   name               = var.acr_namespace
   auto_create        = true
@@ -65,7 +65,7 @@ resource "alicloud_ram_role" "fc_execution" {
   })
 }
 
-# 为 FC 3.0 运行时角色授予同账号 ACR 只读权限，允许拉取 `sp-app-flsp-jpa` 私有镜像但禁止修改/删除镜像。
+# 为 FC 3.0 运行时角色授予同账号 ACR 只读权限，允许拉取 `jaxp-jpa` 私有镜像但禁止修改/删除镜像。
 resource "alicloud_ram_role_policy_attachment" "fc_acr_readonly" {
   role_name   = alicloud_ram_role.fc_execution.role_name
   policy_name = "AliyunContainerRegistryReadOnlyAccess"
@@ -87,7 +87,7 @@ resource "alicloud_ram_role_policy_attachment" "fc_vpc_access" {
 
 locals {
   # 合并「基础运行环境 + 数据库连接（有配置时注入）+ Redis/内存降级配置」，
-  # 全部键名直接对应 `sp_app_flsp_jpa/src/main/resources/application.yml` 与 `sp_lib_config` 配置项。
+  # 全部键名直接对应 `spring/app_jpa/src/main/resources/application.yml` 与 `spring/lib_config` 配置项。
   monolith_function_env = merge(
     {
       # 显式指定容器内 Spring Boot 监听端口 8080，与下方 `custom_container_config.port` 一致。
@@ -100,15 +100,15 @@ locals {
       JAVA_TOOL_OPTIONS = "-XX:MaxRAMPercentage=75.0"
       # 启用阿里云 EventBridge HTTP Webhook 发布器（激活 `AliyunEventBridgeHttpEventPublisher` Bean）。
       MESSAGING_PROVIDER = "aliyun-eventbridge"
-      # 注入 EventBridge 自定义 HTTP 事件源 Webhook 地址，由 `sp_lib_config/.../messaging/AliyunEventBridgeHttpEventPublisher.java` 读取。
+      # 注入 EventBridge 自定义 HTTP 事件源 Webhook 地址，由 `spring/lib_config/.../messaging/AliyunEventBridgeHttpEventPublisher.java` 读取。
       ALIYUN_EVENTBRIDGE_WEBHOOK_URL = var.eventbridge_webhook_url
-      # 注入入站 HTTP Push 校验令牌，由 `sp_lib_config/.../messaging/EventPushGuard.java` 拦截未授权回调。
+      # 注入入站 HTTP Push 校验令牌，由 `spring/lib_config/.../messaging/EventPushGuard.java` 拦截未授权回调。
       EVENT_PUSH_TOKEN = local.effective_event_push_token
       # 注入允许跨域访问 `/api/**` 的前端正式域名白名单。
       CORS_ALLOWED_ORIGINS = var.cors_allowed_origins
       # 生产环境启用 Thymeleaf 模板缓存，加速管理台 SSR 首屏响应。
       THYMELEAF_CACHE = "true"
-      # 线上走 HTTPS 网关入口，开启管理台 Session Cookie 的 `Secure` 标记防止明文传输（由 `sp_app_flsp_jpa/src/main/resources/application.yml` 读取）。
+      # 线上走 HTTPS 网关入口，开启管理台 Session Cookie 的 `Secure` 标记防止明文传输（由 `spring/app_jpa/src/main/resources/application.yml` 读取）。
       ADMIN_COOKIE_SECURE = "true"
       # Thymeleaf 管理后台登录用户名与口令。
       ADMIN_USERNAME = var.admin_username
@@ -130,13 +130,13 @@ locals {
 }
 
 # ------------------------------------------------------------------------------
-# 【分区】三、JPA 路线无状态模块化单体（sp-app-flsp-jpa）FC 3.0 Custom Container + 公开 HTTP 触发器
+# 【分区】三、JPA 路线无状态模块化单体（jaxp-jpa）FC 3.0 Custom Container + 公开 HTTP 触发器
 # ------------------------------------------------------------------------------
 
 resource "alicloud_fcv3_function" "monolith" {
-  # 函数名默认 `sp-app-flsp-jpa`，与 ACR 镜像名及 `.github/workflows/uat.yml` 的 `ALI_FC_FUNCTION_APP` 同名。
+  # 函数名默认 `jaxp-jpa`，与 ACR 镜像名及 `.github/workflows/uat.yml` 的 `ALI_FC_FUNCTION_APP` 同名。
   function_name = var.monolith_function_name
-  description   = "FLSP 后端 JPA 路线模块化单体 sp-app-flsp-jpa（阿里云 FC 3.0 Custom Container，无流量自动缩零）"
+  description   = "JAXP 后端 JPA 路线模块化单体 jaxp-jpa（阿里云 FC 3.0 Custom Container，无流量自动缩零）"
   # 使用自定义 OCI 容器运行时（直接运行 `sit.yml` 构建并由 `uat.yml` 同步到 ACR 的镜像）。
   runtime = "custom-container"
   # FC 3.0 Custom Container 规范必填占位入口名（实际流量直接转发至容器内 8080 端口 HTTP 服务）。

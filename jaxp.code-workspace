@@ -1,0 +1,99 @@
+// =============================================================================
+// 【文件定位】VS Code 五根多工作区总配置文件（jaxp.code-workspace，JSONC 格式）
+// -----------------------------------------------------------------------------
+// - 所属层级：jaxp Monorepo 根目录 -> 唯一承载全部窗口级（window scope）配置与工作区默认测试开关。
+// - 【作用与原理】
+//   因本仓包含 4 个独立工程根目录（spring/、react/、blend/、robot/），且 blend/.venv 与 robot/.venv
+//   两套 Python 虚拟环境相互隔离，必须使用 VS Code 多根工作区模式打开本文件：
+//   1. `folders` 按「总览根 + 4 个子项目根」挂载 5 个根，让 Java、TypeScript 7、两套 Python 语言服务互不干扰；
+//   2. `settings` 唯一承载窗口级设置（主题配色、Java 空指针分析与自动同步、TS7 路径）以及
+//      工作区默认关闭 Python 测试扫描（避免第 1 个根 `.` 重复发现 blend/ 或 robot/ 的测试用例）。
+// - 【规则级别】《架构取舍》采用 W1-b 零重复方案：
+//   - 本文件与根 `.vscode/settings.json` 之间零字段重复；
+//   - `blend/.vscode/settings.json` 与 `robot/.vscode/settings.json` 仅保留各自的 resource 级 Python 隔离配置；
+//   - 已移除无效置灰的 `react/.vscode/settings.json`。
+// - 【多对多关联文件】
+//   * 第 1 个根的排重规则：`.vscode/settings.json`（仅含 `files.exclude` / `search.exclude`）；
+//   * 双 Python 虚拟环境隔离配置：`blend/.vscode/settings.json`、`robot/.vscode/settings.json`；
+//   * Java 聚合根与 TS7 语言服务：`spring/pom.xml`、`react/node_modules/typescript/lib`。
+// - 【避坑提醒】
+//   日常开发请务必通过「File -> Open Workspace from File... -> jaxp.code-workspace」打开仓库，
+//   切勿只以单文件夹方式打开仓库根目录（否则 `.vscode/settings.json` 会把 4 个子项目目录隐藏掉）。
+// =============================================================================
+{
+  // 【分区】一、工作区挂载的 5 个根目录清单（按「总览根 + 后端 + 前端 + 双 Python」顺序排列）
+  "folders": [
+    {
+      // 第 1 个根在侧边栏展示的名称：用于管理根目录文档、Docker、Terraform 与 GitHub Actions 流水线。
+      "name": "jaxp (Monorepo Root)",
+      // 第 1 个根指向仓库根目录自身（`.`）；配合根 `.vscode/settings.json` 排除下方 4 个子项目目录避免重复显示。
+      "path": "."
+    },
+    {
+      // 第 2 个根在侧边栏展示的名称：承载 Java 25 + Spring Boot 4.2 + Maven 3.10.3 的 12 个后端模块。
+      "name": "spring (Java 25 / Maven)",
+      // 相对本文件指向 `spring/` 独立项目根目录，供 Red Hat Java 扩展以 `spring/pom.xml` 为聚合根导入。
+      "path": "spring"
+    },
+    {
+      // 第 3 个根在侧边栏展示的名称：承载 React 19 + Vite+ 1.12 + npm Workspaces 的 4 个前端模块。
+      "name": "react (React 19 / Vite+)",
+      // 相对本文件指向 `react/` 独立项目根目录，供前端 Oxlint、Oxfmt、TS7 与 Vitest 独立运行。
+      "path": "react"
+    },
+    {
+      // 第 4 个根在侧边栏展示的名称：承载个人 3D 肖像 Blender bpy 单包工坊。
+      "name": "blend (Avatar bpy)",
+      // 相对本文件指向 `blend/` 独立项目根目录，配合 `blend/.vscode/settings.json` 锁定 `blend/.venv`。
+      "path": "blend"
+    },
+    {
+      // 第 5 个根在侧边栏展示的名称：承载 MicroDuck 15-DoF 机器人 3 模块 uv 工作区。
+      "name": "robot (MicroDuck uv)",
+      // 相对本文件指向 `robot/` 独立项目根目录，配合 `robot/.vscode/settings.json` 锁定 `robot/.venv`。
+      "path": "robot"
+    }
+  ],
+  // 【分区】二、工作区级共享设置（唯一承载全部窗口级配置 + 默认关闭 Python 测试扫描）
+  "settings": {
+    // 自定义 VS Code 窗口外框深橄榄绿配色，同时打开多个仓库窗口时可一眼区分 jaxp 工作区。
+    "workbench.colorCustomizations": {
+      // 左侧最窄活动栏（Activity Bar）背景色，采用深橄榄绿作为品牌识别主暗色。
+      "activityBar.background": "#223204",
+      // 窗口处于激活聚焦状态时的顶部标题栏背景色，略亮一档以提示当前操作窗口。
+      "titleBar.activeBackground": "#2F4706",
+      // 窗口处于激活状态时的标题栏文字与图标前景色（柔和浅绿白，保证高对比度）。
+      "titleBar.activeForeground": "#F5FDE5",
+      // 窗口失焦后台显示时的顶部标题栏背景色，回落到深橄榄绿降低视觉干扰。
+      "titleBar.inactiveBackground": "#223204",
+      // 窗口失焦后台显示时的标题栏文字与图标前景色，保持可读性。
+      "titleBar.inactiveForeground": "#F5FDE5",
+      // 底部状态栏（Status Bar）默认背景色，与活动栏统一成深橄榄绿。
+      "statusBar.background": "#223204",
+      // 底部状态栏文字与图标前景色（柔和浅绿白）。
+      "statusBar.foreground": "#F5FDE5",
+      // 启动本地调试会话时的底部状态栏背景色，刻意保持同色系避免突然跳出刺眼橙红。
+      "statusBar.debuggingBackground": "#223204",
+      // 启动本地调试会话时的底部状态栏文字与图标前景色。
+      "statusBar.debuggingForeground": "#F5FDE5",
+      // 无文件夹上下文回退时的底部状态栏背景色，维持整体视觉统一。
+      "statusBar.noFolderBackground": "#223204",
+      // 无文件夹上下文回退时的底部状态栏文字与图标前景色。
+      "statusBar.noFolderForeground": "#F5FDE5"
+    },
+    // 【规则级别】《工程规范》启用 Red Hat Java 扩展的自动空指针注解静态分析，及时提示可空风险。
+    "java.compile.nullAnalysis.mode": "automatic",
+    // 当检测到 `spring/pom.xml` 或任一子模块 `pom.xml` 改动时自动同步 Maven 依赖与类路径。
+    "java.configuration.updateBuildConfiguration": "automatic",
+    // 【规则级别】《框架强制》显式指向 `react/node_modules` 中的 TypeScript 7 语言服务，
+    // 确保 VS Code 与 `cd react && npm run typecheck` 使用完全一致的 checkJs 类型校验版本。
+    "js/ts.tsdk.path": "react/node_modules/typescript/lib",
+    // 对未被某个子模块 tsconfig 显式收录的独立 `.js` / `.jsx` 文件也默认启用 JSDoc `checkJs` 类型检查。
+    "js/ts.implicitProjectConfig.checkJs": true,
+    // 【避坑提醒】工作区默认关闭 pytest 扫描，防止第 1 个根 `jaxp (Monorepo Root)` 重复发现下层 Python 用例；
+    // `blend/` 与 `robot/` 会在各自的 `.vscode/settings.json` 中显式覆写为 `true`。
+    "python.testing.pytestEnabled": false,
+    // 全局关闭 Python 旧版标准库 `unittest` 发现器，全仓 Python 测试统一只走 Pytest。
+    "python.testing.unittestEnabled": false
+  }
+}

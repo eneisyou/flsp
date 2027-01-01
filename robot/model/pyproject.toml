@@ -1,0 +1,54 @@
+# ==============================================================================
+# 【文件定位】MicroDuck 15-DoF MJCF 编译与可选 Blender 零件加工子项目配置（robot/model/pyproject.toml）
+# ------------------------------------------------------------------------------
+# - 所属层级：robot/ uv 工作区 -> 第 2 层资产建模与 MJCF 编译层（方案 P-A：独立于 `blend/` 肖像工坊）。
+# - 【作用与原理】
+#   1. 默认轻量核心依赖仅含 `robot-common` 与 `typer`，零 `bpy` 体积负担，
+#      可在轻量 CI 中秒级跑通纯参数占位模式 15-DoF `duck.xml` / `scene.xml` 导出校验；
+#   2. 可选依赖 `[blender]` 按需安装 PyPI `bpy>=5.0.0`，供本机加工外部 STL/OBJ/GLB 零件网格
+#      或导出 `.blend` 可视化快照。
+# - 【多对多关联文件】
+#   * 上游工作区根配置：`robot/pyproject.toml`
+#   * 依赖公共底座：`robot/lib_common/pyproject.toml`
+#   * CLI 入口：`robot/model/src/robot_model/cli.py`（命令名 `robot-model`）
+#   * 导出产物消费方：`robot/duckrl/assets/microduck/{duck.xml,scene.xml,manifest.json}`
+# ==============================================================================
+
+# 【分区】PEP 517 / PEP 518 构建系统声明
+[build-system]
+# 使用轻量纯 Python 打包后端 `hatchling`。
+requires = ["hatchling>=1.26.0"]
+# 指定构建入口供 `uv sync --all-packages` 可编辑安装本包。
+build-backend = "hatchling.build"
+
+# 【分区】项目元数据、轻量依赖与可选 bpy 扩展
+[project]
+# 分发包名（对应 `robot/model/src/robot_model` 导入包）。
+name = "robot-model"
+# 内部工作区版本号。
+version = "0.1.0"
+# 子项目职责说明。
+description = "MicroDuck 15-DoF 外部网格二次加工（可选 bpy）与 MuJoCo MJCF 导出工坊"
+# 锁定 Python 3.13，兼容 PyPI `bpy 5.x`。
+requires-python = ">=3.13,<3.14"
+# 默认轻量依赖（零 `bpy`，保障 CI 快速完成 MJCF 契约单测）。
+dependencies = [
+    # 工作区共享底座（由 `robot/pyproject.toml` `[tool.uv.sources]` 直连 `robot/lib_common/`）。
+    "robot-common",
+    # 命令行解析框架（构建 `robot-model check-env` 与 `robot-model microduck`）。
+    "typer>=0.15.0",
+]
+
+[project.optional-dependencies]
+# 【规则级别】《框架强制》仅本机需要加工外部 STL/OBJ/GLB 或导出 `.blend` 快照时通过 `--extra blender` 安装。
+blender = [
+    "bpy>=5.0.0",
+]
+
+# 注册命令行可执行脚本 `robot-model`，指向 `robot/model/src/robot_model/cli.py` 的 `app`。
+[project.scripts]
+robot-model = "robot_model.cli:app"
+
+# 声明 src-layout 打包目录。
+[tool.hatch.build.targets.wheel]
+packages = ["src/robot_model"]
